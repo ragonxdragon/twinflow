@@ -9,6 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
     "relbud_gate", REPO_ROOT / "scripts" / "checks" / "relbud-gate.py"
 )
+assert _spec and _spec.loader
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 

@@ -32,6 +32,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- keep hidden directories out of the test index
+
 ### Security
 
 ## [0.2.0] - 2026-12-16

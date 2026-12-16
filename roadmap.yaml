@@ -1058,7 +1058,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-11
     title: "Write SECURITY.md and the MCP and REST threat model"
     phase: P2
@@ -1072,7 +1072,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-12
     title: "Publish the hosted browser replay demo"
     phase: P2

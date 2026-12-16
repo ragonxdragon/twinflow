@@ -190,6 +190,7 @@ services:
       # loopback address, so the process inside binds every interface.
       TWINFLOW_BIND: 0.0.0.0
       TWINFLOW_HISTORIAN_ROOT: /var/lib/twinflow
+      TWINFLOW_BROWSER_ORIGINS: http://127.0.0.1:8080,http://localhost:8080
     volumes:
       - ../../profiles/micro_fulfillment.yaml:/etc/twinflow/facility.yaml:ro
       - historian-data:/var/lib/twinflow:ro
@@ -206,7 +207,9 @@ services:
       com.twinflow.role: app
     command: ["python", "-m", "twinflow.dashboard"]
     environment:
-      TWINFLOW_API_URL: http://api:8000
+      # Read by the browser on the host, where the service name `api` does not
+      # resolve, so this is the published loopback mapping.
+      TWINFLOW_API_URL: http://127.0.0.1:8000
       TWINFLOW_BIND: 0.0.0.0
       # No default for either. Section 6.2 of the dashboard design page defaults
       # neither `run_id` nor `epoch`, because a value read from a wall clock at

@@ -73,6 +73,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- let the dashboard's origin read the surface from a browser
 - install the kernel mqtt extra in the dev environment
 - claim the replay demo metrics on the work package that measures them
 - satisfy the remaining eight edge-node assertions

@@ -79,6 +79,19 @@ UNKNOWN_RUN = Problem(
     title="No such run",
 )
 
+UNKNOWN_FINDING = Problem(
+    code="TF-A048",
+    status=404,
+    title="No such finding",
+)
+
+#: A run that is loaded and unchecked. An empty list would say it was clean.
+RUN_NOT_JUDGED = Problem(
+    code="TF-A049",
+    status=404,
+    title="Run not judged",
+)
+
 UNKNOWN_METRIC = Problem(
     code="TF-A041",
     status=404,
@@ -134,6 +147,8 @@ PROBLEMS: tuple[Problem, ...] = tuple(
         (
             ROUTER_NOT_INSTALLED,
             UNKNOWN_RUN,
+            UNKNOWN_FINDING,
+            RUN_NOT_JUDGED,
             UNKNOWN_METRIC,
             METRIC_EXPRESSION_PENDING,
             MALFORMED_CURSOR,

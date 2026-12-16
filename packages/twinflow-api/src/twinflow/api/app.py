@@ -52,6 +52,8 @@ from twinflow.api.problems import (
     OFFSET_NOT_OFFERED,
     PROBLEM_MEDIA_TYPE,
     ROUTER_NOT_INSTALLED,
+    RUN_NOT_JUDGED,
+    UNKNOWN_FINDING,
     UNKNOWN_METRIC,
     UNKNOWN_RUN,
     ProblemError,
@@ -108,8 +110,8 @@ NOT_INSTALLED: tuple[tuple[str, str], ...] = (
     ("/twin/stations/{station_id}", "same producer as /twin/state"),
     ("/fleet/devices", "needs the fleet registry and health scoring of E44"),
     ("/fleet/devices/{device_id}", "needs the device twin of E44"),
-    ("/findings", "needs the LSS engine; an empty list here would read as a clean facility"),
-    ("/findings/{finding_id}", "needs the LSS engine and the alarm rationalization of E5"),
+    ("/findings", "no run was judged here; an empty list would read as a clean facility"),
+    ("/findings/{finding_id}", "no run was judged here, so there is no finding to name"),
     ("/scenarios", "needs the scenario catalog"),
     ("/whatif", "needs the job runner and the config delta path"),
     ("/jobs/{job_id}", "needs the job runner"),
@@ -130,6 +132,7 @@ def create_api(
     autonomy: AutonomySession | None = None,
     problem_base_url: str = DEFAULT_PROBLEM_BASE_URL,
     browser_origins: Sequence[str] = (),
+    findings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> FastAPI:
     """Build the ASGI application over one set of recorded runs.
 
@@ -149,6 +152,12 @@ def create_api(
     makes here as cross-origin and discards the body unless the origin is named.
     Only GET is allowed: a page never writes through this surface, because its
     one write path is `POST /api/command` on the dashboard's own origin.
+
+    `findings` carries, per run id, a `finding/v1` list under `findings` and a
+    sentence under `context` that says how to read it. The records arrive as
+    data, so this package installs no statistics. Left out, the two findings
+    routes answer TF-A020 like any other router this build did not install, and
+    a run it does not name is refused, because neither was checked.
     """
     if "*" in browser_origins:
         raise ValueError(
@@ -267,6 +276,29 @@ def create_api(
                 ),
             },
         )
+
+    # ---------------------------------------------------------------- findings
+
+    if findings is not None:
+        judged = findings
+
+        @app.get(f"{API_PREFIX}/findings", tags=["findings"])
+        def get_findings(request: Request, run: str) -> Response:
+            _run_or_refuse(run)
+            if run not in judged:
+                raise RUN_NOT_JUDGED.raised(
+                    f"run {run!r} is loaded and nothing has checked it, so it has no findings "
+                    f"to list and an empty list would read as a clean run"
+                )
+            return _serve(request, {"run_id": run, **judged[run]})
+
+        @app.get(f"{API_PREFIX}/findings/{{finding_id}}", tags=["findings"])
+        def get_finding(request: Request, finding_id: str) -> Response:
+            for report in judged.values():
+                for finding in report["findings"]:
+                    if finding["finding_id"] == finding_id:
+                        return _serve(request, finding)
+            raise UNKNOWN_FINDING.raised(f"no judged run raised finding {finding_id!r}")
 
     # ------------------------------------------------------------------ stream
 

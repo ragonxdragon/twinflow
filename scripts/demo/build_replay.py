@@ -8,8 +8,8 @@ The output is the shipped dashboard page, a `config.json` that points it at a
 bundle, and the bundle: `replay.manifest.v1` and the event log in gzipped
 chunks of canonical JSON. Any static host serves it, with no API behind it.
 
-The manifest states only what this recording has. It carries no keyframes, no
-findings, and no agent turns, because nothing in this release produces them.
+The manifest states only what this recording has. It carries no keyframes and no
+agent turns, because nothing in this release produces them.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from serve_dashboard import DEFAULT_SPEED, SPEED_PRESETS, record
+from serve_dashboard import DEFAULT_SPEED, SPEED_PRESETS, judge, record
 from ten_minute_demo import EPOCH
 
 from twinflow.dashboard import DashboardConfig, index_html
@@ -86,6 +86,10 @@ def build(out: Path) -> dict[str, Any]:
             }
         )
 
+    report = judge(stage)
+    findings = pretty_json(report).encode("utf-8")
+    _write(out / "replay" / "findings.json", findings)
+
     manifest: dict[str, Any] = {
         "schema": "replay.manifest.v1",
         "run": {
@@ -95,8 +99,17 @@ def build(out: Path) -> dict[str, Any]:
             "synthetic": "fully_synthetic",
             "twinflow_version": version("twinflow-dashboard"),
         },
-        "counts": {"envelopes": len(historian), "findings": 0, "agent_turns": 0},
+        "counts": {
+            "envelopes": len(historian),
+            "findings": len(report["findings"]),
+            "agent_turns": 0,
+        },
         "chunks": chunks,
+        "findings": {
+            "path": "findings.json",
+            "bytes": len(findings),
+            "sha256": hashlib.sha256(findings).hexdigest(),
+        },
         "keyframes": [],
     }
     _write(out / "replay" / "manifest.json", pretty_json(manifest).encode("utf-8"))

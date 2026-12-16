@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- show what control charts find in a recorded run
 - read findings, capability, and what-if results through ports
 - add the agent eval harness and calibrated abstention
 

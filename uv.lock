@@ -12,6 +12,7 @@ members = [
     "twinflow-evals",
     "twinflow-kernel",
     "twinflow-lss",
+    "twinflow-replay",
     "twinflow-rng",
     "twinflow-roadmap",
     "twinflow-schemas",
@@ -1157,6 +1158,20 @@ requires-dist = [
 ]
 
 [[package]]
+name = "twinflow-replay"
+source = { editable = "packages/twinflow-replay" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "twinflow-schemas" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "twinflow-schemas", editable = "packages/twinflow-schemas" },
+]
+
+[[package]]
 name = "twinflow-rng"
 source = { editable = "packages/twinflow-rng" }
 dependencies = [
@@ -1278,6 +1293,7 @@ dev = [
     { name = "twinflow-evals" },
     { name = "twinflow-kernel", extra = ["mqtt"] },
     { name = "twinflow-lss" },
+    { name = "twinflow-replay" },
     { name = "twinflow-rng" },
     { name = "twinflow-roadmap" },
     { name = "twinflow-schemas" },
@@ -1305,6 +1321,7 @@ dev = [
     { name = "twinflow-evals", editable = "packages/twinflow-evals" },
     { name = "twinflow-kernel", extras = ["mqtt"], editable = "packages/twinflow-kernel" },
     { name = "twinflow-lss", editable = "packages/twinflow-lss" },
+    { name = "twinflow-replay", editable = "packages/twinflow-replay" },
     { name = "twinflow-rng", editable = "packages/twinflow-rng" },
     { name = "twinflow-roadmap", editable = "tools/roadmap" },
     { name = "twinflow-schemas", editable = "packages/twinflow-schemas" },

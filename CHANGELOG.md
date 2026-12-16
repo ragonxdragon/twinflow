@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the recorded shift from twinflow-replay at /replay/
 - answer a question end to end through the tools
 - show what control charts find in a recorded run
 - read findings, capability, and what-if results through ports

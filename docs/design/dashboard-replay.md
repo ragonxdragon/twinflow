@@ -1127,19 +1127,23 @@ The claim stops there, and D-05 is why. Byte-identity is claimed on one pinned p
 
 ### 5.11 The hosted viewer and the GitHub Pages site
 
-`twinflow replay publish` produces:
+`twinflow replay publish` produces the replay half of the site, which `pages.yml` places at
+`/replay/` beside the mkdocs-material build at the root, so one Pages deployment serves both
+(docs/design/repo-craft.md section 5.15):
 
 ```
 site/
-  index.html          # the same single file from twinflow-dashboard
-  .nojekyll
-  replay/manifest.json
-  replay/frames/*.ndjson.gz
-  replay/keyframes/*.json
-  replay/media/*.webm
-  replay/dataset_card.md
-  replay/provenance.json
-  docs/               # mkdocs-material build
+  index.html          # mkdocs-material build
+  replay/
+    index.html        # the same single file from twinflow-dashboard
+    config.json
+    .nojekyll
+    bundle/manifest.json
+    bundle/events/*.ndjson.gz
+    bundle/keyframes/*.json
+    bundle/media/*.webm
+    bundle/dataset_card.md
+    bundle/provenance.json
 ```
 
 Load sequence: fetch `manifest.json`, fetch keyframe 0 and chunk 0, render the first frame, then prefetch chunks ahead of the playhead with a two-chunk lookahead. First frame renders without waiting for the whole bundle.

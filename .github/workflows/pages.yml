@@ -1,0 +1,154 @@
+name: Pages
+
+# Build the documentation and the recorded shift into one GitHub Pages site,
+# publish it, and time the published replay.
+#
+# One Pages deployment serves both: the mkdocs site at the root and the replay
+# at /replay/, as docs/design/repo-craft.md section 5.15 places it. /demo/,
+# where the replay used to live, is a page that sends a reader on to /replay/.
+#
+# Triggers, split by what each one catches (docs/design/dashboard-replay.md
+# section 5.11.2): every push to main republishes from the commit being
+# published, every tag republishes from the tag's code, and a nightly run finds
+# a break in the recording path within a day rather than at the next tag.
+#
+# After the deploy, the first-frame job loads the published page in Chromium
+# under 4x CPU throttling, ten times, and uploads what it observed as the
+# artifact `replay-first-frame`. `tools/measure_replay.py first-frame` turns
+# that artifact into artifacts/measured/replay_first_frame_seconds.json. The job
+# measures; it never commits, because a workflow that writes its own figures
+# into the tree is a figure nobody reviewed.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "README.md"
+      - "packages/**"
+      - "profiles/**"
+      - "scripts/demo/**"
+      - "uv.lock"
+      - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, and a newer commit wins. cancel-in-progress is
+# false: canceling a half-finished Pages deployment leaves the site serving a
+# mix of two builds.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install just
+        run: |
+          uv tool install rust-just
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build the documentation
+        run: just docs-build
+
+      # After the docs, because mkdocs empties `site/` before it writes.
+      - name: Record and publish the replay
+        run: |
+          uv sync --frozen --all-packages
+          just demo-site
+
+      # BG-BUNDLE-1 and the chunk hashes, read back from the files about to
+      # be uploaded rather than from the recorder's own account of them.
+      - name: Check the published bundle
+        run: uv run twinflow-replay check site/replay/bundle
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    name: Publish to Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0
+
+  first-frame:
+    name: Time the published replay (BG-LOAD-1)
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Browser
+        working-directory: packages/twinflow-dashboard/tests/browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
+
+      # The deploy action returns once Pages accepts the deployment, and the
+      # CDN can serve the previous build for a short while after. Timing that
+      # build would attribute its figure to this commit, so the job waits for
+      # the provenance record of this commit before it measures.
+      - name: Wait for this commit to be served
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          for attempt in $(seq 1 30); do
+            served=$(curl -fsS "${PAGE_URL}replay/bundle/provenance.json" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin).get("commit") or "")' \
+              || true)
+            if [ "$served" = "$GITHUB_SHA" ]; then
+              echo "serving $GITHUB_SHA after $attempt checks"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the site still serves ${served:-nothing} rather than $GITHUB_SHA" >&2
+          exit 1
+
+      - name: Measure the first frame
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: node scripts/demo/first_frame.mjs --url "${PAGE_URL}replay/" --out first-frame.json
+
+      - name: Upload the observation
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: replay-first-frame
+          path: first-frame.json
+          if-no-files-found: error

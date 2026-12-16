@@ -60,17 +60,40 @@ Non-goals for E1:
 
 ## 5. Success metrics
 
-Each value below is a metric marker. Nothing here has been measured, so each reads TBD, and
-`metric-marker-gate.sh` fails the v0.3.0 release if one still does. A marker is filled only
-from a recorded run, with its seed and commit.
+Each value below is a metric marker. A marker is filled only from a recorded run, with its
+seed and commit, through a record under `artifacts/measured/` that
+`tools/measure_replay.py` writes. `metric-marker-gate.sh` fails a release that still owes a
+TBD.
 
 | Metric                       | Definition                                                                                                                                              | Measured by                                                                                          | Value                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Time to first frame          | Seconds from navigation start to the first rendered view-model frame, median over repeated loads                                                        | The `BG-LOAD-1` harness on the deployed Pages build, under 4x CPU throttling                         | <!--METRIC:replay_first_frame_seconds@v0.3.0-->TBD<!--/METRIC-->          |
 | Bundle size                  | Gzipped bytes of the full-length bundle, summed over chunks, keyframes, media, and manifest                                                             | Written to the manifest by `record` at the end of the run (`BG-BUNDLE-1`)                            | <!--METRIC:replay_bundle_gz_bytes@v0.3.0-->TBD<!--/METRIC-->              |
-| Unaided task success         | Share of first-time test participants who, without help, find the current bottleneck, open the evidence behind one finding, and run one governed metric | Moderated sessions against the deployed page, script and tally committed under `artifacts/measured/` | <!--METRIC:replay_task_success_rate@v0.3.0-->TBD<!--/METRIC-->            |
+| Unaided task success         | Share of first-time test participants who, without help, find the current bottleneck, open the evidence behind one finding, and run one governed metric | Moderated sessions against the deployed page, script and tally committed under `artifacts/measured/` | <!--METRIC:replay_task_success_rate@v0.4.0-->TBD<!--/METRIC-->            |
 | In-browser query parity      | Share of exposed governed metrics where the number the browser renders equals the Python metric layer's value over the same Parquet files               | `T-QUERY-1`, extended to loop over every exposed metric                                              | <!--METRIC:replay_query_parity_rate@v0.3.0-->TBD<!--/METRIC-->            |
 | Ungrounded numeric sentences | Count of numeric sentences in the published transcript with no logged query result ID                                                                   | The E26(f) grounding checker run over the recorded transcript, as `VAL-GATE-E1-001` requires         | <!--METRIC:replay_ungrounded_numeric_sentences@v0.3.0-->TBD<!--/METRIC--> |
+
+Where each unfilled value comes from:
+
+- Time to first frame is a property of the deployed page, so it is measured where the page is
+  served. The `first-frame` job of `.github/workflows/pages.yml` runs after the deploy on the
+  first push to `main` that carries the replay site. It waits until Pages serves that commit,
+  loads `/replay/` ten times in Chromium under 4x CPU throttling, and uploads the observation
+  as the workflow artifact `replay-first-frame`. `tools/measure_replay.py first-frame --from
+  first-frame.json` turns that artifact into the committed record and refuses an observation
+  of any other URL.
+- Unaided task success arrives at v0.4.0, not v0.3.0. It needs moderated sessions with real
+  first-time participants, and open question 3 below still leaves the participant count and
+  the time limit unset. No session has been run, and a release date is no reason to run a
+  study badly or to state a share nobody observed. Work package WP-P3-22 owns the number.
+- In-browser query parity has an empty denominator today. No metric in the governed registry
+  declares an expression, no Parquet aggregate reaches the bundle, and no SQL engine is
+  vendored into the page, so there is no metric to compare. `tools/measure_replay.py
+  query-parity` names these and writes nothing.
+- Ungrounded numeric sentences are counted over the recorded transcript, and the bundle
+  records no agent turn and carries no response cassette yet. A count of zero over no
+  sentences would be a number about nothing. `tools/measure_replay.py grounding` names this
+  and writes nothing.
 
 The gate budgets behind these metrics are configuration values from the design specification, not results. They are 3 s to first frame under 4x CPU throttling (`BG-LOAD-1`), 25 MiB gzipped for an 8-hour mid-market shift (`BG-BUNDLE-1`), and 1.2 MB of first-paint payload (`BG-FIRSTPAINT-1`).
 

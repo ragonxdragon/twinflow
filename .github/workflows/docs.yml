@@ -1,30 +1,17 @@
 name: Docs
 
-# Build the mkdocs-material site and publish it to GitHub Pages.
+# Build the mkdocs-material site and the recorded shift on every pull request.
 #
-# The site is built on every pull request and published only from main. A build
-# that only ran at publish time would let a broken page reach the branch and be
-# discovered by whoever deployed next, which is the wrong person and the wrong
-# moment.
-#
-# The recorded shift is built here too and served at /demo/, from the code of the
-# commit being published. A change to a package therefore republishes the site.
+# Publishing is pages.yml, which builds the same tree from main and deploys it.
+# This workflow is the pull-request half: a build that only ran at publish time
+# would let a broken page reach the branch and be discovered by whoever merged
+# next, which is the wrong person and the wrong moment.
 #
 # --strict is not optional. Without it mkdocs prints a warning for a link that
 # resolves nowhere and exits zero, so a documentation site whose navigation is
 # broken publishes green.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "README.md"
-      - "packages/**"
-      - "scripts/demo/**"
-      - "uv.lock"
-      - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
     paths:
@@ -32,20 +19,20 @@ on:
       - "mkdocs.yml"
       - "README.md"
       - "packages/**"
+      - "profiles/**"
       - "scripts/demo/**"
       - "uv.lock"
       - ".github/workflows/docs.yml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One deployment at a time, and a newer commit wins. cancel-in-progress is
-# false for the deploy: canceling a half-finished Pages deployment leaves the
-# site serving a mix of two builds.
+# A newer push to the same pull request makes the older build moot.
 concurrency:
   group: docs-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -79,26 +66,4 @@ jobs:
         run: |
           uv sync --frozen --all-packages
           just demo-site
-
-      - name: Upload the site
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
-
-  deploy:
-    name: Publish to Pages
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0
+          uv run twinflow-replay check site/replay/bundle

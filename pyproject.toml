@@ -37,6 +37,7 @@ twinflow-storage = { workspace = true }
 twinflow-agent = { workspace = true }
 twinflow-api = { workspace = true }
 twinflow-dashboard = { workspace = true }
+twinflow-replay = { workspace = true }
 twinflow-evals = { workspace = true }
 twinflow-roadmap = { workspace = true }
 
@@ -85,6 +86,7 @@ dev = [
     "twinflow-agent",
     "twinflow-api",
     "twinflow-dashboard",
+    "twinflow-replay",
     "twinflow-evals",
     "twinflow-roadmap",
 ]
@@ -102,8 +104,10 @@ dev = [
 order = ["apps", "domain", "accuracy", "storage", "config", "kernel", "rng", "schemas"]
 # evals sits with the apps because it runs the twin to compute ground truth and
 # scores an answerer on top of it. As a domain package it could import neither
-# the twin nor anything else in its own tier.
-apps = ["api", "dashboard", "cli", "evals"]
+# the twin nor anything else in its own tier. replay sits here because nothing
+# imports it and it imports no other app: docs/design/dashboard-replay.md
+# section 2.5 has it reach the dashboard and a runner through entry points.
+apps = ["api", "dashboard", "cli", "evals", "replay"]
 domain = [
     "twin",
     "lss",

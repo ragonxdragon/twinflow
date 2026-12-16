@@ -93,9 +93,15 @@ dashboard port="8080":
     uv run python scripts/demo/serve_dashboard.py --port {{port}}
 
 # Record one shift and write it as a static site that plays in a browser, with
-# no API behind it. The docs workflow publishes this beside the documentation.
-demo-site out="site/demo":
-    uv run python scripts/demo/build_replay.py --out {{ out }}
+# no API behind it. pages.yml publishes this at /replay/ beside the
+# documentation, and site/demo sends a reader who followed an older link there.
+demo-site out="site/replay":
+    uv run python scripts/demo/build_replay.py --out {{ out }} --moved-from site/demo
+
+# NFR-5 of the E1 PRD: the replay bundle, rebuilt from a clone with no model
+# and no key. The same build as demo-site.
+demo-bundle out="site/replay":
+    just demo-site {{ out }}
 
 # Retake the README's dashboard images. Needs `just a11y` to have installed the
 # browser tier once.
@@ -267,6 +273,14 @@ kat-check:
 #   just measure-row-bytes
 measure-row-bytes seed="20260813" readings="20000":
     uv run python tools/measure_row_bytes.py --seed {{seed}} --readings {{readings}}
+
+# The E1 replay metrics of docs/prd/e1-hosted-replay-demo.md section 5. Exit 3
+# means a precondition is absent and nothing is written.
+#
+#   just measure-replay bundle-size
+#   just measure-replay first-frame --from first-frame.json
+measure-replay *args:
+    uv run python tools/measure_replay.py {{ args }}
 
 # Measure the release ritual step by step and derive its ceiling, which is what
 # VAL-GATE-RELBUD-001 reads. Every step runs: a ceiling from a subset is not the

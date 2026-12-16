@@ -82,6 +82,7 @@ name you install.
 | `twinflow-twin`      | L0                                               | L0                      | 2                        | Seconds to minutes                                                   | The physical process. As software, an AnyLogic-class discrete-event simulation |
 | `twinflow-sensors`   | L1                                               | L1                      | 0 and 1                  | Microseconds to a few milliseconds at tier 0, under 100 ms at tier 1 | Field instrumentation, and the protocol gateway in front of it                 |
 | `twinflow-storage`   | L2                                               | L3, published into L3.5 | 2                        | Seconds to minutes                                                   | Plant historian, the L2 system of record for time-series                       |
+| `twinflow-lss`       | L3                                               | L3                      | 2 and 3                  | The caller's budget                                                  | The SPC and quality analytics module of a MES                                  |
 | `twinflow-accuracy`  | L4                                               | L4                      | 3                        | The caller's budget                                                  | Answer verification in a reporting pipeline                                    |
 | `twinflow-agent`     | L4                                               | L4                      | 3                        | Minutes to hours, no interactive budget                              | Control tower and operations copilot                                           |
 | `twinflow-api`       | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                        | Under 2 s for an operator dashboard update                           | The read API behind an HMI and a BI tool                                       |
@@ -102,6 +103,13 @@ the caller's in the same sense as the cross-cutting rows above.
 `twinflow-twin` is the L0 process, because in this system the twin stands in for
 the plant. Its software runs at tier 2, beside the historian, because a process
 model needs the full site state.
+
+`twinflow-lss` is the statistics an ISA-95 quality operations activity runs:
+control charts, capability, gage studies, and hypothesis tests. It is a library
+like the four above, so it adds no budget of its own. Unlike them it sits at one
+level, L3. Every result it returns is a quality judgment about the process, not
+a fact the process emits. It runs at tier 2 under the API and at tier 3 under
+the agent.
 
 `twinflow-api` has no row of its own in section 4 of [ARCHITECTURE.md](https://github.com/ragonxdragon/twinflow/blob/main/ARCHITECTURE.md).
 It is the read path the dashboard goes through, so it takes the dashboard's

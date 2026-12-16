@@ -31,6 +31,7 @@ twinflow-kernel = { workspace = true }
 twinflow-config = { workspace = true }
 twinflow-accuracy = { workspace = true }
 twinflow-twin = { workspace = true }
+twinflow-lss = { workspace = true }
 twinflow-sensors = { workspace = true }
 twinflow-storage = { workspace = true }
 twinflow-agent = { workspace = true }
@@ -77,6 +78,7 @@ dev = [
     "twinflow-config",
     "twinflow-accuracy",
     "twinflow-twin",
+    "twinflow-lss",
     "twinflow-sensors",
     "twinflow-storage",
     "twinflow-agent",

@@ -1,0 +1,46 @@
+{
+  "ci_level": 0.95,
+  "ci_method": "modified_large_sample",
+  "coverage": {
+    "interaction": 98,
+    "operator": 93,
+    "part": 95,
+    "repeatability": 93
+  },
+  "design": {
+    "mean": 50.0,
+    "operators": 3,
+    "parts": 10,
+    "replicates": 3
+  },
+  "gate": "VAL-GATE-SIM-001",
+  "injected_sd": {
+    "interaction": 0.3,
+    "operator": 0.5,
+    "part": 2.0,
+    "repeatability": 0.4
+  },
+  "mean_estimate": {
+    "interaction": 0.0873578,
+    "operator": 0.233481,
+    "part": 4.06321,
+    "repeatability": 0.155498
+  },
+  "noise_floor_sd": {
+    "interaction": 0.043102,
+    "operator": 0.239955,
+    "part": 2.01605,
+    "repeatability": 0.0312192
+  },
+  "null_model_coverage": {
+    "interaction": 0,
+    "operator": 0,
+    "part": 0,
+    "repeatability": 0
+  },
+  "seeds": [
+    0,
+    99
+  ],
+  "threshold": 91
+}

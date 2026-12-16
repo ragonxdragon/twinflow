@@ -1,0 +1,102 @@
+"""The Lean Six Sigma toolkit as code.
+
+Statistical process control with Western Electric and Nelson rules, process
+capability, crossed Gage R and R, and hypothesis testing with an assumption
+checker, each validated against a published reference (see the gates named in
+each module's docstring). Rule violations, capability shortfalls, and gage
+failures become uniform ``Finding`` records, the stream the agent tools read.
+
+The modules are the API; this package re-exports the names a caller reaches
+for first.
+"""
+
+from __future__ import annotations
+
+from twinflow.lss.capability import (
+    CapabilityConfig,
+    CapabilityResult,
+    SpecLimits,
+    capability,
+    capability_indices,
+    dpmo,
+    sigma_level,
+)
+from twinflow.lss.core import least_squares, polynomial_fit, summarize
+from twinflow.lss.findings import (
+    EvidenceWindow,
+    Finding,
+    FindingKind,
+    FindingSeverity,
+    SubjectRef,
+    capability_findings,
+    gage_rr_findings,
+    sort_findings,
+    violation_findings,
+)
+from twinflow.lss.hypothesis import (
+    HypothesisConfig,
+    TestResult,
+    adjust,
+    check_assumptions,
+    compare,
+    compare_many,
+    equivalence,
+    one_way_anova,
+)
+from twinflow.lss.msa import GageRRResult, GageStudy, MsaConfig, gage_rr
+from twinflow.lss.spc import (
+    CONSTANTS,
+    RULE_SETS,
+    ChartFit,
+    ChartSpec,
+    ControlChart,
+    LimitPolicy,
+    Violation,
+    select_chart,
+)
+
+#: Read by tool.hatch.version, so this is the only place the version is written.
+__version__ = "0.1.0"
+
+__all__ = [
+    "CONSTANTS",
+    "CapabilityConfig",
+    "CapabilityResult",
+    "ChartFit",
+    "ChartSpec",
+    "ControlChart",
+    "EvidenceWindow",
+    "Finding",
+    "FindingKind",
+    "FindingSeverity",
+    "GageRRResult",
+    "GageStudy",
+    "HypothesisConfig",
+    "LimitPolicy",
+    "MsaConfig",
+    "RULE_SETS",
+    "SpecLimits",
+    "SubjectRef",
+    "TestResult",
+    "Violation",
+    "__version__",
+    "adjust",
+    "capability",
+    "capability_findings",
+    "capability_indices",
+    "check_assumptions",
+    "compare",
+    "compare_many",
+    "dpmo",
+    "equivalence",
+    "gage_rr",
+    "gage_rr_findings",
+    "least_squares",
+    "one_way_anova",
+    "polynomial_fit",
+    "select_chart",
+    "sigma_level",
+    "sort_findings",
+    "summarize",
+    "violation_findings",
+]

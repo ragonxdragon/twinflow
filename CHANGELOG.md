@@ -18,6 +18,9 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- arm the statistical validation gates
+- validate the statistics against published references
+- add the statistical core package
 - reach a hosted model through the structured-output seam
 - count tokens and cost per answered question
 - verify an answer by executing it
@@ -34,6 +37,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- narrow the types ty reports and align the markdown tables
 - keep hidden directories out of the test index
 
 ### Security

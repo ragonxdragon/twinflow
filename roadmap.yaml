@@ -1088,7 +1088,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.3.0
-    status: in_progress
+    status: done
   # ADR-0002 refuses Pydantic AI on its license tree, so the hosted half of
   # ARCH-5 is written here rather than acquired. WP-P1-07 ships the seam and
   # the local model behind it; this is the provider switch D9 asks for.

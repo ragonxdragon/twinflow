@@ -1,0 +1,28 @@
+{
+  "browser": "chromium 149.0.7827.55",
+  "ci_run_url": "https://github.com/ragonxdragon/twinflow/actions/runs/49844423751",
+  "commit": "8b97e180585dc53bf854f44bd9585f02b4caefb7",
+  "log_hash": "9a838d4158008dd17b7fbe274ad4bd59c92f3542cdbbfa822a390f6c3bcec207",
+  "measured_at": "2026-12-16T16:20:54.564Z",
+  "method": "median over fresh-context loads of the deployed Pages build in Chromium under 4x CPU throttling, from navigation start to the page's tf-first-frame mark (scripts/demo/first_frame.mjs in the first-frame job of pages.yml, BG-LOAD-1)",
+  "metric": "replay_first_frame_seconds",
+  "run_id": "inbound-line-01-20260813",
+  "samples_seconds": [
+    0.6707999999999884,
+    0.18420000000001163,
+    0.17730000000001747,
+    0.183,
+    0.17279999999998835,
+    0.21979999999998837,
+    0.1835,
+    0.17419999999998254,
+    0.17239999999999417,
+    0.17410000000000583
+  ],
+  "seed": 20260813,
+  "spread_seconds": 0.49839999999999424,
+  "tool": "tools/measure_replay.py",
+  "unit": "second",
+  "url": "https://ragonxdragon.github.io/twinflow/replay/",
+  "value": 0.18
+}

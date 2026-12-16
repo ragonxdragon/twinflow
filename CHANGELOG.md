@@ -26,6 +26,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- expect only the dependencies this platform installs
+
 ### Security
 
 ## [0.2.0] - 2026-12-16

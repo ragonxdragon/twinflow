@@ -23,6 +23,8 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from packaging.markers import Marker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: Distributions belonging to the SBOM generator. Their presence means the
@@ -83,14 +85,28 @@ def runtime_closure() -> set[str]:
         raise GateError(
             f"`uv export` failed, so there is nothing to compare against:\n{result.stderr}"
         )
+    return shipped_names(result.stdout)
+
+
+def shipped_names(export_text: str, environment: dict[str, str] | None = None) -> set[str]:
+    """The distributions an export installs on this platform.
+
+    The export is platform-neutral: `colorama ; sys_platform == 'win32'` is in
+    it everywhere, while the SBOM is taken from one installed environment. A
+    requirement whose marker does not hold here is not installed here, so it
+    is not expected in this platform's SBOM.
+    """
     names: set[str] = set()
-    for raw in result.stdout.splitlines():
+    for raw in export_text.splitlines():
         line = raw.strip()
         if not line or line.startswith(("#", "-")):
             continue
+        requirement, _, marker = line.partition(";")
+        if marker.strip() and not Marker(marker.strip()).evaluate(environment):
+            continue
         for separator in ("==", " @ ", ">=", "~="):
-            if separator in line:
-                names.add(normalize(line.split(separator, 1)[0]))
+            if separator in requirement:
+                names.add(normalize(requirement.split(separator, 1)[0]))
                 break
     return names
 

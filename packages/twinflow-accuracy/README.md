@@ -64,9 +64,9 @@ message carrying the error, the failing SQL, the schema snippet, and the metric
 definition. It stops after two retries by default.
 
 ```python
-from twinflow.accuracy import PlausibilityBand, RepairLoop, retry_resolution_rate
+from twinflow.accuracy import ResultPlausibilityBand, RepairLoop, retry_resolution_rate
 
-loop = RepairLoop(bands={"fill_rate": PlausibilityBand.from_domain(0, 1)})
+loop = RepairLoop(bands={"fill_rate": ResultPlausibilityBand.from_domain(0, 1)})
 outcome = loop.run(generate_query, sandbox, max_retries=2)
 outcome.status  # verified, resolved_after_retry, special_cause, or exhausted
 

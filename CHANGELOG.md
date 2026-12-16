@@ -30,6 +30,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- name the query result band ResultPlausibilityBand
 - type the accuracy stack cleanly under ty
 
 ### Deprecated

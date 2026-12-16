@@ -16,13 +16,13 @@ import pytest
 from twinflow.accuracy import (
     DEFAULT_REPAIR_RETRIES,
     FailureClass,
-    PlausibilityBand,
     Query,
     QueryPermissionDenied,
     QuerySchemaViolation,
     QueryTimeout,
     RepairLoop,
     RepairMessage,
+    ResultPlausibilityBand,
     VerificationStatus,
     retry_resolution_rate,
 )
@@ -67,7 +67,7 @@ class ScriptedGenerator:
         return Query(sql, (self.metric,), ("orders",))
 
 
-FILL = {"fill_rate": PlausibilityBand.from_domain(0, 1)}
+FILL = {"fill_rate": ResultPlausibilityBand.from_domain(0, 1)}
 
 
 def run(gen, executor, *, bands=FILL, retries=DEFAULT_REPAIR_RETRIES, context=None):
@@ -182,8 +182,8 @@ def test_a_metric_with_no_band_is_never_implausible():
 
 
 def test_a_history_band_is_inert_below_the_minimum_and_widened_above_it():
-    assert PlausibilityBand.from_history(range(199), min_points=200) is None
-    band = PlausibilityBand.from_history(range(1, 101), widen_factor="1.5", min_points=100)
+    assert ResultPlausibilityBand.from_history(range(199), min_points=200) is None
+    band = ResultPlausibilityBand.from_history(range(1, 101), widen_factor="1.5", min_points=100)
     assert band is not None and band.source == "history"
     # p1 = 1, p99 = 99, midpoint 50, half-width 49 widened to 73.5.
     assert (band.low, band.high) == (Decimal("-23.5"), Decimal("123.5"))
@@ -192,7 +192,7 @@ def test_a_history_band_is_inert_below_the_minimum_and_widened_above_it():
 
 def test_a_band_never_narrows_its_history():
     with pytest.raises(ValueError, match="at least 1"):
-        PlausibilityBand.from_history(range(300), widen_factor="0.9")
+        ResultPlausibilityBand.from_history(range(300), widen_factor="0.9")
 
 
 # --------------------------------------------------------------------------

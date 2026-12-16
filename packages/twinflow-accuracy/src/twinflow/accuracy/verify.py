@@ -122,7 +122,7 @@ class Query:
 
 
 @dataclass(frozen=True, slots=True)
-class PlausibilityBand:
+class ResultPlausibilityBand:
     """The closed range a metric's value may fall in, and where it came from."""
 
     low: Decimal | None
@@ -141,7 +141,7 @@ class PlausibilityBand:
     @classmethod
     def from_domain(
         cls, minimum: Decimal | int | str | None, maximum: Decimal | int | str | None
-    ) -> PlausibilityBand:
+    ) -> ResultPlausibilityBand:
         """The metric's declared domain, used as is."""
         return cls(
             None if minimum is None else Decimal(str(minimum)),
@@ -156,7 +156,7 @@ class PlausibilityBand:
         *,
         widen_factor: Decimal | float | str = Decimal("1.5"),
         min_points: int = 200,
-    ) -> PlausibilityBand | None:
+    ) -> ResultPlausibilityBand | None:
         """p1 to p99 of the history, widened about the midpoint, or None.
 
         None below `min_points`: with too little history the band is inert, as
@@ -305,7 +305,7 @@ class RepairLoop:
     def __init__(
         self,
         *,
-        bands: Mapping[str, PlausibilityBand] | None = None,
+        bands: Mapping[str, ResultPlausibilityBand] | None = None,
         context: RepairContext | None = None,
     ) -> None:
         self._bands = dict(bands or {})

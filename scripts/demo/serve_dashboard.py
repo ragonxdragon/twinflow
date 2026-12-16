@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Record one shift and open it in the dashboard.
+
+    just dashboard
+    uv run python scripts/demo/serve_dashboard.py
+
+The run is the one the scripted demo asserts on: the same beats build it, from
+the same profile at the same seed, so the log hash on the page is the hash
+`just demo` prints. It is served the way the garage tier serves it, by two
+processes' worth of surface on two ports, with the browser reading the REST API
+across origins.
+"""
+
+from __future__ import annotations
+
+import argparse
+import threading
+
+import uvicorn
+from ten_minute_demo import (
+    EPOCH,
+    Stage,
+    beat_config,
+    beat_determinism,
+    beat_namespace,
+    beat_sensors,
+    beat_sparkplug,
+    beat_storage,
+    beat_twin,
+)
+
+from twinflow.api import create_api
+from twinflow.dashboard import DashboardConfig, create_app
+
+#: The beats that produce a recorded run, in the order the demo performs them.
+RECORDING_BEATS = (
+    beat_config,
+    beat_namespace,
+    beat_twin,
+    beat_determinism,
+    beat_sensors,
+    beat_sparkplug,
+    beat_storage,
+)
+
+#: Faster than the package defaults, because a shift is eight simulated hours
+#: and 60x would play it for eight minutes.
+SPEED_PRESETS = (0.0, 1.0, 60.0, 300.0, 600.0, 1800.0)
+DEFAULT_SPEED = 600.0
+
+
+def record() -> Stage:
+    stage = Stage()
+    for beat in RECORDING_BEATS:
+        beat(stage)
+    return stage
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Record one shift and open it in the dashboard.")
+    parser.add_argument("--port", type=int, default=8080, help="the dashboard's port")
+    parser.add_argument("--api-port", type=int, default=8000, help="the REST API's port")
+    args = parser.parse_args(argv)
+
+    stage = record()
+    historian, clock = stage.historian, stage.clock
+    if historian is None or clock is None:
+        raise RuntimeError("the recording beats finished without a historian and a clock")
+
+    api = create_api(
+        runs={stage.run_id: historian},
+        clock=clock,
+        browser_origins=tuple(f"http://{host}:{args.port}" for host in ("127.0.0.1", "localhost")),
+    )
+    config = DashboardConfig(
+        port=args.port,
+        api_base_url=f"http://127.0.0.1:{args.api_port}",
+        run_id=stage.run_id,
+        epoch=EPOCH,
+        tick_hz=clock.tick_hz,
+        speed_presets=SPEED_PRESETS,
+        default_speed=DEFAULT_SPEED,
+    )
+    threading.Thread(
+        target=uvicorn.Server(
+            uvicorn.Config(api, host="127.0.0.1", port=args.api_port, log_level="warning")
+        ).run,
+        daemon=True,
+    ).start()
+
+    print(f"{len(historian)} events recorded, log hash {historian.hash()}")
+    print(f"dashboard: http://127.0.0.1:{args.port}   (Ctrl+C stops it)", flush=True)
+    uvicorn.run(
+        create_app(config, clock=lambda: int(clock.now())),
+        host="127.0.0.1",
+        port=args.port,
+        log_level="warning",
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

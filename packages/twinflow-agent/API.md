@@ -74,8 +74,9 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | ----------------------------- | -------- | -------------------------------------------------------------------------------- |
 | `get_findings`                | function | One page of the findings stream, filtered and in a total order                   |
 | `FindingsQuery`               | model    | Its args: window, type, severity_min, subsystem, limit, cursor                   |
-| `FindingsPage`                | model    | Its result: the page, the matching total, and the next cursor                    |
-| `FindingDigest`               | model    | One row of a page, with evidence refs and the suggested next tool                |
+| `FindingsPage`                | model    | Its result: the page, the next cursor, and counts over every match               |
+| `SubjectCount`                | model    | How many matching findings one subject has                                       |
+| `FindingDigest`               | model    | One row of a page: the rule, the cases, evidence refs, the suggested next tool   |
 | `EvidenceRef`                 | model    | A pointer to a query result, a chart, or a fit                                   |
 | `explain_finding`             | function | The rule, evidence, chart state, SOP clause, and prior art for one finding       |
 | `FindingRef`                  | model    | Its args: one finding id                                                         |
@@ -116,6 +117,7 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `RUN_WHATIF_SPEC`             | constant | The `ToolSpec` of `run_whatif`, L1 with sim budget `per_whatif`                  |
 | `WHATIF_KPI_TABLE`            | constant | Each what-if KPI and the requirement that produces it, None when the sim does    |
 | `SEVERITY_ORDER`              | constant | The finding/v1 severity levels, lowest first                                     |
+| `TOP_SUBJECTS`                | constant | How many subjects a findings page counts by name                                 |
 | `INCIDENT_MEMORY_REQUIREMENT` | constant | `"E27"`                                                                          |
 | `SURROGATE_REQUIREMENT`       | constant | `"E28"`                                                                          |
 

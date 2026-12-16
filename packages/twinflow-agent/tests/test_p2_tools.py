@@ -28,6 +28,7 @@ from twinflow.agent.tools import (
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
     RUN_WHATIF,
+    TOP_SUBJECTS,
     WHATIF_KPI_TABLE,
     ArtifactSink,
     CapabilityEngine,
@@ -221,6 +222,74 @@ def test_get_findings_carries_evidence_refs_and_the_suggested_next_tool():
         ("fit", "fit-1"),
     ]
     assert [t.tool for t in row.suggested_next_tool] == ["run_gage_rr"]
+
+
+def _at(finding_id: str, station: str, level: str) -> dict[str, Any]:
+    record = finding(finding_id, level=level)
+    record["subject"] = {"type": "station_id", "value": station}
+    return record
+
+
+def test_get_findings_counts_every_match_and_not_the_page():
+    """A count the tool does not return is a count the answer may not state, and
+    a count of the page would be wrong the moment there is a second one."""
+    records = [
+        _at("000000000000000a", "putaway-01", "MEDIUM"),
+        _at("000000000000000b", "inbound-line-01", "MEDIUM"),
+        _at("000000000000000c", "inbound-line-01", "LOW"),
+    ]
+    page = get_findings(query(limit=1), source=FakeFindings(records))
+
+    assert len(page.findings) == 1
+    assert page.counts_by_severity == {"MEDIUM": 2, "LOW": 1}
+    assert list(page.counts_by_severity) == ["MEDIUM", "LOW"]
+    assert [(s.subject.value, s.findings) for s in page.top_subjects] == [
+        ("inbound-line-01", 2),
+        ("putaway-01", 1),
+    ]
+    assert page.distinct_subjects == 2
+
+
+def test_get_findings_counts_only_what_the_filter_keeps():
+    page = get_findings(query(severity_min="HIGH"), source=FakeFindings(RECORDS))
+    assert page.counts_by_severity == {"CRITICAL": 1, "HIGH": 3}
+
+
+def test_get_findings_bounds_the_subjects_it_lists_and_says_how_many_there_are():
+    records = [_at(f"{n:016x}", f"station-{n:02d}", "LOW") for n in range(TOP_SUBJECTS + 2)]
+    page = get_findings(query(), source=FakeFindings(list(reversed(records))))
+    assert [s.subject.value for s in page.top_subjects] == [
+        f"station-{n:02d}" for n in range(TOP_SUBJECTS)
+    ]
+    assert page.distinct_subjects == TOP_SUBJECTS + 2
+
+
+def test_a_findings_page_whose_counts_miss_its_total_is_refused():
+    page = get_findings(query(), source=FakeFindings(RECORDS))
+    with pytest.raises(ValidationError, match="severity counts"):
+        FindingsPage.model_validate({**page.model_dump(), "counts_by_severity": {"LOW": 1}})
+
+
+def test_a_digest_names_the_rule_and_the_cases_behind_the_finding():
+    evidence = {
+        "kind": "spc_violation",
+        "rule_id": "we.4",
+        "rule_statement": "eight points in a row on one side of the center line",
+        "direction": "up",
+        "case_ids": ["PLT-0007", "PLT-0008"],
+    }
+    source = FakeFindings([finding("000000000000000a", evidence=evidence)])
+    row = get_findings(query(), source=source).findings[0]
+    assert row.rule_id == "we.4"
+    assert row.rule_statement == evidence["rule_statement"]
+    assert row.direction == "up"
+    assert row.case_ids == ("PLT-0007", "PLT-0008")
+
+
+def test_a_digest_of_a_finding_no_rule_raised_leaves_the_rule_absent():
+    page = get_findings(query(type="CAPABILITY_SHORTFALL"), source=FakeFindings(RECORDS))
+    row = page.findings[0]
+    assert (row.rule_id, row.rule_statement, row.direction, row.case_ids) == (None, None, None, ())
 
 
 def test_get_findings_refuses_a_cursor_from_another_query():

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 import twinflow.agent.__main__ as main_module
 from twinflow.agent import (
+    QUERY_METRIC_SPEC,
     AbstainReason,
     Answer,
     AnswerPipeline,
@@ -599,3 +600,56 @@ def test_a_plan_has_to_state_its_steps(registry):
     assert "steps" in model.model_json_schema()["required"]
     with pytest.raises(ValidationError):
         model.model_validate({"data_needed": ["anything"]})
+
+
+def test_a_plan_can_only_name_a_metric_the_registry_declares(registry):
+    """With the name a free string, a small model wrote invented ids until its
+    token limit. Constrained decoding can only emit what the schema lists."""
+    model = plan_model(registry)
+
+    def steps(metric: str) -> dict[str, Any]:
+        return {
+            "steps": [{"tool": "query_metric", "args": {"metric": metric, "time_window": WINDOW}}]
+        }
+
+    assert model.model_validate(steps("twin.throughput.units_per_hour"))
+    with pytest.raises(ValidationError):
+        model.model_validate(steps("twin.throughput.units_per_hour_at_the_second_portal"))
+
+
+def test_a_registry_with_no_declared_metrics_leaves_the_name_open():
+    registry = ToolRegistry()
+    registry.register(QUERY_METRIC_SPEC, lambda args: None)
+    step = {"tool": "query_metric", "args": {"metric": "a.b.c", "time_window": WINDOW}}
+    assert plan_model(registry).model_validate({"steps": [step]})
+
+
+def test_the_planner_is_told_what_a_finding_does_not_say(registry):
+    """A small model read the station with the most findings as the bottleneck,
+    and grounding let it through because the count was real."""
+    adapter = ScriptedAdapter([plan(findings_step()), draft("The run raised 4 findings.")])
+    AnswerPipeline(registry=registry, adapter=adapter)(QUESTION)
+    assert "It does not say what limits throughput." in adapter.prompts[0]
+
+
+def test_the_composer_is_told_what_a_case_is(registry):
+    """The result lists `case_ids` and the question says pallets. A small model
+    declined the question with the ids in front of it."""
+    adapter = ScriptedAdapter([plan(findings_step()), draft("The run raised 4 findings.")])
+    run_facts = RUN.model_copy(update={"case_noun": "pallet"})
+    AnswerPipeline(registry=registry, adapter=adapter, run=run_facts)(QUESTION)
+    assert "Each case id in a result names one pallet." in adapter.prompts[-1]
+
+
+def test_a_read_planned_twice_runs_once(registry):
+    other = findings_step(severity_min="HIGH")
+    steps = plan(findings_step(), findings_step(), other, findings_step())
+    answer = pipeline(registry, [steps, draft("The run raised 4 findings.")])(QUESTION)
+    assert len(answer.tool_calls) == 2
+
+
+def test_a_step_with_a_side_effect_is_never_dropped_as_a_repeat(write_registry):
+    step = {"tool": "apply_change", "args": {"decision_id": "d-1", "alternative_id": "a-2"}}
+    script: Script = [plan(step, step), draft("Alternative a-2 is applied.")]
+    pipeline(write_registry, script, tier=AutonomyTier.L3)("Apply alternative a-2.")
+    assert len(write_registry.applied) == 2

@@ -125,6 +125,27 @@ An id is the entry's position and a digest of what was called, so the same
 calls in the same order get the same ids on every run. A call that fails is
 recorded, so the transcript shows it, and contributes no number and no citation.
 
+## What a question cost
+
+`CostMeter` counts the tokens of every model call one question makes and prices
+them from `configs/model_prices.yaml`, a versioned price book in which every
+vendor price names the day it was quoted and the page it was read from.
+
+```python
+from twinflow.agent import CostMeter, PriceBook, TokenUsage, cost_per_answered_question
+
+book = PriceBook.load("configs/model_prices.yaml")
+meter = CostMeter(book, question_id="q-0042")
+meter.record_model_call("claude-sonnet-5-5", TokenUsage(input_tokens=1200, output_tokens=300))
+cost = meter.close(answered=True)
+per_answer = cost_per_answered_question([cost])
+```
+
+Every figure is `usd_modeled`: what the quoted tariff says, never an invoice. A
+model the book does not list is refused rather than priced at a default, and a
+question that ended without an answer still counts toward the cost of the ones
+that got one.
+
 ## Determinism
 
 Nothing here reads a wall clock, draws a random number, or mints a uuid. The

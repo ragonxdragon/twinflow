@@ -1044,7 +1044,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-10
     title: "Write the migration story and the compatibility table"
     phase: P2

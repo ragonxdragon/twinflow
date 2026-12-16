@@ -15,6 +15,8 @@ Two modules, one each for the two halves:
                      on the standard library alone (D10, ADR-0002)
     trace.py         the execution trace: every tool call and query with a
                      deterministic result id, and the ledger an answer cites
+    cost.py          tokens and modeled cost per answered question, priced from
+                     the versioned price book in configs/model_prices.yaml
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -40,6 +42,19 @@ from twinflow.agent.autonomy import (
     ElevationRequested,
     SimClockPort,
     TierRefused,
+)
+from twinflow.agent.cost import (
+    DEFAULT_PRICE_BOOK,
+    CostMeter,
+    CostRecord,
+    PriceBasis,
+    PriceBook,
+    PriceBookError,
+    PriceEntry,
+    PriceUnknown,
+    QuestionCost,
+    TokenUsage,
+    cost_per_answered_question,
 )
 from twinflow.agent.local_model import (
     DEFAULT_OLLAMA_BASE_URL,
@@ -96,8 +111,11 @@ __all__ = [
     "ChangeAttribution",
     "ConstraintNotHonored",
     "CostClass",
+    "CostMeter",
+    "CostRecord",
     "DEFAULT_OLLAMA_BASE_URL",
     "DEFAULT_OLLAMA_MODEL",
+    "DEFAULT_PRICE_BOOK",
     "ELEVATION_DECIDED",
     "ELEVATION_EXPIRED",
     "ELEVATION_REQUESTED",
@@ -114,14 +132,21 @@ __all__ = [
     "OllamaError",
     "OllamaStructuredOutput",
     "OllamaUnavailable",
+    "PriceBasis",
+    "PriceBook",
+    "PriceBookError",
+    "PriceEntry",
+    "PriceUnknown",
     "PydanticStructuredOutput",
     "QUERY_METRIC",
     "QUERY_METRIC_SPEC",
+    "QuestionCost",
     "SideEffect",
     "SimClockPort",
     "StructuredOutputAdapter",
     "TierRefused",
     "TimeWindow",
+    "TokenUsage",
     "ToolCall",
     "ToolError",
     "ToolRegistry",
@@ -135,6 +160,7 @@ __all__ = [
     "UrllibJsonTransport",
     "__version__",
     "build_default_registry",
+    "cost_per_answered_question",
     "query_metric",
     "result_id_for",
 ]

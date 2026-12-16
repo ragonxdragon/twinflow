@@ -121,3 +121,15 @@ def test_the_clock_starts_at_the_latest_arrival_rather_than_at_zero(
     )
 
     assert int(_clock_for(runs, DEFAULT_TICK_HZ).now()) == latest
+
+
+def test_the_browser_origins_arrive_as_a_comma_separated_list(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TWINFLOW_BROWSER_ORIGINS", "http://127.0.0.1:8080, http://localhost:8080")
+
+    args = build_parser().parse_args([])
+
+    assert args.browser_origins == ("http://127.0.0.1:8080", "http://localhost:8080")
+
+
+def test_no_browser_origin_is_allowed_by_default():
+    assert build_parser().parse_args([]).browser_origins == ()

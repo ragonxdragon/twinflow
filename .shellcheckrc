@@ -1,5 +1,4 @@
 # ShellCheck config for scripts/*.sh, scripts/checks/*.sh, and the git hooks.
-severity=warning
 
 # Follow `source` / `.` into sibling files where the path resolves.
 external-sources=true

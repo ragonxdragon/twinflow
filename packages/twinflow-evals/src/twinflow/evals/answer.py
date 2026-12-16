@@ -95,7 +95,8 @@ class EvalAnswer(BaseModel):
 class Answerer(Protocol):
     """Anything that answers an eval question. The agent is one."""
 
-    def answer(self, question: EvalQuestion) -> EvalAnswer: ...
+    def answer(self, question: EvalQuestion) -> EvalAnswer:
+        """Return the answer, or an abstention, for `question`."""
 
 
 class StructuredOutputLike(Protocol):
@@ -107,7 +108,8 @@ class StructuredOutputLike(Protocol):
         emit: Callable[[str | None], object],
         *,
         max_retries: int,
-    ) -> ModelT: ...
+    ) -> ModelT:
+        """Return a validated instance of `model`, retrying on validation errors."""
 
 
 PROMPT_PREAMBLE = (

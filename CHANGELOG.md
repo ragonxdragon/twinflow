@@ -23,6 +23,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- give the answerer protocols docstring bodies
 - give each producer port method a docstring body
 
 ### Deprecated

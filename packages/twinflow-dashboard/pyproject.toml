@@ -30,6 +30,12 @@ dynamic = ["version"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 
+# docs/design/dashboard-replay.md section 2.5: viewer assets are exchanged
+# through this group rather than an import, so `twinflow-replay publish` finds
+# the page without depending on this package.
+[project.entry-points."twinflow.viewer_assets"]
+dashboard = "twinflow.dashboard:viewer_asset_root"
+
 [build-system]
 # 1.27 is where hatchling accepts the PEP 639 license fields above.
 requires = ["hatchling>=1.27"]

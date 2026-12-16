@@ -1,0 +1,115 @@
+# The governed metrics of the micro-fulfillment receiving and putaway line.
+#
+# Every id here names a number `twinflow.twin.window_metrics` defines over one
+# window of a run (docs/design/twin-core.md sections 3.4, 5.4, and 5.5), or a
+# figure the run records whole. `twinflow.evals.recorded` reads them off a
+# recorded run for the agent's `query_metric`; the registry is what decides
+# which ids exist, their units, and what they may be sliced by.
+#
+# The first and the WIP entry carry the ids profiles/starter_dc.metrics.yaml
+# declares, with the same meaning. The others are new ids for quantities that
+# file does not name. OEE and takt are declared because the twin defines them;
+# the run declares no ideal cycle time and no demand, so a query for either is
+# refused with the twin's own reason rather than answered.
+
+schema_version: "1.0"
+
+metrics:
+  - id: twin.throughput.units_per_hour
+    title: Units put away per hour
+    unit: 1/hour
+    grain: [facility, station, shift]
+    direction: higher_is_better
+    precision: 2
+    owner: twinflow-twin
+    since: "0.1.0"
+    expression: null
+    status: active
+
+  - id: twin.throughput.units_put_away
+    title: Units put away
+    unit: "1"
+    grain: [facility, station, shift]
+    direction: higher_is_better
+    precision: 0
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.flow.flow_time_seconds
+    title: Flow time from pallet creation to putaway
+    unit: second
+    grain: [facility]
+    direction: lower_is_better
+    precision: 1
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.flow.work_in_process
+    title: Work in process, time-weighted mean units
+    unit: "1"
+    grain: [facility, zone]
+    direction: target_is_best
+    precision: 2
+    owner: twinflow-twin
+    since: "0.1.0"
+    expression: null
+    status: active
+
+  - id: twin.station.processing_time_seconds
+    title: Mean processing time per pallet
+    unit: second
+    grain: [station]
+    direction: lower_is_better
+    precision: 1
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.station.utilization
+    title: Station utilization, share of the window running
+    unit: ratio
+    grain: [station]
+    direction: target_is_best
+    precision: 4
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.station.oee
+    title: Overall equipment effectiveness
+    unit: ratio
+    grain: [station]
+    direction: higher_is_better
+    precision: 4
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.staging.max_pallets
+    title: Most pallets held in the staging buffer at once
+    unit: "1"
+    grain: [facility]
+    direction: lower_is_better
+    precision: 0
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active
+
+  - id: twin.flow.takt_seconds
+    title: Takt time
+    unit: second
+    grain: [facility, shift]
+    direction: target_is_best
+    precision: 1
+    owner: twinflow-twin
+    since: "0.3.0"
+    expression: null
+    status: active

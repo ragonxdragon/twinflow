@@ -4,6 +4,12 @@
     twinflow-evals manifest
     twinflow-evals run --answerer MODULE:FACTORY [--transport live|record] [--cassette PATH]
     twinflow-evals run --cassette PATH            (replay)
+    twinflow-evals ask --variant VARIANT [--seed SEED] [--model local|hosted] QUESTION
+
+`ask` asks the agent one question about one run of the suite's line: the
+arrival-rate variant and the seed name the run, exactly as a case's `run`
+names it. It prints the agent's `Answer` as JSON on stdout. An answer exits 0,
+an abstention exits 5, and a model that cannot be reached exits 4.
 
 `run` with no answerer and no cassette exits 2 and writes nothing. The four
 metrics are measurements of an answerer, so a run with none has nothing to
@@ -48,6 +54,8 @@ POLICY = Path("configs/abstention_policy.json")
 ANSWERER_ENV = "TWINFLOW_EVAL_ANSWERER"
 
 EXIT_NO_ANSWERER = 2
+EXIT_MODEL_UNAVAILABLE = 4
+EXIT_ABSTAINED = 5
 
 NO_ANSWERER = (
     "no answerer configured. The eval metrics measure an answerer, so there is nothing "
@@ -220,6 +228,26 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ask(args: argparse.Namespace) -> int:
+    # Imported here so `generate`, `manifest`, and `run` load no agent.
+    from twinflow.evals.agent_answerer import ask_recorded_run
+
+    root = Path(args.root)
+    seed = args.seed if args.seed is not None else SuiteSpec.load(root / args.spec).seeds[0]
+    status, text = ask_recorded_run(
+        root,
+        variant=args.variant,
+        seed=seed,
+        question=args.question,
+        model=args.model,
+        model_name=args.model_name,
+        ollama_url=args.ollama_url,
+        artifacts_dir=args.artifacts,
+    )
+    (sys.stdout if status in (0, EXIT_ABSTAINED) else sys.stderr).write(text + "\n")
+    return status
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="twinflow-evals", description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default=".", help="the repository root (default: .)")
@@ -256,6 +284,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="where the fitted abstention policy is written; empty to skip",
     )
     run.set_defaults(func=_cmd_run)
+
+    ask = commands.add_parser("ask", help="ask the agent one question about one recorded run")
+    ask.add_argument("question")
+    ask.add_argument("--spec", default=str(SPEC))
+    ask.add_argument("--variant", required=True, help="the arrival-rate variant of the suite spec")
+    ask.add_argument("--seed", type=int, help="the run's seed (default: the spec's first)")
+    ask.add_argument("--model", default="local", choices=["local", "hosted"])
+    ask.add_argument("--model-name", help="llama3.1 for local by default")
+    ask.add_argument("--ollama-url", help="http://localhost:11434 by default")
+    ask.add_argument("--artifacts", help="where reports are written (default: a temp dir)")
+    ask.set_defaults(func=_cmd_ask)
     return parser
 
 

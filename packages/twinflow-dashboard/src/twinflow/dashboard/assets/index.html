@@ -937,6 +937,10 @@
         other: 6,
       };
 
+      /* The User Timing mark the page sets when a loaded run's first frame is
+         drawn. The first-frame harness of BG-LOAD-1 reads it by this name. */
+      TF.FIRST_FRAME_MARK = "tf-first-frame";
+
       TF.commandCounter = 0;
 
       /* c-%04d from a per-session counter, per section 4.2. Idempotent on retry
@@ -1516,6 +1520,10 @@
         var scrub = doc.getElementById("tf-scrub");
         scrub.max = String(Math.round(TF.run.end / TF.run.tickHz));
         TF.seek(doc, 0);
+        /* BG-LOAD-1 times the page to this mark: the run's first frame is drawn. */
+        if (typeof performance !== "undefined" && performance.mark) {
+          performance.mark(TF.FIRST_FRAME_MARK);
+        }
       };
 
       TF.start = function (doc, fetchImpl) {

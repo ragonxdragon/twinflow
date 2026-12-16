@@ -16,9 +16,11 @@ crossing a package boundary, which today is `query_metric` alone. The findings,
 capability, and what-if tools read producers in twinflow-lss and a scenario
 runner that this package may not import, so they stay unregistered here and a
 question that needs one abstains with `tool_unavailable`, naming the producer
-that is missing. The local model path (`--model local`, the default) needs the
-Ollama daemon and the named model pulled; the hosted path needs
-$TWINFLOW_LLM_API_KEY. Neither is reached by the tests.
+that is missing. `twinflow-evals ask`, in the apps layer, asks the same
+pipeline about a recorded run with every producer wired. The local model path
+(`--model local`, the default) needs the Ollama daemon and the named model
+pulled; the hosted path needs $TWINFLOW_LLM_API_KEY. Neither is reached by the
+tests.
 
 The output is JSON on stdout and nothing else, so a shell, a test, or a later
 MCP bridge reads the same bytes. An argument that fails validation exits 2 with

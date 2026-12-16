@@ -161,9 +161,11 @@ python -m twinflow.agent ask "..." --model hosted   # reads TWINFLOW_LLM_API_KEY
 An answer exits 0 and an abstention exits 5, both with the JSON on stdout. A
 model that cannot be reached exits 4. The local path needs `ollama serve` and
 `ollama pull llama3.1`. The hosted path needs the key. `ask` registers only
-`query_metric`, the one tool whose producer is reachable from this package, so a
-question about findings abstains with `tool_unavailable` and names the producer
-that is missing.
+`query_metric`, the one tool whose producer is reachable from this package, and
+with no `MetricValueSource` its values await E26. A question about findings
+abstains with `tool_unavailable` and names the producer that is missing. To ask
+about a recorded run with every producer wired, use `twinflow-evals ask` (see
+[the twinflow-evals README](../twinflow-evals/README.md)).
 
 An abstention names its rule (`AbstainReason`) and what would be needed. The
 answer records every tool call and each try it took, the trace and its digest,

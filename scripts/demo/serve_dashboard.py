@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import threading
+from typing import Any
 
 import uvicorn
 from ten_minute_demo import (
@@ -31,6 +32,7 @@ from ten_minute_demo import (
 
 from twinflow.api import create_api
 from twinflow.dashboard import DashboardConfig, create_app
+from twinflow.lss import CycleTimeStandard, cycle_time_findings
 
 #: The beats that produce a recorded run, in the order the demo performs them.
 RECORDING_BEATS = (
@@ -56,6 +58,32 @@ def record() -> Stage:
     return stage
 
 
+#: The demo's line never changes speed, so the page has to say what a finding on
+#: it means. Without this sentence a reader would take each one for a fault.
+CONTEXT = (
+    "Each finding is a Western Electric rule that fired on cycle time, charted against the "
+    "time the model declares. Nothing in this run changed the process, so these are the false "
+    "alarms the rules raise on a healthy line."
+)
+
+
+def judge(stage: Stage) -> dict[str, Any]:
+    """The recorded run's findings, as the API serves them and the bundle carries them."""
+    historian, spec = stage.historian, stage.spec
+    if historian is None or spec is None:
+        raise RuntimeError("the recording beats finished without a historian and a line spec")
+    standards: dict[str, CycleTimeStandard] = {}
+    for station in (spec.receiving, spec.putaway):
+        service = station.service_time
+        if service.family != "lognormal" or service.shape is None:
+            raise RuntimeError(f"{station.station_id} is not lognormal, so no chart here fits it")
+        standards[station.station_id] = CycleTimeStandard(service.scale_s, service.shape)
+    found = cycle_time_findings(
+        historian.replay(), standards, run_id=stage.run_id, tick_hz=spec.tick_hz
+    )
+    return {"context": CONTEXT, "findings": [f.model_dump(mode="json") for f in found]}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record one shift and open it in the dashboard.")
     parser.add_argument("--port", type=int, default=8080, help="the dashboard's port")
@@ -70,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     api = create_api(
         runs={stage.run_id: historian},
         clock=clock,
+        findings={stage.run_id: judge(stage)},
         browser_origins=tuple(f"http://{host}:{args.port}" for host in ("127.0.0.1", "localhost")),
     )
     config = DashboardConfig(

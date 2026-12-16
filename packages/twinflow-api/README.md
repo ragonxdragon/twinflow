@@ -52,6 +52,8 @@ uvicorn --factory my_module:build_api
 | `/api/v1/runs`                | GET    | Every loaded run with its event count and log hash          |
 | `/api/v1/runs/{id}`           | GET    | The run manifest: the hashed core of D-01 and no provenance |
 | `/api/v1/runs/{id}/events`    | GET    | Cursor paginated, filterable by subject and sim-time window |
+| `/api/v1/findings?run={id}`   | GET    | What was found in a run, when the caller supplied it        |
+| `/api/v1/findings/{id}`       | GET    | One finding, under the same condition                       |
 | `/api/v1/stream`              | GET    | Server-sent events, resumable through `Last-Event-ID`       |
 | `/api/v1/metrics/{metric_id}` | GET    | 404 unregistered, 501 while the expression is null          |
 | `/api/v1/config`              | GET    | The resolved config the caller supplied                     |
@@ -66,8 +68,10 @@ answering 304.
 
 Every route below is declared in foundations section 5.13 and answers `404` with
 a `TF-A020 router not installed` problem document naming what it waits on. That
-is deliberate. A `/findings` that answered `200 []` would tell a dashboard that a
-facility is clean, which is a stronger and more dangerous claim than "not built".
+is deliberate. The two `/findings` routes answer the same way when `create_api`
+is given no `findings`, and a run that was loaded but never checked answers
+`TF-A049`. A `200 []` there would tell a dashboard that a facility is clean, which
+is a stronger and more dangerous claim than "nothing checked it".
 
 | Route                         | Waits on                                         |
 | ----------------------------- | ------------------------------------------------ |
@@ -78,8 +82,6 @@ facility is clean, which is a stronger and more dangerous claim than "not built"
 | `/api/v1/twin/stations/{id}`  | The same producer                                |
 | `/api/v1/fleet/devices`       | The fleet registry and health scoring of E44     |
 | `/api/v1/fleet/devices/{id}`  | The device twin of E44                           |
-| `/api/v1/findings`            | The LSS engine                                   |
-| `/api/v1/findings/{id}`       | The LSS engine and alarm rationalization         |
 | `/api/v1/scenarios`           | The scenario catalog                             |
 | `/api/v1/whatif`              | The job runner and the config delta path         |
 | `/api/v1/jobs/{id}`           | The job runner                                   |

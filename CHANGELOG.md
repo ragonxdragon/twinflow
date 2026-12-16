@@ -18,6 +18,8 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- show what control charts find in a recorded run
+
 ### Changed
 
 ### Deprecated

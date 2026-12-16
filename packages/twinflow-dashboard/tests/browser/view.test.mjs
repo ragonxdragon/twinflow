@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-import { BUNDLE, EVENTS } from "./recorded-run.mjs";
+import { BUNDLE, EVENTS, REPORT } from "./recorded-run.mjs";
 
 const PAGE = new URL("../../src/twinflow/dashboard/assets/index.html", import.meta.url);
 const markup = await readFile(fileURLToPath(PAGE), "utf8");
@@ -113,6 +113,51 @@ test("the API source follows the cursor to the last page", async () => {
   );
 
   assert.equal(loaded.events.length, 2);
+});
+
+test("a finding joins the stream when the playhead reaches it, most severe first", () => {
+  const TF = load();
+  const rows = REPORT.findings.map((record) => TF.normalizeFinding(record, 1_000_000));
+  const ids = (at) => plain(TF.findingsAt(rows, seconds(at))).map((row) => row.finding_id);
+
+  assert.deepEqual(ids(99), []);
+  assert.deepEqual(ids(100), ["aa01"]);
+  assert.deepEqual(ids(700), ["aa02", "aa01"]);
+  assert.equal(
+    rows[1].statement,
+    "one point beyond 3 sigma, slower than declared, plt-0000 to plt-0001",
+  );
+});
+
+test("a bundle's findings load, and edited ones are refused", async () => {
+  const TF = load();
+  const config = JSON.parse(BUNDLE["config.json"]);
+
+  const loaded = await TF.loadFromBundle(config, host(BUNDLE));
+  assert.deepEqual(plain(loaded.report), REPORT);
+
+  const edited = { ...BUNDLE, "replay/findings.json": Buffer.from('{"findings":[]}') };
+  await assert.rejects(TF.loadFromBundle(config, host(edited)), /does not match its recorded hash/);
+});
+
+test("a run nobody checked is told apart from a run with no findings", async () => {
+  const TF = load();
+  const root = "http://api.test/api/v1";
+  const files = {
+    [`${root}/runs/r1`]: JSON.stringify({ run_id: "r1" }),
+    [`${root}/runs/r1/events`]: JSON.stringify({ events: [], next_cursor: null }),
+  };
+  const config = { api_base_url: "http://api.test", run_id: "r1" };
+  const clean = JSON.stringify({ context: "Read on.", findings: [] });
+
+  const unchecked = await TF.loadFromApi(config, host(files));
+  const checked = await TF.loadFromApi(
+    config,
+    host({ ...files, [`${root}/findings?run=r1`]: clean }),
+  );
+
+  assert.match(TF.findingsNote(unchecked.report, 0), /^Nothing checked this run/);
+  assert.equal(TF.findingsNote(checked.report, 0), "0 of 0 findings so far. Read on.");
 });
 
 test("the axis tops out at or above the slowest pallet in at most five intervals", () => {

@@ -22,6 +22,8 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- give each producer port method a docstring body
+
 ### Deprecated
 
 ### Removed

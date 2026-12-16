@@ -772,7 +772,8 @@ class FindingsSource(Protocol):
     (`twinflow.lss.Finding` is one).
     """
 
-    def findings(self, window: TimeWindow | None) -> Iterable[object]: ...
+    def findings(self, window: TimeWindow | None) -> Iterable[object]:
+        """Return the finding records inside `window`, or all of them for None."""
 
 
 class EvidenceRef(BaseModel):
@@ -914,7 +915,8 @@ class IncidentMemory(Protocol):
     of an explanation and never its shape.
     """
 
-    def similar(self, finding: FindingRecord) -> Iterable[object]: ...
+    def similar(self, finding: FindingRecord) -> Iterable[object]:
+        """Return the stored cases that resemble `finding`."""
 
 
 class FindingExplanation(BaseModel):
@@ -1060,14 +1062,16 @@ class CapabilityEngine(Protocol):
 
     def capability(
         self, metric: str, window: TimeWindow, spec_limits: SpecLimitsOverride | None
-    ) -> object: ...
+    ) -> object:
+        """Return the capability result for `metric` over `window`."""
 
 
 @runtime_checkable
 class ArtifactSink(Protocol):
     """Where a report is written. Returns the path a reader opens."""
 
-    def write(self, relative_path: str, content: bytes) -> str: ...
+    def write(self, relative_path: str, content: bytes) -> str:
+        """Store `content` at `relative_path` and return the stored path."""
 
 
 class DirectoryArtifactSink:
@@ -1321,7 +1325,8 @@ class WhatIfRunner(Protocol):
     payload. The tool never fabricates any part of it.
     """
 
-    def run(self, request: WhatIfRequest) -> object: ...
+    def run(self, request: WhatIfRequest) -> object:
+        """Run the paired what-if `request` and return the engine's payload."""
 
 
 def run_whatif(request: WhatIfRequest, *, runner: WhatIfRunner) -> WhatIfResult:

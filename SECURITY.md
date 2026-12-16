@@ -39,7 +39,7 @@ advisory go out together, and you are credited by whatever name you ask for.
 ## Supported versions
 
 | Version         | Status                                        |
-|-----------------|-----------------------------------------------|
+| --------------- | --------------------------------------------- |
 | `main`          | Supported. Fixes land here first.             |
 | Latest `v*` tag | Supported. Fixes are back-ported from `main`. |
 | Older `v*` tags | Not supported. Upgrade to the latest tag.     |
@@ -57,13 +57,13 @@ lists what is still open. This section is the summary a reporter needs.
 
 ### What runs today
 
-| Surface                    | Where                                                              | Who can reach it at the garage tier                    |
-|----------------------------|--------------------------------------------------------------------|--------------------------------------------------------|
-| REST API                   | `packages/twinflow-api`                                            | Anything on the host: it is published on `127.0.0.1:8000` |
-| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                   | Anything on the host: it is published on `127.0.0.1:8080` |
-| Agent tools and autonomy tiers | `packages/twinflow-agent`                                      | A local command line, `python -m twinflow.agent`       |
-| Local model transport      | `packages/twinflow-agent/src/twinflow/agent/local_model.py`        | Loopback only. Any other host is refused               |
-| MQTT broker                | `deploy/garage/mosquitto/`                                         | Clients holding a certificate from the internal CA     |
+| Surface                                               | Where                                                       | Who can reach it at the garage tier                       |
+| ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| REST API                                              | `packages/twinflow-api`                                     | Anything on the host: it is published on `127.0.0.1:8000` |
+| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080` |
+| Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`          |
+| Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                  |
+| MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA        |
 
 Neither the REST API nor the dashboard authenticates a caller. At this tier the
 loopback binding is the boundary, so publishing either port beyond loopback

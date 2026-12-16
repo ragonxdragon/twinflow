@@ -24,13 +24,13 @@ test that holds it, or says that nothing holds it yet.
 
 ## 1. Version numbers below 1.0.0
 
-| Rule                                                                         | Source                                                                    |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Releases follow Semantic Versioning 2.0.0                                    | The header of `CHANGELOG.md`                                              |
-| One minor version per phase, and v1.0.0 at the end of phase P5               | [Roadmap](https://github.com/ragonxdragon/twinflow/blob/main/ROADMAP.md) section 3 |
-| Until P5 completes, a minor bump carries the weight a major carries after 1.0.0 | [Foundations section 5.8](design/foundations.md#58-versioning-and-releases-c9) |
-| Every package carries one version, lockstep across the workspace             | Foundations section 5.8; every `__version__` in `packages/` reads `0.1.0` |
-| Each event schema subject has its own `MAJOR.MINOR`, separate from the release | Foundations section 5.5, and `schemas/registry.yaml`                    |
+| Rule                                                                            | Source                                                                             |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Releases follow Semantic Versioning 2.0.0                                       | The header of `CHANGELOG.md`                                                       |
+| One minor version per phase, and v1.0.0 at the end of phase P5                  | [Roadmap](https://github.com/ragonxdragon/twinflow/blob/main/ROADMAP.md) section 3 |
+| Until P5 completes, a minor bump carries the weight a major carries after 1.0.0 | [Foundations section 5.8](design/foundations.md#58-versioning-and-releases-c9)     |
+| Every package carries one version, lockstep across the workspace                | Foundations section 5.8; every `__version__` in `packages/` reads `0.1.0`          |
+| Each event schema subject has its own `MAJOR.MINOR`, separate from the release  | Foundations section 5.5, and `schemas/registry.yaml`                               |
 
 Semantic Versioning 2.0.0 item 4 says a major version of zero is for initial
 development. Under it, anything can change at any time, and the public API is
@@ -42,31 +42,31 @@ The only tag is `v0.1.0`. Everything on `main` after it is unreleased.
 
 ## 2. What is promised below 1.0.0
 
-| Promise                                                                                                  | Held by                                                                                       | Test or command                                                                                     |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| A published schema file equals a fresh generation from its model                                         | `tools/gen_schemas.py --check`                                                                | Run by `scripts/ci-local.sh`, the `justfile`, and `.github/workflows/release.yml`                   |
-| Within one subject major, no change in the rejected rows of section 5 is accepted                        | `compare_schemas` in `packages/twinflow-schemas/src/twinflow/schemas/compat.py`               | `packages/twinflow-schemas/tests/test_schema_registry.py`, gate `VAL-GATE-SCH-001`                  |
-| Every schema file on disk is named in `schemas/registry.yaml`                                            | The registry manifest                                                                         | `test_the_registry_lists_every_published_file`                                                      |
-| Every event carries the CloudEvents 1.0.2 envelope, with an unknown attribute refused                    | `Envelope` in `packages/twinflow-schemas/src/twinflow/schemas/envelope.py`                    | `test_envelope_rejects_an_unknown_field` in `packages/twinflow-schemas/tests/test_envelope.py`      |
-| The canonical event order is sim time, then producer as bytes, then sequence as an integer               | `Envelope.total_order_key`, doctrine D-07                                                     | `test_total_order_key_is_sim_ts_then_producer_then_seq` and `test_seq_orders_numerically_not_lexically` |
-| A recorded run loads only when its log hash, event count, and snapshot match its sidecar                | `read_run` in `packages/twinflow-storage/src/twinflow/storage/adapters/files.py`              | `packages/twinflow-storage/tests/test_adapters.py`                                                  |
-| Every shipped profile validates against facility schema major 1                                          | `load_facility` against `schemas/config/facility/v1.json`                                     | `test_every_shipped_profile_validates` in `packages/twinflow-config/tests/test_config_validation.py` |
-| REST routes live under `/api/v1`, and `/healthz`, `/readyz`, and `/version` stay outside it              | `API_PREFIX` and `UNVERSIONED_PATHS` in `packages/twinflow-api/src/twinflow/api/app.py`       | `test_healthz_readyz_and_version_sit_outside_the_versioned_prefix`                                  |
-| A declared route that is not built answers `TF-A020`, not an empty `200`                                 | `NOT_INSTALLED` in the same module                                                            | `test_every_route_this_phase_did_not_build_says_so_with_tf_a020`                                    |
-| An API error is an RFC 9457 problem document carrying a `TF-A` code                                      | `packages/twinflow-api/src/twinflow/api/problems.py`                                          | `test_both_metric_answers_are_problem_documents_carrying_their_code`                                |
-| Event pages use an opaque cursor in canonical order, and an `offset` parameter is refused               | `page_of` and `_refuse_offset`                                                                | `test_walking_the_cursor_sees_the_whole_log_once` and `test_offset_pagination_is_not_offered`       |
+| Promise                                                                                     | Held by                                                                                 | Test or command                                                                                         |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| A published schema file equals a fresh generation from its model                            | `tools/gen_schemas.py --check`                                                          | Run by `scripts/ci-local.sh`, the `justfile`, and `.github/workflows/release.yml`                       |
+| Within one subject major, no change in the rejected rows of section 5 is accepted           | `compare_schemas` in `packages/twinflow-schemas/src/twinflow/schemas/compat.py`         | `packages/twinflow-schemas/tests/test_schema_registry.py`, gate `VAL-GATE-SCH-001`                      |
+| Every schema file on disk is named in `schemas/registry.yaml`                               | The registry manifest                                                                   | `test_the_registry_lists_every_published_file`                                                          |
+| Every event carries the CloudEvents 1.0.2 envelope, with an unknown attribute refused       | `Envelope` in `packages/twinflow-schemas/src/twinflow/schemas/envelope.py`              | `test_envelope_rejects_an_unknown_field` in `packages/twinflow-schemas/tests/test_envelope.py`          |
+| The canonical event order is sim time, then producer as bytes, then sequence as an integer  | `Envelope.total_order_key`, doctrine D-07                                               | `test_total_order_key_is_sim_ts_then_producer_then_seq` and `test_seq_orders_numerically_not_lexically` |
+| A recorded run loads only when its log hash, event count, and snapshot match its sidecar    | `read_run` in `packages/twinflow-storage/src/twinflow/storage/adapters/files.py`        | `packages/twinflow-storage/tests/test_adapters.py`                                                      |
+| Every shipped profile validates against facility schema major 1                             | `load_facility` against `schemas/config/facility/v1.json`                               | `test_every_shipped_profile_validates` in `packages/twinflow-config/tests/test_config_validation.py`    |
+| REST routes live under `/api/v1`, and `/healthz`, `/readyz`, and `/version` stay outside it | `API_PREFIX` and `UNVERSIONED_PATHS` in `packages/twinflow-api/src/twinflow/api/app.py` | `test_healthz_readyz_and_version_sit_outside_the_versioned_prefix`                                      |
+| A declared route that is not built answers `TF-A020`, not an empty `200`                    | `NOT_INSTALLED` in the same module                                                      | `test_every_route_this_phase_did_not_build_says_so_with_tf_a020`                                        |
+| An API error is an RFC 9457 problem document carrying a `TF-A` code                         | `packages/twinflow-api/src/twinflow/api/problems.py`                                    | `test_both_metric_answers_are_problem_documents_carrying_their_code`                                    |
+| Event pages use an opaque cursor in canonical order, and an `offset` parameter is refused   | `page_of` and `_refuse_offset`                                                          | `test_walking_the_cursor_sees_the_whole_log_once` and `test_offset_pagination_is_not_offered`           |
 
 ## 3. What is not promised below 1.0.0
 
-| Not promised                                                | Why, and what would change it                                                                                                                                           |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A stable Python API between minor releases                  | Foundations 5.8 assigns the check to gate `SEMVER-1` and the tool griffe. Neither is in the tree: the root `pyproject.toml` lists griffe as a dependency still to arrive |
-| A stable REST response shape between minor releases         | Gate `SEMVER-2` diffs a committed `api/openapi.v1.json`. That file and its `just api-spec` recipe do not exist                                                           |
-| An older release reading a run a newer release wrote        | `Envelope` forbids unknown attributes, so an older reader refuses a newer attribute. This is deliberate and stays so after 1.0.0                                          |
-| A stable run directory layout                               | The layout carries no format version. See section 6                                                                                                                      |
-| A per-subject payload schema for events                     | Envelope v1 declares `data` as a free object. Only the envelope, the facility config, the metric registry, and `ops/release_tagged` have published schemas               |
-| An MCP contract of any kind                                 | The MCP server is not built. Work package WP-P3-01 delivers it at v0.4.0                                                                                                 |
-| A schema snapshot id per release                            | Foundations 5.7 designs one. `schemas/registry.yaml` has no such field yet                                                                                               |
+| Not promised                                         | Why, and what would change it                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A stable Python API between minor releases           | Foundations 5.8 assigns the check to gate `SEMVER-1` and the tool griffe. Neither is in the tree: the root `pyproject.toml` lists griffe as a dependency still to arrive |
+| A stable REST response shape between minor releases  | Gate `SEMVER-2` diffs a committed `api/openapi.v1.json`. That file and its `just api-spec` recipe do not exist                                                           |
+| An older release reading a run a newer release wrote | `Envelope` forbids unknown attributes, so an older reader refuses a newer attribute. This is deliberate and stays so after 1.0.0                                         |
+| A stable run directory layout                        | The layout carries no format version. See section 6                                                                                                                      |
+| A per-subject payload schema for events              | Envelope v1 declares `data` as a free object. Only the envelope, the facility config, the metric registry, and `ops/release_tagged` have published schemas               |
+| An MCP contract of any kind                          | The MCP server is not built. Work package WP-P3-01 delivers it at v0.4.0                                                                                                 |
+| A schema snapshot id per release                     | Foundations 5.7 designs one. `schemas/registry.yaml` has no such field yet                                                                                               |
 
 ## 4. The compatibility table
 
@@ -75,10 +75,10 @@ Foundations section 5.7 places this table in `CHANGELOG.md` and gives gate
 `CHANGELOG.md` nor the gate exists yet, so the table lives here until they do.
 Every cell is read from the tag or from the tree.
 
-| Release        | envelope | config/facility | config/metrics | ops/release_tagged | Run directory | REST      | Reads runs from              | Reads configs from            |
-| -------------- | -------- | --------------- | -------------- | ------------------ | ------------- | --------- | ---------------------------- | ----------------------------- |
-| v0.1.0         | 1.0      | 1.0             | 1.0            | absent             | absent        | absent    | No run format exists         | Facility `version: "1"`       |
-| Unreleased     | 1.0      | 1.0             | 1.0            | 1.0                | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
+| Release    | envelope | config/facility | config/metrics | ops/release_tagged | Run directory | REST      | Reads runs from                | Reads configs from                                |
+| ---------- | -------- | --------------- | -------------- | ------------------ | ------------- | --------- | ------------------------------ | ------------------------------------------------- |
+| v0.1.0     | 1.0      | 1.0             | 1.0            | absent             | absent        | absent    | No run format exists           | Facility `version: "1"`                           |
+| Unreleased | 1.0      | 1.0             | 1.0            | 1.0                | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
 
 How to check each cell:
 
@@ -101,23 +101,23 @@ These are the rules `compare_schemas` applies within one subject major. Each
 row names the test in `packages/twinflow-schemas/tests/test_schema_registry.py`
 that holds it.
 
-| Change                                              | Within a major                                         | Test                                                              |
-| --------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
-| Add an optional property with a default             | Allowed                                                | `test_adding_an_optional_property_with_a_default_is_allowed`      |
-| Add a required property                             | Rejected                                               | `test_adding_a_required_property_is_rejected`                     |
-| Remove a property                                   | Rejected                                               | `test_removing_a_property_is_rejected`                            |
-| Rename a property                                   | Rejected, read as a removal plus an addition           | `test_renaming_a_property_reads_as_a_removal_and_an_addition`     |
-| Make an optional property required                  | Rejected                                               | `test_making_an_optional_property_required_is_rejected`           |
-| Make a required property optional                   | Rejected                                               | `test_making_a_required_property_optional_is_rejected`            |
-| Change a type                                       | Rejected                                               | `test_changing_a_type_is_rejected`                                |
-| Narrow a numeric or length bound                    | Rejected                                               | `test_narrowing_a_range_is_rejected`                              |
-| Widen a bound on a field without `x-twinflow-open-range` | Rejected                                          | `test_widening_a_closed_range_is_rejected`                        |
-| Widen a bound on a field with `x-twinflow-open-range: true` | Allowed                                        | `test_widening_an_open_range_is_allowed`                          |
-| Add an enum member without `x-twinflow-open-enum`   | Rejected                                               | `test_adding_an_enum_member_is_rejected_on_a_closed_enum`         |
-| Add an enum member with `x-twinflow-open-enum: true` | Allowed                                               | `test_adding_an_enum_member_is_allowed_on_an_open_enum`           |
-| Remove an enum member                               | Rejected, open enum or not                             | `test_removing_an_enum_member_is_rejected_even_when_open`         |
-| Change a string `pattern`                           | Rejected                                               | No test. The rule is in `compat.py` only                          |
-| Add a property with no default that is not nullable | Rejected                                               | No test. The rule is in `compat.py` only                          |
+| Change                                                      | Within a major                               | Test                                                          |
+| ----------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------- |
+| Add an optional property with a default                     | Allowed                                      | `test_adding_an_optional_property_with_a_default_is_allowed`  |
+| Add a required property                                     | Rejected                                     | `test_adding_a_required_property_is_rejected`                 |
+| Remove a property                                           | Rejected                                     | `test_removing_a_property_is_rejected`                        |
+| Rename a property                                           | Rejected, read as a removal plus an addition | `test_renaming_a_property_reads_as_a_removal_and_an_addition` |
+| Make an optional property required                          | Rejected                                     | `test_making_an_optional_property_required_is_rejected`       |
+| Make a required property optional                           | Rejected                                     | `test_making_a_required_property_optional_is_rejected`        |
+| Change a type                                               | Rejected                                     | `test_changing_a_type_is_rejected`                            |
+| Narrow a numeric or length bound                            | Rejected                                     | `test_narrowing_a_range_is_rejected`                          |
+| Widen a bound on a field without `x-twinflow-open-range`    | Rejected                                     | `test_widening_a_closed_range_is_rejected`                    |
+| Widen a bound on a field with `x-twinflow-open-range: true` | Allowed                                      | `test_widening_an_open_range_is_allowed`                      |
+| Add an enum member without `x-twinflow-open-enum`           | Rejected                                     | `test_adding_an_enum_member_is_rejected_on_a_closed_enum`     |
+| Add an enum member with `x-twinflow-open-enum: true`        | Allowed                                      | `test_adding_an_enum_member_is_allowed_on_an_open_enum`       |
+| Remove an enum member                                       | Rejected, open enum or not                   | `test_removing_an_enum_member_is_rejected_even_when_open`     |
+| Change a string `pattern`                                   | Rejected                                     | No test. The rule is in `compat.py` only                      |
+| Add a property with no default that is not nullable         | Rejected                                     | No test. The rule is in `compat.py` only                      |
 
 Two differences from the table in foundations section 5.5 are worth knowing.
 Foundations allows a widened string pattern on an open-range field, and
@@ -134,12 +134,12 @@ A change the differ rejects needs a new major. The steps are in
 root. `read_run` reads it back. Both are in
 `packages/twinflow-storage/src/twinflow/storage/adapters/files.py`.
 
-| File               | Holds                                                                                         | Inside the log hash |
-| ------------------ | --------------------------------------------------------------------------------------------- | ------------------- |
-| `snapshot.json`    | The config snapshot of doctrine D-01: run id, seed, mode, config and schema hashes, tick rate  | No, hashed separately |
-| `events.jsonl`     | One canonical JSON envelope per line, in appended order                                       | Yes                 |
-| `arrivals.jsonl`   | The sim instant each event reached the historian, keyed by event id                           | No                  |
-| `provenance.json`  | The sidecar: wall-clock start and finish, host, package versions, event count, log hash       | No                  |
+| File              | Holds                                                                                         | Inside the log hash   |
+| ----------------- | --------------------------------------------------------------------------------------------- | --------------------- |
+| `snapshot.json`   | The config snapshot of doctrine D-01: run id, seed, mode, config and schema hashes, tick rate | No, hashed separately |
+| `events.jsonl`    | One canonical JSON envelope per line, in appended order                                       | Yes                   |
+| `arrivals.jsonl`  | The sim instant each event reached the historian, keyed by event id                           | No                    |
+| `provenance.json` | The sidecar: wall-clock start and finish, host, package versions, event count, log hash       | No                    |
 
 The wall-clock instants and the host name stay out of the hashed files on
 purpose. Doctrine D-01 requires two runs of one config on two machines to

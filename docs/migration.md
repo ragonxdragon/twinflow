@@ -30,12 +30,12 @@ page is the procedure; that page is the reference.
 Foundations section 5.8 names four versioned contracts. Each has its own
 version carrier, and a migration story has to cover each one separately.
 
-| Contract                  | Version carrier today                                              | Where it lives                                              |
-| ------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
-| Python package public API | The release version, lockstep: every package reads `0.1.0`         | `__version__` in each `packages/*/src/twinflow/*/__init__.py` |
-| REST contract             | The URL major, `/api/v1`                                           | `API_PREFIX` in `packages/twinflow-api/src/twinflow/api/app.py` |
-| Event schemas             | `MAJOR.MINOR` per subject                                          | `schemas/registry.yaml`                                     |
-| Facility config           | The `version` key inside the file, whose only accepted value is `"1"` | `schemas/config/facility/v1.json`                           |
+| Contract                  | Version carrier today                                                 | Where it lives                                                  |
+| ------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Python package public API | The release version, lockstep: every package reads `0.1.0`            | `__version__` in each `packages/*/src/twinflow/*/__init__.py`   |
+| REST contract             | The URL major, `/api/v1`                                              | `API_PREFIX` in `packages/twinflow-api/src/twinflow/api/app.py` |
+| Event schemas             | `MAJOR.MINOR` per subject                                             | `schemas/registry.yaml`                                         |
+| Facility config           | The `version` key inside the file, whose only accepted value is `"1"` | `schemas/config/facility/v1.json`                               |
 
 The MCP contract is the fifth row in the design and has no carrier yet, because
 the MCP server is not built. Work package WP-P3-01 in `roadmap.yaml` delivers it
@@ -55,13 +55,13 @@ three is in the tree. The table separates the designed mechanism from the part
 that runs today, so nobody plans an upgrade around a command that does not
 exist.
 
-| Designed in foundations 5.7                                                    | In the tree today                                                                                                                  |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Designed in foundations 5.7                                                      | In the tree today                                                                                                                   |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Store migrations under `migrations/<domain>/`, applied by `tf historian migrate` | Not built. There is no `migrations/` directory and no historian table to migrate: the historian writes the four-file run directory  |
-| An upcaster registry, `twinflow.schemas.upcast`, and gate `SCHEMA-5`            | Not built. No module or gate of that name exists                                                                                   |
-| Archived golden logs under `tests/fixtures/logs/` replayed by gate `MIG-2`      | Not built. No archived log exists yet, because no tagged release has written a run directory                                       |
-| A config upgrader, `tf config upgrade`                                          | Not built. Facility schema major 1 is the only major                                                                               |
-| A CHANGELOG compatibility table checked by gate `SEMVER-3`                      | The table is in [Compatibility](compatibility.md#4-the-compatibility-table). `CHANGELOG.md` does not carry it, and no gate reads it |
+| An upcaster registry, `twinflow.schemas.upcast`, and gate `SCHEMA-5`             | Not built. No module or gate of that name exists                                                                                    |
+| Archived golden logs under `tests/fixtures/logs/` replayed by gate `MIG-2`       | Not built. No archived log exists yet, because no tagged release has written a run directory                                        |
+| A config upgrader, `tf config upgrade`                                           | Not built. Facility schema major 1 is the only major                                                                                |
+| A CHANGELOG compatibility table checked by gate `SEMVER-3`                       | The table is in [Compatibility](compatibility.md#4-the-compatibility-table). `CHANGELOG.md` does not carry it, and no gate reads it |
 
 What does run today is the part that refuses a change before it ships:
 
@@ -107,12 +107,12 @@ from it.
 `read_run` raises `ArchiveError` and loads nothing when any of these hold. Each
 case has a test in `packages/twinflow-storage/tests/test_adapters.py`.
 
-| Condition                                                  | Test                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------------ |
-| One of the four files is missing                           | `test_a_missing_file_is_refused_by_name`               |
-| The replayed log hash differs from `provenance.json`       | `test_an_edited_log_fails_the_hash_check`              |
-| An event has no arrival record                             | `test_a_missing_arrival_is_refused_rather_than_invented` |
-| The replayed event count differs from `provenance.json`    | `test_an_event_count_that_disagrees_is_refused`        |
+| Condition                                               | Test                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| One of the four files is missing                        | `test_a_missing_file_is_refused_by_name`                 |
+| The replayed log hash differs from `provenance.json`    | `test_an_edited_log_fails_the_hash_check`                |
+| An event has no arrival record                          | `test_a_missing_arrival_is_refused_rather_than_invented` |
+| The replayed event count differs from `provenance.json` | `test_an_event_count_that_disagrees_is_refused`          |
 
 The API process reads every run under its historian root at start and refuses
 to start when one fails, per the module docstring of

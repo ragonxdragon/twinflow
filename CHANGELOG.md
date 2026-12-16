@@ -18,6 +18,8 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- check grounding before an answer is published
+
 ### Changed
 
 ### Deprecated

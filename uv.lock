@@ -4,6 +4,7 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
+    "twinflow-accuracy",
     "twinflow-agent",
     "twinflow-api",
     "twinflow-config",
@@ -880,6 +881,16 @@ wheels = [
 ]
 
 [[package]]
+name = "twinflow-accuracy"
+source = { editable = "packages/twinflow-accuracy" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.9" }]
+
+[[package]]
 name = "twinflow-agent"
 source = { editable = "packages/twinflow-agent" }
 dependencies = [
@@ -1094,6 +1105,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "pyyaml" },
     { name = "ruff" },
+    { name = "twinflow-accuracy" },
     { name = "twinflow-agent" },
     { name = "twinflow-api" },
     { name = "twinflow-config" },
@@ -1118,6 +1130,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.6" },
+    { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
     { name = "twinflow-agent", editable = "packages/twinflow-agent" },
     { name = "twinflow-api", editable = "packages/twinflow-api" },
     { name = "twinflow-config", editable = "packages/twinflow-config" },

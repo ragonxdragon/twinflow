@@ -1,0 +1,82 @@
+"""The agent accuracy stack, installable with no agent and no model SDK (E26).
+
+docs/design/ai-layer.md section 2 places layers (c) to (g) of the accuracy
+stack here, and says this distribution depends on pydantic and nothing else, so
+a team that already has an agent can take the grounding checker alone. Every
+type it reads from outside arrives through a protocol it declares itself: the
+ledger in ledger.py, the executor and the query in verify.py.
+
+    ledger.py      LedgerNumeral, the ledger protocols, and an in-memory ledger
+    numerals.py    sentence segmentation and numeral extraction
+    grounding.py   the grounding checker (E26f) and its policy
+"""
+
+from __future__ import annotations
+
+from twinflow.accuracy.grounding import (
+    ALLOWANCE_FLAGS,
+    CheckedNumeral,
+    GroundingChecker,
+    GroundingPolicy,
+    GroundingRefused,
+    GroundingStatus,
+    GroundingVerdict,
+    grounding_pass_rate,
+)
+from twinflow.accuracy.ledger import (
+    MAGNITUDE_CLASSES,
+    CalendarWindow,
+    IdentifierLedger,
+    LedgerLike,
+    LedgerNumeral,
+    LedgerWindow,
+    ResultId,
+    SimTickWindow,
+    StaticLedger,
+    WindowedLedger,
+)
+from twinflow.accuracy.numerals import (
+    Extraction,
+    Numeral,
+    NumeralKind,
+    Sentence,
+    Skipped,
+    Unit,
+    extract,
+    lookup_unit,
+    segment,
+)
+
+#: Read by tool.hatch.version, so this is the only place the version is written.
+__version__ = "0.1.0"
+
+__all__ = [
+    "ALLOWANCE_FLAGS",
+    "CalendarWindow",
+    "CheckedNumeral",
+    "Extraction",
+    "GroundingChecker",
+    "GroundingPolicy",
+    "GroundingRefused",
+    "GroundingStatus",
+    "GroundingVerdict",
+    "IdentifierLedger",
+    "LedgerLike",
+    "LedgerNumeral",
+    "LedgerWindow",
+    "MAGNITUDE_CLASSES",
+    "Numeral",
+    "NumeralKind",
+    "ResultId",
+    "Sentence",
+    "SimTickWindow",
+    "Skipped",
+    "StaticLedger",
+    "Unit",
+    "WindowedLedger",
+    "__version__",
+    "extract",
+    "grounding_pass_rate",
+    "lookup_unit",
+    "segment",
+]

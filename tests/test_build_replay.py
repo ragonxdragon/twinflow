@@ -140,6 +140,57 @@ def test_a_response_no_question_used_is_refused(build_replay):
         answers.transcript(stage, answers.judge(stage), {"responses": responses})
 
 
+def test_every_recorded_request_names_the_token_limit_the_model_was_given(build_replay):
+    answers = importlib.import_module("recorded_answers")
+    stage = answers.record()
+    limits: list[int] = []
+
+    class Watching(answers.CassetteTransport):
+        def post_json(self, url, payload, *, timeout_s):
+            limits.append(payload["options"]["num_predict"])
+            return super().post_json(url, payload, timeout_s=timeout_s)
+
+    answers.answer_all(stage, answers.judge(stage), Watching(answers.load_cassette()["responses"]))
+
+    assert limits
+    assert set(limits) == {answers.MAX_TOKENS}
+
+
+def test_recording_sends_the_token_limit_the_request_names(build_replay, monkeypatch):
+    answers = importlib.import_module("recorded_answers")
+    sent: list[dict] = []
+
+    class Reply:
+        status = 200
+
+        def read(self) -> bytes:
+            return json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode("utf-8")
+
+    class Connection:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def request(self, method, path, body, headers):
+            sent.append(json.loads(body))
+
+        def getresponse(self):
+            return Reply()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(answers, "HTTPConnection", Connection)
+    payload = {
+        "messages": [{"role": "user", "content": "q"}],
+        "format": {"type": "object"},
+        "options": {"temperature": 0.0, "seed": 0, "num_predict": 321},
+    }
+
+    answers.RecordingTransport("http://127.0.0.1:8080").post_json("", payload, timeout_s=1.0)
+
+    assert [body["max_tokens"] for body in sent] == [321]
+
+
 @pytest.mark.parametrize(
     "url", ["file://localhost/etc/passwd", "http://example.com", "https://127.0.0.1", "localhost"]
 )

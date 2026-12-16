@@ -2,118 +2,94 @@
 """Record one shift and write it as a static site that plays in a browser.
 
     just demo-site
-    uv run python scripts/demo/build_replay.py --out site/demo
+    uv run python scripts/demo/build_replay.py --out site/replay
 
-The output is the shipped dashboard page, a `config.json` that points it at a
-bundle, and the bundle: `replay.manifest.v1` and the event log in gzipped
-chunks of canonical JSON. Any static host serves it, with no API behind it.
+The run is the one the scripted demo asserts on, from the same beats at the
+same seed. `twinflow.replay.record` lays it out as a `replay.manifest.v1`
+bundle and measures it against `BG-BUNDLE-1`; `twinflow.replay.publish` writes
+the shipped dashboard page, a `config.json` that points it at the bundle, the
+bundle, its dataset card, and its provenance. Any static host serves it, with no
+API behind it.
 
-The manifest states only what this recording has. It carries no keyframes and no
-agent turns, because nothing in this release produces them.
+`--moved-from DIR` also writes a page at DIR that sends a reader on to the
+site, so a link to where the replay used to live keeps working.
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
-import hashlib
+import os
+from collections.abc import AsyncIterator
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 from serve_dashboard import DEFAULT_SPEED, SPEED_PRESETS, judge, record
-from ten_minute_demo import EPOCH
+from ten_minute_demo import EPOCH, Stage
 
-from twinflow.dashboard import DashboardConfig, index_html
-from twinflow.dashboard.app import CSP_TEMPLATE
-from twinflow.schemas.log_invariants import canonical_bytes, in_total_order, pretty_json
+from twinflow.dashboard import DashboardConfig
+from twinflow.replay import Bundle, ReplayConfig, check, publish
+from twinflow.replay import record as record_bundle
+from twinflow.schemas import Envelope
+from twinflow.schemas.log_invariants import in_total_order
 
 #: One simulated hour of events to a chunk, so a longer recording grows in files
 #: rather than in the size of one.
 CHUNK_SECONDS = 3600
 
-_CHARSET = '<meta charset="utf-8" />\n'
-
-#: `frame-ancestors` is dropped because a browser ignores it in markup.
-_POLICY = " ".join(CSP_TEMPLATE.format(api_origin="").replace(" ;", ";").split()).replace(
-    "frame-ancestors 'none'; ", ""
-)
-POLICY_META = f'    <meta http-equiv="Content-Security-Policy" content="{_POLICY}" />\n'
+#: Where the published site is served under the Pages origin.
+BASE_PATH = "/twinflow/replay/"
 
 
-def _page() -> str:
-    page = index_html()
-    if page.count(_CHARSET) != 1:
-        raise RuntimeError("the dashboard page no longer declares its charset exactly once")
-    return page.replace(_CHARSET, _CHARSET + POLICY_META)
+class DemoRunner:
+    """The scripted demo's recorded run, behind the `SimRunner` protocol.
+
+    The beats run once, in the constructor, and `run` replays the historian.
+    The seed and horizon are the beats' own, so a request for any other seed is
+    refused rather than answered with this run under the wrong label.
+    """
+
+    def __init__(self, stage: Stage) -> None:
+        if stage.historian is None or stage.clock is None:
+            raise RuntimeError("the recording beats finished without a historian and a clock")
+        self.stage = stage
+        self.snapshot = stage.historian.snapshot
+
+    def run(self, *, seed: int, config: Path, until_sim_seconds: float) -> AsyncIterator[Envelope]:
+        if seed != self.snapshot.seed:
+            raise ValueError(f"this runner records seed {self.snapshot.seed}, not {seed}")
+        historian = self.stage.historian
+        assert historian is not None
+
+        async def stream() -> AsyncIterator[Envelope]:
+            for event in in_total_order(historian.replay()):
+                yield event
+
+        return stream()
 
 
-def _write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-
-
-def build(out: Path) -> dict[str, Any]:
-    """Write the site to `out`, which must be absent or empty, and return the manifest."""
-    if out.exists() and any(out.iterdir()):
-        raise FileExistsError(f"{out} is not empty; remove it or name another directory")
-
-    stage = record()
-    historian, clock = stage.historian, stage.clock
-    if historian is None or clock is None:
-        raise RuntimeError("the recording beats finished without a historian and a clock")
-    snapshot = historian.snapshot
-    ticks = CHUNK_SECONDS * snapshot.tick_hz
-
-    by_chunk: dict[int, list[bytes]] = {}
-    for event in in_total_order(historian.replay()):
-        line = canonical_bytes(event.model_dump(mode="json", exclude_none=True))
-        by_chunk.setdefault(int(event.twinflowsimts) // ticks, []).append(line)
-
-    chunks: list[dict[str, object]] = []
-    for index, (hour, lines) in enumerate(sorted(by_chunk.items())):
-        # mtime=0, because a timestamp in the header would differ between builds.
-        data = gzip.compress(b"\n".join(lines) + b"\n", mtime=0)
-        path = f"events/{index:04d}.ndjson.gz"
-        _write(out / "replay" / path, data)
-        chunks.append(
-            {
-                "path": path,
-                "sim_time_range": [hour * CHUNK_SECONDS, (hour + 1) * CHUNK_SECONDS],
-                "envelopes": len(lines),
-                "bytes": len(data),
-                "sha256": hashlib.sha256(data).hexdigest(),
-            }
-        )
-
-    report = judge(stage)
-    findings = pretty_json(report).encode("utf-8")
-    _write(out / "replay" / "findings.json", findings)
-
-    manifest: dict[str, Any] = {
-        "schema": "replay.manifest.v1",
-        "run": {
+def replay_config(runner: DemoRunner) -> ReplayConfig:
+    snapshot = runner.snapshot
+    historian = runner.stage.historian
+    assert historian is not None
+    return ReplayConfig(
+        seed=snapshot.seed,
+        config=Path(snapshot.profile),
+        until_sim_seconds=snapshot.horizon_ticks / snapshot.tick_hz,
+        run={
             **snapshot.payload(),
             "log_hash": historian.hash(),
             "sim_epoch": EPOCH.isoformat(),
             "synthetic": "fully_synthetic",
-            "twinflow_version": version("twinflow-dashboard"),
+            "twinflow_version": version("twinflow-replay"),
         },
-        "counts": {
-            "envelopes": len(historian),
-            "findings": len(report["findings"]),
-            "agent_turns": 0,
-        },
-        "chunks": chunks,
-        "findings": {
-            "path": "findings.json",
-            "bytes": len(findings),
-            "sha256": hashlib.sha256(findings).hexdigest(),
-        },
-        "keyframes": [],
-    }
-    _write(out / "replay" / "manifest.json", pretty_json(manifest).encode("utf-8"))
+        chunk_seconds=CHUNK_SECONDS,
+    )
 
+
+def viewer_config(stage: Stage) -> dict[str, Any]:
+    clock = stage.clock
+    assert clock is not None
     config = DashboardConfig(
         mode="replay",
         run_id=stage.run_id,
@@ -123,20 +99,62 @@ def build(out: Path) -> dict[str, Any]:
         default_speed=DEFAULT_SPEED,
     ).bootstrap()
     del config["api_base_url"]
-    config["bundle"] = "replay/manifest.json"
-    _write(out / "config.json", pretty_json(config).encode("utf-8"))
-    _write(out / "index.html", _page().encode("utf-8"))
-    return manifest
+    return config
+
+
+def record_demo() -> tuple[Stage, Bundle]:
+    """Run the demo's beats and lay the run out as a bundle."""
+    stage = record()
+    runner = DemoRunner(stage)
+    return stage, record_bundle(replay_config(runner), runner, findings=judge(stage))
+
+
+def build(out: Path) -> dict[str, Any]:
+    """Write the site to `out`, which must be absent or empty, and return the manifest."""
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError(f"{out} is not empty; remove it or name another directory")
+    stage, bundle = record_demo()
+    publish(bundle, out, base_path=BASE_PATH, viewer_config=viewer_config(stage))
+    report = check(out / "bundle")
+    if not report.ok:
+        raise RuntimeError("the published bundle failed its check:\n" + "\n".join(report.problems))
+    return bundle.manifest.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def moved_page(target: str) -> str:
+    """A page that sends a reader on to `target`, with no script."""
+    return (
+        "<!doctype html>\n"
+        '<html lang="en">\n'
+        "  <head>\n"
+        '    <meta charset="utf-8" />\n'
+        '    <meta http-equiv="Content-Security-Policy" content="default-src \'none\'" />\n'
+        f'    <meta http-equiv="refresh" content="0; url={target}" />\n'
+        "    <title>The recorded shift has moved</title>\n"
+        "  </head>\n"
+        "  <body>\n"
+        f'    <p>The recorded shift has moved to <a href="{target}">{target}</a>.</p>\n'
+        "  </body>\n"
+        "</html>\n"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write one recorded shift as a static site.")
-    parser.add_argument("--out", type=Path, default=Path("site/demo"), help="an empty directory")
+    parser.add_argument("--out", type=Path, default=Path("site/replay"), help="an empty directory")
+    parser.add_argument(
+        "--moved-from", type=Path, default=None, help="also write a page here that links to --out"
+    )
     args = parser.parse_args(argv)
 
-    run = build(args.out)["run"]
-    size = sum(path.stat().st_size for path in args.out.rglob("*") if path.is_file())
-    print(f"{args.out}: {size} bytes, log hash {run['log_hash']}")
+    manifest = build(args.out)
+    if args.moved_from is not None:
+        args.moved_from.mkdir(parents=True, exist_ok=True)
+        target = os.path.relpath(args.out, args.moved_from).replace(os.sep, "/") + "/"
+        (args.moved_from / "index.html").write_text(moved_page(target), encoding="utf-8")
+
+    run, budget = manifest["run"], manifest["budget"]
+    print(f"{args.out}: log hash {run['log_hash']}, {budget['bytes_gz']} bytes gzipped")
     print(f"preview it with: uv run python -m http.server --directory {args.out.as_posix()}")
     return 0
 

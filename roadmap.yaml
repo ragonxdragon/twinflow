@@ -1085,14 +1085,13 @@ work_packages:
       - ".github/workflows/pages.yml"
       - "metric:replay_first_frame_seconds"
       - "metric:replay_bundle_gz_bytes"
-      - "metric:replay_task_success_rate"
       - "metric:replay_query_parity_rate"
       - "metric:replay_ungrounded_numeric_sentences"
     gates:
       - VAL-GATE-E1-001
     brick: null
     release: v0.3.0
-    status: planned
+    status: in_progress
   # ADR-0002 refuses Pydantic AI on its license tree, so the hosted half of
   # ARCH-5 is written here rather than acquired. WP-P1-07 ships the seam and
   # the local model behind it; this is the provider switch D9 asks for.
@@ -1413,6 +1412,23 @@ work_packages:
       - "schemas/telemetry/sensor_reading/v1.json"
     gates: []
     brick: twinflow-storage
+    release: v0.4.0
+    status: planned
+  # Moderated sessions with first-time readers, against the page WP-P2-12
+  # deploys. The participants, the script, and the time limit are a study to
+  # run rather than a build step, so the number arrives a release after the
+  # page it measures (docs/prd/e1-hosted-replay-demo.md section 5).
+  - id: WP-P3-22
+    title: "Measure unaided task success on the hosted replay"
+    phase: P3
+    wave: 22
+    covers: []
+    depends_on:
+      - WP-P2-12
+    deliverables:
+      - "metric:replay_task_success_rate"
+    gates: []
+    brick: null
     release: v0.4.0
     status: planned
   - id: WP-P3b-01

@@ -59,11 +59,16 @@ Events arrive from one of two sources, and the panels do not know which:
   match its hash. Keyframes and frame deltas are not read yet.
 
 `just demo-site` writes the second kind: this page, its `config.json`, and one
-recorded shift, in a directory any static host can serve. The docs workflow
-publishes it at <https://ragonxdragon.github.io/twinflow/demo/>. The published
-page differs from the packaged file by one line, the content security policy that
-a static host cannot send as a header. The event log in the bundle reproduces
-the log hash the page shows.
+recorded shift, in a directory any static host can serve. `twinflow-replay`
+records and publishes it, finding this page through the `twinflow.viewer_assets`
+entry point this package registers, and the Pages workflow serves it at
+<https://ragonxdragon.github.io/twinflow/replay/>. The published page differs
+from the packaged file by one line, the content security policy that a static
+host cannot send as a header. The event log in the bundle reproduces the log
+hash the page shows.
+
+When a loaded run's first frame is drawn, the page sets the User Timing mark
+`tf-first-frame`. The first-frame harness of `BG-LOAD-1` times the page to it.
 
 ## Routes
 

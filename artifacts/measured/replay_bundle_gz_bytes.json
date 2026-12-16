@@ -1,0 +1,37 @@
+{
+  "commit": "7baee1e2161eec672ab6484c2d2a8163a59ef9ce",
+  "counts": {
+    "agent_turns": 0,
+    "devices": 8,
+    "envelopes": 641,
+    "findings": 3,
+    "frames": 0
+  },
+  "files_on_disk_bytes": {
+    "events/0000.ndjson.gz": 2276,
+    "events/0001.ndjson.gz": 2534,
+    "events/0002.ndjson.gz": 2544,
+    "events/0003.ndjson.gz": 2546,
+    "events/0004.ndjson.gz": 2539,
+    "events/0005.ndjson.gz": 2521,
+    "events/0006.ndjson.gz": 2542,
+    "events/0007.ndjson.gz": 2537,
+    "events/0008.ndjson.gz": 576,
+    "findings.json": 9408,
+    "manifest.json": 4693
+  },
+  "limit_bytes_gz": 26214400,
+  "log_hash": "9a838d4158008dd17b7fbe274ad4bd59c92f3542cdbbfa822a390f6c3bcec207",
+  "method": "budget.bytes_gz of the manifest twinflow.replay.record writes for the scripted demo's shift (scripts/demo/build_replay.py): chunks at their gzip size on disk, every other file the manifest names and the manifest itself at gzip level 9, confirmed by twinflow.replay.check reading the written files back (BG-BUNDLE-1)",
+  "metric": "replay_bundle_gz_bytes",
+  "profile": "profiles/micro_fulfillment.yaml",
+  "run_id": "inbound-line-01-20260813",
+  "seed": 20260813,
+  "sim_seconds": [
+    0,
+    28800
+  ],
+  "tool": "tools/measure_replay.py",
+  "unit": "byte",
+  "value": 24075
+}

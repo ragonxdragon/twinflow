@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from twinflow.dashboard import index_html
+from twinflow.dashboard import CSP_TEMPLATE, index_html
 from twinflow.lss import CycleTimeStandard, cycle_time_findings
+from twinflow.replay import POLICY_META, STATIC_POLICY, check
 from twinflow.schemas.envelope import Envelope
 from twinflow.schemas.log_invariants import log_hash
 
@@ -32,19 +33,19 @@ def build_replay():
 
 @pytest.fixture(scope="module")
 def site(build_replay, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    out = tmp_path_factory.mktemp("replay") / "demo"
+    out = tmp_path_factory.mktemp("site") / "replay"
     build_replay.build(out)
     return out
 
 
 def _manifest(site: Path) -> dict:
-    return json.loads((site / "replay" / "manifest.json").read_text(encoding="utf-8"))
+    return json.loads((site / "bundle" / "manifest.json").read_text(encoding="utf-8"))
 
 
 def _events(site: Path) -> list[Envelope]:
     lines: list[bytes] = []
     for chunk in _manifest(site)["chunks"]:
-        lines += gzip.decompress((site / "replay" / chunk["path"]).read_bytes()).splitlines()
+        lines += gzip.decompress((site / "bundle" / chunk["path"]).read_bytes()).splitlines()
     return [Envelope.model_validate_json(line) for line in lines]
 
 
@@ -57,7 +58,7 @@ def test_the_published_events_hash_to_the_published_log_hash(site: Path):
 def test_every_chunk_matches_the_size_count_and_hash_the_manifest_states(site: Path):
     manifest = _manifest(site)
     for chunk in manifest["chunks"]:
-        data = (site / "replay" / chunk["path"]).read_bytes()
+        data = (site / "bundle" / chunk["path"]).read_bytes()
         assert len(data) == chunk["bytes"]
         assert hashlib.sha256(data).hexdigest() == chunk["sha256"]
         assert len(gzip.decompress(data).splitlines()) == chunk["envelopes"]
@@ -68,7 +69,7 @@ def test_the_published_findings_follow_from_the_published_events(site: Path):
     """The page's claims can be recomputed from the download: the events, the
     standards each finding states, and the public chart rules."""
     manifest = _manifest(site)
-    data = (site / "replay" / manifest["findings"]["path"]).read_bytes()
+    data = (site / "bundle" / manifest["findings"]["path"]).read_bytes()
     findings = json.loads(data)["findings"]
     standards = {
         f["subject"]["value"]: CycleTimeStandard(**f["evidence"]["standard"]) for f in findings
@@ -83,27 +84,59 @@ def test_the_published_findings_follow_from_the_published_events(site: Path):
     assert [f.model_dump(mode="json") for f in again] == findings
 
 
+#: BG-DET-UI-1's exclusion list: the one file that holds wall-clock and
+#: environment values, kept outside the manifest for exactly this reason.
+NOT_DETERMINISTIC = {Path("bundle/provenance.json")}
+
+
 def test_two_builds_are_byte_identical(build_replay, site: Path, tmp_path: Path):
-    again = tmp_path / "demo"
+    again = tmp_path / "replay"
     build_replay.build(again)
 
-    first = {p.relative_to(site): p.read_bytes() for p in site.rglob("*") if p.is_file()}
-    second = {p.relative_to(again): p.read_bytes() for p in again.rglob("*") if p.is_file()}
-    assert first == second
+    def files(root: Path) -> dict[Path, bytes]:
+        found = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        return {path: data for path, data in found.items() if path not in NOT_DETERMINISTIC}
+
+    assert files(site) == files(again)
+    assert set(NOT_DETERMINISTIC) <= {p.relative_to(site) for p in site.rglob("*")}
 
 
-def test_the_page_is_the_shipped_page_plus_one_policy_line(build_replay, site: Path):
+def test_the_published_bundle_passes_its_own_check(site: Path):
+    report = check(site / "bundle")
+
+    assert report.ok, report.problems
+    assert report.bytes_gz == _manifest(site)["budget"]["bytes_gz"]
+
+
+def test_the_static_policy_is_the_served_policy_less_what_markup_cannot_carry():
+    """twinflow-replay may not import the dashboard, so it states the policy
+    itself, and this is where the two copies are held equal."""
+    served = CSP_TEMPLATE.format(api_origin="").replace(" ;", ";")
+    expected = " ".join(served.split()).replace("frame-ancestors 'none'; ", "")
+
+    assert expected == STATIC_POLICY
+
+
+def test_the_page_is_the_shipped_page_plus_one_policy_line(site: Path):
     """A static host sends no headers, so the policy travels in the markup. A
     second difference would be a fork of the dashboard."""
     published = (site / "index.html").read_text(encoding="utf-8")
 
-    assert published.count(build_replay.POLICY_META) == 1
-    assert published.replace(build_replay.POLICY_META, "") == index_html()
+    assert published.count(POLICY_META) == 1
+    assert published.replace(POLICY_META, "") == index_html()
 
 
-def test_the_policy_names_no_origin_but_the_page_itself(build_replay):
-    assert "connect-src 'self';" in build_replay.POLICY_META
-    assert "http" not in build_replay.POLICY_META.replace("http-equiv", "")
+def test_the_policy_names_no_origin_but_the_page_itself():
+    assert "connect-src 'self';" in POLICY_META
+    assert "http" not in POLICY_META.replace("http-equiv", "")
+
+
+def test_the_old_address_sends_a_reader_on(build_replay):
+    page = build_replay.moved_page("../replay/")
+
+    assert 'content="0; url=../replay/"' in page
+    assert '<a href="../replay/">' in page
+    assert "<script" not in page
 
 
 def test_the_page_is_told_to_read_the_bundle(site: Path):
@@ -120,3 +153,14 @@ def test_a_directory_that_holds_something_else_is_refused(build_replay, tmp_path
     with pytest.raises(FileExistsError):
         build_replay.build(tmp_path)
     assert (tmp_path / "keep.txt").read_text(encoding="utf-8") == "not ours"
+
+
+def test_the_first_frame_harness_waits_for_the_mark_the_page_sets():
+    """BG-LOAD-1 times the page to a User Timing mark. A rename on one side
+    would leave the harness waiting for a mark nobody sets, until it times out."""
+    harness = (DEMO_DIRECTORY / "first_frame.mjs").read_text(encoding="utf-8")
+    page = index_html()
+
+    assert 'TF.FIRST_FRAME_MARK = "tf-first-frame";' in page
+    assert "performance.mark(TF.FIRST_FRAME_MARK)" in page
+    assert 'const MARK = "tf-first-frame";' in harness

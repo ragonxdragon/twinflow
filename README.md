@@ -13,7 +13,7 @@ A digital twin of a warehouse operation. A discrete-event model of receiving and
   <img src="docs/assets/dashboard-light.png" alt="The twinflow dashboard part way through a recorded shift: receiving idle, putaway running, a run chart of cycle time per pallet with three slow putaways, the latest device readings, and the log hash of the run.">
 </picture>
 
-One simulated eight-hour shift, played back from its event log. Run `just dashboard` to open it, press Play, and compare the log hash in the corner with the one `just demo` prints: the same seed and the same configuration always produce the same log. Every value on the page comes from the recorded run.
+One simulated eight-hour shift, played back from its event log. [Play it in your browser](https://ragonxdragon.github.io/twinflow/demo/) with nothing to install, or run `just dashboard` from a clone. Press Play, and compare the log hash in the corner with the one `just demo` prints: the same seed and the same configuration always produce the same log. Every value on the page comes from the recorded run.
 
 ## What runs today
 
@@ -22,7 +22,7 @@ One simulated eight-hour shift, played back from its event log. Run `just dashbo
 | One receiving and putaway line on SimPy, byte-identical across runs at one seed                                        | The statistical engine: control charts, capability, Gage R and R, hypothesis tests (P2)    |
 | An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                  | Findings on the dashboard, which that engine raises (P2)                                   |
 | An append-only event log, a REST API over it, and the dashboard above                                                  | The agent answering questions. Its first tool, autonomy tiers, and command line exist (P2) |
-| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI checks its rules and does not start it | A hosted replay that needs no install (E1, at v0.3.0)                                      |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI checks its rules and does not start it | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0)           |
 
 twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
 

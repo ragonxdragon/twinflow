@@ -18,6 +18,8 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the recorded shift as a page that needs no install
+
 ### Changed
 
 ### Deprecated

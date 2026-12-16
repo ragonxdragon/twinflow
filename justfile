@@ -76,6 +76,11 @@ demo runs="1":
 dashboard port="8080":
     uv run python scripts/demo/serve_dashboard.py --port {{port}}
 
+# Record one shift and write it as a static site that plays in a browser, with
+# no API behind it. The docs workflow publishes this beside the documentation.
+demo-site out="site/demo":
+    uv run python scripts/demo/build_replay.py --out {{ out }}
+
 # Retake the README's dashboard images. Needs `just a11y` to have installed the
 # browser tier once.
 screenshots:

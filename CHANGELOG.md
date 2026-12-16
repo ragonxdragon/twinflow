@@ -26,6 +26,8 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- type the accuracy stack cleanly under ty
+
 ### Deprecated
 
 ### Removed

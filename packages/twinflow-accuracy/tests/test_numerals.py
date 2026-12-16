@@ -248,6 +248,9 @@ def test_every_numeral_knows_its_sentence():
 
 
 def test_unit_lookup_reads_symbols_exactly_and_words_without_case():
-    assert lookup_unit("M") is None and lookup_unit("m").canonical == "m"
-    assert lookup_unit("Hours").canonical == "h"
+    assert lookup_unit("M") is None
+    length = lookup_unit("m")
+    hours = lookup_unit("Hours")
+    assert length is not None and length.canonical == "m"
+    assert hours is not None and hours.canonical == "h"
     assert lookup_unit("1/hour") is None

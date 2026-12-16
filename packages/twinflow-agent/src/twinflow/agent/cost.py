@@ -287,8 +287,8 @@ def _entry(model_id: str, raw: object) -> PriceEntry:
     return PriceEntry(
         model_id=model_id,
         basis=basis,
-        input_per_mtok=_price(model_id, "input_per_mtok", raw.get("input_per_mtok"), True),
-        output_per_mtok=_price(model_id, "output_per_mtok", raw.get("output_per_mtok"), True),
+        input_per_mtok=_required_price(model_id, "input_per_mtok", raw.get("input_per_mtok")),
+        output_per_mtok=_required_price(model_id, "output_per_mtok", raw.get("output_per_mtok")),
         cached_input_per_mtok=_price(
             model_id, "cached_input_per_mtok", raw.get("cached_input_per_mtok"), False
         ),
@@ -298,6 +298,13 @@ def _entry(model_id: str, raw: object) -> PriceEntry:
         quoted_on=_date(model_id, quoted_on) if quoted_on is not None else None,
         source_url=None if raw.get("source_url") is None else str(raw.get("source_url")),
     )
+
+
+def _required_price(model_id: str, name: str, raw: object) -> Decimal:
+    price = _price(model_id, name, raw, True)
+    if price is None:
+        raise PriceBookError(f"{model_id}: {name} is required")
+    return price
 
 
 def _price(model_id: str, name: str, raw: object, required: bool) -> Decimal | None:

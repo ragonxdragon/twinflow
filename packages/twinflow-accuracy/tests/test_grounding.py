@@ -28,7 +28,7 @@ from twinflow.accuracy import (
 )
 
 
-def ledger(*entries: tuple[str, str, str | None], **kwargs) -> StaticLedger:
+def ledger(*entries: tuple[str, str | None, str], **kwargs) -> StaticLedger:
     return StaticLedger.of(
         [
             LedgerNumeral(f"r{i}", f"v{i}", Decimal(value), unit)
@@ -334,4 +334,6 @@ def test_the_pass_rate_is_none_over_no_verdicts_and_exact_otherwise():
     book = ledger(("412", None, ""))
     verdicts = [check("It was 412.", book), check("It was 500.", book), check("Ok.", book)]
     assert grounding_pass_rate(verdicts) == pytest.approx(2 / 3)
-    assert grounding_pass_rate(verdicts).denominator == 3
+    rate = grounding_pass_rate(verdicts)
+    assert rate is not None
+    assert rate.denominator == 3

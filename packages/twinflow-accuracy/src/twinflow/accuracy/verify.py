@@ -87,16 +87,24 @@ class QuerySchemaViolation(QueryRefused):
 
 @runtime_checkable
 class QueryLike(Protocol):
-    sql: str
-    metric_refs: Sequence[str]
-    tables: Sequence[str]
+    # Read-only properties, so a frozen dataclass or a property-backed
+    # object satisfies the protocol without exposing a setter.
+    @property
+    def sql(self) -> str: ...
+    @property
+    def metric_refs(self) -> Sequence[str]: ...
+    @property
+    def tables(self) -> Sequence[str]: ...
 
 
 @runtime_checkable
 class ResultLike(Protocol):
-    error: str | None
-    row_count: int
-    scalars: Mapping[str, Decimal]
+    @property
+    def error(self) -> str | None: ...
+    @property
+    def row_count(self) -> int: ...
+    @property
+    def scalars(self) -> Mapping[str, Decimal]: ...
 
 
 @runtime_checkable
@@ -205,7 +213,7 @@ class RepairMessage:
 class QueryGenerator(Protocol):
     """Called with None first and with the repair message on each retry."""
 
-    def __call__(self, repair: RepairMessage | None) -> QueryLike: ...
+    def __call__(self, repair: RepairMessage | None, /) -> QueryLike: ...
 
 
 @dataclass(frozen=True, slots=True)

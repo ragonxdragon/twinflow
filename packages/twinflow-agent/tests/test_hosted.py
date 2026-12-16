@@ -12,11 +12,13 @@ what reached the wire.
 from __future__ import annotations
 
 import ast
+import io
 import json
 import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -346,7 +348,11 @@ def test_an_error_body_that_echoes_the_key_is_redacted(monkeypatch):
     class Opener:
         def open(self, request, timeout):  # noqa: ANN001, ANN202
             raise urllib.error.HTTPError(
-                request.full_url, 401, "Unauthorized", {}, _Body(f"bad key {KEY}".encode())
+                request.full_url,
+                401,
+                "Unauthorized",
+                Message(),
+                io.BytesIO(f"bad key {KEY}".encode()),
             )
 
     monkeypatch.setattr(hosted, "_OPENER", Opener())
@@ -362,17 +368,6 @@ def test_an_error_body_that_echoes_the_key_is_redacted(monkeypatch):
     assert "[redacted]" in str(caught.value)
 
 
-class _Body:
-    def __init__(self, data: bytes) -> None:
-        self._data = data
-
-    def read(self, *_args: object) -> bytes:
-        return self._data
-
-    def close(self) -> None:
-        return None
-
-
 @pytest.mark.parametrize(
     ("status", "error"),
     [(429, HostedModelUnavailable), (529, HostedModelUnavailable), (400, HostedModelError)],
@@ -380,7 +375,9 @@ class _Body:
 def test_http_statuses_map_to_errors_a_caller_can_act_on(monkeypatch, status, error):
     class Opener:
         def open(self, request, timeout):  # noqa: ANN001, ANN202
-            raise urllib.error.HTTPError(request.full_url, status, "x", {}, _Body(b"{}"))
+            raise urllib.error.HTTPError(
+                request.full_url, status, "x", Message(), io.BytesIO(b"{}")
+            )
 
     monkeypatch.setattr(hosted, "_OPENER", Opener())
     with pytest.raises(error):

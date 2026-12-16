@@ -14,6 +14,7 @@ import ast
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -237,7 +238,7 @@ def test_usage_rejects_negative_and_non_integer_counts():
     with pytest.raises(ValueError):
         TokenUsage(input_tokens=-1)
     with pytest.raises(TypeError):
-        TokenUsage(input_tokens=1.5)  # type: ignore[arg-type]
+        TokenUsage(input_tokens=cast(int, 1.5))
     with pytest.raises(TypeError):
         TokenUsage(output_tokens=True)
 
@@ -306,7 +307,7 @@ def test_a_closed_meter_refuses_more_records():
 def test_a_tool_cost_must_be_an_exact_non_negative_decimal():
     meter = CostMeter(_book(), "q1")
     with pytest.raises(TypeError):
-        meter.record_tool_call("t", usd_modeled=0.1)  # type: ignore[arg-type]
+        meter.record_tool_call("t", usd_modeled=cast(Decimal, 0.1))
     with pytest.raises(ValueError):
         meter.record_tool_call("t", usd_modeled=Decimal("-0.01"))
 

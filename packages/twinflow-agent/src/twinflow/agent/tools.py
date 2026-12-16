@@ -3,7 +3,12 @@
 docs/design/ai-layer.md sections 3.3 and 5.2 own the shape here: a `ToolSpec`
 carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
-module ships that registry and the first of the nine tools, `query_metric`.
+module ships that registry and five of the nine tools: `query_metric`, and the
+four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
+and `run_whatif`. The four read their producers through ports declared here
+(`FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
+`WhatIfRunner`), because the statistics that produce their numbers live in a
+sibling domain package this one may not import (A1.3).
 
 What E26d actually requires
 ---------------------------
@@ -59,7 +64,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -73,8 +78,8 @@ from twinflow.schemas import canonical_json
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
-#: The one tool this work package ships. The other eight of section 5.2 arrive
-#: with the subsystems that produce their numbers.
+#: The first tool, and the only one that needs no producer but the metrics
+#: registry. The others of section 5.2 arrive with the ports below.
 QUERY_METRIC = "query_metric"
 
 #: A tool name is a python-ish identifier because it is also an MCP tool name and
@@ -551,18 +556,8 @@ def query_metric(
 
 
 def _resolve(selection: MetricSelection, document: Any) -> MetricQueryResult:
-    declared = [m for m in (document.get("metrics") or []) if m.get("id")]
-    by_id = {str(m["id"]): m for m in declared}
-
-    metric = by_id.get(selection.metric)
-    if metric is None:
-        hint = nearest(selection.metric, sorted(by_id))
-        raise ToolError(
-            f"metric {selection.metric!r} is not declared in the registry"
-            + (f". Did you mean {hint!r}?" if hint else "")
-        )
-
-    grain = tuple(str(g) for g in metric.get("grain") or ())
+    echo = _metric_echo(selection.metric, document)
+    grain = echo.grain
     outside = tuple(d for d in selection.dimensions if d not in grain)
     if outside:
         raise ToolError(
@@ -575,30 +570,46 @@ def _resolve(selection: MetricSelection, document: Any) -> MetricQueryResult:
         )
 
     return MetricQueryResult(
-        # `model_validate` rather than the constructor: `direction` is a
-        # Literal and the registry hands back a plain string, so the model is
-        # the thing that decides whether the string is one of the three. The
-        # constructor form states the same rule twice, once as a widening
-        # `str()` and once as a suppression comment.
-        metric=MetricDefinitionEcho.model_validate(
-            {
-                "id": str(metric["id"]),
-                "title": str(metric["title"]),
-                "unit": str(metric["unit"]),
-                "grain": grain,
-                "direction": str(metric["direction"]),
-                "precision": int(metric["precision"]),
-                "owner": str(metric["owner"]),
-                "since": str(metric["since"]),
-                "status": str(metric.get("status") or "active"),
-            }
-        ),
+        metric=echo,
         status="awaiting_subsystem",
         required_by="E26",
         value=None,
         dimensions=selection.dimensions,
         rows_scanned=0,
         result_ids=(),
+    )
+
+
+def _metric_echo(metric_id: str, document: Any) -> MetricDefinitionEcho:
+    """The governed definition of one metric, or a refusal with the nearest id."""
+    declared = [m for m in (document.get("metrics") or []) if m.get("id")]
+    by_id = {str(m["id"]): m for m in declared}
+
+    metric = by_id.get(metric_id)
+    if metric is None:
+        hint = nearest(metric_id, sorted(by_id))
+        raise ToolError(
+            f"metric {metric_id!r} is not declared in the registry"
+            + (f". Did you mean {hint!r}?" if hint else "")
+        )
+
+    # `model_validate` rather than the constructor: `direction` is a Literal and
+    # the registry hands back a plain string, so the model is the thing that
+    # decides whether the string is one of the three. The constructor form
+    # states the same rule twice, once as a widening `str()` and once as a
+    # suppression comment.
+    return MetricDefinitionEcho.model_validate(
+        {
+            "id": str(metric["id"]),
+            "title": str(metric["title"]),
+            "unit": str(metric["unit"]),
+            "grain": tuple(str(g) for g in metric.get("grain") or ()),
+            "direction": str(metric["direction"]),
+            "precision": int(metric["precision"]),
+            "owner": str(metric["owner"]),
+            "since": str(metric["since"]),
+            "status": str(metric.get("status") or "active"),
+        }
     )
 
 
@@ -619,18 +630,860 @@ QUERY_METRIC_SPEC = ToolSpec(
 )
 
 
+# --------------------------------------------------------------------------
+# The P2 tools: get_findings, explain_finding, run_capability_report, run_whatif
+# --------------------------------------------------------------------------
+#
+# Boundary rule A1.3 keeps twinflow.agent from importing twinflow.lss, which is
+# the package that computes every number these four tools report. So each tool
+# reads its producer through a port declared here, and the producer is a
+# constructor argument of the registry. The port names the shape it hands over
+# (finding/v1 for findings, the capability result for capability, the
+# hypothesis-test verdict for a what-if), and the tool validates that shape into
+# a result model of its own. Nothing here computes a statistic; a tool that did
+# would be the agent computing a number, which section 5.2 forbids.
+
+GET_FINDINGS = "get_findings"
+EXPLAIN_FINDING = "explain_finding"
+RUN_CAPABILITY_REPORT = "run_capability_report"
+RUN_WHATIF = "run_whatif"
+
+#: The requirement that supplies incident memory, which `explain_finding`'s
+#: `similar_cases` waits on until it lands (section 5.2).
+INCIDENT_MEMORY_REQUIREMENT = "E27"
+
+#: The requirement that supplies the what-if surrogate (section 5.2).
+SURROGATE_REQUIREMENT = "E28"
+
+#: The KPI table every `run_whatif` answer carries, metric id to the requirement
+#: that produces it. None means the simulation produces it today, so a runner
+#: that leaves it out has failed rather than waited. The other two are the
+#: energy and operator-impact deltas whose producers land after the tool does,
+#: and they resolve to an `awaiting_subsystem` record rather than to a missing
+#: key or a zero. Their ids follow the metric grammar and are what the registry
+#: entries E7 and E6 add are expected to be called; a rename there is a rename
+#: here.
+WHATIF_KPI_TABLE: dict[str, str | None] = {
+    "twin.energy.kwh_per_pallet": "E7",
+    "twin.operator.utilization": "E6",
+    "twin.throughput.units_per_hour": None,
+}
+
+SeverityLevel = Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+
+#: Severity order of finding/v1, lowest first. Declared as data because the
+#: enum that owns it lives in twinflow.lss and A1.3 keeps it out of reach.
+SEVERITY_ORDER: tuple[SeverityLevel, ...] = ("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL")
+
+FINDING_ID = re.compile(r"^[0-9a-f]{16}$")
+FINDING_KIND = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+class FindingSubject(BaseModel):
+    """What a finding is about, as finding/v1 spells it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: Literal["uns_path", "device_id", "station_id", "lot_id", "metric"]
+    value: str
+
+
+class FindingWindow(BaseModel):
+    """The span of the series a finding rests on. No wall-clock field."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start_index: int = Field(ge=0)
+    end_index: int = Field(ge=0)
+    start_sim_time: float | None = None
+    end_sim_time: float | None = None
+    n_points: int = Field(ge=0)
+    query_result_id: str | None = None
+
+
+class FindingSeverityView(BaseModel):
+    """Severity with the shape and label C12 requires, read rather than derived."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    level: SeverityLevel
+    ordinal: int = Field(ge=0, le=len(SEVERITY_ORDER) - 1)
+    shape: str
+    label: str
+
+    @model_validator(mode="after")
+    def _the_ordinal_agrees_with_the_level(self) -> Self:
+        if SEVERITY_ORDER[self.ordinal] != self.level:
+            raise ValueError(f"severity {self.level} carries ordinal {self.ordinal}")
+        return self
+
+
+class NextToolHint(BaseModel):
+    """One step of the chain the finding's producer suggests running next."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tool: str = Field(pattern=TOOL_NAME.pattern)
+    args: dict[str, str | int | float] = Field(default_factory=dict)
+    reason: str
+
+
+class FindingRecord(BaseModel):
+    """One finding/v1 record as a `FindingsSource` hands it over.
+
+    Inbound, so unknown keys are dropped rather than refused: finding/v1 grows
+    additively, and a minor version that added a field should not make every
+    finding unreadable here. The major version is checked instead.
+    """
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    schema_version: str = Field(pattern=r"^1\.\d+\.\d+$")
+    finding_id: str = Field(pattern=FINDING_ID.pattern)
+    run_id: str
+    producer_id: str = Field(min_length=1)
+    kind: str = Field(pattern=FINDING_KIND.pattern)
+    subject: FindingSubject
+    detected_sim_time: float | None
+    evidence_window: FindingWindow
+    severity: FindingSeverityView
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    rationalization_id: str | None = None
+    evidence: dict[str, Any]
+    suggested_next_tool: tuple[NextToolHint, ...] = ()
+    state: Literal["NEW", "ACTIVE", "ACKNOWLEDGED", "SHELVED", "RESOLVED"] = "NEW"
+
+    @property
+    def subsystem(self) -> str:
+        """The producer's first segment: `lss` for `lss.spc`."""
+        return self.producer_id.split(".", 1)[0]
+
+
+@runtime_checkable
+class FindingsSource(Protocol):
+    """Where `get_findings` and `explain_finding` read the findings stream.
+
+    One method. `window` is the sim-tick window asked about, and None asks for
+    the whole run. The source selects by window because it is the one party
+    that knows how its findings' sim times map onto ticks; everything else
+    (kind, severity, subsystem, order, paging) is done by the tool, so two
+    sources that hold the same findings answer the same question the same way.
+    Each item is a finding/v1 record, as a mapping or as a pydantic model
+    (`twinflow.lss.Finding` is one).
+    """
+
+    def findings(self, window: TimeWindow | None) -> Iterable[object]:
+        """Return the finding records inside `window`, or all of them for None."""
+
+
+class EvidenceRef(BaseModel):
+    """A pointer into the evidence a finding rests on, never the evidence itself."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["query_result", "chart", "fit"]
+    id: str
+
+
+class FindingDigest(BaseModel):
+    """One row of a `get_findings` page."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    finding_id: str
+    kind: str
+    severity: SeverityLevel
+    subject: FindingSubject
+    producer_id: str
+    detected_sim_time: float | None
+    evidence_window: FindingWindow
+    evidence_refs: tuple[EvidenceRef, ...]
+    suggested_next_tool: tuple[NextToolHint, ...]
+    state: str
+
+
+class FindingsQuery(BaseModel):
+    """The args model of `get_findings`, as section 5.2 names it.
+
+    `cursor` is the finding id a previous page ended on. It is a finding id
+    rather than an offset so a page boundary names a finding, and a cursor that
+    names no finding in the result set is refused rather than read as zero.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    type: str | None = Field(default=None, pattern=FINDING_KIND.pattern)
+    severity_min: SeverityLevel | None = None
+    subsystem: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]*$")
+    limit: int = Field(default=50, ge=1, le=500)
+    cursor: str | None = Field(default=None, pattern=FINDING_ID.pattern)
+
+
+class FindingsPage(BaseModel):
+    """The result model of `get_findings`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    findings: tuple[FindingDigest, ...]
+    total_matching: int = Field(ge=0)
+    next_cursor: str | None
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _a_page_never_outnumbers_its_total(self) -> Self:
+        if len(self.findings) > self.total_matching:
+            raise ValueError(
+                f"a page of {len(self.findings)} out of {self.total_matching} matching"
+            )
+        return self
+
+
+def get_findings(query: FindingsQuery, *, source: FindingsSource) -> FindingsPage:
+    """One page of the findings stream, filtered and in a total order.
+
+    The order is severity descending, then detection time, then the evidence
+    start, then the id, which is the order `twinflow.lss.sort_findings` uses, so
+    the first page is the one a Black Belt would read first and a re-run of the
+    same question pages identically (D-03).
+    """
+    floor = 0 if query.severity_min is None else SEVERITY_ORDER.index(query.severity_min)
+    matching = [
+        f
+        for f in _ordered(_read_findings(source, query.window))
+        if (query.type is None or f.kind == query.type)
+        and f.severity.ordinal >= floor
+        and (query.subsystem is None or f.subsystem == query.subsystem)
+    ]
+    start = 0
+    if query.cursor is not None:
+        ids = [f.finding_id for f in matching]
+        if query.cursor not in ids:
+            raise ToolError(
+                f"cursor {query.cursor!r} names no finding this query returns. A cursor "
+                f"is only good for the query that issued it"
+            )
+        start = ids.index(query.cursor) + 1
+    page = matching[start : start + query.limit]
+    more = start + len(page) < len(matching)
+    return FindingsPage(
+        findings=tuple(_digest(f) for f in page),
+        total_matching=len(matching),
+        next_cursor=page[-1].finding_id if more and page else None,
+        result_ids=(),
+    )
+
+
+class FindingRef(BaseModel):
+    """The args model of `explain_finding`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    finding_id: str = Field(pattern=FINDING_ID.pattern)
+
+
+class ChartState(BaseModel):
+    """The control chart as it stood when an SPC rule fired."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    chart_id: str
+    fit_id: str | None
+    stream: str | None
+    direction: str | None
+    limits: dict[str, float]
+    open: bool | None
+
+
+class SimilarCase(BaseModel):
+    """One prior case incident memory offers as prior art. Memory suggests;
+    statistics decides, so a case here is never a recommendation on its own."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    case_id: str = Field(min_length=1)
+    finding_kind: str = Field(pattern=FINDING_KIND.pattern)
+    similarity: float = Field(ge=0.0, le=1.0)
+    resolution: str
+
+
+@runtime_checkable
+class IncidentMemory(Protocol):
+    """E27's incident memory, as `explain_finding` reads it.
+
+    Absent until Phase 6. Passing one changes the status and the list contents
+    of an explanation and never its shape.
+    """
+
+    def similar(self, finding: FindingRecord) -> Iterable[object]:
+        """Return the stored cases that resemble `finding`."""
+
+
+class FindingExplanation(BaseModel):
+    """The result model of `explain_finding` (section 5.2).
+
+    `similar_cases` and `memory_status` are present from Phase 2 onward. Before
+    incident memory exists the list is empty and the status reads
+    `awaiting_subsystem` with `required_by: E27`; the schema does not change
+    shape when E27 lands, only the status and the contents do.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    finding_id: str
+    kind: str
+    severity: SeverityLevel
+    subject: FindingSubject
+    producer_id: str
+    rule_id: str
+    evidence_window: FindingWindow
+    chart_state: ChartState | None
+    evidence: dict[str, Any]
+    sop_clause: str | None
+    similar_cases: tuple[SimilarCase, ...]
+    memory_status: Literal["populated", "empty", "awaiting_subsystem"]
+    required_by: str | None
+    recommended_next_tool: NextToolHint | None
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_memory_status_describes_the_list(self) -> Self:
+        if self.memory_status == "awaiting_subsystem":
+            if self.similar_cases:
+                raise ValueError("memory that does not exist yet returned no cases")
+            if self.required_by is None:
+                raise ValueError("a status awaiting a subsystem names the requirement")
+        else:
+            if self.required_by is not None:
+                raise ValueError(f"a {self.memory_status} memory waits on nothing")
+            if (self.memory_status == "populated") != bool(self.similar_cases):
+                raise ValueError(
+                    f"memory_status {self.memory_status} with {len(self.similar_cases)} cases"
+                )
+        return self
+
+
+def explain_finding(
+    ref: FindingRef, *, source: FindingsSource, memory: IncidentMemory | None = None
+) -> FindingExplanation:
+    """The rule, the evidence, the chart state, and the prior art for one finding.
+
+    An id the run never raised is a refusal with the nearest id, not an empty
+    explanation.
+    """
+    by_id = {f.finding_id: f for f in _read_findings(source, None)}
+    finding = by_id.get(ref.finding_id)
+    if finding is None:
+        hint = nearest(ref.finding_id, sorted(by_id))
+        raise ToolError(
+            f"no finding {ref.finding_id!r} in this run"
+            + (f". Did you mean {hint!r}?" if hint else "")
+        )
+
+    if memory is None:
+        cases: tuple[SimilarCase, ...] = ()
+        status: Literal["populated", "empty", "awaiting_subsystem"] = "awaiting_subsystem"
+        required_by: str | None = INCIDENT_MEMORY_REQUIREMENT
+    else:
+        cases = tuple(
+            sorted(
+                (SimilarCase.model_validate(_plain_item(c)) for c in memory.similar(finding)),
+                key=lambda c: (-c.similarity, c.case_id),
+            )
+        )
+        status = "populated" if cases else "empty"
+        required_by = None
+
+    evidence = finding.evidence
+    sop = evidence.get("sop_clause")
+    return FindingExplanation(
+        finding_id=finding.finding_id,
+        kind=finding.kind,
+        severity=finding.severity.level,
+        subject=finding.subject,
+        producer_id=finding.producer_id,
+        rule_id=str(evidence.get("rule_id") or finding.kind),
+        evidence_window=finding.evidence_window,
+        chart_state=_chart_state(evidence),
+        evidence=evidence,
+        sop_clause=None if sop is None else str(sop),
+        similar_cases=cases,
+        memory_status=status,
+        required_by=required_by,
+        recommended_next_tool=(
+            finding.suggested_next_tool[0] if finding.suggested_next_tool else None
+        ),
+        result_ids=(),
+    )
+
+
+class SpecLimitsOverride(BaseModel):
+    """Spec limits a caller supplies in place of the configured ones."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lsl: float | None = None
+    usl: float | None = None
+    target: float | None = None
+
+    @model_validator(mode="after")
+    def _the_limits_are_a_spec(self) -> Self:
+        if self.lsl is None and self.usl is None:
+            raise ValueError("a spec needs at least one of lsl and usl")
+        if self.lsl is not None and self.usl is not None and not self.lsl < self.usl:
+            raise ValueError(f"lsl {self.lsl} must be below usl {self.usl}")
+        below = self.lsl is not None and self.target is not None and self.target < self.lsl
+        above = self.usl is not None and self.target is not None and self.target > self.usl
+        if below or above:
+            raise ValueError(f"target {self.target} is outside the limits")
+        return self
+
+
+class CapabilityRequest(BaseModel):
+    """The args model of `run_capability_report`, as section 5.2 names it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: str = Field(pattern=METRIC_ID.pattern)
+    window: TimeWindow
+    spec_limits: SpecLimitsOverride | None = None
+    format: Literal["json", "markdown"] = "json"
+
+
+@runtime_checkable
+class CapabilityEngine(Protocol):
+    """The LSS engine's capability study, as `run_capability_report` reads it.
+
+    Returns the capability result for one metric over one window, in the shape
+    `twinflow.lss.CapabilityResult` dumps to. `spec_limits` None means the
+    configured limits; a metric with none configured is the engine's refusal
+    to make, as a `ToolError`.
+    """
+
+    def capability(
+        self, metric: str, window: TimeWindow, spec_limits: SpecLimitsOverride | None
+    ) -> object:
+        """Return the capability result for `metric` over `window`."""
+
+
+@runtime_checkable
+class ArtifactSink(Protocol):
+    """Where a report is written. Returns the path a reader opens."""
+
+    def write(self, relative_path: str, content: bytes) -> str:
+        """Store `content` at `relative_path` and return the stored path."""
+
+
+class DirectoryArtifactSink:
+    """An `ArtifactSink` over one directory, refusing any path that leaves it."""
+
+    def __init__(self, root: str | Path) -> None:
+        self._root = Path(root)
+
+    def write(self, relative_path: str, content: bytes) -> str:
+        relative = Path(relative_path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ToolError(f"artifact path {relative_path!r} leaves the artifact directory")
+        target = self._root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        return target.as_posix()
+
+
+class CpkBounds(BaseModel):
+    """The confidence interval on Cpk, with the method that produced it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lower: float
+    upper: float
+    level: float = Field(gt=0.0, lt=1.0)
+    method: str
+
+
+class CapabilityHeadline(BaseModel):
+    """The capability numbers an answer quotes, as the engine computed them."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    n: int = Field(ge=1)
+    mean: float
+    sigma_within: float
+    sigma_overall: float
+    lsl: float | None
+    usl: float | None
+    target: float | None
+    cp: float | None
+    cpk: float
+    pp: float | None
+    ppk: float
+    cpk_ci: CpkBounds
+    cpk_target: float
+    sigma_level_shifted: float
+    ppm_observed_total: float = Field(ge=0.0)
+    n_required: int | None
+    stability: Literal["stable", "unstable", "not_checked"]
+    verdict: Literal["capable", "unproven", "shortfall"]
+
+
+class CapabilityReport(BaseModel):
+    """The result model of `run_capability_report`: the artifact and its headline."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: MetricDefinitionEcho
+    window: TimeWindow
+    format: Literal["json", "markdown"]
+    artifact_path: str = Field(min_length=1)
+    artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    headline: CapabilityHeadline
+    result_ids: tuple[str, ...] = ()
+
+
+def run_capability_report(
+    request: CapabilityRequest,
+    *,
+    engine: CapabilityEngine,
+    sink: ArtifactSink,
+    metrics_path: str | Path,
+    schemas_root: Path | None = None,
+) -> CapabilityReport:
+    """A capability report for one governed metric, written as an artifact.
+
+    The metric is resolved against the governed registry first, as
+    `query_metric` resolves it, so a capability report on a metric nobody
+    declared is a refusal rather than a study of whatever the engine has.
+    """
+    document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
+    return _capability_report(request, document, engine, sink)
+
+
+class JsonPatchOp(BaseModel):
+    """One RFC 6902 operation.
+
+    `value` is required by add, replace, and test, and refused by the others;
+    `from` is required by move and copy, and refused by the others. A null value
+    is a value, so presence is read from the fields that were set rather than
+    from whether the value is None.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    op: Literal["add", "remove", "replace", "move", "copy", "test"]
+    path: str = Field(pattern=r"^(/([^/~]|~[01])*)*$")
+    value: Any = None
+    from_: str | None = Field(default=None, alias="from", pattern=r"^(/([^/~]|~[01])*)*$")
+
+    @model_validator(mode="after")
+    def _the_operation_has_its_operands(self) -> Self:
+        has_value = "value" in self.model_fields_set
+        has_from = self.from_ is not None
+        needs_value = self.op in ("add", "replace", "test")
+        needs_from = self.op in ("move", "copy")
+        if needs_value != has_value:
+            raise ValueError(f"{self.op} {'needs' if needs_value else 'takes no'} value")
+        if needs_from != has_from:
+            raise ValueError(f"{self.op} {'needs' if needs_from else 'takes no'} from")
+        return self
+
+    def as_rfc6902(self) -> dict[str, Any]:
+        """The operation as the patch document spells it."""
+        return self.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+
+class WhatIfRequest(BaseModel):
+    """The args model of `run_whatif`, as section 5.2 names it.
+
+    `horizon` is the simulated length of each replication in sim ticks (T1).
+    Two replications is the least a hypothesis test can run on.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    config_change: tuple[JsonPatchOp, ...] = Field(min_length=1)
+    horizon: int = Field(ge=1)
+    replications: int = Field(ge=2, le=1000)
+    seed: int = Field(ge=0)
+    use_surrogate: bool = False
+
+
+class DeltaInterval(BaseModel):
+    """A confidence interval on one KPI delta."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lower: Decimal
+    upper: Decimal
+    level: Decimal = Field(gt=0, lt=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.lower > self.upper:
+            raise ValueError(f"interval lower {self.lower} is above upper {self.upper}")
+        return self
+
+
+class KpiDelta(BaseModel):
+    """One row of `kpi_deltas[]` (section 5.2, "result fields that outrun their
+    producers"). A KPI whose producer has not landed is present, awaiting, and
+    names the requirement it waits on. It is never a missing key and never a
+    zero."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: str = Field(pattern=METRIC_ID.pattern)
+    status: Literal["measured", "awaiting_subsystem"]
+    value: Decimal | None
+    interval: DeltaInterval | None
+    required_by: str | None
+
+    @model_validator(mode="after")
+    def _the_two_states_are_exclusive(self) -> Self:
+        if self.status == "measured":
+            if self.value is None:
+                raise ValueError(f"measured delta {self.metric} carries a value")
+            if self.required_by is not None:
+                raise ValueError(f"measured delta {self.metric} waits on nothing")
+        else:
+            if self.value is not None or self.interval is not None:
+                raise ValueError(
+                    f"delta {self.metric} awaits a subsystem and carries no value. A zero "
+                    f"here would read as a measurement"
+                )
+            if self.required_by is None:
+                raise ValueError(f"delta {self.metric} names the requirement it waits on")
+        return self
+
+
+class WhatIfTest(BaseModel):
+    """The LSS engine's hypothesis-test verdict, reported and never recomputed.
+
+    `paired` is true only when the runner's crn_integrity record showed every
+    shared stream's draw counts matching; `test_choice_reason` says which rule
+    chose the test, so an unpaired fallback is stated rather than silent.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    test: str = Field(min_length=1)
+    paired: bool
+    test_choice_reason: str = Field(min_length=1)
+    statistic: float
+    p_value: float = Field(ge=0.0, le=1.0)
+    alpha: float = Field(gt=0.0, lt=1.0)
+    effect_size_name: str = Field(min_length=1)
+    effect_size: float
+    estimate_ci: DeltaInterval
+    decision: Literal["reject", "fail_to_reject", "equivalent", "inconclusive"]
+    verdict_sentence: str = Field(min_length=1)
+
+
+class WhatIfResult(BaseModel):
+    """The result model of `run_whatif`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kpi_deltas: tuple[KpiDelta, ...]
+    test: WhatIfTest
+    replications: int = Field(ge=2)
+    seed: int = Field(ge=0)
+    surrogate_status: Literal["not_requested", "confirmed", "unavailable"]
+    surrogate_error_vs_sim: float | None = None
+    surrogate_required_by: str | None = None
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_surrogate_status_is_honest(self) -> Self:
+        metrics = [d.metric for d in self.kpi_deltas]
+        if len(set(metrics)) != len(metrics):
+            raise ValueError(f"one KPI reported twice in {metrics}")
+        if self.surrogate_status == "confirmed":
+            if self.surrogate_error_vs_sim is None:
+                raise ValueError("a confirmed surrogate states its error against the sim")
+            if self.surrogate_required_by is not None:
+                raise ValueError("a confirmed surrogate waits on nothing")
+        elif self.surrogate_status == "unavailable":
+            if self.surrogate_required_by is None:
+                raise ValueError("an unavailable surrogate names the requirement")
+            if self.surrogate_error_vs_sim is not None:
+                raise ValueError("an unavailable surrogate has no error to report")
+        elif self.surrogate_error_vs_sim is not None or self.surrogate_required_by is not None:
+            raise ValueError("a surrogate nobody asked for reports nothing")
+        return self
+
+
+@runtime_checkable
+class WhatIfRunner(Protocol):
+    """The scenario runner `run_whatif` reads.
+
+    No what-if engine exists in the workspace yet: the API lists `/whatif` as
+    waiting on the job runner and the config delta path. So `run_whatif` is
+    built against this port and nothing else. The runner applies the patch to a
+    copy of the facility config, runs `replications` seeded replications of the
+    baseline and the variant with common random numbers, hands both arms and
+    the crn_integrity record to the LSS engine, and returns a `WhatIfResult`
+    payload. The tool never fabricates any part of it.
+    """
+
+    def run(self, request: WhatIfRequest) -> object:
+        """Run the paired what-if `request` and return the engine's payload."""
+
+
+def run_whatif(request: WhatIfRequest, *, runner: WhatIfRunner) -> WhatIfResult:
+    """Run one what-if through the injected runner and hold it to section 5.2.
+
+    The tool's own work is refusal and completion, never computation. It
+    refuses a result that answers a different question (another seed or
+    replication count), one that ignored `use_surrogate`, and one that left out
+    a KPI the simulation produces today. It completes the KPI table with an
+    `awaiting_subsystem` record for every row whose producer has not landed.
+    """
+    outcome = WhatIfResult.model_validate(_plain_item(runner.run(request)))
+    if (outcome.seed, outcome.replications) != (request.seed, request.replications):
+        raise ToolError(
+            f"the runner answered seed {outcome.seed} with {outcome.replications} "
+            f"replications; the call asked for seed {request.seed} with "
+            f"{request.replications}"
+        )
+    if request.use_surrogate == (outcome.surrogate_status == "not_requested"):
+        raise ToolError(
+            f"use_surrogate is {request.use_surrogate} and the runner reports surrogate "
+            f"status {outcome.surrogate_status!r}. The flag is honored or refused, never "
+            f"ignored"
+        )
+    reported = {d.metric: d for d in outcome.kpi_deltas}
+    owed = sorted(m for m, req in WHATIF_KPI_TABLE.items() if req is None and m not in reported)
+    if owed:
+        raise ToolError(f"the runner left out {owed}, which the simulation produces today")
+    for metric, required_by in sorted(WHATIF_KPI_TABLE.items()):
+        if metric not in reported and required_by is not None:
+            reported[metric] = KpiDelta(
+                metric=metric,
+                status="awaiting_subsystem",
+                value=None,
+                interval=None,
+                required_by=required_by,
+            )
+    return outcome.model_copy(update={"kpi_deltas": tuple(reported[m] for m in sorted(reported))})
+
+
+GET_FINDINGS_SPEC = ToolSpec(
+    name=GET_FINDINGS,
+    args_model=FindingsQuery,
+    result_model=FindingsPage,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "Page through the findings stream over a sim-time window, filtered by kind, "
+        "minimum severity, and subsystem, with evidence refs and the suggested next tool."
+    ),
+    since_version="0.3.0",
+)
+
+EXPLAIN_FINDING_SPEC = ToolSpec(
+    name=EXPLAIN_FINDING,
+    args_model=FindingRef,
+    result_model=FindingExplanation,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "Explain one finding: the rule that fired, the evidence window, the chart state, "
+        "the SOP clause when one applies, similar cases with memory_status, and the "
+        "recommended next tool."
+    ),
+    since_version="0.3.0",
+)
+
+RUN_CAPABILITY_REPORT_SPEC = ToolSpec(
+    name=RUN_CAPABILITY_REPORT,
+    args_model=CapabilityRequest,
+    result_model=CapabilityReport,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=60,
+    description=(
+        "Run the LSS capability study on one governed metric over a sim-time window and "
+        "write the report. Returns the artifact path and the headline capability numbers."
+    ),
+    since_version="0.3.0",
+)
+
+RUN_WHATIF_SPEC = ToolSpec(
+    name=RUN_WHATIF,
+    args_model=WhatIfRequest,
+    result_model=WhatIfResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.SIMULATE,
+    cost_class=CostClass.SIM,
+    sim_budget="per_whatif",
+    deadline_sim_s=600,
+    description=(
+        "Apply a JSON Patch to a copy of the facility config, run seeded replications of "
+        "baseline and variant with common random numbers, and return the KPI deltas with "
+        "the LSS hypothesis-test verdict."
+    ),
+    since_version="0.3.0",
+)
+
+
 def build_default_registry(
-    *, metrics_path: str | Path, schemas_root: Path | None = None
+    *,
+    metrics_path: str | Path,
+    schemas_root: Path | None = None,
+    findings: FindingsSource | None = None,
+    incident_memory: IncidentMemory | None = None,
+    capability: CapabilityEngine | None = None,
+    artifacts: ArtifactSink | None = None,
+    whatif: WhatIfRunner | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
     The registry is loaded once and closed over rather than read per call, so a
     hundred tool calls in one session parse the file once and every call in that
     session sees one version of the governed layer.
+
+    `query_metric` is always registered. Each of the other tools is registered
+    when its producer is passed and not otherwise: a tool with no producer can
+    only refuse, and advertising it would invite a planner to plan a call that
+    cannot succeed. `findings` brings `get_findings` and `explain_finding`;
+    `incident_memory` fills `explain_finding`'s similar cases and is optional,
+    because its absence is a declared status rather than a failure;
+    `capability` brings `run_capability_report` and needs `artifacts` to write
+    to; `whatif` brings `run_whatif`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     registry = ToolRegistry()
     registry.register(QUERY_METRIC_SPEC, lambda args: _resolve(args, document))
+    if incident_memory is not None and findings is None:
+        raise ToolSpecError("incident memory explains findings, so it needs a findings source")
+    if findings is not None:
+        source = findings
+        registry.register(GET_FINDINGS_SPEC, lambda args: get_findings(args, source=source))
+        registry.register(
+            EXPLAIN_FINDING_SPEC,
+            lambda args: explain_finding(args, source=source, memory=incident_memory),
+        )
+    if capability is not None:
+        if artifacts is None:
+            raise ToolSpecError(
+                f"{RUN_CAPABILITY_REPORT} returns an artifact path, so it needs an artifact sink"
+            )
+        engine, sink = capability, artifacts
+        registry.register(
+            RUN_CAPABILITY_REPORT_SPEC,
+            lambda args: _capability_report(args, document, engine, sink),
+        )
+    if whatif is not None:
+        runner = whatif
+        registry.register(RUN_WHATIF_SPEC, lambda args: run_whatif(args, runner=runner))
     return registry
 
 
@@ -668,3 +1521,221 @@ def _repair_prompt(model: type[BaseModel], error: ValidationError) -> str:
         for item in error.errors()
     )
     return f"{model.__name__} rejected that emission: {problems}. Emit {model.__name__} again."
+
+
+def _plain_item(item: object) -> object:
+    """A port's item as plain data. A pydantic model goes through its JSON form
+    so an enum member arrives as the string the wire carries."""
+    if isinstance(item, BaseModel):
+        return item.model_dump(mode="json", by_alias=True)
+    return item
+
+
+def _read_findings(source: FindingsSource, window: TimeWindow | None) -> list[FindingRecord]:
+    records = [FindingRecord.model_validate(_plain_item(f)) for f in source.findings(window)]
+    ids = sorted(r.finding_id for r in records)
+    repeated = sorted({a for a, b in zip(ids, ids[1:], strict=False) if a == b})
+    if repeated:
+        raise ToolError(
+            f"the findings source returned {repeated} more than once. A finding id is a "
+            f"content address, so two records under one id are two claims about one finding"
+        )
+    return records
+
+
+def _ordered(findings: Iterable[FindingRecord]) -> list[FindingRecord]:
+    """Severity descending, then detection time, then evidence start, then id."""
+
+    def key(f: FindingRecord) -> tuple[int, float, int, str]:
+        time = f.detected_sim_time
+        return (
+            -f.severity.ordinal,
+            float("inf") if time is None else time,
+            f.evidence_window.start_index,
+            f.finding_id,
+        )
+
+    return sorted(findings, key=key)
+
+
+def _evidence_refs(finding: FindingRecord) -> tuple[EvidenceRef, ...]:
+    refs: list[EvidenceRef] = []
+    query_ids = (finding.evidence_window.query_result_id, finding.evidence.get("query_result_id"))
+    for rid in dict.fromkeys(q for q in query_ids if q):
+        refs.append(EvidenceRef(kind="query_result", id=str(rid)))
+    for kind, key in (("chart", "chart_id"), ("fit", "fit_id")):
+        value = finding.evidence.get(key)
+        if value:
+            refs.append(EvidenceRef.model_validate({"kind": kind, "id": str(value)}))
+    return tuple(refs)
+
+
+def _digest(finding: FindingRecord) -> FindingDigest:
+    return FindingDigest(
+        finding_id=finding.finding_id,
+        kind=finding.kind,
+        severity=finding.severity.level,
+        subject=finding.subject,
+        producer_id=finding.producer_id,
+        detected_sim_time=finding.detected_sim_time,
+        evidence_window=finding.evidence_window,
+        evidence_refs=_evidence_refs(finding),
+        suggested_next_tool=finding.suggested_next_tool,
+        state=finding.state,
+    )
+
+
+def _chart_state(evidence: dict[str, Any]) -> ChartState | None:
+    """The chart behind an SPC finding. Other evidence kinds have no chart."""
+    chart_id = evidence.get("chart_id")
+    if not chart_id:
+        return None
+    limits = evidence.get("limits") or {}
+    return ChartState(
+        chart_id=str(chart_id),
+        fit_id=None if evidence.get("fit_id") is None else str(evidence["fit_id"]),
+        stream=None if evidence.get("stream") is None else str(evidence["stream"]),
+        direction=None if evidence.get("direction") is None else str(evidence["direction"]),
+        limits={str(k): float(v) for k, v in sorted(limits.items()) if v is not None},
+        open=None if evidence.get("open") is None else bool(evidence["open"]),
+    )
+
+
+class _CapabilitySpecPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    metric: str = ""
+    lsl: float | None = None
+    usl: float | None = None
+    target: float | None = None
+
+
+class _PpmRowPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    total: float
+
+
+class _PpmPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    observed: _PpmRowPayload
+
+
+class _CapabilityPayload(BaseModel):
+    """The part of `twinflow.lss.CapabilityResult` the headline quotes.
+
+    Inbound, so the fields the headline does not quote are dropped rather than
+    refused; the ones it does quote are required.
+    """
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    spec: _CapabilitySpecPayload
+    n: int
+    mean: float
+    sigma_within: float
+    sigma_overall: float
+    cp: float | None
+    cpk: float
+    pp: float | None
+    ppk: float
+    cpk_ci: CpkBounds
+    cpk_target: float
+    sigma_level_shifted: float
+    ppm: _PpmPayload
+    n_required: int | None = None
+    stability: Literal["stable", "unstable", "not_checked"]
+    verdict: Literal["capable", "unproven", "shortfall"]
+
+
+def _capability_report(
+    request: CapabilityRequest, document: Any, engine: CapabilityEngine, sink: ArtifactSink
+) -> CapabilityReport:
+    echo = _metric_echo(request.metric, document)
+    payload = _CapabilityPayload.model_validate(
+        _plain_item(engine.capability(request.metric, request.window, request.spec_limits))
+    )
+    spec = payload.spec
+    if spec.metric and spec.metric != request.metric:
+        raise ToolError(
+            f"the engine answered for {spec.metric!r}; the call asked for {request.metric!r}"
+        )
+    asked = request.spec_limits
+    if asked is not None and (asked.lsl, asked.usl, asked.target) != (
+        spec.lsl,
+        spec.usl,
+        spec.target,
+    ):
+        raise ToolError(
+            f"the engine studied limits lsl={spec.lsl} usl={spec.usl} target={spec.target}; "
+            f"the call supplied lsl={asked.lsl} usl={asked.usl} target={asked.target}"
+        )
+    headline = CapabilityHeadline(
+        n=payload.n,
+        mean=payload.mean,
+        sigma_within=payload.sigma_within,
+        sigma_overall=payload.sigma_overall,
+        lsl=spec.lsl,
+        usl=spec.usl,
+        target=spec.target,
+        cp=payload.cp,
+        cpk=payload.cpk,
+        pp=payload.pp,
+        ppk=payload.ppk,
+        cpk_ci=payload.cpk_ci,
+        cpk_target=payload.cpk_target,
+        sigma_level_shifted=payload.sigma_level_shifted,
+        ppm_observed_total=payload.ppm.observed.total,
+        n_required=payload.n_required,
+        stability=payload.stability,
+        verdict=payload.verdict,
+    )
+    content = _render_capability(echo, request, headline).encode("utf-8")
+    digest = hashlib.sha256(content).hexdigest()
+    suffix = "json" if request.format == "json" else "md"
+    path = sink.write(f"capability/{request.metric}/{digest[:16]}.{suffix}", content)
+    return CapabilityReport(
+        metric=echo,
+        window=request.window,
+        format=request.format,
+        artifact_path=path,
+        artifact_sha256=digest,
+        headline=headline,
+        result_ids=(),
+    )
+
+
+def _render_capability(
+    echo: MetricDefinitionEcho, request: CapabilityRequest, headline: CapabilityHeadline
+) -> str:
+    """The report body, a function of its inputs alone, so its digest is too."""
+    if request.format == "json":
+        return canonical_json(
+            {
+                "headline": headline.model_dump(mode="json"),
+                "metric": echo.model_dump(mode="json"),
+                "tool": RUN_CAPABILITY_REPORT,
+                "window": request.window.model_dump(mode="json"),
+            }
+        )
+    rows = [
+        f"| {name} | {'' if value is None else value} |"
+        for name, value in headline.model_dump(mode="json").items()
+        if not isinstance(value, dict)
+    ]
+    ci = headline.cpk_ci
+    return "\n".join(
+        [
+            f"# Capability: {echo.title}",
+            "",
+            f"Metric `{echo.id}` in {echo.unit}, sim ticks "
+            f"{request.window.start_sim_ticks} to {request.window.end_sim_ticks}.",
+            "",
+            "| Figure | Value |",
+            "|---|---|",
+            *rows,
+            f"| cpk_ci | {ci.lower} to {ci.upper} at {ci.level} ({ci.method}) |",
+            "",
+        ]
+    )

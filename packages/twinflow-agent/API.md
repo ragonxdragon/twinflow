@@ -25,7 +25,7 @@ are the names this package owns.
 | `StructuredOutputAdapter`  | protocol  | The seam a constrained decoder or an agent framework fills                   |
 | `PydanticStructuredOutput` | class     | The shipped adapter: validate, and on failure re-emit with the error         |
 | `build_default_registry`   | function  | The registry the runtime starts from, with the metrics layer loaded once     |
-| `QUERY_METRIC`             | constant  | `"query_metric"`, the name of the tool this release ships                    |
+| `QUERY_METRIC`             | constant  | `"query_metric"`, the name of the first tool                                 |
 | `QUERY_METRIC_SPEC`        | constant  | Its `ToolSpec`                                                               |
 
 ## The local model path
@@ -61,6 +61,61 @@ callback for the prompt. A callback returning anything but a string raises
 | `MetricDefinitionEcho` | model    | The governed definition, echoed from the registry rather than restated   |
 | `MetricFilter`         | model    | One predicate over a declared dimension                                  |
 | `TimeWindow`           | model    | A half-open window in sim ticks                                          |
+
+## The Phase 2 tools
+
+Each reads its producer through a port the registry is built with. The
+statistics behind them live in twinflow-lss, which this package does not import.
+`build_default_registry` registers a tool only when its producer is passed.
+
+| Symbol                        | Kind     | What it is                                                                       |
+| ----------------------------- | -------- | -------------------------------------------------------------------------------- |
+| `get_findings`                | function | One page of the findings stream, filtered and in a total order                   |
+| `FindingsQuery`               | model    | Its args: window, type, severity_min, subsystem, limit, cursor                   |
+| `FindingsPage`                | model    | Its result: the page, the matching total, and the next cursor                    |
+| `FindingDigest`               | model    | One row of a page, with evidence refs and the suggested next tool                |
+| `EvidenceRef`                 | model    | A pointer to a query result, a chart, or a fit                                   |
+| `explain_finding`             | function | The rule, evidence, chart state, SOP clause, and prior art for one finding       |
+| `FindingRef`                  | model    | Its args: one finding id                                                         |
+| `FindingExplanation`          | model    | Its result, with `similar_cases` and `memory_status` present from Phase 2 on     |
+| `ChartState`                  | model    | The control chart as it stood when an SPC rule fired                             |
+| `SimilarCase`                 | model    | One prior case incident memory offers                                            |
+| `run_capability_report`       | function | A capability study of one governed metric, written as an artifact                |
+| `CapabilityRequest`           | model    | Its args: metric, window, optional spec limits, format                           |
+| `SpecLimitsOverride`          | model    | Spec limits a caller supplies in place of the configured ones                    |
+| `CapabilityReport`            | model    | Its result: the artifact path and digest, and the headline                       |
+| `CapabilityHeadline`          | model    | The capability numbers an answer quotes, as the engine computed them             |
+| `CpkBounds`                   | model    | The confidence interval on Cpk, with its method                                  |
+| `run_whatif`                  | function | One what-if through the injected runner, held to the section 5.2 contract        |
+| `WhatIfRequest`               | model    | Its args: a JSON Patch, horizon, replications, seed, use_surrogate               |
+| `JsonPatchOp`                 | model    | One RFC 6902 operation                                                           |
+| `WhatIfResult`                | model    | Its result: KPI deltas, the test verdict, and the surrogate status               |
+| `KpiDelta`                    | model    | One KPI delta, measured or awaiting the requirement that produces it             |
+| `DeltaInterval`               | model    | A confidence interval on one delta                                               |
+| `WhatIfTest`                  | model    | The LSS engine's hypothesis-test verdict, reported and never recomputed          |
+| `FindingRecord`               | model    | One finding/v1 record as a source hands it over                                  |
+| `FindingSubject`              | model    | What a finding is about                                                          |
+| `FindingWindow`               | model    | The span of the series a finding rests on                                        |
+| `FindingSeverityView`         | model    | Severity with its ordinal, shape, and label                                      |
+| `NextToolHint`                | model    | One step of the chain a finding suggests                                         |
+| `FindingsSource`              | protocol | Where `get_findings` and `explain_finding` read findings                         |
+| `IncidentMemory`              | protocol | E27's incident memory, optional until it lands                                   |
+| `CapabilityEngine`            | protocol | The LSS capability study                                                         |
+| `ArtifactSink`                | protocol | Where a report is written                                                        |
+| `DirectoryArtifactSink`       | class    | An `ArtifactSink` over one directory, refusing paths that leave it               |
+| `WhatIfRunner`                | protocol | The scenario runner. No engine exists yet, so the tool is built against this     |
+| `GET_FINDINGS`                | constant | `"get_findings"`                                                                 |
+| `EXPLAIN_FINDING`             | constant | `"explain_finding"`                                                              |
+| `RUN_CAPABILITY_REPORT`       | constant | `"run_capability_report"`                                                        |
+| `RUN_WHATIF`                  | constant | `"run_whatif"`                                                                   |
+| `GET_FINDINGS_SPEC`           | constant | The `ToolSpec` of `get_findings`                                                 |
+| `EXPLAIN_FINDING_SPEC`        | constant | The `ToolSpec` of `explain_finding`                                              |
+| `RUN_CAPABILITY_REPORT_SPEC`  | constant | The `ToolSpec` of `run_capability_report`                                        |
+| `RUN_WHATIF_SPEC`             | constant | The `ToolSpec` of `run_whatif`, L1 with sim budget `per_whatif`                  |
+| `WHATIF_KPI_TABLE`            | constant | Each what-if KPI and the requirement that produces it, None when the sim does    |
+| `SEVERITY_ORDER`              | constant | The finding/v1 severity levels, lowest first                                     |
+| `INCIDENT_MEMORY_REQUIREMENT` | constant | `"E27"`                                                                          |
+| `SURROGATE_REQUIREMENT`       | constant | `"E28"`                                                                          |
 
 ## Autonomy
 

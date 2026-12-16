@@ -50,6 +50,31 @@ the rule the AI layer sets for any field that outruns its producer: name the
 requirement you are waiting on, and never stand a zero in for a missing
 measurement. A reader of the answer can see what is absent and why.
 
+## The findings, capability, and what-if tools
+
+`get_findings`, `explain_finding`, `run_capability_report`, and `run_whatif`
+report numbers the Lean Six Sigma engine computes, and this package may not
+import that engine. So each tool reads its producer through a port, and the
+registry registers a tool only when its producer is passed:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    findings=my_findings_source,  # get_findings, explain_finding
+    capability=my_capability_engine,  # run_capability_report
+    artifacts=DirectoryArtifactSink("out/reports"),
+    whatif=my_scenario_runner,  # run_whatif
+)
+```
+
+The tools compute nothing. They order, page, and refuse. `explain_finding`
+carries `similar_cases` from the start. Until incident memory exists, the list
+is empty with `memory_status: awaiting_subsystem` and `required_by: E27`.
+`run_whatif` fills in an `awaiting_subsystem` row for each KPI whose producer has
+not landed, and refuses a runner that ignored `use_surrogate`. No scenario
+runner exists in the workspace yet, so `run_whatif` is built against the
+`WhatIfRunner` port alone.
+
 ## A malformed tool call is not a thing you can build
 
 The structured-output layer of the accuracy stack asks that a bad call be

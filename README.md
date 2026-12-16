@@ -17,12 +17,14 @@ One simulated eight-hour shift, played back from its event log. [Play it in your
 
 ## What runs today
 
-| Works now                                                                                                              | Not built yet                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                        | The statistical engine: control charts, capability, Gage R and R, hypothesis tests (P2)    |
-| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                  | Findings on the dashboard, which that engine raises (P2)                                   |
-| An append-only event log, a REST API over it, and the dashboard above                                                  | The agent answering questions. Its first tool, autonomy tiers, and command line exist (P2) |
-| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI checks its rules and does not start it | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0)           |
+| Works now                                                                                                                                                   | Not built yet                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                                                             | Findings from a run: nothing feeds the event log through the statistics yet (P2) |
+| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                                                       | An agent that answers a question from start to finish (P2)                       |
+| An append-only event log, a REST API over it, and the dashboard above                                                                                       | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0) |
+| Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers           | A measured accuracy score for the agent (P2)                                     |
+| The parts an agent stands on: typed tools, autonomy tiers, a query trace, and a checker that rejects a number with no logged result                         | What-if experiments, process mining, and planning (P2 and later)                 |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                 |
 
 twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
 

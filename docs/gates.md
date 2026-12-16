@@ -61,7 +61,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | specified   | docs/design/repo-craft.md                 |
 | `VAL-GATE-DORA-001`        | 6a15        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-DRIFT-001`       | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
-| `VAL-GATE-E1-001`          | P2          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
+| `VAL-GATE-E1-001`          | P3          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
 | `VAL-GATE-ECO-001`         | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-EDGE-001`        | P6-W1       | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-EHB-001`         | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
@@ -358,7 +358,7 @@ Declared at P6-W2, owned by docs/design/ai-layer.md. Its assertion is specified 
 
 ### `VAL-GATE-E1-001`
 
-**Asserts.** From v0.3.0 onward the E1 replay bundle is re-recorded from the code of the tag being cut, the static viewer loads it, and the bundle's agent transcript passes the grounding checker.
+**Asserts.** From v0.4.0 onward the E1 replay bundle is re-recorded from the code of the tag being cut, the static viewer loads it, and the bundle's agent transcript passes the grounding checker.
 
 **Falsified by.** A tag that publishes a bundle recorded from earlier code, a viewer that fails to load it, or a transcript the grounding checker rejects.
 
@@ -1000,7 +1000,7 @@ registry cannot disagree.
 |-----------|----------------|
 | `P0`      | 14             |
 | `P1`      | 24             |
-| `P2`      | 39             |
+| `P2`      | 38             |
 | `P3`      | 39             |
 | `P3b`     | 29             |
 | `P3c`     | 31             |

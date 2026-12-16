@@ -70,8 +70,13 @@ TBD.
 | Time to first frame          | Seconds from navigation start to the first rendered view-model frame, median over repeated loads                                                        | The `BG-LOAD-1` harness on the deployed Pages build, under 4x CPU throttling                         | <!--METRIC:replay_first_frame_seconds@v0.3.0-->TBD<!--/METRIC-->          |
 | Bundle size                  | Gzipped bytes of the full-length bundle, summed over chunks, keyframes, media, and manifest                                                             | Written to the manifest by `record` at the end of the run (`BG-BUNDLE-1`)                            | <!--METRIC:replay_bundle_gz_bytes@v0.3.0-->24075<!--/METRIC-->            |
 | Unaided task success         | Share of first-time test participants who, without help, find the current bottleneck, open the evidence behind one finding, and run one governed metric | Moderated sessions against the deployed page, script and tally committed under `artifacts/measured/` | <!--METRIC:replay_task_success_rate@v0.4.0-->TBD<!--/METRIC-->            |
-| In-browser query parity      | Share of exposed governed metrics where the number the browser renders equals the Python metric layer's value over the same Parquet files               | `T-QUERY-1`, extended to loop over every exposed metric                                              | <!--METRIC:replay_query_parity_rate@v0.3.0-->TBD<!--/METRIC-->            |
-| Ungrounded numeric sentences | Count of numeric sentences in the published transcript with no logged query result ID                                                                   | The E26(f) grounding checker run over the recorded transcript, as `VAL-GATE-E1-001` requires         | <!--METRIC:replay_ungrounded_numeric_sentences@v0.3.0-->TBD<!--/METRIC--> |
+| In-browser query parity      | Share of exposed governed metrics where the number the browser renders equals the Python metric layer's value over the same Parquet files               | `T-QUERY-1`, extended to loop over every exposed metric                                              | <!--METRIC:replay_query_parity_rate@v0.4.0-->TBD<!--/METRIC-->            |
+| Ungrounded numeric sentences | Count of numeric sentences in the published transcript with no logged query result ID                                                                   | The E26(f) grounding checker run over the recorded transcript, as `VAL-GATE-E1-001` requires         | <!--METRIC:replay_ungrounded_numeric_sentences@v0.4.0-->TBD<!--/METRIC--> |
+
+Query parity and ungrounded numeric sentences are armed at v0.4.0 under WP-P3-23. The v0.3.0
+bundle carries no Parquet files and no in-browser query engine, so there is no rendered number
+to compare, and it records no agent turns, so there is no transcript to check. A count of zero
+over no sentences would describe nothing, so neither is filled until both exist.
 
 The bundle size is `budget.bytes_gz` of the scripted demo's eight-hour shift on the
 `micro_fulfillment` profile at seed 20260813, recorded by `tools/measure_replay.py

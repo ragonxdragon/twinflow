@@ -388,11 +388,11 @@ gates:
   VAL-GATE-E1-001:
     kind: invariant
     status: specified
-    first_phase: P2
+    first_phase: P3
     standing: true
     owner_section: "docs/design/dashboard-replay.md"
     assertion: >-
-      From v0.3.0 onward the E1 replay bundle is re-recorded from the code of the tag being cut,
+      From v0.4.0 onward the E1 replay bundle is re-recorded from the code of the tag being cut,
       the static viewer loads it, and the bundle's agent transcript passes the grounding checker.
     falsified_by: >-
       A tag that publishes a bundle recorded from earlier code, a viewer that fails to load it, or

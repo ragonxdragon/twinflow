@@ -129,6 +129,53 @@ change attribution. A change made above L1 that names no approver cannot be
 represented, so the audit trail cannot contain an elevated change with nobody
 attached to it.
 
+## Asking a question
+
+`AnswerPipeline` takes a question and returns an `Answer`, answered or
+abstained. It runs the numbered pipeline of the AI layer design over the
+registry and one model adapter. The model emits a plan of tool calls, decoded
+against the registry's own schemas. Each call runs at the held tier inside the
+verification loop of `twinflow-accuracy`. The model then writes the answer from
+the results. The answer ships only if every result it cites came from a call
+that succeeded, and every numeral in it matches a value the trace recorded.
+
+```python
+from twinflow.agent import AnswerPipeline, OllamaStructuredOutput, build_default_registry
+
+registry = build_default_registry(metrics_path="profiles/starter_dc.metrics.yaml")
+pipeline = AnswerPipeline(registry=registry, adapter=OllamaStructuredOutput())
+
+answer = pipeline("What was throughput in the first hour?")
+print(answer.status)  # answered, or abstained
+print(answer.abstain_reason)  # None, or the rule that stopped it
+print(answer.data_needed)  # what would let the twin answer, when it abstained
+```
+
+From a shell, the same pipeline prints the `Answer` as JSON:
+
+```bash
+python -m twinflow.agent ask "What was throughput in the first hour?"
+python -m twinflow.agent ask "..." --model hosted   # reads TWINFLOW_LLM_API_KEY
+```
+
+An answer exits 0 and an abstention exits 5, both with the JSON on stdout. A
+model that cannot be reached exits 4. The local path needs `ollama serve` and
+`ollama pull llama3.1`. The hosted path needs the key. `ask` registers only
+`query_metric`, the one tool whose producer is reachable from this package, so a
+question about findings abstains with `tool_unavailable` and names the producer
+that is missing.
+
+An abstention names its rule (`AbstainReason`) and what would be needed. The
+answer records every tool call and each try it took, the trace and its digest,
+and the grounding verdict. It also records the repair retries and the cost. `pipeline` is a plain callable from question to `Answer`, which is the
+shape an eval harness calls.
+
+Two parts of the design are seams rather than implementations here.
+Self-consistency samples one plan (`SingleSample`), and abstention is a rule
+that abstains on any failed signal (`ConservativeAbstention`) rather than a
+calibrated threshold, because no threshold has been calibrated. The routing,
+cache, and budget steps of the design are not run.
+
 ## Every number an answer states has a result id
 
 `ExecutionTrace` records each tool call and each executed query with a result id

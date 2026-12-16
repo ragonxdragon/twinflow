@@ -1,0 +1,268 @@
+"""`twinflow-evals`: generate the suite, and run it against an answerer.
+
+    twinflow-evals generate [--check]
+    twinflow-evals manifest
+    twinflow-evals run --answerer MODULE:FACTORY [--transport live|record] [--cassette PATH]
+    twinflow-evals run --cassette PATH            (replay)
+
+`run` with no answerer and no cassette exits 2 and writes nothing. The four
+metrics are measurements of an answerer, so a run with none has nothing to
+measure, and a file of numbers produced without one would be a fabrication.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+
+from twinflow.accuracy import AbstentionPolicy
+from twinflow.evals.answer import (
+    Answerer,
+    Cassette,
+    CassetteAnswerer,
+    RecordingAnswerer,
+    TransportMode,
+)
+from twinflow.evals.cases import Suite
+from twinflow.evals.generate import SuiteSpec, generate_suite
+from twinflow.evals.metrics import compute_metrics, split
+from twinflow.evals.runner import run_cases, select, to_record
+
+SPEC = Path("configs/evals/core.yaml")
+CASES = Path("configs/evals/core.cases.json")
+RECORD_SCHEMA = Path("schemas/agent/eval_result/v1.json")
+LATEST = Path("docs/eval/latest.json")
+RECORDS = Path("docs/eval/records.jsonl")
+POLICY = Path("configs/abstention_policy.json")
+
+#: Read when --answerer is not passed, so a CI job can name one without a flag.
+ANSWERER_ENV = "TWINFLOW_EVAL_ANSWERER"
+
+EXIT_NO_ANSWERER = 2
+
+NO_ANSWERER = (
+    "no answerer configured. The eval metrics measure an answerer, so there is nothing "
+    "to run. Pass --answerer MODULE:FACTORY (or set {env}) for a live or record run, or "
+    "--cassette PATH for a replay. Nothing was written, and every eval metric stays "
+    "unmeasured."
+)
+
+
+class ConfigurationError(Exception):
+    pass
+
+
+def load_answerer(target: str) -> Answerer:
+    """`module:factory`, where calling the factory returns an answerer."""
+    module_name, _, attribute = target.partition(":")
+    if not module_name or not attribute:
+        raise ConfigurationError(f"an answerer is named MODULE:FACTORY, got {target!r}")
+    factory = getattr(importlib.import_module(module_name), attribute)
+    answerer = factory()
+    if not isinstance(answerer, Answerer):
+        raise ConfigurationError(f"{target} returned {type(answerer).__name__}, not an Answerer")
+    return answerer
+
+
+def _today() -> str:
+    """The calendar date of a real run or recording, a label outside sim state."""
+    return datetime.now(UTC).date().isoformat()  # nondeterminism-ok: provenance date label
+
+
+def _commit(root: Path) -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return out.stdout.strip() or None
+
+
+def _cmd_generate(args: argparse.Namespace) -> int:
+    root = Path(args.root)
+    spec = SuiteSpec.load(root / args.spec)
+    rendered = generate_suite(spec, root).dumps()
+    target = root / args.out
+    if args.check:
+        if not target.is_file() or target.read_text(encoding="utf-8") != rendered:
+            print(
+                f"{target} differs from a fresh generation. Run: twinflow-evals generate",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"{target} matches a fresh generation")
+        return 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(rendered, encoding="utf-8")
+    print(f"wrote {target}")
+    return 0
+
+
+def _cmd_manifest(args: argparse.Namespace) -> int:
+    suite = Suite.load(Path(args.root) / args.cases)
+    print(json.dumps(suite.manifest.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0
+
+
+def _resolve(args: argparse.Namespace) -> tuple[Answerer, TransportMode, Cassette | None]:
+    target = args.answerer or os.environ.get(ANSWERER_ENV) or None
+    mode = TransportMode(args.transport) if args.transport else None
+    if mode is None:
+        mode = TransportMode.LIVE if target else TransportMode.REPLAY
+    if mode is TransportMode.REPLAY:
+        if not args.cassette:
+            raise LookupError(NO_ANSWERER.format(env=ANSWERER_ENV))
+        cassette = Cassette.load(Path(args.cassette))
+        return CassetteAnswerer(cassette), mode, cassette
+    if not target:
+        raise LookupError(NO_ANSWERER.format(env=ANSWERER_ENV))
+    inner = load_answerer(target)
+    if mode is TransportMode.RECORD:
+        if not args.cassette:
+            raise ConfigurationError("a record run names the cassette to write with --cassette")
+        cassette = Cassette(
+            recorded_on=_today(),
+            model_id=args.model_id,
+            suite_version="",
+        )
+        return RecordingAnswerer(inner, cassette), mode, cassette
+    return inner, mode, None
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    root = Path(args.root)
+    try:
+        answerer, mode, cassette = _resolve(args)
+    except LookupError as error:
+        print(f"twinflow-evals: {error}", file=sys.stderr)
+        return EXIT_NO_ANSWERER
+    except ConfigurationError as error:
+        print(f"twinflow-evals: {error}", file=sys.stderr)
+        return EXIT_NO_ANSWERER
+
+    spec = SuiteSpec.load(root / args.spec)
+    suite = Suite.load(root / args.cases)
+    seed = args.seed if args.seed is not None else spec.run_seed
+    size = args.size if args.size is not None else spec.fast_subset_size
+    cases = select(suite, fast=args.fast, size=size, seed=seed)
+    scored = run_cases(cases, answerer)
+
+    records = [
+        to_record(s, suite_version=suite.manifest.suite_version, transport_mode=mode, run_seed=seed)
+        for s in scored
+    ]
+    schema = json.loads((root / RECORD_SCHEMA).read_text(encoding="utf-8"))
+    for record in records:
+        jsonschema.validate(record, schema)
+
+    policy = AbstentionPolicy.calibrate(
+        split(records, "calibration"),
+        target=spec.target_conditional_accuracy,
+    )
+    commit = args.commit or _commit(root)
+    model_ids = sorted({str(r["model_id"]) for r in records if r["model_id"] is not None})
+    metrics = compute_metrics(records, policy)
+    document: dict[str, Any] = {
+        "event": "eval.run.completed",
+        "event_version": "v1",
+        "suite": suite.manifest.suite,
+        "suite_version": suite.manifest.suite_version,
+        "n_cases": len(records),
+        "accuracy": metrics["agent_eval_accuracy"]["value"],
+        "abstention_rate": metrics["calibrated_abstention_rate"]["value"],
+        "grounding_pass_rate": metrics["grounding_pass_rate"]["value"],
+        "cost_usd": metrics["cost_usd"],
+        "p50_sim_latency_us": metrics["p50_sim_latency_us"],
+        "transport_mode": mode.value,
+        "cassette_recorded_on": cassette.recorded_on if cassette else None,
+        "commit": commit,
+        "seed": seed,
+        "selection": "fast" if args.fast else "full",
+        "model_ids": model_ids,
+        "run_date": _today(),
+        "metrics": metrics,
+        "awaiting": [a.model_dump(mode="json") for a in suite.manifest.awaiting],
+        "policy": policy.to_document(
+            suite_version=suite.manifest.suite_version, commit=commit or "unknown"
+        ),
+    }
+
+    out = root / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    records_out = root / args.records_out
+    records_out.write_text(
+        "".join(json.dumps(r, sort_keys=True) + "\n" for r in records), encoding="utf-8"
+    )
+    if args.policy_out:
+        policy_out = root / args.policy_out
+        policy_out.write_text(
+            json.dumps(document["policy"], indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    if cassette is not None and mode is TransportMode.RECORD:
+        cassette.suite_version = suite.manifest.suite_version
+        Path(args.cassette).write_text(cassette.dumps(), encoding="utf-8")
+    print(f"wrote {out} ({len(records)} cases, transport {mode.value})")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="twinflow-evals", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--root", default=".", help="the repository root (default: .)")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    gen = commands.add_parser("generate", help="regenerate the case file from the suite spec")
+    gen.add_argument("--spec", default=str(SPEC))
+    gen.add_argument("--out", default=str(CASES))
+    gen.add_argument("--check", action="store_true", help="fail when the committed file differs")
+    gen.set_defaults(func=_cmd_generate)
+
+    man = commands.add_parser("manifest", help="print what the suite holds and what it awaits")
+    man.add_argument("--cases", default=str(CASES))
+    man.set_defaults(func=_cmd_manifest)
+
+    run = commands.add_parser("run", help="run the suite against an answerer")
+    run.add_argument("--spec", default=str(SPEC))
+    run.add_argument("--cases", default=str(CASES))
+    run.add_argument(
+        "--answerer", help=f"MODULE:FACTORY returning an Answerer; or set {ANSWERER_ENV}"
+    )
+    run.add_argument("--transport", choices=[m.value for m in TransportMode])
+    run.add_argument("--cassette", help="the cassette to replay, or to write in record mode")
+    run.add_argument("--model-id", help="the model id a record run labels its cassette with")
+    run.add_argument("--fast", action="store_true", help="the stratified fast subset only")
+    run.add_argument("--size", type=int, help="fast subset size (default: the spec's)")
+    run.add_argument("--seed", type=int, help="run seed (default: the spec's)")
+    run.add_argument("--commit", help="the commit to label the run with (default: git HEAD)")
+    run.add_argument("--out", default=str(LATEST))
+    run.add_argument("--records-out", default=str(RECORDS))
+    run.add_argument(
+        "--policy-out",
+        default=str(POLICY),
+        help="where the fitted abstention policy is written; empty to skip",
+    )
+    run.set_defaults(func=_cmd_run)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

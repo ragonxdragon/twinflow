@@ -1,0 +1,58 @@
+# The path filter that decides when a push runs the full eval suite (E27).
+#
+# docs/design/ai-layer.md section 5.14: every push runs the fast subset in
+# replay transport, and a push touching any path below runs the full suite,
+# because those are the paths that can move accuracy. The full suite also runs
+# nightly and on release, which catches a change that moves accuracy from
+# outside the list.
+#
+# test_scoring_paths_cover_ai_packages in tests/test_scoring_paths.py asserts
+# every distribution in the section 2 package table is either scored here or
+# listed as accuracy-neutral with a reason, so a new package cannot quietly
+# escape scoring.
+
+version: 1
+
+scored:
+  - packages/twinflow-accuracy/**
+  - packages/twinflow-agent/**
+  - packages/twinflow-semantics/**
+  - packages/twinflow-evals/**
+  - packages/twinflow-finops/**
+  # The ground truth is computed by running the twin, so a change to the twin
+  # can move every case's truth. The committed case file is regenerated and
+  # compared, and the suite runs against the new truth.
+  - packages/twinflow-twin/**
+  # The causal class awaits this subsystem. Once it lands it computes the
+  # truth of those cases, which puts it on the same footing as the twin.
+  - packages/twinflow-causal/**
+  - profiles/micro_fulfillment.yaml
+  - configs/evals/**
+  - schemas/agent/eval_result/**
+
+accuracy_neutral:
+  twinflow-mcp: >-
+    A transport over the tool registry. It serves the same tools the agent
+    calls and adds no reasoning of its own, so it cannot move an answer.
+  twinflow-governance: >-
+    Authority tiers, budgets, and the decision register gate what the agent
+    may do. The eval channel asks read-only questions at L1, which no budget
+    or tier in this package changes.
+  twinflow-vision: >-
+    Frame auditing scored by its own head-to-head bench (MEAS-AI-4). No eval
+    case reads a frame.
+  twinflow-mlops: >-
+    The registry and the drift monitors of the twin's own models. It promotes
+    a model; the promoted model is then scored as an answerer, not here.
+  twinflow-forecast: >-
+    Scored by its own rolling-origin backtest (E31). No eval case in the core
+    suite asks for a forecast.
+  twinflow-cascade: >-
+    Scored against simulation truth by its own bench (E33). No eval case in
+    the core suite reads the propagation model.
+  twinflow-edge-ai: >-
+    An answerer, benchmarked against this suite as one (E32). A change to it
+    is scored by running it as the answerer, not by rerunning the default one.
+  twinflow-datasets: >-
+    Exports and dataset cards. It writes files other tools read and answers
+    no question.

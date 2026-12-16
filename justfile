@@ -35,6 +35,22 @@ test:
 test-property:
     uv run pytest -m property
 
+# Name the answerer with --answerer MODULE:FACTORY (or TWINFLOW_EVAL_ANSWERER)
+# for a live or record run, or replay a recorded cassette with --cassette PATH.
+# With neither it exits 2 and writes nothing: the metrics measure an answerer,
+# and there is no figure without one.
+#
+#   just eval --answerer pkg.mod:make --transport record --cassette c.jsonl
+#   just eval --cassette c.jsonl --fast
+#
+# E27: run the agent eval suite against an answerer and write docs/eval/latest.json.
+eval *ARGS:
+    uv run twinflow-evals run {{ARGS}}
+
+# The committed eval case file equals a fresh generation from its spec.
+eval-cases-check:
+    uv run twinflow-evals generate --check
+
 # DET-001: two runs of SCN-F1 at one seed produce byte-identical logs, plus the
 # four stream-level forms that say which part of the machinery moved when they
 # do not. Budget: 3 minutes.

@@ -79,3 +79,20 @@ subjects:
         # out of the workspace.
         since: "0.2.0"
         parallel_until: null
+
+  agent/eval_result:
+    description: >-
+      One eval case scored against one answer. twinflow-evals writes it and
+      AbstentionPolicy.calibrate in twinflow-accuracy reads it. It lives here
+      rather than in either package because the harness runs the agent, the
+      agent depends on the accuracy stack, and a class owned by one of them
+      would close that cycle (D-09, docs/design/ai-layer.md section 2).
+    owner: twinflow-evals
+    versions:
+      - version: "1.0"
+        file: agent/eval_result/v1.json
+        status: current
+        # v0.3.0, the P2 tag, where VAL-GATE-AGT-001 is first standing and the
+        # eval suite that produces this record first runs.
+        since: "0.3.0"
+        parallel_until: null

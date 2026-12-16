@@ -85,6 +85,7 @@ name you install.
 | `twinflow-lss`       | L3                                               | L3                      | 2 and 3                  | The caller's budget                                                  | The SPC and quality analytics module of a MES                                  |
 | `twinflow-accuracy`  | L4                                               | L4                      | 3                        | The caller's budget                                                  | Answer verification in a reporting pipeline                                    |
 | `twinflow-agent`     | L4                                               | L4                      | 3                        | Minutes to hours, no interactive budget                              | Control tower and operations copilot                                           |
+| `twinflow-evals`     | L4                                               | L4                      | 3                        | Minutes to hours, no interactive budget                              | Model evaluation harness in an MLOps platform                                  |
 | `twinflow-api`       | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                        | Under 2 s for an operator dashboard update                           | The read API behind an HMI and a BI tool                                       |
 | `twinflow-dashboard` | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                        | Under 2 s for an operator dashboard update                           | HMI for the line view, BI for the analytics view                               |
 | `twinflow-roadmap`   | Outside the model                                | Outside the model       | Build time, not run time | No run-time budget                                                   | Program management tooling                                                     |
@@ -99,6 +100,10 @@ a budget nobody set.
 `twinflow-accuracy` checks the answers an L4 copilot writes, so it takes the
 agent's levels. It runs inside the agent's process as a library, so its budget is
 the caller's in the same sense as the cross-cutting rows above.
+
+`twinflow-evals` scores the L4 copilot, so it takes the agent's levels and its
+tier. It runs the twin to compute each case's truth, which is a batch job, so its
+budget is the agent's rather than an interactive one.
 
 `twinflow-twin` is the L0 process, because in this system the twin stands in for
 the plant. Its software runs at tier 2, beside the historian, because a process

@@ -1,0 +1,73 @@
+# The core eval suite, v1: the inputs `twinflow-evals generate` reads.
+#
+# The suite is a pure function of this file and the facility profile it names.
+# configs/evals/core.cases.json is generated from the two, and a test fails when
+# the committed file and a fresh generation disagree.
+#
+# WHY THE NUMBERS ARE WHAT THEY ARE
+# ---------------------------------
+# Every number here is chosen for coverage, not measured from anything, and none
+# of them is a claim about a real operation. Four arrival rates put the line in
+# four regimes: mostly idle, loaded, saturated, and overloaded, so a ranking or a
+# bottleneck question does not have one answer for every run. The fourth rate
+# arrives faster than one receiving server clears, so the what-if cases that add
+# or remove a server move the answer rather than restating the baseline. The service
+# distributions are the ones the ten-minute demo runs. Ten seeds give a
+# calibration split large enough that the Wilson bound can reach the target at
+# all: below `min_answered_for_target` answered cases in the manifest, no
+# threshold clears it, whatever the answerer does.
+
+suite: core
+suite_version: "1.0.0"
+since_version: "0.3.0"
+
+facility_profile: profiles/micro_fulfillment.yaml
+receiving_station: inbound-line-01
+putaway_station: putaway-01
+epoch: "2026-01-01T00:00:00Z"
+staging_capacity: 4
+receiving_service: { family: lognormal, scale_s: 45.0, shape: 0.35 }
+putaway_service: { family: lognormal, scale_s: 60.0, shape: 0.45 }
+
+# The leakage guard of section 3.8: incident memory draws its seeds from a
+# different family, and a test asserts the two never meet.
+seed_family: eval-core
+seeds: [27010001, 27010002, 27010003, 27010004, 27010005,
+        27010006, 27010007, 27010008, 27010009, 27010010]
+
+variants:
+  - { id: light, arrival_rate_per_hour: 20 }
+  - { id: loaded, arrival_rate_per_hour: 45 }
+  - { id: saturated, arrival_rate_per_hour: 70 }
+  - { id: overloaded, arrival_rate_per_hour: 90 }
+
+interventions:
+  - id: putaway-minus-one
+    target: putaway_capacity
+    delta: -1
+    phrase: "putaway-01 lost one of its servers"
+  - id: receiving-plus-one
+    target: receiving_capacity
+    delta: 1
+    phrase: "inbound-line-01 gained a second server"
+
+tolerances:
+  scalar_rel_tol: 0.01
+  ranking_min_tau: 0.8
+  set_min_f1: 1.0
+
+calibration_fraction: 0.5
+fast_subset_size: 40
+run_seed: 20260101
+target_conditional_accuracy: 0.98
+
+# Classes with no ground-truth source in this tree yet. The generator writes no
+# case for them rather than inventing a truth, and the manifest carries the
+# entry so the gap is visible.
+awaiting:
+  - case_class: causal
+    subsystem: "twinflow-causal (E30)"
+    reason: >-
+      The twin carries no causal graph, so no case can name a true causal parent
+      or a do-intervention effect on a declared graph. E30 adds the graph and
+      the do-intervention truth.

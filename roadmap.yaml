@@ -988,7 +988,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-06
     title: "Verify an answer by executing it"
     phase: P2

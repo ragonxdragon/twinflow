@@ -895,6 +895,7 @@ name = "twinflow-agent"
 source = { editable = "packages/twinflow-agent" }
 dependencies = [
     { name = "pydantic" },
+    { name = "twinflow-accuracy" },
     { name = "twinflow-config" },
     { name = "twinflow-schemas" },
 ]
@@ -902,6 +903,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
     { name = "twinflow-config", editable = "packages/twinflow-config" },
     { name = "twinflow-schemas", editable = "packages/twinflow-schemas" },
 ]

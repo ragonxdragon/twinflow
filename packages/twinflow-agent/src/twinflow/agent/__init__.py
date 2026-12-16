@@ -13,6 +13,8 @@ Two modules, one each for the two halves:
                      governance events the dashboard renders
     local_model.py   the local model path: constrained decoding through Ollama
                      on the standard library alone (D10, ADR-0002)
+    trace.py         the execution trace: every tool call and query with a
+                     deterministic result id, and the ledger an answer cites
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -70,6 +72,13 @@ from twinflow.agent.tools import (
     build_default_registry,
     query_metric,
 )
+from twinflow.agent.trace import (
+    EntryKind,
+    ExecutionTrace,
+    TraceEntry,
+    UnknownResult,
+    result_id_for,
+)
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
 __version__ = "0.1.0"
@@ -93,6 +102,8 @@ __all__ = [
     "ElevationDecided",
     "ElevationExpired",
     "ElevationRequested",
+    "EntryKind",
+    "ExecutionTrace",
     "JsonHttpTransport",
     "MetricDefinitionEcho",
     "MetricFilter",
@@ -115,8 +126,11 @@ __all__ = [
     "ToolResult",
     "ToolSpec",
     "ToolSpecError",
+    "TraceEntry",
+    "UnknownResult",
     "UrllibJsonTransport",
     "__version__",
     "build_default_registry",
     "query_metric",
+    "result_id_for",
 ]

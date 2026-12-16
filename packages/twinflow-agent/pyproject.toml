@@ -15,8 +15,13 @@ requires-python = ">=3.12"
 # twinflow-config is here because query_metric reads the governed metrics layer
 # rather than computing a number inline, which is what makes the answer
 # groundable against a definition somebody owns.
+#
+# twinflow-accuracy is here because the execution trace is the ledger the
+# grounding checker reads, and LedgerNumeral has one owner (D-09). That brick
+# depends on pydantic alone, so it adds no distribution to this install.
 dependencies = [
     "pydantic>=2.9",
+    "twinflow-accuracy",
     "twinflow-config",
     "twinflow-schemas",
 ]
@@ -44,5 +49,6 @@ include = ["src", "tests", "pyproject.toml"]
 exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
 
 [tool.uv.sources]
+twinflow-accuracy = { workspace = true }
 twinflow-config = { workspace = true }
 twinflow-schemas = { workspace = true }

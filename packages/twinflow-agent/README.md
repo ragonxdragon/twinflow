@@ -104,6 +104,27 @@ change attribution. A change made above L1 that names no approver cannot be
 represented, so the audit trail cannot contain an elevated change with nobody
 attached to it.
 
+## Every number an answer states has a result id
+
+`ExecutionTrace` records each tool call and each executed query with a result id
+and the values it returned. It is the ledger the grounding checker in
+`twinflow-accuracy` reads, so an answer can cite an entry and a number with no
+entry behind it does not ship.
+
+```python
+from twinflow.accuracy import GroundingChecker
+from twinflow.agent import AutonomyTier, ExecutionTrace
+
+trace = ExecutionTrace()
+result, rid = trace.invoke(registry, call, tier=AutonomyTier.L1)
+verdict = GroundingChecker(trace).check(answer_text)
+cited = trace.cite(verdict.cited_result_ids)
+```
+
+An id is the entry's position and a digest of what was called, so the same
+calls in the same order get the same ids on every run. A call that fails is
+recorded, so the transcript shows it, and contributes no number and no citation.
+
 ## Determinism
 
 Nothing here reads a wall clock, draws a random number, or mints a uuid. The

@@ -152,8 +152,10 @@ lint:
     # The two checks the hosted lint workflow also runs. Both ship a binary on
     # PyPI, so uvx reaches them with no package manager, and a workflow that
     # does not parse fails here rather than on push.
-    uvx --from shellcheck-py shellcheck $(sh scripts/checks/shell-files.sh)
-    uvx --with shellcheck-py --from actionlint-py actionlint
+    # shellcheck-py is pinned: 0.12.0 reads `severity=` in .shellcheckrc as an
+    # unknown directive (SC1107) and fails every script.
+    uvx --from shellcheck-py==0.11.0.1 shellcheck $(sh scripts/checks/shell-files.sh)
+    uvx --with shellcheck-py==0.11.0.1 --from actionlint-py actionlint
     just actions-audit
 
 # The roadmap, as data. Without a subcommand it validates, proves coverage, and

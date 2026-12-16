@@ -61,6 +61,8 @@ callback for the prompt. A callback returning anything but a string raises
 | `MetricDefinitionEcho` | model    | The governed definition, echoed from the registry rather than restated   |
 | `MetricFilter`         | model    | One predicate over a declared dimension                                  |
 | `TimeWindow`           | model    | A half-open window in sim ticks                                          |
+| `MetricValueSource`    | protocol | Where a value is read; without one the result awaits E26                 |
+| `MetricReading`        | model    | What a source returns: the value and the rows it read                    |
 
 ## The Phase 2 tools
 

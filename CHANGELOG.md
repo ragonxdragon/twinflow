@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- read query_metric values through a MetricValueSource
 - answer a question end to end through the tools
 - show what control charts find in a recorded run
 - read findings, capability, and what-if results through ports

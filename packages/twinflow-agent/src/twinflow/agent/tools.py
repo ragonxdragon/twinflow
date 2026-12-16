@@ -5,10 +5,11 @@ carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
 module ships that registry and five of the nine tools: `query_metric`, and the
 four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
-and `run_whatif`. The four read their producers through ports declared here
-(`FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
-`WhatIfRunner`), because the statistics that produce their numbers live in a
-sibling domain package this one may not import (A1.3).
+and `run_whatif`. Each reads its producer through a port declared here
+(`MetricValueSource`, `FindingsSource`, `IncidentMemory`, `CapabilityEngine`,
+`ArtifactSink`, `WhatIfRunner`), because the run and the statistics that
+produce their numbers live in sibling domain packages this one may not import
+(A1.3). An apps-layer package composes the real producers.
 
 What E26d actually requires
 ---------------------------
@@ -78,8 +79,8 @@ from twinflow.schemas import canonical_json
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
-#: The first tool, and the only one that needs no producer but the metrics
-#: registry. The others of section 5.2 arrive with the ports below.
+#: The first tool. It resolves a definition with the metrics registry alone,
+#: and reads a value through `MetricValueSource` when one is wired.
 QUERY_METRIC = "query_metric"
 
 #: A tool name is a python-ish identifier because it is also an MCP tool name and
@@ -504,10 +505,12 @@ class MetricQueryResult(BaseModel):
 
     It follows the "result fields that outrun their producers" rule of section
     5.2. The expression evaluator belongs to the semantics layer, which lands
-    later, so the value is absent and the record says which requirement supplies
-    it. `test_kpi_delta_coverage` asks that such a field never resolve to a
-    missing key and never to a zero, and the validator below is what makes a
-    measured zero standing in for a missing number unrepresentable.
+    later. With no `MetricValueSource` wired the value is absent and the record
+    says which requirement supplies it; with one, the value is the source's
+    reading and the status is `measured`. `test_kpi_delta_coverage` asks that
+    such a field never resolve to a missing key and never to a zero, and the
+    validator below is what makes a measured zero standing in for a missing
+    number unrepresentable.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -538,24 +541,66 @@ class MetricQueryResult(BaseModel):
         return self
 
 
+class MetricReading(BaseModel):
+    """What a `MetricValueSource` hands back for one selection.
+
+    `value` is in the governed metric's unit. `rows_scanned` is the number of
+    records the source read to produce it, the deterministic cost measure of
+    section 3.2. A source with nothing to report raises `ToolError` saying why;
+    it never returns a zero for a number it does not have.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    value: Decimal
+    rows_scanned: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _the_value_is_a_number(self) -> Self:
+        if not self.value.is_finite():
+            raise ValueError(f"a metric reading is a finite number, not {self.value}")
+        return self
+
+
+@runtime_checkable
+class MetricValueSource(Protocol):
+    """Where `query_metric` reads a governed metric's value over a window.
+
+    The expression evaluator of the semantics layer is the source section 3.2
+    designs. Until it lands, a producer that computes the metric's definition
+    off a run (the twin's flow metrics, for one) fills this port, and the tool
+    stays what it was: it resolves the id and the grain against the registry
+    first, so a source is only ever asked about a metric somebody declared.
+    The source answers one value per call, in the shape of `MetricReading`, and
+    refuses a selection it cannot answer with a `ToolError` naming the reason.
+    """
+
+    def metric_value(self, selection: MetricSelection, definition: MetricDefinitionEcho) -> object:
+        """Return the reading of `selection`, or raise `ToolError` saying why not."""
+
+
 def query_metric(
     selection: MetricSelection,
     *,
     metrics_path: str | Path,
     schemas_root: Path | None = None,
+    source: MetricValueSource | None = None,
 ) -> MetricQueryResult:
     """Resolve one metric against the governed registry (E26b).
 
     This tool reads the metrics layer rather than computing a number inline, and
     the difference is the whole requirement. An id the registry does not declare
     is a refusal with a suggestion, not an empty result set; a dimension outside
-    the declared grain is a refusal, not a slice nobody governs.
+    the declared grain is a refusal, not a slice nobody governs. With `source`
+    the value is the source's reading; without it the result awaits E26.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
-    return _resolve(selection, document)
+    return _resolve(selection, document, source)
 
 
-def _resolve(selection: MetricSelection, document: Any) -> MetricQueryResult:
+def _resolve(
+    selection: MetricSelection, document: Any, source: MetricValueSource | None = None
+) -> MetricQueryResult:
     echo = _metric_echo(selection.metric, document)
     grain = echo.grain
     outside = tuple(d for d in selection.dimensions if d not in grain)
@@ -569,13 +614,31 @@ def _resolve(selection: MetricSelection, document: Any) -> MetricQueryResult:
             f"metric {selection.metric!r} has no grain {selection.grain!r}, only {grain}"
         )
 
+    if source is None:
+        return MetricQueryResult(
+            metric=echo,
+            status="awaiting_subsystem",
+            required_by="E26",
+            value=None,
+            dimensions=selection.dimensions,
+            rows_scanned=0,
+            result_ids=(),
+        )
+
+    unfiltered = tuple(f.dimension for f in selection.filters if f.dimension not in grain)
+    if unfiltered:
+        raise ToolError(
+            f"metric {selection.metric!r} declares grain {grain} and cannot be filtered by "
+            f"{unfiltered}"
+        )
+    reading = MetricReading.model_validate(_plain_item(source.metric_value(selection, echo)))
     return MetricQueryResult(
         metric=echo,
-        status="awaiting_subsystem",
-        required_by="E26",
-        value=None,
+        status="measured",
+        required_by=None,
+        value=reading.value,
         dimensions=selection.dimensions,
-        rows_scanned=0,
+        rows_scanned=reading.rows_scanned,
         result_ids=(),
     )
 
@@ -1443,6 +1506,7 @@ def build_default_registry(
     capability: CapabilityEngine | None = None,
     artifacts: ArtifactSink | None = None,
     whatif: WhatIfRunner | None = None,
+    metric_values: MetricValueSource | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
@@ -1450,7 +1514,9 @@ def build_default_registry(
     hundred tool calls in one session parse the file once and every call in that
     session sees one version of the governed layer.
 
-    `query_metric` is always registered. Each of the other tools is registered
+    `query_metric` is always registered, and `metric_values` is where it reads
+    a value; without one it resolves the definition and reports the value as
+    awaiting E26. Each of the other tools is registered
     when its producer is passed and not otherwise: a tool with no producer can
     only refuse, and advertising it would invite a planner to plan a call that
     cannot succeed. `findings` brings `get_findings` and `explain_finding`;
@@ -1461,7 +1527,7 @@ def build_default_registry(
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     registry = ToolRegistry()
-    registry.register(QUERY_METRIC_SPEC, lambda args: _resolve(args, document))
+    registry.register(QUERY_METRIC_SPEC, lambda args: _resolve(args, document, metric_values))
     if incident_memory is not None and findings is None:
         raise ToolSpecError("incident memory explains findings, so it needs a findings source")
     if findings is not None:

@@ -433,6 +433,66 @@ def test_a_measured_result_without_a_value_is_unrepresentable(repo_root):
         )
 
 
+class FixedReading:
+    """A MetricValueSource that answers one value and keeps what it was asked."""
+
+    def __init__(self, value: object = Decimal("12.5"), *, refuse: str | None = None) -> None:
+        self.value = value
+        self.refuse = refuse
+        self.asked: list[tuple[MetricSelection, str]] = []
+
+    def metric_value(self, selection: MetricSelection, definition) -> object:  # noqa: ANN001
+        self.asked.append((selection, definition.unit))
+        if self.refuse is not None:
+            raise ToolError(self.refuse)
+        return {"value": self.value, "rows_scanned": 40}
+
+
+def test_a_metric_value_source_turns_the_result_into_a_measurement(repo_root):
+    """With a source wired, the value is the source's reading, in the governed
+    unit the registry declares, and the result waits on nothing."""
+    source = FixedReading()
+    result = query_metric(selection(), metrics_path=repo_root / METRICS, source=source)
+    assert (result.status, result.value, result.required_by) == ("measured", Decimal("12.5"), None)
+    assert result.rows_scanned == 40
+    assert source.asked[0][1] == "1/hour"
+
+
+def test_a_source_is_only_asked_about_a_metric_the_registry_declares(repo_root):
+    source = FixedReading()
+    with pytest.raises(ToolError, match="not declared"):
+        query_metric(
+            selection(metric="twin.throughput.units_per_day"),
+            metrics_path=repo_root / METRICS,
+            source=source,
+        )
+    with pytest.raises(ToolError, match="cannot be filtered"):
+        query_metric(
+            selection(filters=({"dimension": "color", "op": "eq", "value": "red"},)),
+            metrics_path=repo_root / METRICS,
+            source=source,
+        )
+    assert source.asked == []
+
+
+def test_a_source_refusal_reaches_the_caller_and_a_non_number_is_refused(repo_root):
+    with pytest.raises(ToolError, match="past the run"):
+        refusing = FixedReading(refuse="past the run")
+        query_metric(selection(), metrics_path=repo_root / METRICS, source=refusing)
+    with pytest.raises(ValidationError):
+        query_metric(
+            selection(), metrics_path=repo_root / METRICS, source=FixedReading(Decimal("NaN"))
+        )
+
+
+def test_the_registry_reads_values_through_the_source_it_is_built_with(repo_root):
+    registry = build_default_registry(
+        metrics_path=repo_root / METRICS, metric_values=FixedReading(Decimal(7))
+    )
+    result = registry.invoke(registry.bind(QUERY_METRIC, selection()), tier=AutonomyTier.L1)
+    assert (result.value.status, result.value.value) == ("measured", Decimal(7))
+
+
 def test_query_metric_runs_through_the_registry_end_to_end(registry):
     call = registry.bind(QUERY_METRIC, selection())
     result = registry.invoke(call, tier=AutonomyTier.L1)

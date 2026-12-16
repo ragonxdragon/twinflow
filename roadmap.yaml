@@ -1085,10 +1085,7 @@ work_packages:
       - ".github/workflows/pages.yml"
       - "metric:replay_first_frame_seconds"
       - "metric:replay_bundle_gz_bytes"
-      - "metric:replay_query_parity_rate"
-      - "metric:replay_ungrounded_numeric_sentences"
-    gates:
-      - VAL-GATE-E1-001
+    gates: []
     brick: null
     release: v0.3.0
     status: in_progress
@@ -1428,6 +1425,24 @@ work_packages:
     deliverables:
       - "metric:replay_task_success_rate"
     gates: []
+    brick: null
+    release: v0.4.0
+    status: planned
+  # The v0.3.0 bundle has no Parquet, no in-browser query engine, and no
+  # recorded agent turns, so parity and transcript grounding have nothing to
+  # measure until this work package adds them (docs/prd/e1-hosted-replay-demo.md).
+  - id: WP-P3-23
+    title: "Query the replay bundle in the browser and publish a grounded transcript"
+    phase: P3
+    wave: 23
+    covers: []
+    depends_on:
+      - WP-P2-12
+    deliverables:
+      - "metric:replay_query_parity_rate"
+      - "metric:replay_ungrounded_numeric_sentences"
+    gates:
+      - VAL-GATE-E1-001
     brick: null
     release: v0.4.0
     status: planned

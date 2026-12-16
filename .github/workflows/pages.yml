@@ -145,7 +145,9 @@ jobs:
       - name: Measure the first frame
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
-        run: node scripts/demo/first_frame.mjs --url "${PAGE_URL}replay/" --out first-frame.json
+        run: |
+          node scripts/demo/first_frame.mjs --url "${PAGE_URL}replay/" --out first-frame.json
+          cat first-frame.json
 
       - name: Upload the observation
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

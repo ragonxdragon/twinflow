@@ -936,7 +936,7 @@ work_packages:
       - VAL-GATE-SIM-001
     brick: twinflow-lss
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-02
     title: "Compute takt, cycle time, WIP, utilization, OEE, and the bottleneck"
     phase: P2
@@ -988,7 +988,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-06
     title: "Verify an answer by executing it"
     phase: P2
@@ -997,11 +997,11 @@ work_packages:
       - { id: "E26", partial: true, note: "E26c execution-based verification" }
     depends_on: []
     deliverables:
-      - "metric:retry_resolution_rate"
+      - "packages/twinflow-accuracy/src/twinflow/accuracy/verify.py"
     gates: []
-    brick: twinflow-agent
+    brick: twinflow-accuracy
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-07
     title: "Check grounding before an answer is published"
     phase: P2
@@ -1010,11 +1010,11 @@ work_packages:
       - { id: "E26", partial: true, note: "E26f the grounding checker" }
     depends_on: []
     deliverables:
-      - "metric:grounding_pass_rate"
+      - "packages/twinflow-accuracy/src/twinflow/accuracy/grounding.py"
     gates: []
-    brick: twinflow-agent
+    brick: twinflow-accuracy
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-08
     title: "Run the agent eval suite v1"
     phase: P2
@@ -1025,6 +1025,8 @@ work_packages:
     deliverables:
       - "metric:agent_eval_accuracy"
       - "metric:calibrated_abstention_rate"
+      - "metric:grounding_pass_rate"
+      - "metric:retry_resolution_rate"
     gates:
       - VAL-GATE-AGT-001
     brick: twinflow-agent
@@ -1042,7 +1044,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-10
     title: "Write the migration story and the compatibility table"
     phase: P2
@@ -1106,7 +1108,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P3-01
     title: "Serve the MCP server over the twin, fleet, and LSS tools"
     phase: P3

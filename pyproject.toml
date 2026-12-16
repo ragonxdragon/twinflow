@@ -29,7 +29,9 @@ twinflow-schemas = { workspace = true }
 twinflow-rng = { workspace = true }
 twinflow-kernel = { workspace = true }
 twinflow-config = { workspace = true }
+twinflow-accuracy = { workspace = true }
 twinflow-twin = { workspace = true }
+twinflow-lss = { workspace = true }
 twinflow-sensors = { workspace = true }
 twinflow-storage = { workspace = true }
 twinflow-agent = { workspace = true }
@@ -74,7 +76,9 @@ dev = [
     "twinflow-rng",
     "twinflow-kernel[mqtt]",
     "twinflow-config",
+    "twinflow-accuracy",
     "twinflow-twin",
+    "twinflow-lss",
     "twinflow-sensors",
     "twinflow-storage",
     "twinflow-agent",
@@ -93,7 +97,7 @@ dev = [
 # whole point is that a quality manager can install twinflow-lss without
 # dragging in a dashboard.
 [tool.twinflow.layers]
-order = ["apps", "domain", "storage", "config", "kernel", "rng", "schemas"]
+order = ["apps", "domain", "accuracy", "storage", "config", "kernel", "rng", "schemas"]
 apps = ["api", "dashboard", "cli"]
 domain = [
     "twin",
@@ -107,6 +111,10 @@ domain = [
     "cv",
     "agent",
 ]
+# The accuracy stack sits under the domain layer because the agent imports it,
+# and it is not a domain package: it depends on no twinflow package at all, so a
+# team with its own agent installs it alone (docs/design/ai-layer.md section 2).
+accuracy = ["accuracy"]
 storage = ["storage"]
 config = ["config"]
 kernel = ["kernel"]

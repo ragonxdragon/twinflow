@@ -1,0 +1,35 @@
+[project]
+name = "twinflow-accuracy"
+description = "The agent accuracy stack: the grounding checker and the execution verification loop."
+requires-python = ">=3.12"
+# pydantic and nothing else, which is the whole point of this distribution.
+# docs/design/ai-layer.md section 2 says a team that already has an agent
+# installs this and satisfies its protocols with its own classes, so no model
+# provider, no agent framework, and no other twinflow package is reachable from
+# here. The ledger, the executor, and the query are protocols declared in
+# ledger.py and verify.py.
+dependencies = [
+    "pydantic>=2.9",
+]
+
+# Read from the module, so __version__ and the distribution metadata are one
+# value and cannot disagree.
+dynamic = ["version"]
+
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[build-system]
+# 1.27 is where hatchling accepts the PEP 639 license fields above.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/twinflow/accuracy/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinflow"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]

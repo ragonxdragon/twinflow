@@ -219,7 +219,7 @@ if [ "$MODE" != "--security" ]; then
   if have shellcheck; then
     SHELLCHECK="shellcheck"
   elif have uvx; then
-    SHELLCHECK="uvx --from shellcheck-py shellcheck"
+    SHELLCHECK="uvx --from shellcheck-py==0.11.0.1 shellcheck"
   fi
   if [ -n "$SHELLCHECK" ]; then
     # The single quotes are deliberate: this text is the body of the sh -c
@@ -241,7 +241,7 @@ if [ "$MODE" != "--security" ]; then
   if have actionlint; then
     step "actionlint" actionlint -color
   elif have uvx; then
-    step "actionlint" uvx --with shellcheck-py --from actionlint-py actionlint
+    step "actionlint" uvx --with shellcheck-py==0.11.0.1 --from actionlint-py actionlint
   else
     note_skip "actionlint" "install uv, or actionlint from your package manager"
   fi

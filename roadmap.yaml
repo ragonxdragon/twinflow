@@ -975,7 +975,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-05
     title: "Ground every answer in an execution trace"
     phase: P2

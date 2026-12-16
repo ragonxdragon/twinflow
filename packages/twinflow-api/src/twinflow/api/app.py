@@ -36,6 +36,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.cors import CORSMiddleware
 
 from twinflow.agent import AutonomySession, AutonomyTier, TierRefused
 from twinflow.api.cursor import Cursor, CursorError, decode_cursor, encode_cursor
@@ -128,6 +129,7 @@ def create_api(
     resolved_config: Mapping[str, object] | None = None,
     autonomy: AutonomySession | None = None,
     problem_base_url: str = DEFAULT_PROBLEM_BASE_URL,
+    browser_origins: Sequence[str] = (),
 ) -> FastAPI:
     """Build the ASGI application over one set of recorded runs.
 
@@ -141,7 +143,18 @@ def create_api(
     state and no import-time construction, so two apps in one process serve two
     different sets of runs, which is what makes the test tier able to assert a
     `readyz` failure without tearing anything down.
+
+    `browser_origins` names the origins whose pages may read this surface. The
+    dashboard is served from its own port, so a browser treats every read it
+    makes here as cross-origin and discards the body unless the origin is named.
+    Only GET is allowed: a page never writes through this surface, because its
+    one write path is `POST /api/command` on the dashboard's own origin.
     """
+    if "*" in browser_origins:
+        raise ValueError(
+            "browser_origins refuses the wildcard: any page a reader has open could then "
+            "read every recorded run off a loopback port. Name each origin instead"
+        )
     registry = metrics if metrics is not None else MetricRegistry()
     config = dict(resolved_config or {})
 
@@ -154,6 +167,13 @@ def create_api(
             "code field carries the TF-Axxx token."
         ),
     )
+    if browser_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(browser_origins),
+            allow_methods=["GET"],
+            expose_headers=["etag"],
+        )
 
     @app.exception_handler(ProblemError)
     async def _problem_handler(_: Request, exc: ProblemError) -> Response:

@@ -53,6 +53,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { BUNDLE } from "./recorded-run.mjs";
+
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,6 +110,20 @@ const STATES = [
     theme: "dark",
     contrast: "normal",
     reveal: ["tf-settings"],
+  },
+  {
+    name: "light, recorded run loaded",
+    theme: "light",
+    contrast: "normal",
+    recorded: true,
+    reveal: ["tf-plan-table-toggle", "tf-cycle-table-toggle"],
+  },
+  {
+    name: "dark, recorded run loaded",
+    theme: "dark",
+    contrast: "normal",
+    recorded: true,
+    reveal: ["tf-plan-table-toggle", "tf-cycle-table-toggle"],
   },
 ];
 
@@ -168,6 +184,12 @@ const SETTLE = () =>
       .map((animation) => animation.finished),
   );
 
+function answer(route, state) {
+  const file = new URL(route.request().url()).pathname.slice(1);
+  if (!state.recorded || !(file in BUNDLE)) return route.abort();
+  return route.fulfill({ status: 200, body: BUNDLE[file] });
+}
+
 async function auditOneState(browser, html, axeSource, state) {
   const page = await browser.newPage();
   await page.route(`${PAGE_ORIGIN}/`, (route) =>
@@ -178,13 +200,14 @@ async function auditOneState(browser, html, axeSource, state) {
     }),
   );
   /*
-    The page fetches /config.json for its deployment settings and this tier
-    serves no such document. Refusing the request leaves the display attributes
-    at the values the file ships with, which the loop below then sets
-    explicitly. Serving a synthetic bootstrap here instead would put a second
-    copy of the shape config.py owns into this file, where it would drift.
+    A state without `recorded` audits the page as it stands before a run
+    arrives: every other request is refused, so the display attributes keep the
+    values the file ships with and the evaluate below sets them. A state with it
+    serves the shared two-pallet bundle, because the tables, the chart, and the
+    event log hold nothing to audit until a run is loaded.
   */
-  await page.route("**/config.json", (route) => route.abort());
+  await page.route(`${PAGE_ORIGIN}/*/**`, (route) => answer(route, state));
+  await page.route(`${PAGE_ORIGIN}/config.json`, (route) => answer(route, state));
   await page.addInitScript({ content: axeSource });
   await page.goto(`${PAGE_ORIGIN}/`, { waitUntil: "load" });
   await page.evaluate(
@@ -194,6 +217,10 @@ async function auditOneState(browser, html, axeSource, state) {
     },
     [state.theme, state.contrast],
   );
+  if (state.recorded) {
+    await page.waitForFunction(() => window.TF.run, null, { timeout: 10_000 });
+    await page.evaluate(() => window.TF.seek(document, window.TF.run.end));
+  }
   await page.evaluate(SETTLE);
   for (const id of state.reveal ?? []) {
     await page.click(`#${id}`);

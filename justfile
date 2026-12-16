@@ -72,6 +72,20 @@ demo runs="1":
     uv run python scripts/demo/ten_minute_demo.py --runs {{runs}}
     uv run pytest tests/test_demo.py -q
 
+# Record one shift and open it in the dashboard at http://127.0.0.1:8080.
+dashboard port="8080":
+    uv run python scripts/demo/serve_dashboard.py --port {{port}}
+
+# Record one shift and write it as a static site that plays in a browser, with
+# no API behind it. The docs workflow publishes this beside the documentation.
+demo-site out="site/demo":
+    uv run python scripts/demo/build_replay.py --out {{ out }}
+
+# Retake the README's dashboard images. Needs `just a11y` to have installed the
+# browser tier once.
+screenshots:
+    node scripts/demo/screenshots.mjs
+
 # VAL-GATE-A11Y-001, the axe-core clause. The other three clauses are asserted
 # by the pytest tier against the rendered markup; this one needs computed style,
 # layout boxes, and an accessibility tree, so it drives headless chromium and
@@ -83,6 +97,7 @@ demo runs="1":
 # them.
 a11y:
     cd packages/twinflow-dashboard/tests/browser && npm ci --no-audit --no-fund
+    node --test packages/twinflow-dashboard/tests/browser/view.test.mjs
     node packages/twinflow-dashboard/tests/browser/axe-gate.mjs
 
 # Write one run of SCN-F1 to a file, which is what the cross-platform legs

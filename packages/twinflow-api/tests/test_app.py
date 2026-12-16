@@ -586,3 +586,37 @@ def _frames(text: str) -> list[dict]:
         if frame["data"] is not None:
             frames.append(frame)
     return frames
+
+
+def test_the_dashboard_origin_may_read_this_surface_from_a_browser(historian: Historian):
+    """The dashboard page is served from its own port and reads this surface
+    with `fetch`. A browser discards the body unless the response names the
+    page's origin, so without the header the page renders an empty run."""
+    origin = "http://127.0.0.1:8080"
+    app = create_api(
+        runs={historian.snapshot.run_id: historian}, clock=SimClock(), browser_origins=(origin,)
+    )
+
+    reply = Client(app).get("/api/v1/runs", headers={"origin": origin})
+
+    assert reply.status_code == 200
+    assert reply.headers["access-control-allow-origin"] == origin
+
+
+def test_an_origin_nobody_named_is_not_allowed(historian: Historian):
+    app = create_api(
+        runs={historian.snapshot.run_id: historian},
+        clock=SimClock(),
+        browser_origins=("http://127.0.0.1:8080",),
+    )
+
+    reply = Client(app).get("/api/v1/runs", headers={"origin": "https://elsewhere.example"})
+
+    assert "access-control-allow-origin" not in reply.headers
+
+
+def test_a_wildcard_origin_is_refused(historian: Historian):
+    """Any page a reader has open could then read every recorded run off a
+    loopback port."""
+    with pytest.raises(ValueError, match="wildcard"):
+        create_api(runs={}, clock=SimClock(), browser_origins=("*",))

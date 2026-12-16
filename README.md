@@ -2,15 +2,35 @@
 
 A digital twin of a warehouse operation. A discrete-event model of receiving and putaway runs coupled to a simulated IoT device fleet over MQTT, a Lean Six Sigma engine judges both the live telemetry and the model's own predictions, and an AI agent answers what-if questions with a statistical verdict instead of a paragraph.
 
-**Status: designed in full, built from the bottom up.** Phase P0 closed at v0.1.0, fixing the determinism, schema, and config contracts. Phase P1, which takes one station end to end, is open and nothing later has started, so read this as a plan with published evidence rules, not as a shipped product. [ROADMAP.md](ROADMAP.md) holds every milestone with its phase and dependencies, and nothing is ever deleted from it: milestones are reordered, never dropped. [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
-
 [![CI](https://img.shields.io/github/actions/workflow/status/ragonxdragon/twinflow/ci.yml?branch=main&label=CI)](https://github.com/ragonxdragon/twinflow/actions)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20or%20commercial-blue)](LICENSING.md)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://github.com/ragonxdragon/twinflow)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://ragonxdragon.github.io/twinflow/)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/ragonxdragon/twinflow/badge)](https://scorecard.dev/viewer/?uri=github.com/ragonxdragon/twinflow)
 
-Milestone E1 records a simulated shift and ships a static replay viewer to GitHub Pages, so the system can be watched without installing anything. It closes phase P2, at v0.3.0, and no URL is linked here until it serves a page.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+  <img src="docs/assets/dashboard-light.png" alt="The twinflow dashboard part way through a recorded shift: receiving idle, putaway running, a run chart of cycle time per pallet with three slow putaways, the latest device readings, and the log hash of the run.">
+</picture>
+
+One simulated eight-hour shift, played back from its event log. [Play it in your browser](https://ragonxdragon.github.io/twinflow/demo/) with nothing to install, or run `just dashboard` from a clone. Press Play, and compare the log hash in the corner with the one `just demo` prints: the same seed and the same configuration always produce the same log. Every value on the page comes from the recorded run.
+
+## What runs today
+
+| Works now                                                                                                              | Not built yet                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                        | The statistical engine: control charts, capability, Gage R and R, hypothesis tests (P2)    |
+| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                  | Findings on the dashboard, which that engine raises (P2)                                   |
+| An append-only event log, a REST API over it, and the dashboard above                                                  | The agent answering questions. Its first tool, autonomy tiers, and command line exist (P2) |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI checks its rules and does not start it | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0)           |
+
+twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
+
+Three places show how the work is done:
+
+- **Determinism as a contract.** [Doctrine D-01](docs/design/DOCTRINE.md) caught a defect that would have broken the determinism claim on the first event of every log. `just determinism` runs the scenario twice and compares the logs byte for byte.
+- **Gates that can fail.** [docs/gates.md](docs/gates.md) lists every validation gate, what falsifies it, and whether it is built. A phase does not close while one of its gates is only promised.
+- **No unmeasured number.** A result this project has not measured reads `TBD`, and a release that still owes one does not ship.
 
 <!--
 METRIC MARKER CONVENTION
@@ -32,8 +52,6 @@ state, not an oversight.
   4. A number stated outside a marker is a configuration value, a gate budget, or
      a published reference value, never a result claimed for this system.
 -->
-
-**Headline numbers, unmeasured.** The agent scores <!--METRIC:agent_eval_accuracy@v0.3.0-->TBD<!--/METRIC--> on the versioned operational eval suite, with <!--METRIC:grounding_pass_rate@v0.3.0-->TBD<!--/METRIC--> of released numeric sentences traced to a logged query result and <!--METRIC:calibrated_abstention_rate@v0.3.0-->TBD<!--/METRIC--> calibrated abstention.
 
 ## Architecture
 
@@ -77,7 +95,7 @@ The broker bridge is the only crossing point between the two segments, and secti
 
 ## What it does
 
-Each row is a separately installable package, so taking one brick does not drag in the rest.
+Each row is its own installable package, so taking one brick does not drag in the rest. The last column is the phase a part arrives in: P1 is built, P2 is in progress, and later phases are specified.
 
 | Part                  | What it does                                                                                                                                                                     | Package              | Lands in               |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------- |

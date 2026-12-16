@@ -17,6 +17,8 @@ scripts/hooks/commit-msg text eol=lf
 scripts/hooks/post-commit text eol=lf
 scripts/hooks/prepare-commit-msg text eol=lf
 scripts/hooks/install.sh text eol=lf
+# shellcheck rejects a carriage return here, so a Windows clone failed `just lint`.
+.shellcheckrc text eol=lf
 
 # The files this repository compares byte for byte against a published text.
 #

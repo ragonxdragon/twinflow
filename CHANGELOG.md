@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the recorded shift as a page that needs no install
 - arm the statistical validation gates
 - validate the statistics against published references
 - add the statistical core package
@@ -60,6 +61,7 @@ Take one brick: every `twinflow-*` package installs alone, and each one's
 
 ### Added
 
+- play a recorded run through every panel
 - compute flow metrics and reconcile the twin against reality
 - arm the quickstart and release budget gates
 - start the historian and give the agent a command line
@@ -112,6 +114,7 @@ Take one brick: every `twinflow-*` package installs alone, and each one's
 
 ### Fixed
 
+- let the dashboard's origin read the surface from a browser
 - install the kernel mqtt extra in the dev environment
 - claim the replay demo metrics on the work package that measures them
 - satisfy the remaining eight edge-node assertions

@@ -31,6 +31,11 @@ app = create_api(
 )
 ```
 
+A page served from another port, such as the dashboard, can read this surface
+only when its origin is named: pass `browser_origins=("http://127.0.0.1:8080",)`,
+or set `TWINFLOW_BROWSER_ORIGINS` for `python -m twinflow.api`. No origin is
+allowed by default, only GET is allowed, and a wildcard is refused.
+
 `app` is an ASGI application. Serve it with any ASGI server:
 
 ```bash

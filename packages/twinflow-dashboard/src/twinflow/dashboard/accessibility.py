@@ -63,11 +63,14 @@ class DemoStep:
 DEMO_PATH: tuple[DemoStep, ...] = (
     DemoStep(1, "jump past the header to the findings stream", "tf-skip-link"),
     DemoStep(2, "read what the synthetic badge claims about this run", "tf-synthetic-badge"),
-    DemoStep(3, "change the clock speed", "tf-speed"),
-    DemoStep(4, "open the findings stream and move through it", "tf-findings"),
-    DemoStep(5, "read the severity legend that explains the glyph ladder", "tf-legend"),
-    DemoStep(6, "open the plan view table equivalent", "tf-plan-table-toggle"),
-    DemoStep(7, "open the settings dialog and choose reduced motion", "tf-settings"),
+    DemoStep(3, "play the recorded run, and pause it", "tf-play"),
+    DemoStep(4, "move the playhead through the shift", "tf-scrub"),
+    DemoStep(5, "change the clock speed", "tf-speed"),
+    DemoStep(6, "open the findings stream and move through it", "tf-findings"),
+    DemoStep(7, "read the severity legend that explains the glyph ladder", "tf-legend"),
+    DemoStep(8, "open the cycle time table equivalent", "tf-cycle-table-toggle"),
+    DemoStep(9, "open the plan view table equivalent", "tf-plan-table-toggle"),
+    DemoStep(10, "open the settings dialog and choose reduced motion", "tf-settings"),
 )
 
 #: The frame of `docs/design/ui-direction.md` section 5.4, in the tab order

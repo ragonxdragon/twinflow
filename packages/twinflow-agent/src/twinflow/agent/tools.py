@@ -65,6 +65,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable
 from decimal import Decimal
 from enum import StrEnum
@@ -335,9 +336,16 @@ class ToolRegistry:
     the one that disagreed would be the one an external client trusted.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, metric_ids: Iterable[str] = ()) -> None:
         self._specs: dict[str, ToolSpec] = {}
         self._fns: dict[str, Callable[[Any], Any]] = {}
+        self._metric_ids = tuple(sorted(set(metric_ids)))
+
+    @property
+    def metric_ids(self) -> tuple[str, ...]:
+        """The governed metrics these tools answer about, sorted. Empty means
+        the registry was not told, and not that there are none."""
+        return self._metric_ids
 
     def register(self, spec: ToolSpec, fn: Callable[[Any], Any]) -> None:
         """Add one tool, refusing any declaration that would weaken E26d."""
@@ -738,6 +746,10 @@ SeverityLevel = Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
 #: enum that owns it lives in twinflow.lss and A1.3 keeps it out of reach.
 SEVERITY_ORDER: tuple[SeverityLevel, ...] = ("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 
+#: How many subjects a findings page counts by name. The rest are in
+#: `distinct_subjects`, so a wide plant cannot make the page unbounded.
+TOP_SUBJECTS = 10
+
 FINDING_ID = re.compile(r"^[0-9a-f]{16}$")
 FINDING_KIND = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
@@ -849,7 +861,12 @@ class EvidenceRef(BaseModel):
 
 
 class FindingDigest(BaseModel):
-    """One row of a `get_findings` page."""
+    """One row of a `get_findings` page.
+
+    The rule, its direction, and the cases it covers are here because they are
+    what a finding says. The points and limits it was judged on stay behind
+    `explain_finding`. A finding no rule raised leaves them absent.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -863,6 +880,10 @@ class FindingDigest(BaseModel):
     evidence_refs: tuple[EvidenceRef, ...]
     suggested_next_tool: tuple[NextToolHint, ...]
     state: str
+    rule_id: str | None = None
+    rule_statement: str | None = None
+    direction: str | None = None
+    case_ids: tuple[str, ...] = ()
 
 
 class FindingsQuery(BaseModel):
@@ -883,13 +904,31 @@ class FindingsQuery(BaseModel):
     cursor: str | None = Field(default=None, pattern=FINDING_ID.pattern)
 
 
+class SubjectCount(BaseModel):
+    """How many matching findings one subject has."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    subject: FindingSubject
+    findings: int = Field(ge=1)
+
+
 class FindingsPage(BaseModel):
-    """The result model of `get_findings`."""
+    """The result model of `get_findings`.
+
+    The counts cover every matching finding, not the page. An answer may state
+    only numbers a tool returned, so a count left out here is one no answer can
+    give. A severity with no finding is absent from `counts_by_severity`, and
+    `top_subjects` lists at most `TOP_SUBJECTS` of the `distinct_subjects`.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     findings: tuple[FindingDigest, ...]
     total_matching: int = Field(ge=0)
+    counts_by_severity: dict[SeverityLevel, int]
+    top_subjects: tuple[SubjectCount, ...] = Field(max_length=TOP_SUBJECTS)
+    distinct_subjects: int = Field(ge=0)
     next_cursor: str | None
     result_ids: tuple[str, ...] = ()
 
@@ -898,6 +937,15 @@ class FindingsPage(BaseModel):
         if len(self.findings) > self.total_matching:
             raise ValueError(
                 f"a page of {len(self.findings)} out of {self.total_matching} matching"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _the_severity_counts_add_up_to_the_total(self) -> Self:
+        counted = sum(self.counts_by_severity.values())
+        if counted != self.total_matching:
+            raise ValueError(
+                f"severity counts add up to {counted}, and {self.total_matching} match"
             )
         return self
 
@@ -929,9 +977,20 @@ def get_findings(query: FindingsQuery, *, source: FindingsSource) -> FindingsPag
         start = ids.index(query.cursor) + 1
     page = matching[start : start + query.limit]
     more = start + len(page) < len(matching)
+    levels = Counter(f.severity.level for f in matching)
+    subjects = Counter((f.subject.type, f.subject.value) for f in matching)
+    ranked = sorted(subjects.items(), key=lambda item: (-item[1], item[0]))
     return FindingsPage(
         findings=tuple(_digest(f) for f in page),
         total_matching=len(matching),
+        counts_by_severity={
+            level: levels[level] for level in reversed(SEVERITY_ORDER) if levels[level]
+        },
+        top_subjects=tuple(
+            SubjectCount(subject=FindingSubject(type=kind, value=value), findings=n)
+            for (kind, value), n in ranked[:TOP_SUBJECTS]
+        ),
+        distinct_subjects=len(ranked),
         next_cursor=page[-1].finding_id if more and page else None,
         result_ids=(),
     )
@@ -1441,7 +1500,8 @@ GET_FINDINGS_SPEC = ToolSpec(
     deadline_sim_s=30,
     description=(
         "Page through the findings stream over a sim-time window, filtered by kind, "
-        "minimum severity, and subsystem, with evidence refs and the suggested next tool."
+        "minimum severity, and subsystem, with counts by severity and subject. A finding "
+        "says a rule fired on a subject. It does not say what limits throughput."
     ),
     since_version="0.3.0",
 )
@@ -1526,7 +1586,9 @@ def build_default_registry(
     to; `whatif` brings `run_whatif`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
-    registry = ToolRegistry()
+    registry = ToolRegistry(
+        metric_ids=(str(m["id"]) for m in document.get("metrics") or () if m.get("id"))
+    )
     registry.register(QUERY_METRIC_SPEC, lambda args: _resolve(args, document, metric_values))
     if incident_memory is not None and findings is None:
         raise ToolSpecError("incident memory explains findings, so it needs a findings source")
@@ -1636,7 +1698,12 @@ def _evidence_refs(finding: FindingRecord) -> tuple[EvidenceRef, ...]:
     return tuple(refs)
 
 
+def _text(value: object) -> str | None:
+    return None if value is None else str(value)
+
+
 def _digest(finding: FindingRecord) -> FindingDigest:
+    evidence = finding.evidence
     return FindingDigest(
         finding_id=finding.finding_id,
         kind=finding.kind,
@@ -1648,6 +1715,10 @@ def _digest(finding: FindingRecord) -> FindingDigest:
         evidence_refs=_evidence_refs(finding),
         suggested_next_tool=finding.suggested_next_tool,
         state=finding.state,
+        rule_id=_text(evidence.get("rule_id")),
+        rule_statement=_text(evidence.get("rule_statement")),
+        direction=_text(evidence.get("direction")),
+        case_ids=tuple(str(case) for case in evidence.get("case_ids") or ()),
     )
 
 

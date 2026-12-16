@@ -66,7 +66,7 @@ import functools
 import hashlib
 import json
 import operator
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -100,6 +100,7 @@ from twinflow.agent.tools import (
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
     RUN_WHATIF,
+    SideEffect,
     StructuredOutputAdapter,
     TimeWindow,
     ToolError,
@@ -186,19 +187,30 @@ def step_model(registry: ToolRegistry) -> Any:
     than a copy of it. The union is a plain `anyOf` rather than a discriminated
     `oneOf`, because the hosted structured-output subset is narrower than
     pydantic's and `anyOf` is the member every constrained decoder accepts.
+
+    A `metric` argument is narrowed to the ids the registry declares. Left as a
+    free string, it lets a small model write invented names until its token
+    limit, and every one of them is a call that can only be refused.
     """
     members = [
         create_model(
             f"Step_{name}",
             __config__=ConfigDict(extra="forbid", frozen=True),
             tool=(Literal[name], ...),  # ty: ignore[invalid-type-form]
-            args=(registry.spec(name).args_model, ...),
+            args=(_planned_args(registry.spec(name).args_model, registry.metric_ids), ...),
         )
         for name in registry.names()
     ]
     if not members:
         raise ToolError("the registry holds no tool, so there is nothing to plan over")
     return functools.reduce(operator.or_, members)
+
+
+def _planned_args(args: type[BaseModel], metric_ids: tuple[str, ...]) -> type[BaseModel]:
+    if not metric_ids or "metric" not in args.model_fields:
+        return args
+    declared = Literal[metric_ids]  # ty: ignore[invalid-type-form]
+    return create_model(args.__name__, __base__=args, metric=(declared, ...))
 
 
 def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> type[BaseModel]:
@@ -220,7 +232,7 @@ def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> ty
         ),
         "data_needed": (tuple[str, ...], Field(default=(), max_length=16)),
     }
-    missing = sorted(set(DESIGNED_TOOLS) - set(registry.names()))
+    missing = _missing_tools(registry)
     if missing:
         fields["unavailable_tools"] = (
             tuple[Literal[tuple(missing)], ...],  # ty: ignore[invalid-type-form]
@@ -248,6 +260,14 @@ class RunContext(BaseModel):
     tick_hz: int = Field(ge=1)
     finding_kinds: tuple[str, ...] = ()
     subsystems: tuple[str, ...] = ()
+    case_noun: str | None = Field(default=None, min_length=1)
+
+    def case_line(self) -> str:
+        """What a case is in this run, for the composer. A result lists
+        `case_ids`, and a question asks about pallets."""
+        if self.case_noun is None:
+            return ""
+        return f"Each case id in a result names one {self.case_noun}.\n\n"
 
     def render(self) -> str:
         lines = [
@@ -640,6 +660,7 @@ class AnswerPipeline:
     ) -> None:
         self._registry = registry
         self._run_facts = "" if run is None else run.render()
+        self._case_line = "" if run is None else run.case_line()
         self._adapter = adapter
         self._tier = tier
         self._model_label = model_label
@@ -788,7 +809,7 @@ class _Turn:
                 f"registered",
                 tuple(f"{tool}: {DESIGNED_TOOLS[tool]}" for tool in missing),
             )
-        steps = tuple(plan.steps)
+        steps = _without_repeats(plan.steps, self.p._registry)
         if not steps:
             raise _Abstain(
                 AbstainReason.NO_TOOL_RESULT,
@@ -880,7 +901,7 @@ class _Turn:
     # -- compose and verify ---------------------------------------------------
 
     def _compose(self, sample: Sample) -> Draft:
-        prompt = _compose_prompt(self.question, self.trace, sample)
+        prompt = _compose_prompt(self.question, self.trace, sample, self.p._case_line)
         try:
             draft, retries = self._structured(Draft, prompt)
         except _Rejected as rejected:
@@ -1031,8 +1052,12 @@ def _catalog(registry: ToolRegistry, tier: AutonomyTier) -> str:
     return "\n".join(lines)
 
 
+def _missing_tools(registry: ToolRegistry) -> list[str]:
+    return sorted(set(DESIGNED_TOOLS) - set(registry.names()))
+
+
 def _unavailable(registry: ToolRegistry) -> str:
-    missing = sorted(set(DESIGNED_TOOLS) - set(registry.names()))
+    missing = _missing_tools(registry)
     if not missing:
         return ""
     lines = "\n".join(f"- {name}: needs {DESIGNED_TOOLS[name]}" for name in missing)
@@ -1071,7 +1096,7 @@ def _step_repair_prompt(
     )
 
 
-def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample) -> str:
+def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample, cases: str) -> str:
     blocks = []
     for record in sample.steps:
         if record.result_id is None:
@@ -1092,6 +1117,7 @@ def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample) -> str
         "results below and nothing else.\n\n"
         f"Question: {question}\n\n"
         f"Results:\n{results}\n\n"
+        f"{cases}"
         "Rules: every number you write must appear in a result's values, copied as "
         "written or rounded. Do no arithmetic. Put the bracketed id of every result "
         "you used in cited_result_ids. If the results do not answer the question, set "
@@ -1107,6 +1133,24 @@ def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample) -> str
 
 def _question_id(text: str) -> str:
     return "q-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _without_repeats(steps: Iterable[Any], registry: ToolRegistry) -> tuple[Any, ...]:
+    """The plan's steps with a repeated read dropped.
+
+    A small model fills its plan with one call written several times. Each copy
+    returns the same result, and every copy of that result goes to the composer.
+    A step with a side effect is kept, because running it twice is not the same.
+    """
+    kept: list[Any] = []
+    seen: set[str] = set()
+    for step in steps:
+        text = _program(step).sql
+        if registry.spec(step.tool).side_effects is SideEffect.NONE and text in seen:
+            continue
+        seen.add(text)
+        kept.append(step)
+    return tuple(kept)
 
 
 def _program(step: Any) -> _StepProgram:

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- verify an answer by executing it
 - ground every answer in an execution trace
 - check grounding before an answer is published
 

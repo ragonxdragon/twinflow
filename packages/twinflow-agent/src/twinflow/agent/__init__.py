@@ -75,7 +75,9 @@ from twinflow.agent.tools import (
 from twinflow.agent.trace import (
     EntryKind,
     ExecutionTrace,
+    TracedResult,
     TraceEntry,
+    TracingExecutor,
     UnknownResult,
     result_id_for,
 )
@@ -127,6 +129,8 @@ __all__ = [
     "ToolSpec",
     "ToolSpecError",
     "TraceEntry",
+    "TracedResult",
+    "TracingExecutor",
     "UnknownResult",
     "UrllibJsonTransport",
     "__version__",

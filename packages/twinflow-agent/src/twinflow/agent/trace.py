@@ -31,6 +31,10 @@ recorded, because a transcript that hides a failed call hides why the agent
 abstained, but its entry carries no numerals, no identifiers, and no windows, and
 `cite` refuses it.
 
+Queries reach the trace through `TracingExecutor`, the wrapper `tracing`
+returns. It satisfies `twinflow.accuracy.ExecutorLike`, so the verification
+loop of E26c runs through it unchanged and every attempt it makes is recorded.
+
 Determinism. Nothing here reads a clock, draws a random number, or iterates an
 unordered collection; every walk over a mapping sorts its keys.
 """
@@ -46,7 +50,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from twinflow.accuracy import LedgerNumeral, ResultId, SimTickWindow
+from twinflow.accuracy import ExecutorLike, LedgerNumeral, ResultId, SimTickWindow
 from twinflow.agent.tools import MetricQueryResult, ToolCall, ToolResult
 from twinflow.schemas import canonical_json
 
@@ -216,6 +220,14 @@ class ExecutionTrace:
             error=_error_text(error),
         )
 
+    def tracing(self, executor: ExecutorLike) -> TracingExecutor:
+        """Wrap an executor so every query it runs is recorded here.
+
+        Pass the wrapper to `twinflow.accuracy.RepairLoop.run`, and every
+        attempt the loop makes, including the ones it repairs, enters the trace.
+        """
+        return TracingExecutor(executor, self)
+
     # -- the ledger --------------------------------------------------------
 
     def numerals(self) -> Iterator[LedgerNumeral]:
@@ -303,6 +315,62 @@ class ExecutionTrace:
         self._entries.append(entry)
         self._by_id[rid] = entry
         return rid
+
+
+@dataclass(frozen=True, slots=True)
+class TracedResult:
+    """An executor's result with the result id the trace gave it.
+
+    It satisfies `twinflow.accuracy.ResultLike`, so the verification loop
+    reads it exactly as it would read the result underneath.
+    """
+
+    result_id: ResultId
+    inner: Any = field(repr=False)
+
+    @property
+    def error(self) -> str | None:
+        return self.inner.error
+
+    @property
+    def row_count(self) -> int:
+        return self.inner.row_count
+
+    @property
+    def scalars(self) -> Mapping[str, Decimal]:
+        return self.inner.scalars
+
+
+class TracingExecutor:
+    """An executor that records every query it runs in an `ExecutionTrace`.
+
+    A query that raises, or returns with `error` set, is recorded as a failure
+    and contributes nothing to the ledger. One that returns rows is recorded
+    with its scalars and its rows, whatever the verification loop later decides
+    about it: the trace records what executed, and the loop decides what ships.
+    """
+
+    def __init__(self, executor: ExecutorLike, trace: ExecutionTrace) -> None:
+        self._executor = executor
+        self._trace = trace
+
+    def run_sql(self, sql: str, *, limits: Any) -> TracedResult:
+        try:
+            result = self._executor.run_sql(sql, limits=limits)
+        except Exception as error:
+            self._trace.record_query_failure(sql, error)
+            raise
+        if result.error is not None:
+            return TracedResult(self._trace.record_query_failure(sql, result.error), result)
+        rid = self._trace.record_query(
+            sql,
+            scalars=result.scalars,
+            rows=tuple(getattr(result, "rows", ()) or ()),
+            row_count=result.row_count,
+            units=getattr(result, "units", None),
+            value=result,
+        )
+        return TracedResult(rid, result)
 
 
 def result_id_for(kind: EntryKind | str, name: str, args_sha256: str, seq: int) -> ResultId:

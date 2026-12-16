@@ -19,6 +19,9 @@ from twinflow.accuracy import (
     GroundingPolicy,
     IdentifierLedger,
     LedgerLike,
+    Query,
+    RepairLoop,
+    VerificationStatus,
     WindowedLedger,
 )
 from twinflow.agent.autonomy import AutonomyTier
@@ -303,3 +306,60 @@ def test_the_transcript_record_is_json_safe_and_carries_no_value_object():
         "windows",
     }
     assert record["numerals"][0]["value"] == "9000"
+
+
+# --------------------------------------------------------------------------
+# Every query the verification loop runs enters the trace
+# --------------------------------------------------------------------------
+
+
+class _Rows:
+    def __init__(self, scalars, *, error=None, rows=()):
+        self.scalars = scalars
+        self.error = error
+        self.rows = rows
+        self.row_count = len(rows) if rows else (1 if scalars else 0)
+        self.units = {"fill": "ratio"}
+
+
+class _Sandbox:
+    def __init__(self, answers):
+        self.answers = answers
+
+    def run_sql(self, sql, *, limits):
+        answer = self.answers[sql]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def test_every_attempt_of_the_repair_loop_is_recorded_and_only_the_clean_one_cites():
+    """WP-P2-05 and WP-P2-06 together: the loop runs through the trace, the
+    failed attempt is in the transcript, and the answer can cite only the
+    attempt that verified."""
+    sandbox = _Sandbox(
+        {
+            "select fil from t": RuntimeError("column fil not found"),
+            "select fill from t": _Rows({"fill": Decimal("0.973")}),
+        }
+    )
+    trace = ExecutionTrace()
+    queries = iter(["select fil from t", "select fill from t"])
+    outcome = RepairLoop().run(
+        lambda _repair: Query(next(queries), ("fill_rate",)), trace.tracing(sandbox)
+    )
+    assert outcome.status is VerificationStatus.RESOLVED_AFTER_RETRY
+    failed, clean = trace.entries()
+    assert (failed.ok, clean.ok) == (False, True)
+    assert outcome.result.result_id == clean.result_id
+    assert trace.result_ids() == (clean.result_id,)
+    verdict = GroundingChecker(trace).check("Fill rate was 97.3%.")
+    assert verdict.passed and verdict.cited_result_ids == (clean.result_id,)
+
+
+def test_a_query_returning_an_error_is_recorded_as_a_failure():
+    trace = ExecutionTrace()
+    executor = trace.tracing(_Sandbox({"q": _Rows({}, error="Parser Error")}))
+    traced = executor.run_sql("q", limits=None)
+    assert traced.error == "Parser Error"
+    assert not trace.get(traced.result_id).ok and list(trace.numerals()) == []

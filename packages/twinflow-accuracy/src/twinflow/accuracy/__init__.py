@@ -9,6 +9,7 @@ ledger in ledger.py, the executor and the query in verify.py.
     ledger.py      LedgerNumeral, the ledger protocols, and an in-memory ledger
     numerals.py    sentence segmentation and numeral extraction
     grounding.py   the grounding checker (E26f) and its policy
+    verify.py      the execution verification loop (E26c) and the retry rate
 """
 
 from __future__ import annotations
@@ -46,15 +47,42 @@ from twinflow.accuracy.numerals import (
     lookup_unit,
     segment,
 )
+from twinflow.accuracy.verify import (
+    DEFAULT_REPAIR_RETRIES,
+    MAX_REPAIR_RETRIES,
+    Attempt,
+    ExecutorLike,
+    FailureClass,
+    PlausibilityBand,
+    Query,
+    QueryGenerator,
+    QueryLike,
+    QueryPermissionDenied,
+    QueryRefused,
+    QuerySchemaViolation,
+    QueryTimeout,
+    RepairContext,
+    RepairLoop,
+    RepairMessage,
+    ResultLike,
+    RetryResolution,
+    VerificationOutcome,
+    VerificationStatus,
+    retry_resolution_rate,
+)
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
 __version__ = "0.1.0"
 
 __all__ = [
     "ALLOWANCE_FLAGS",
+    "Attempt",
     "CalendarWindow",
     "CheckedNumeral",
+    "DEFAULT_REPAIR_RETRIES",
+    "ExecutorLike",
     "Extraction",
+    "FailureClass",
     "GroundingChecker",
     "GroundingPolicy",
     "GroundingRefused",
@@ -65,18 +93,35 @@ __all__ = [
     "LedgerNumeral",
     "LedgerWindow",
     "MAGNITUDE_CLASSES",
+    "MAX_REPAIR_RETRIES",
     "Numeral",
     "NumeralKind",
+    "PlausibilityBand",
+    "Query",
+    "QueryGenerator",
+    "QueryLike",
+    "QueryPermissionDenied",
+    "QueryRefused",
+    "QuerySchemaViolation",
+    "QueryTimeout",
+    "RepairContext",
+    "RepairLoop",
+    "RepairMessage",
     "ResultId",
+    "ResultLike",
+    "RetryResolution",
     "Sentence",
     "SimTickWindow",
     "Skipped",
     "StaticLedger",
     "Unit",
+    "VerificationOutcome",
+    "VerificationStatus",
     "WindowedLedger",
     "__version__",
     "extract",
     "grounding_pass_rate",
     "lookup_unit",
+    "retry_resolution_rate",
     "segment",
 ]

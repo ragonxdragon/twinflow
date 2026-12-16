@@ -997,11 +997,11 @@ work_packages:
       - { id: "E26", partial: true, note: "E26c execution-based verification" }
     depends_on: []
     deliverables:
-      - "metric:retry_resolution_rate"
+      - "packages/twinflow-accuracy/src/twinflow/accuracy/verify.py"
     gates: []
-    brick: twinflow-agent
+    brick: twinflow-accuracy
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-07
     title: "Check grounding before an answer is published"
     phase: P2
@@ -1026,6 +1026,7 @@ work_packages:
       - "metric:agent_eval_accuracy"
       - "metric:calibrated_abstention_rate"
       - "metric:grounding_pass_rate"
+      - "metric:retry_resolution_rate"
     gates:
       - VAL-GATE-AGT-001
     brick: twinflow-agent

@@ -56,6 +56,28 @@ turns all four off.
 The checker is a pure function of the answer, the ledger, and the policy. It
 reads no clock and calls no model.
 
+## The verification loop
+
+Every generated query runs before an answer ships. `RepairLoop` executes it,
+classifies a failure as one of six classes, and hands the generator a repair
+message carrying the error, the failing SQL, the schema snippet, and the metric
+definition. It stops after two retries by default.
+
+```python
+from twinflow.accuracy import PlausibilityBand, RepairLoop, retry_resolution_rate
+
+loop = RepairLoop(bands={"fill_rate": PlausibilityBand.from_domain(0, 1)})
+outcome = loop.run(generate_query, sandbox, max_retries=2)
+outcome.status  # verified, resolved_after_retry, special_cause, or exhausted
+
+retry_resolution_rate(outcomes).rate  # resolved after retry over needed retry
+```
+
+A value outside its plausibility band drives a retry. If the generator returns
+the same query and the value holds, the value is reported with a special-cause
+note rather than discarded. The rate is None when nothing needed a retry,
+because a rate over nothing is not a measurement.
+
 ## Where the rules come from
 
 [docs/design/ai-layer.md](../../docs/design/ai-layer.md) section 5.3.2 specifies

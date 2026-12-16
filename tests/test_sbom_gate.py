@@ -114,3 +114,14 @@ def test_a_run_of_separators_collapses_to_one(spelling: str, canonical: str):
     """
     assert gate.normalize(spelling) == canonical
     assert gate.check_sbom({"components": [{"name": spelling}]}, (canonical,)) == []
+
+
+def test_a_dependency_for_another_platform_is_not_expected():
+    # The lock export carries every platform's requirements. A Linux SBOM
+    # cannot list colorama, which only Windows installs, and the v0.2.0
+    # release refused exactly that before the marker was read.
+    export = "click==8.3.1\ncolorama==0.4.6 ; sys_platform == 'win32'\n"
+    linux = gate.shipped_names(export, {"sys_platform": "linux"})
+    windows = gate.shipped_names(export, {"sys_platform": "win32"})
+    assert linux == {"click"}
+    assert windows == {"click", "colorama"}

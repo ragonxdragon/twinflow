@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- validate the statistics against published references
 - add the statistical core package
 - arm the quickstart and release budget gates
 - start the historian and give the agent a command line

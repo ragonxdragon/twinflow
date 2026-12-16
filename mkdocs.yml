@@ -109,6 +109,7 @@ nav:
       - Back office: design/back-office.md
       - People and sustainability: design/human-sustain.md
       - AI layer: design/ai-layer.md
+      - Threat model: design/threat-model.md
       - Dashboard and replay: design/dashboard-replay.md
       - Interface direction: design/ui-direction.md
       - Repository craft: design/repo-craft.md

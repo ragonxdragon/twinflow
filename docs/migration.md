@@ -206,5 +206,5 @@ items until gates `SCHEMA-9`, `SCHEMA-5`, and `SEMVER-3` exist.
   passes it.
 - `read_run` verifies hashes, which catches an accidental edit or a truncated
   write. The hash is not a signature, so it does not detect a deliberate
-  rewrite of all four files. The threat model lists this under
-  tampering.
+  rewrite of all four files. [The threat model](design/threat-model.md#5-b3-historian-volume-to-api-process)
+  lists this under tampering.

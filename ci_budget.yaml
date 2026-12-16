@@ -150,26 +150,26 @@ wall_time:
 # The release ritual ceiling behind VAL-GATE-RELBUD-001.
 #
 # The ceiling is derived, not chosen: the recorded sum of the steps plus 25
-# percent. Six of those steps have never run, because they need artifacts a
-# later phase produces, so their durations are recorded as null and the ceiling
-# is null with them. RELBUD-001 is first standing at v0.2.0 for this reason. A
-# ceiling computed from six nulls would be a number nobody measured, and a gate
-# asserting it would pass because nothing could fail it.
+# percent. The five timed steps below were measured by release dry run
+# 49740753902 for v0.2.0 (artifacts/measured/release-ritual-v0.2.0.json):
+# 148 s, so 185 s. The steps still at null need artifacts a later phase
+# produces and are not timed yet; each one that starts running moves the sum,
+# and the ceiling is re-derived from the next measurement rather than edited.
 release:
   margin_ratio: 1.25
-  ceiling_s: null
+  ceiling_s: 185.0
   steps:
     - id: check
-      measured_s: null
+      measured_s: 83.0
     - id: property
-      measured_s: null
+      measured_s: 16.0
     - id: e2e
-      measured_s: null
+      measured_s: 1.0
       arrives_with: WP-P0-17
     - id: phase-exit
-      measured_s: null
+      measured_s: 48.0
     - id: readme-metric
-      measured_s: null
+      measured_s: 0.0
       arrives_with: P1
     - id: e1-replay
       measured_s: null

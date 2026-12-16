@@ -6,7 +6,9 @@ import gzip
 import hashlib
 import importlib
 import json
+import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -27,7 +29,7 @@ def build_replay():
         yield importlib.import_module("build_replay")
     finally:
         sys.path.remove(str(DEMO_DIRECTORY))
-        for name in ("build_replay", "serve_dashboard", "ten_minute_demo"):
+        for name in ("build_replay", "recorded_answers", "serve_dashboard", "ten_minute_demo"):
             sys.modules.pop(name, None)
 
 
@@ -82,6 +84,69 @@ def test_the_published_findings_follow_from_the_published_events(site: Path):
         _events(site), standards, run_id=run["run_id"], tick_hz=run["tick_hz"]
     )
     assert [f.model_dump(mode="json") for f in again] == findings
+
+
+def _transcript(site: Path) -> dict:
+    return json.loads((site / "bundle" / "transcript.json").read_text(encoding="utf-8"))
+
+
+def test_the_published_answers_agree_with_the_published_findings(site: Path):
+    """The page shows a model's words. These are the facts those words have to
+    match, counted here from the download and not from the transcript."""
+    data = (site / "bundle" / "findings.json").read_text(encoding="utf-8")
+    findings = json.loads(data)["findings"]
+    turns = {turn["id"]: turn for turn in _transcript(site)["turns"]}
+    assert len(turns) == _manifest(site)["counts"]["agent_turns"] == 4
+
+    levels = Counter(f["severity"]["level"] for f in findings)
+    stations = Counter(f["subject"]["value"] for f in findings)
+    for level, count in levels.items():
+        assert f"{count} {level}" in turns["severity"]["text"]
+    assert stations.most_common(1)[0][0] in turns["severity"]["text"]
+
+    [putaway] = [f for f in findings if f["subject"]["value"] == "putaway-01"]
+    assert putaway["evidence"]["rule_id"] == "we.2"
+    assert "two of three consecutive points" in turns["rule"]["text"]
+    named = set(re.findall(r"plt-\d+", turns["pallets"]["text"]))
+    assert named == set(putaway["evidence"]["case_ids"])
+
+    assert turns["bottleneck"]["status"] == "abstained"
+
+
+def test_the_page_says_the_answers_are_recorded_and_measure_nothing(site: Path):
+    context = _transcript(site)["context"]
+    assert context.startswith("These are recorded answers.")
+    assert "No model runs here." in context
+    assert "do not measure accuracy" in context
+
+
+def test_a_changed_request_stops_the_build_and_never_calls_a_model(build_replay):
+    answers = importlib.import_module("recorded_answers")
+    stage = answers.record()
+    cassette = answers.load_cassette()
+    first = next(iter(cassette["responses"]))
+    short = {k: v for k, v in cassette["responses"].items() if k != first}
+
+    with pytest.raises(answers.CassetteMiss, match="just demo-answers"):
+        answers.transcript(stage, answers.judge(stage), {"responses": short})
+
+
+def test_a_response_no_question_used_is_refused(build_replay):
+    answers = importlib.import_module("recorded_answers")
+    stage = answers.record()
+    responses = {**answers.load_cassette()["responses"], "0" * 64: {"content": "{}"}}
+
+    with pytest.raises(ValueError, match="no question used"):
+        answers.transcript(stage, answers.judge(stage), {"responses": responses})
+
+
+@pytest.mark.parametrize(
+    "url", ["file://localhost/etc/passwd", "http://example.com", "https://127.0.0.1", "localhost"]
+)
+def test_recording_talks_only_to_http_on_this_machine(build_replay, url: str):
+    answers = importlib.import_module("recorded_answers")
+    with pytest.raises(ValueError, match="http address on this machine"):
+        answers.RecordingTransport(url)
 
 
 #: BG-DET-UI-1's exclusion list: the one file that holds wall-clock and

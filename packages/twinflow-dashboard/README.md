@@ -56,7 +56,9 @@ Events arrive from one of two sources, and the panels do not know which:
 - A recorded bundle on a static host, when `config.json` carries a `bundle` path
   to a `replay.manifest.v1` document. The page reads `run`, and the `path` and
   `sha256` of each entry in `chunks`, and refuses a chunk whose bytes do not
-  match its hash. Keyframes and frame deltas are not read yet.
+  match its hash. Keyframes and frame deltas are not read yet. A bundle that
+  names a `transcript` adds a panel of recorded agent answers, under the
+  transcript's own statement of what they are. The page runs no model.
 
 `just demo-site` writes the second kind: this page, its `config.json`, and one
 recorded shift, in a directory any static host can serve. `twinflow-replay`

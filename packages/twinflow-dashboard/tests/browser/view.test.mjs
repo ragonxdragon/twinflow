@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-import { BUNDLE, EVENTS, REPORT } from "./recorded-run.mjs";
+import { BUNDLE, EVENTS, REPORT, TRANSCRIPT } from "./recorded-run.mjs";
 
 const PAGE = new URL("../../src/twinflow/dashboard/assets/index.html", import.meta.url);
 const markup = await readFile(fileURLToPath(PAGE), "utf8");
@@ -138,6 +138,35 @@ test("a bundle's findings load, and edited ones are refused", async () => {
 
   const edited = { ...BUNDLE, "replay/findings.json": Buffer.from('{"findings":[]}') };
   await assert.rejects(TF.loadFromBundle(config, host(edited)), /does not match its recorded hash/);
+});
+
+test("a bundle's recorded answers load, and edited ones are refused", async () => {
+  const TF = load();
+  const config = JSON.parse(BUNDLE["config.json"]);
+
+  const loaded = await TF.loadFromBundle(config, host(BUNDLE));
+  assert.deepEqual(plain(loaded.transcript), TRANSCRIPT);
+
+  const edited = { ...BUNDLE, "replay/transcript.json": Buffer.from('{"turns":[]}') };
+  await assert.rejects(TF.loadFromBundle(config, host(edited)), /does not match its recorded hash/);
+});
+
+test("an answer says what it looked up, and a refusal says why", () => {
+  const TF = load();
+  const [answered, declined] = TRANSCRIPT.turns.map((turn) => plain(TF.answerLines(turn)));
+
+  assert.deepEqual(answered, [
+    ["Answered.", "There are 2 findings."],
+    ["Looked up with:", "get_findings"],
+    ["Numbers checked:", "each one was matched to what the lookup returned."],
+  ]);
+  assert.deepEqual(declined, [
+    ["Declined to answer.", "Why: the question needs get_bottleneck."],
+    ["Missing:", "get_bottleneck: the bottleneck analysis producer"],
+  ]);
+
+  const worded = plain(TF.answerLines({ ...TRANSCRIPT.turns[0], numbers: [] }));
+  assert.equal(worded.length, 2);
 });
 
 test("a run nobody checked is told apart from a run with no findings", async () => {

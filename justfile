@@ -103,6 +103,12 @@ demo-site out="site/replay":
 demo-bundle out="site/replay":
     just demo-site {{ out }}
 
+# Ask a model again for the answers the replay plays back, and rewrite
+# replay/cassette.json. Needs a llama.cpp server on this machine. Read the diff
+# before committing it: this is the only recipe that calls a model.
+demo-answers url="http://127.0.0.1:8080":
+    uv run python scripts/demo/recorded_answers.py --refresh --url {{ url }}
+
 # Retake the README's dashboard images. Needs `just a11y` to have installed the
 # browser tier once.
 screenshots:

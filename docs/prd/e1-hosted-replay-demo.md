@@ -75,8 +75,8 @@ TBD.
 
 Query parity and ungrounded numeric sentences are armed at v0.4.0 under WP-P3-23. The v0.3.0
 bundle carries no Parquet files and no in-browser query engine, so there is no rendered number
-to compare, and it records no agent turns, so there is no transcript to check. A count of zero
-over no sentences would describe nothing, so neither is filled until both exist.
+to compare. It records four agent turns, resolved from a committed cassette, and the count over
+them is not wired into `tools/measure_replay.py` yet. Neither is filled until it is measured.
 
 The bundle size is `budget.bytes_gz` of the scripted demo's eight-hour shift on the
 `micro_fulfillment` profile at seed 20260813, recorded by `tools/measure_replay.py
@@ -101,10 +101,9 @@ Where each unfilled value comes from:
   declares an expression, no Parquet aggregate reaches the bundle, and no SQL engine is
   vendored into the page, so there is no metric to compare. `tools/measure_replay.py
   query-parity` names these and writes nothing.
-- Ungrounded numeric sentences are counted over the recorded transcript, and the bundle
-  records no agent turn and carries no response cassette yet. A count of zero over no
-  sentences would be a number about nothing. `tools/measure_replay.py grounding` names this
-  and writes nothing.
+- Ungrounded numeric sentences are counted over the recorded transcript. The bundle carries one
+  now, and every build runs the pipeline's grounding check on it, but no tool writes the count
+  as a measured record. `tools/measure_replay.py grounding` names this and writes nothing.
 
 The gate budgets behind these metrics are configuration values from the design specification, not results. They are 3 s to first frame under 4x CPU throttling (`BG-LOAD-1`), 25 MiB gzipped for an 8-hour mid-market shift (`BG-BUNDLE-1`), and 1.2 MB of first-paint payload (`BG-FIRSTPAINT-1`).
 

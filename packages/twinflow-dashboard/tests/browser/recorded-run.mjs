@@ -76,7 +76,34 @@ export const REPORT = {
   ],
 };
 
+export const TRANSCRIPT = {
+  context: "These are recorded answers. No model runs here.",
+  turns: [
+    {
+      id: "count",
+      question: "How many findings are there?",
+      status: "answered",
+      text: "There are 2 findings.",
+      abstain_detail: null,
+      data_needed: [],
+      numbers: [{ text: "2" }],
+      tool_calls: [{ tool: "get_findings" }, { tool: "get_findings" }],
+    },
+    {
+      id: "bottleneck",
+      question: "What is the bottleneck?",
+      status: "abstained",
+      text: null,
+      abstain_detail: "the question needs get_bottleneck",
+      data_needed: ["get_bottleneck: the bottleneck analysis producer"],
+      numbers: [],
+      tool_calls: [],
+    },
+  ],
+};
+
 const findings = Buffer.from(JSON.stringify(REPORT));
+const transcript = Buffer.from(JSON.stringify(TRANSCRIPT));
 
 export const BUNDLE = {
   "config.json": JSON.stringify({
@@ -102,7 +129,12 @@ export const BUNDLE = {
       path: "findings.json",
       sha256: createHash("sha256").update(findings).digest("hex"),
     },
+    transcript: {
+      path: "transcript.json",
+      sha256: createHash("sha256").update(transcript).digest("hex"),
+    },
   }),
   "replay/findings.json": findings,
+  "replay/transcript.json": transcript,
   "replay/frames/0000.ndjson.gz": chunk,
 };

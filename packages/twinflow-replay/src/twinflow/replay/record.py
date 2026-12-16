@@ -9,10 +9,11 @@ installed.
 
 What is recorded today
 ----------------------
-The envelopes, in chunks, and the findings report the caller hands in. The
-design's view-model frames, keyframes, and agent transcript are recorded by
-nothing in this release, and the manifest says so with zero counts rather than
-with placeholders (see `twinflow.replay.bundle`).
+The envelopes, in chunks, and what the caller hands in: the findings report, and
+an agent transcript with the cassette of model responses it was resolved from.
+The design's view-model frames and keyframes are recorded by nothing in this
+release, and the manifest says so with zero counts rather than with placeholders
+(see `twinflow.replay.bundle`).
 """
 
 from __future__ import annotations
@@ -67,6 +68,8 @@ def record(
     runner: SimRunner,
     *,
     findings: Mapping[str, Any] | None = None,
+    transcript: Mapping[str, Any] | None = None,
+    cassette: Mapping[str, Any] | None = None,
 ) -> Bundle:
     """Run one seeded shift through `runner` and return it as a bundle.
 
@@ -96,6 +99,8 @@ def record(
         events,
         {**config.run, "seed": config.seed},
         findings=findings,
+        transcript=transcript,
+        cassette=cassette,
         chunk_seconds=config.chunk_seconds,
         horizon_seconds=int(config.until_sim_seconds),
         limit_bytes_gz=config.budget_bytes_gz,

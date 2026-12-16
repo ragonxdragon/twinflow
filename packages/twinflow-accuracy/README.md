@@ -78,6 +78,27 @@ the same query and the value holds, the value is reported with a special-cause
 note rather than discarded. The rate is None when nothing needed a retry,
 because a rate over nothing is not a measurement.
 
+## Calibrated abstention
+
+`AbstentionPolicy.calibrate` takes scored eval records in the shape published at
+`schemas/agent/eval_result/v1.json` and sweeps a threshold over their combined
+confidence. It selects the lowest threshold whose Wilson 95% lower bound on
+conditional accuracy reaches the target, 0.98 by default, with at least 30
+answered cases. When none does, the policy carries no threshold and abstains on
+everything, because a threshold nobody earned is a guess.
+
+```python
+from twinflow.accuracy import AbstentionPolicy, ConfidenceSignals, min_support_for
+
+min_support_for(0.98)  # 189 answered cases, all correct, before 0.98 is reachable
+policy = AbstentionPolicy.calibrate(calibration_records, target=0.98, min_support=30)
+policy.decide(ConfidenceSignals(agreement=0.8, rubric_score=0.9, grounding="pass"))
+policy.to_document(suite_version="1.0.0", commit=sha)  # configs/abstention_policy.json
+```
+
+The records are mappings, not a class from the eval harness, so this package
+still depends on pydantic alone.
+
 ## Where the rules come from
 
 [docs/design/ai-layer.md](../../docs/design/ai-layer.md) section 5.3.2 specifies

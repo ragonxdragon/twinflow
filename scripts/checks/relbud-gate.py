@@ -61,7 +61,7 @@ def main() -> int:
     problems = check(budget, measurement)
     for problem in problems:
         print(f"[relbud] FAIL: {problem}")
-    if problems:
+    if problems or path is None or measurement is None:
         return 1
     print(
         f"[relbud] {path.name}: {measurement['measured_sum_s']} s inside the "

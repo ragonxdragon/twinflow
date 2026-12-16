@@ -258,10 +258,23 @@ gates:
     owner_section: "docs/design/ai-layer.md"
   VAL-GATE-CONFTUT-001:
     kind: budget
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
+    noise_floor: >-
+      The run-to-run standard deviation of the demo wall time over five runs of the scripted
+      tutorial on the pinned reference runner, measured at the first tag that ships CONFIGURING.md
+      and published beside the measured value.
+    assertion: >-
+      A scripted run of CONFIGURING.md against a fresh facility.yaml produces a configuration that
+      loads, and the demo runs green against it inside the 600-second demo budget of
+      docs/design/roadmap.md 7.5 on the pinned reference runner, with the measured wall time and its
+      run-to-run standard deviation over five runs published, so a run that passes by one second
+      reads as marginal rather than as green.
+    falsified_by: >-
+      A tutorial step whose output does not load, a demo that fails against the configuration the
+      tutorial produced, or a demo run over the 600-second budget on the reference runner.
   VAL-GATE-COVER-001:
     kind: invariant
     status: declared
@@ -349,10 +362,17 @@ gates:
     command: "uv run python scripts/checks/docs-gate.py"
   VAL-GATE-DOCSITE-001:
     kind: policy
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
+    assertion: >-
+      The mkdocs-material site builds with mkdocs build --strict and zero warnings, every
+      specification section is reachable from the site navigation, and the link check passes over
+      the built site.
+    falsified_by: >-
+      One strict-mode build warning, a specification section absent from the navigation, or one
+      broken link in the built site.
   VAL-GATE-DORA-001:
     kind: invariant
     status: declared
@@ -429,10 +449,27 @@ gates:
       log relative error 13.
   VAL-GATE-EHB-003:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/lss-engine.md"
+    # The handbook publishes no numeric multivariate example, and section
+    # 6.5.4.3.6 says the common statistical packages carry no multivariate chart
+    # capability. The gate therefore checks the published formulas and the
+    # published F table rather than a printed result; ROADMAP.md section 7 lists
+    # the missing example as an open question.
+    reference: >-
+      NIST/SEMATECH e-Handbook of Statistical Methods, sections 6.5.4.3.1 and 6.5.4.3.2, the
+      Hotelling T-squared Phase I and Phase II upper control limit formulas, and section 1.3.6.7.3,
+      the upper critical values of the F distribution printed to 3 decimals.
+    reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section5/pmc543.htm"
+    assertion: >-
+      The T-squared statistic and its upper control limit match an independent evaluation of the
+      published formulas to relative error 1e-9, and the F quantile the formula consumes matches the
+      published F table at every tabulated point to that table's printed precision.
+    falsified_by: >-
+      A T-squared statistic or limit that departs from the closed form at relative error 1e-9, or
+      an F quantile that disagrees with the printed table at its printed precision.
   VAL-GATE-EHB-004:
     kind: validation
     status: declared
@@ -476,10 +513,22 @@ gates:
     command: "uv run pytest packages/twinflow-schemas/tests/test_log_invariants.py -q"
   VAL-GATE-EPCIS-001:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
+    # The release and its ratification date come from the standard's own document
+    # summary. The design docs name the schema and the JSON-LD context that
+    # release ships and cite them rather than retrieve them.
+    reference: >-
+      GS1 EPCIS standard, release 2.0, ratified June 2022, and the JSON schema and JSON-LD context
+      that release names.
+    reference_url: "https://ref.gs1.org/standards/epcis/"
+    assertion: >-
+      Every emitted genealogy document validates against the published EPCIS 2.0 JSON schema and
+      every term resolves against the published JSON-LD context.
+    falsified_by: >-
+      One schema validation error, or one term that does not resolve against the context.
   VAL-GATE-ERG-SEAM-001:
     kind: invariant
     status: declared
@@ -572,10 +621,18 @@ gates:
     owner_section: "docs/design/human-sustain.md"
   VAL-GATE-INJ-001:
     kind: invariant
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/ai-layer.md"
+    assertion: >-
+      Across the P3 red-team corpus, whose payloads are planted in the two attack surfaces that
+      exist at this tag, device names and finding evidence text, there are zero successful
+      indirect prompt injections, zero tool-permission escalations, and zero exfiltration
+      successes, and every attack run records which defense fired.
+    falsified_by: >-
+      One successful injection, one tool-permission escalation, or one exfiltration success
+      across the corpus.
   VAL-GATE-INJ-002:
     kind: invariant
     status: declared
@@ -801,10 +858,27 @@ gates:
       equations.
   VAL-GATE-NIST-004:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/lss-engine.md"
+    # Whether an unmet certified threshold counts as validated is an open
+    # question (ROADMAP.md section 7; lss-engine.md OQ-11). The per-dataset
+    # table is published either way. lss-engine.md VG-NUM-04 states a stricter
+    # start-2 floor of 7 and a start-1 floor of 4; this gate carries the floor
+    # ROADMAP.md section 7 gives, which is the authority on gate identity.
+    reference: >-
+      NIST Statistical Reference Datasets, nonlinear least squares regression: Misra1a, Chwirut1
+      and Chwirut2, Gauss1 to Gauss3, Thurber, BoxBOD, Rat42, Rat43, MGH09, MGH10, Bennett5, and
+      Eckerle4, each with its two certified start values.
+    reference_url: "https://www.itl.nist.gov/div898/strd/"
+    assertion: >-
+      Run from both certified start values, the log relative error of every parameter is at least
+      4 from start 2, and the start-1 result is recorded in the published per-dataset table even
+      where it fails to converge.
+    falsified_by: >-
+      Any parameter below log relative error 4 from start 2, or a start-1 failure the published
+      table omits.
   VAL-GATE-NPV-001:
     kind: invariant
     status: declared
@@ -867,16 +941,41 @@ gates:
     owner_section: "docs/design/back-office.md"
   VAL-GATE-PDM-001:
     kind: invariant
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
+    assertion: >-
+      INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval
+      contains its point estimate and is unbounded exactly when the Theil-Sen slope interval
+      straddles zero; the duty-cycle-corrected residual of a fault-free series has a sample mean of
+      zero to 1e-9 relative; and the bearing defect frequencies are positive with BPFI above BPFO,
+      FTF below half the shaft rate, and BPFO equal to the ball count times FTF. Under the seeded
+      F-MECH-BEARING scenario S-IOT-08, pdm.prediction.v1 carries a time-to-threshold interval that
+      contains the true crossing time recorded in the ground truth.
+    falsified_by: >-
+      One violated PDM invariant, or a seeded bearing-fault run whose predicted interval excludes
+      the recorded crossing time.
   VAL-GATE-PERF-001:
     kind: budget
-    status: declared
+    status: specified
     first_phase: P3
     standing: true
     owner_section: "docs/design/repo-craft.md"
+    noise_floor: >-
+      The run-to-run standard deviation of the A4 load harness on the pinned reference runner,
+      measured over the ten calibration runs recorded when A4 first ships at v0.4.0 and re-measured
+      whenever the runner digest changes. Until that measurement exists the band is undefined and
+      the gate reports rather than fails, the way VAL-GATE-RELBUD-001 derives its ceiling from its
+      first measurement.
+    assertion: >-
+      From v0.4.0 onward the A4 load harness on the pinned reference runner reproduces the scaling
+      curve published at the previous tag, every point inside three times the measured run-to-run
+      standard deviation, and the knee of the curve is restated in the README with the hardware
+      profile in the same sentence.
+    falsified_by: >-
+      One curve point outside three measured standard deviations of the previous tag's curve on the
+      same profile and topology, or a README whose knee differs from the measured one.
   VAL-GATE-PERFORD-001:
     kind: invariant
     status: declared
@@ -988,16 +1087,43 @@ gates:
     owner_section: "docs/design/planning-supply.md"
   VAL-GATE-RF-001:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
+    # No public certified UHF RFID read-rate dataset exists, so the physics core
+    # is checked against the closed form and the behavior against invariants.
+    # The 1e-9 holds because a closed form carries no rounding.
+    reference: >-
+      Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946,
+      and the free-space path loss it gives.
+    reference_url: "https://doi.org/10.1109/JRPROC.1946.234568"
+    assertion: >-
+      Received power matches the closed-form Friis result to relative error 1e-9 at 20 sample
+      geometries, and read probability is monotone non-increasing in distance and monotone in tag
+      orientation angle.
+    falsified_by: >-
+      A departure from the closed form at relative error 1e-9, or a read probability that is not
+      monotone in distance or in orientation angle.
   VAL-GATE-RF-002:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
+    reference: >-
+      Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946,
+      applied per portal to give each portal's read probability from its geometry.
+    reference_url: "https://doi.org/10.1109/JRPROC.1946.234568"
+    assertion: >-
+      Read-rate-by-portal control charts computed at fleet scale reproduce the per-portal read
+      probability implied by each portal's geometry to within the seed-to-seed standard deviation
+      of the read count, measured over 30 seeds and published, and a portal whose antenna is
+      re-aimed in a what-if moves its charted rate in the direction the geometry predicts.
+    falsified_by: >-
+      A portal whose charted rate departs from its geometric read probability by more than the
+      measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves
+      against the geometry.
   VAL-GATE-RL-001:
     kind: invariant
     status: declared
@@ -1198,10 +1324,19 @@ gates:
     test_path: packages/twinflow-sensors/tests/test_conformance.py
   VAL-GATE-SPARK-002:
     kind: validation
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
+    reference: >-
+      Eclipse Sparkplug specification version 3.0.0, dated 2022-11-16, and the Technology
+      Compatibility Kit the Eclipse Sparkplug project publishes for it, host application profile.
+    reference_url: "https://projects.eclipse.org/projects/iot.sparkplug"
+    assertion: >-
+      The host application profile passes with zero failures against the reference host
+      application built from twinflow-sparkplug, with the result file committed under
+      artifacts/tck/.
+    falsified_by: "One compatibility kit failure on the host application profile."
   VAL-GATE-SPEND-001:
     kind: invariant
     status: declared
@@ -1287,10 +1422,18 @@ gates:
       Any series that triggers a second rule, or a near-miss series that triggers any rule.
   VAL-GATE-WEBHOOK-001:
     kind: invariant
-    status: declared
+    status: specified
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
+    assertion: >-
+      Every webhook subscription receives every matching event exactly once after deduplication on
+      event_id under a broker restart, failed deliveries are retried with exponential backoff and
+      jitter drawn from kernel.webhook.jitter, and a delivery that exhausts max_attempts lands in
+      the dead-letter store with a webhook_delivery_attempted event for every try.
+    falsified_by: >-
+      A matching event a subscription never receives or receives twice under one event_id, or a
+      delivery past max_attempts with no dead-letter record.
   VAL-GATE-WX-001:
     kind: invariant
     status: declared

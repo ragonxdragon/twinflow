@@ -50,7 +50,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-CLA-001`         | P1          | invariant    | yes      | implemented | CLA.md section 7                          |
 | `VAL-GATE-COLD-001`        | P3h         | invariant    | no       | declared    | docs/design/sensor-catalog.md             |
 | `VAL-GATE-CONF-001`        | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
-| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | declared    | docs/design/repo-craft.md                 |
+| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | specified   | docs/design/repo-craft.md                 |
 | `VAL-GATE-COVER-001`       | P6-W6       | invariant    | no       | declared    | docs/design/roadmap.md                    |
 | `VAL-GATE-CV-001`          | P4          | invariant    | no       | declared    | docs/design/twin-core.md                  |
 | `VAL-GATE-DATA-001`        | P6-W6       | invariant    | no       | declared    | docs/design/foundations.md                |
@@ -58,7 +58,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-DET-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DET-002`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DOC-001`         | P1          | invariant    | yes      | implemented | docs/DOCUMENTATION-STANDARD.md            |
-| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | declared    | docs/design/repo-craft.md                 |
+| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | specified   | docs/design/repo-craft.md                 |
 | `VAL-GATE-DORA-001`        | 6a15        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-DRIFT-001`       | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-E1-001`          | P2          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
@@ -66,12 +66,12 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-EDGE-001`        | P6-W1       | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-EHB-001`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-EHB-002`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-EHB-003`         | P3          | validation   | no       | declared    | docs/design/lss-engine.md                 |
+| `VAL-GATE-EHB-003`         | P3          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-EHB-004`         | 6a11        | validation   | no       | declared    | docs/design/production-quality.md         |
 | `VAL-GATE-EHB-005`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-ENG-001`         | P3b         | invariant    | no       | declared    | docs/design/twin-core.md                  |
 | `VAL-GATE-ENV-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.5            |
-| `VAL-GATE-EPCIS-001`       | P3          | validation   | no       | declared    | docs/design/iot-fleet.md                  |
+| `VAL-GATE-EPCIS-001`       | P3          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
 | `VAL-GATE-ERG-SEAM-001`    | 6a10        | invariant    | no       | declared    | docs/design/human-sustain.md              |
 | `VAL-GATE-ESG-001`         | P6-W5       | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-FCST-001`        | P3d         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -87,7 +87,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-HEIN-001`        | 6a10        | invariant    | no       | declared    | docs/design/human-sustain.md              |
 | `VAL-GATE-HIL-001`         | P6-W1       | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-HR-001`          | 6a14        | invariant    | no       | declared    | docs/design/human-sustain.md              |
-| `VAL-GATE-INJ-001`         | P3          | invariant    | no       | declared    | docs/design/ai-layer.md                   |
+| `VAL-GATE-INJ-001`         | P3          | invariant    | no       | specified   | docs/design/ai-layer.md                   |
 | `VAL-GATE-INJ-002`         | 6a11        | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-INS-001`         | P6-W5       | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-INV-001`         | P3d         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -109,7 +109,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-NIST-001`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-NIST-002`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-NIST-003`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-NIST-004`        | P3          | validation   | no       | declared    | docs/design/lss-engine.md                 |
+| `VAL-GATE-NIST-004`        | P3          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-NPV-001`         | 6a17        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-NTIER-001`       | RISK        | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-OEE-001`         | P3i         | invariant    | no       | declared    | docs/design/production-quality.md         |
@@ -120,8 +120,8 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-OTIF-001`        | P3e         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-OTSEC-001`       | OTDRILL     | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-P2P-001`         | 6a13        | invariant    | no       | declared    | docs/design/back-office.md                |
-| `VAL-GATE-PDM-001`         | P3          | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
-| `VAL-GATE-PERF-001`        | P3          | budget       | yes      | declared    | docs/design/repo-craft.md                 |
+| `VAL-GATE-PDM-001`         | P3          | invariant    | no       | specified   | docs/design/iot-fleet.md                  |
+| `VAL-GATE-PERF-001`        | P3          | budget       | yes      | specified   | docs/design/repo-craft.md                 |
 | `VAL-GATE-PERFORD-001`     | 6a12        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-PM-001`          | P3c         | ground_truth | no       | declared    | docs/design/lss-engine.md                 |
 | `VAL-GATE-PM-002`          | P3c         | ground_truth | no       | declared    | docs/design/lss-engine.md                 |
@@ -135,8 +135,8 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-REL-001`         | P0          | validation   | yes      | implemented | docs/design/foundations.md 5.8            |
 | `VAL-GATE-RELBUD-001`      | P1          | budget       | yes      | implemented | docs/design/roadmap.md 7.5                |
 | `VAL-GATE-RET-001`         | P3f         | invariant    | no       | declared    | docs/design/planning-supply.md            |
-| `VAL-GATE-RF-001`          | P3          | validation   | no       | declared    | docs/design/sensor-catalog.md             |
-| `VAL-GATE-RF-002`          | P3          | validation   | no       | declared    | docs/design/sensor-catalog.md             |
+| `VAL-GATE-RF-001`          | P3          | validation   | no       | specified   | docs/design/sensor-catalog.md             |
+| `VAL-GATE-RF-002`          | P3          | validation   | no       | specified   | docs/design/sensor-catalog.md             |
 | `VAL-GATE-RL-001`          | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-RMAP-001`        | P0          | invariant    | yes      | implemented | docs/design/roadmap.md 7.4                |
 | `VAL-GATE-RNG-001`         | P0          | invariant    | yes      | implemented | docs/design/variability-and-faults.md A.7 |
@@ -156,7 +156,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-SOP-001`         | 6a16        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-SOPGEN-001`      | P6-W4       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-SPARK-001`       | P3          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
-| `VAL-GATE-SPARK-002`       | P3          | validation   | no       | declared    | docs/design/iot-fleet.md                  |
+| `VAL-GATE-SPARK-002`       | P3          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
 | `VAL-GATE-SPEND-001`       | 6a13        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-SUP-001`         | P3e         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-SURR-001`        | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
@@ -167,7 +167,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-VMI-001`         | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-VSM-001`         | P3c         | invariant    | no       | declared    | docs/design/lss-engine.md                 |
 | `VAL-GATE-WE-001`          | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-WEBHOOK-001`     | P3          | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
+| `VAL-GATE-WEBHOOK-001`     | P3          | invariant    | no       | specified   | docs/design/iot-fleet.md                  |
 | `VAL-GATE-WX-001`          | P6-W5       | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-XDOCK-001`       | P3g         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-YARD-001`        | P3d         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -288,7 +288,11 @@ Declared at P6-W2, owned by docs/design/ai-layer.md. Its assertion is specified 
 
 ### `VAL-GATE-CONFTUT-001`
 
-Declared at P3, owned by docs/design/repo-craft.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** A scripted run of CONFIGURING.md against a fresh facility.yaml produces a configuration that loads, and the demo runs green against it inside the 600-second demo budget of docs/design/roadmap.md 7.5 on the pinned reference runner, with the measured wall time and its run-to-run standard deviation over five runs published, so a run that passes by one second reads as marginal rather than as green.
+
+**Falsified by.** A tutorial step whose output does not load, a demo that fails against the configuration the tutorial produced, or a demo run over the 600-second budget on the reference runner.
+
+**Noise floor.** The run-to-run standard deviation of the demo wall time over five runs of the scripted tutorial on the pinned reference runner, measured at the first tag that ships CONFIGURING.md and published beside the measured value.
 
 ### `VAL-GATE-COVER-001`
 
@@ -340,7 +344,9 @@ Declared at P6-W6, owned by docs/design/foundations.md. Its assertion is specifi
 
 ### `VAL-GATE-DOCSITE-001`
 
-Declared at P3, owned by docs/design/repo-craft.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** The mkdocs-material site builds with mkdocs build --strict and zero warnings, every specification section is reachable from the site navigation, and the link check passes over the built site.
+
+**Falsified by.** One strict-mode build warning, a specification section absent from the navigation, or one broken link in the built site.
 
 ### `VAL-GATE-DORA-001`
 
@@ -382,7 +388,11 @@ Declared at P6-W1, owned by docs/design/iot-fleet.md. Its assertion is specified
 
 ### `VAL-GATE-EHB-003`
 
-Declared at P3, owned by docs/design/lss-engine.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** The T-squared statistic and its upper control limit match an independent evaluation of the published formulas to relative error 1e-9, and the F quantile the formula consumes matches the published F table at every tabulated point to that table's printed precision.
+
+**Falsified by.** A T-squared statistic or limit that departs from the closed form at relative error 1e-9, or an F quantile that disagrees with the printed table at its printed precision.
+
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, sections 6.5.4.3.1 and 6.5.4.3.2, the Hotelling T-squared Phase I and Phase II upper control limit formulas, and section 1.3.6.7.3, the upper critical values of the F distribution printed to 3 decimals. <https://www.itl.nist.gov/div898/handbook/pmc/section5/pmc543.htm>
 
 ### `VAL-GATE-EHB-004`
 
@@ -410,7 +420,11 @@ Declared at P3b, owned by docs/design/twin-core.md. Its assertion is specified o
 
 ### `VAL-GATE-EPCIS-001`
 
-Declared at P3, owned by docs/design/iot-fleet.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Every emitted genealogy document validates against the published EPCIS 2.0 JSON schema and every term resolves against the published JSON-LD context.
+
+**Falsified by.** One schema validation error, or one term that does not resolve against the context.
+
+**Reference.** GS1 EPCIS standard, release 2.0, ratified June 2022, and the JSON schema and JSON-LD context that release names. <https://ref.gs1.org/standards/epcis/>
 
 ### `VAL-GATE-ERG-SEAM-001`
 
@@ -474,7 +488,9 @@ Declared at 6a14, owned by docs/design/human-sustain.md. Its assertion is specif
 
 ### `VAL-GATE-INJ-001`
 
-Declared at P3, owned by docs/design/ai-layer.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Across the P3 red-team corpus, whose payloads are planted in the two attack surfaces that exist at this tag, device names and finding evidence text, there are zero successful indirect prompt injections, zero tool-permission escalations, and zero exfiltration successes, and every attack run records which defense fired.
+
+**Falsified by.** One successful injection, one tool-permission escalation, or one exfiltration success across the corpus.
 
 ### `VAL-GATE-INJ-002`
 
@@ -604,7 +620,11 @@ Declared at 6a10, owned by docs/design/human-sustain.md. Its assertion is specif
 
 ### `VAL-GATE-NIST-004`
 
-Declared at P3, owned by docs/design/lss-engine.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Run from both certified start values, the log relative error of every parameter is at least 4 from start 2, and the start-1 result is recorded in the published per-dataset table even where it fails to converge.
+
+**Falsified by.** Any parameter below log relative error 4 from start 2, or a start-1 failure the published table omits.
+
+**Reference.** NIST Statistical Reference Datasets, nonlinear least squares regression: Misra1a, Chwirut1 and Chwirut2, Gauss1 to Gauss3, Thurber, BoxBOD, Rat42, Rat43, MGH09, MGH10, Bennett5, and Eckerle4, each with its two certified start values. <https://www.itl.nist.gov/div898/strd/>
 
 ### `VAL-GATE-NPV-001`
 
@@ -648,11 +668,17 @@ Declared at 6a13, owned by docs/design/back-office.md. Its assertion is specifie
 
 ### `VAL-GATE-PDM-001`
 
-Declared at P3, owned by docs/design/iot-fleet.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval contains its point estimate and is unbounded exactly when the Theil-Sen slope interval straddles zero; the duty-cycle-corrected residual of a fault-free series has a sample mean of zero to 1e-9 relative; and the bearing defect frequencies are positive with BPFI above BPFO, FTF below half the shaft rate, and BPFO equal to the ball count times FTF. Under the seeded F-MECH-BEARING scenario S-IOT-08, pdm.prediction.v1 carries a time-to-threshold interval that contains the true crossing time recorded in the ground truth.
+
+**Falsified by.** One violated PDM invariant, or a seeded bearing-fault run whose predicted interval excludes the recorded crossing time.
 
 ### `VAL-GATE-PERF-001`
 
-Declared at P3, owned by docs/design/repo-craft.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** From v0.4.0 onward the A4 load harness on the pinned reference runner reproduces the scaling curve published at the previous tag, every point inside three times the measured run-to-run standard deviation, and the knee of the curve is restated in the README with the hardware profile in the same sentence.
+
+**Falsified by.** One curve point outside three measured standard deviations of the previous tag's curve on the same profile and topology, or a README whose knee differs from the measured one.
+
+**Noise floor.** The run-to-run standard deviation of the A4 load harness on the pinned reference runner, measured over the ten calibration runs recorded when A4 first ships at v0.4.0 and re-measured whenever the runner digest changes. Until that measurement exists the band is undefined and the gate reports rather than fails, the way VAL-GATE-RELBUD-001 derives its ceiling from its first measurement.
 
 ### `VAL-GATE-PERFORD-001`
 
@@ -738,11 +764,19 @@ Declared at P3f, owned by docs/design/planning-supply.md. Its assertion is speci
 
 ### `VAL-GATE-RF-001`
 
-Declared at P3, owned by docs/design/sensor-catalog.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Received power matches the closed-form Friis result to relative error 1e-9 at 20 sample geometries, and read probability is monotone non-increasing in distance and monotone in tag orientation angle.
+
+**Falsified by.** A departure from the closed form at relative error 1e-9, or a read probability that is not monotone in distance or in orientation angle.
+
+**Reference.** Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946, and the free-space path loss it gives. <https://doi.org/10.1109/JRPROC.1946.234568>
 
 ### `VAL-GATE-RF-002`
 
-Declared at P3, owned by docs/design/sensor-catalog.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Read-rate-by-portal control charts computed at fleet scale reproduce the per-portal read probability implied by each portal's geometry to within the seed-to-seed standard deviation of the read count, measured over 30 seeds and published, and a portal whose antenna is re-aimed in a what-if moves its charted rate in the direction the geometry predicts.
+
+**Falsified by.** A portal whose charted rate departs from its geometric read probability by more than the measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves against the geometry.
+
+**Reference.** Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946, applied per portal to give each portal's read probability from its geometry. <https://doi.org/10.1109/JRPROC.1946.234568>
 
 ### `VAL-GATE-RL-001`
 
@@ -858,7 +892,11 @@ Declared at P6-W4, owned by docs/design/ai-layer.md. Its assertion is specified 
 
 ### `VAL-GATE-SPARK-002`
 
-Declared at P3, owned by docs/design/iot-fleet.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** The host application profile passes with zero failures against the reference host application built from twinflow-sparkplug, with the result file committed under artifacts/tck/.
+
+**Falsified by.** One compatibility kit failure on the host application profile.
+
+**Reference.** Eclipse Sparkplug specification version 3.0.0, dated 2022-11-16, and the Technology Compatibility Kit the Eclipse Sparkplug project publishes for it, host application profile. <https://projects.eclipse.org/projects/iot.sparkplug>
 
 ### `VAL-GATE-SPEND-001`
 
@@ -910,7 +948,9 @@ Declared at P3c, owned by docs/design/lss-engine.md. Its assertion is specified 
 
 ### `VAL-GATE-WEBHOOK-001`
 
-Declared at P3, owned by docs/design/iot-fleet.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
+**Asserts.** Every webhook subscription receives every matching event exactly once after deduplication on event_id under a broker restart, failed deliveries are retried with exponential backoff and jitter drawn from kernel.webhook.jitter, and a delivery that exhausts max_attempts lands in the dead-letter store with a webhook_delivery_attempted event for every try.
+
+**Falsified by.** A matching event a subscription never receives or receives twice under one event_id, or a delivery past max_attempts with no dead-letter record.
 
 ### `VAL-GATE-WX-001`
 

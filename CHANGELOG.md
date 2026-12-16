@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- answer a question end to end through the tools
 - read findings, capability, and what-if results through ports
 - add the agent eval harness and calibrated abstention
 

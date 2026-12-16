@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- play back recorded agent answers in the hosted demo
 - ask the agent about a recorded run and score its answers
 - read query_metric values through a MetricValueSource
 - publish the recorded shift from twinflow-replay at /replay/

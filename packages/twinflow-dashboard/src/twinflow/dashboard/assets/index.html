@@ -298,6 +298,26 @@
           transform var(--tf-duration-rank) cubic-bezier(0, 0, 0.2, 1);
       }
 
+      #tf-answers details {
+        border-top: 1px solid var(--tf-border);
+        padding: 6px 0;
+      }
+
+      #tf-answers summary {
+        border: 0;
+        padding: 2px 4px;
+        cursor: pointer;
+      }
+
+      #tf-answers p {
+        margin: 6px 4px;
+        overflow-wrap: anywhere;
+      }
+
+      .tf-answer-status {
+        font-weight: 700;
+      }
+
       .tf-sev-word {
         font-weight: 700;
         font-size: 0.78rem;
@@ -856,6 +876,12 @@
           One seed and one configuration produce this hash on every run. Every value on this page is
           read from the events under it.
         </p>
+
+        <div id="tf-answers" hidden>
+          <h2 id="tf-answers-heading">Recorded agent answers</h2>
+          <p class="tf-status" id="tf-answers-note"></p>
+          <div id="tf-answers-list"></div>
+        </div>
       </section>
     </main>
 
@@ -1209,11 +1235,13 @@
             return Promise.all([
               Promise.all(manifest.chunks.map(chunk)),
               manifest.findings ? verified(manifest.findings).then(JSON.parse) : null,
+              manifest.transcript ? verified(manifest.transcript).then(JSON.parse) : null,
             ]).then(function (parts) {
               return {
                 manifest: manifest.run,
                 events: [].concat.apply([], parts[0]),
                 report: parts[1],
+                transcript: parts[2],
               };
             });
           });
@@ -1393,6 +1421,54 @@
         return shown + " of " + report.findings.length + " findings so far. " + report.context;
       };
 
+      /* One recorded turn as lines of text. `numbers` lists only what the
+         grounding check matched to a result, so the last line claims no more. */
+      TF.answerLines = function (turn) {
+        var tools = turn.tool_calls
+          .map(function (call) {
+            return call.tool;
+          })
+          .filter(function (tool, index, all) {
+            return all.indexOf(tool) === index;
+          });
+        var lines = [];
+        if (turn.status === "answered") {
+          lines.push(["Answered.", turn.text]);
+          lines.push(["Looked up with:", tools.join(", ")]);
+          if (turn.numbers.length) {
+            lines.push(["Numbers checked:", "each one was matched to what the lookup returned."]);
+          }
+        } else {
+          lines.push(["Declined to answer.", "Why: " + turn.abstain_detail + "."]);
+          if (turn.data_needed.length) lines.push(["Missing:", turn.data_needed.join("; ")]);
+        }
+        return lines;
+      };
+
+      TF.renderAnswers = function (doc, transcript) {
+        doc.getElementById("tf-answers").hidden = !transcript;
+        if (!transcript) return;
+        TF.setText(doc, "tf-answers-note", transcript.context);
+        var list = doc.getElementById("tf-answers-list");
+        var items = transcript.turns.map(function (turn) {
+          var item = doc.createElement("details");
+          var question = doc.createElement("summary");
+          question.id = "tf-answer-" + turn.id;
+          question.textContent = turn.question;
+          item.append(question);
+          TF.answerLines(turn).forEach(function (line) {
+            var row = doc.createElement("p");
+            var lead = doc.createElement("span");
+            lead.className = "tf-answer-status";
+            lead.textContent = line[0];
+            row.append(lead, " " + line[1]);
+            item.append(row);
+          });
+          return item;
+        });
+        list.replaceChildren.apply(list, items);
+      };
+
       TF.renderLog = function (doc, state) {
         var log = doc.getElementById("tf-events");
         var items = state.recent.map(function (event) {
@@ -1511,6 +1587,7 @@
         TF.rendered = -1;
         TF.found = -1;
 
+        TF.renderAnswers(doc, loaded.transcript);
         TF.setText(doc, "tf-run-id", manifest.run_id);
         TF.setText(doc, "tf-event-count", events.length);
         TF.setText(doc, "tf-seed", manifest.seed);

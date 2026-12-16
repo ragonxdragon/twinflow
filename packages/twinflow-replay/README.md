@@ -36,6 +36,8 @@ bundle directory holds:
 - `events/NNNN.ndjson.gz`, the run's envelopes in canonical JSON, one sim hour
   to a chunk, gzipped at a fixed level with no timestamp.
 - `findings.json`, the findings the run's judge produced.
+- `transcript.json` and `cassette.json`, when the caller hands them in: the
+  agent's recorded answers, and the model responses they were resolved from.
 
 Every number in the manifest is counted or measured from those files. Each
 chunk carries its size, its sha256, its envelope count, its sim-time range, and
@@ -47,8 +49,8 @@ manifest names plus the manifest itself. `record` refuses a bundle over
 `budget.limit_bytes_gz` and prints each file's share.
 
 What the manifest does not carry yet, and says so with zero counts and empty
-lists: view-model frames, keyframes, the agent response cassette, recorded
-questions, and media. Nothing in this release records them.
+lists: view-model frames, keyframes, and media. Nothing in this release records
+them.
 
 ## Check
 

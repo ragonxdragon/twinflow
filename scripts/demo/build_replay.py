@@ -24,6 +24,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+from recorded_answers import load_cassette, transcript
 from serve_dashboard import DEFAULT_SPEED, SPEED_PRESETS, judge, record
 from ten_minute_demo import EPOCH, Stage
 
@@ -103,10 +104,21 @@ def viewer_config(stage: Stage) -> dict[str, Any]:
 
 
 def record_demo() -> tuple[Stage, Bundle]:
-    """Run the demo's beats and lay the run out as a bundle."""
+    """Run the demo's beats and lay the run out as a bundle.
+
+    The agent's answers are resolved from the committed cassette through the
+    answer pipeline, so a build needs no model and a stale answer stops it.
+    """
     stage = record()
     runner = DemoRunner(stage)
-    return stage, record_bundle(replay_config(runner), runner, findings=judge(stage))
+    report, cassette = judge(stage), load_cassette()
+    return stage, record_bundle(
+        replay_config(runner),
+        runner,
+        findings=report,
+        transcript=transcript(stage, report, cassette),
+        cassette=cassette,
+    )
 
 
 def build(out: Path) -> dict[str, Any]:

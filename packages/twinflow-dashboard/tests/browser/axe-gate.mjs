@@ -116,14 +116,24 @@ const STATES = [
     theme: "light",
     contrast: "normal",
     recorded: true,
-    reveal: ["tf-plan-table-toggle", "tf-cycle-table-toggle"],
+    reveal: [
+      "tf-plan-table-toggle",
+      "tf-cycle-table-toggle",
+      "tf-answer-count",
+      "tf-answer-bottleneck",
+    ],
   },
   {
     name: "dark, recorded run loaded",
     theme: "dark",
     contrast: "normal",
     recorded: true,
-    reveal: ["tf-plan-table-toggle", "tf-cycle-table-toggle"],
+    reveal: [
+      "tf-plan-table-toggle",
+      "tf-cycle-table-toggle",
+      "tf-answer-count",
+      "tf-answer-bottleneck",
+    ],
   },
 ];
 

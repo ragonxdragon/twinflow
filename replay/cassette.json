@@ -1,0 +1,41 @@
+{
+  "model": "qwen3.5-4b-q4_k_m",
+  "responses": {
+    "0463f5bc3d241ffc9a05216f59a65c6de3d91050c8cc0d3e1985a8c5d0c5eda5": {
+      "content": "{\"steps\":[{\"tool\":\"explain_finding\",\"args\":{\"finding_id\":\"1234567890123456\"}}],\"data_needed\":[]}",
+      "question": "Why was the putaway station flagged?"
+    },
+    "0e7502dedbcf9392a4f3f219aaddc6e06a66a4fe825546acc109476d1dd6d60c": {
+      "content": "{\"answerable\":true,\"text\":\"This run raised 1 LOW and 2 MEDIUM findings. The station with the most findings is inbound-line-01 with 2 findings.\",\"cited_result_ids\":[\"r0000-13baf19686df\"]}",
+      "question": "How many findings did this run raise at each severity, and which station has the most?"
+    },
+    "39b07d14eaa28fa63bd18f6e1c0f717ec6c4f79af925ba23c99d44973749037a": {
+      "content": "{\"steps\": [{\"tool\": \"query_metric\", \"args\": {\"metric\": \"twin.throughput.units_per_hour\", \"time_window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}}}, {\"tool\": \"query_metric\", \"args\": {\"metric\": \"twin.throughput.units_per_hour\", \"time_window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}}}, {\"tool\": \"query_metric\", \"args\": {\"metric\": \"twin.throughput.units_per_hour\", \"time_window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}}}], \"data_needed\": [], \"unavailable_tools\": [\"get_bottleneck\"]}",
+      "question": "What is the current bottleneck and how confident are you?"
+    },
+    "50cf41a3dff6b0d1e9a57c9fc80fc1427af90e274541e0f91340a390f94a4bed": {
+      "content": "{\"step\": {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 28800000000}, \"subsystem\": \"lss\", \"limit\": 100}}\n}",
+      "question": "Which pallets were behind the putaway finding?"
+    },
+    "5880dcceffbc5e4aff81146efcbea924bb64113ffec21729fe752b099e5c71a4": {
+      "content": "{\"steps\":[{\"tool\":\"explain_finding\",\"args\":{\"finding_id\":\"1234567890123456\"}}],\"data_needed\":[]}",
+      "question": "Which pallets were behind the putaway finding?"
+    },
+    "58ff46d8d3d2d0a7de28597da8869549284903b4ab954c28bce35b760295845e": {
+      "content": "{\"answerable\":true,\"text\":\"The putaway station was flagged because two of three consecutive points were beyond 2 sigma on the same side.\",\"cited_result_ids\":[\"r0001-1d9244ba39a9\"]}",
+      "question": "Why was the putaway station flagged?"
+    },
+    "67808bd49e3651171abd38a6b44ad2176d2f80046cec84b7af7a8e09df1a797c": {
+      "content": "{\"answerable\":true,\"text\":\"plt-0012, plt-0013, plt-0014, plt-0015\",\"cited_result_ids\":[\"r0001-d720d5621c77\"]}",
+      "question": "Which pallets were behind the putaway finding?"
+    },
+    "a2d10a51b8e65b6bb13d5f500662050874e09c2feb8a39e45fa98fffc3426ffd": {
+      "content": "{\"step\": {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"type\": \"SPC_RULE_VIOLATION\", \"severity_min\": null, \"subsystem\": \"lss\"}}}",
+      "question": "Why was the putaway station flagged?"
+    },
+    "d0550daf3d16094c24c608f326e3d58d7265cb25305cb6fcc1ec8dc5d0e801ba": {
+      "content": "{\"steps\": [{\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}, {\"tool\": \"get_findings\", \"args\": {\"window\": {\"start_sim_ticks\": 0, \"end_sim_ticks\": 288000000000}, \"subsystem\": \"lss\", \"limit\": 100}}]\n}",
+      "question": "How many findings did this run raise at each severity, and which station has the most?"
+    }
+  }
+}

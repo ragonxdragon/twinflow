@@ -1428,9 +1428,10 @@ work_packages:
     brick: null
     release: v0.4.0
     status: planned
-  # The v0.3.0 bundle has no Parquet, no in-browser query engine, and no
-  # recorded agent turns, so parity and transcript grounding have nothing to
-  # measure until this work package adds them (docs/prd/e1-hosted-replay-demo.md).
+  # The v0.3.0 bundle has no Parquet and no in-browser query engine, so parity
+  # has nothing to measure until this work package adds them. It carries four
+  # recorded agent turns, and the grounding count over them is not yet written as
+  # a measured record (docs/prd/e1-hosted-replay-demo.md).
   - id: WP-P3-23
     title: "Query the replay bundle in the browser and publish a grounded transcript"
     phase: P3

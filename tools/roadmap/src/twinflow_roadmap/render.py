@@ -188,7 +188,8 @@ still appears. That is the point. A hand-written list goes stale the first time
 somebody adds a file, and nobody notices until they trust it.
 """
 
-#: Directories holding build output rather than source.
+#: Directories holding build output rather than source. Hidden directories
+#: (`.git`, `.claude` worktrees) are skipped too: they hold copies of the tree.
 _TEST_SKIP = ("__pycache__", ".venv", "node_modules", "site", "target")
 
 
@@ -197,7 +198,7 @@ def test_files(roadmap: Roadmap) -> list[Path]:
     found = []
     for path in sorted(roadmap.root.rglob("test_*.py")):
         relative = path.relative_to(roadmap.root)
-        if any(part in _TEST_SKIP for part in relative.parts):
+        if any(part in _TEST_SKIP or part.startswith(".") for part in relative.parts):
             continue
         found.append(relative)
     return found

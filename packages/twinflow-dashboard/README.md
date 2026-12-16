@@ -1,6 +1,6 @@
 ---
 title: twinflow-dashboard
-description: The single-file dashboard stub, the accessibility floor it is held to, and the part of that floor a Python tier cannot reach.
+description: The single-file dashboard, the recorded run it plays, the accessibility floor it is held to, and the part of that floor a Python tier cannot reach.
 topic_type: concept
 audience: contributors
 ---
@@ -32,6 +32,35 @@ config = DashboardConfig(
 )
 app = create_app(config, clock=lambda: 0)
 ```
+
+From a checkout, `just dashboard` records one shift, starts the REST API and this
+dashboard on loopback, and prints the address.
+
+## What the page shows
+
+The page reads one run and plays it. Play, the position slider, and the clock
+speed move a playhead through simulated time, and every panel is a fold of the
+event log up to that instant: the station states and units in process, the cycle
+time of each pallet, the latest device readings, and the log itself. The run
+panel carries the seed, the profile, and the log hash. Nothing on the page is a
+placeholder number, and the findings panel says that no engine raises a finding
+yet.
+
+Events arrive from one of two sources, and the panels do not know which:
+
+- The REST API, named by `api_base_url`. The API has to allow this page's
+  origin; its README names the setting.
+- A recorded bundle on a static host, when `config.json` carries a `bundle` path
+  to a `replay.manifest.v1` document. The page reads `run`, and the `path` and
+  `sha256` of each entry in `chunks`, and refuses a chunk whose bytes do not
+  match its hash. Keyframes and frame deltas are not read yet.
+
+`just demo-site` writes the second kind: this page, its `config.json`, and one
+recorded shift, in a directory any static host can serve. The docs workflow
+publishes it at <https://ragonxdragon.github.io/twinflow/demo/>. The published
+page differs from the packaged file by one line, the content security policy that
+a static host cannot send as a header. The event log in the bundle reproduces
+the log hash the page shows.
 
 ## Routes
 
@@ -79,16 +108,22 @@ published one, run unmodified:
 
 ```sh
 npm --prefix packages/twinflow-dashboard/tests/browser ci
+node --test packages/twinflow-dashboard/tests/browser/view.test.mjs
 node packages/twinflow-dashboard/tests/browser/axe-gate.mjs --selftest
 node packages/twinflow-dashboard/tests/browser/axe-gate.mjs
 ```
 
 `axe-gate.mjs` serves `src/twinflow/dashboard/assets/index.html` over loopback
-and loads it in headless chromium. It runs axe-core over eight states: the light
-and dark palettes at both contrast settings, the same four with the provenance
-note and the plan table open, and the settings dialog. A violation axe-core
+and loads it in headless chromium. It runs axe-core over ten states. Four
+are the light and dark palettes at both contrast settings. The other six take
+each palette with its hidden panels open, with the settings dialog open, and with
+a recorded run loaded. A violation axe-core
 rates critical or serious in any state fails the run. That is the gate's own
 falsifying condition, quoted from its registry row.
+
+`view.test.mjs` runs the shipped script block in `node:vm` and checks the fold,
+seeking in both directions, both event sources, and the refusal of an edited
+chunk.
 
 `--selftest` audits a temporary copy of the page with one image stripped of its
 alt attribute. It fails when axe-core does not report that image, so a green run
@@ -147,8 +182,7 @@ node at all.
 
 - `schemas/ui/command/v1.json` and `schemas/lss/finding.v1.json`, so `CT-UI-2`
   and `CT-UI-3` become the three-way checks the design specifies.
-- The `justfile` recipe and the CI job that call `tests/browser/axe-gate.mjs`,
-  and the `gates.yaml` status that follows from them. The tier runs; the wiring
-  that makes it run on every push lives outside this package.
+- A CI job that runs `just a11y` on every push. Today the browser tier runs from
+  a checkout and at the phase exit of a release, so a push can break it unseen.
 - An `ACCESSIBILITY.md`, which section 10 of the design page says is where the
   deliberate divergence between visual order and DOM order is recorded.

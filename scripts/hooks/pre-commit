@@ -145,7 +145,7 @@ if [ -n "$shfiles" ]; then
   if command -v shellcheck >/dev/null 2>&1; then
     SHELLCHECK="shellcheck"
   elif command -v uvx >/dev/null 2>&1; then
-    SHELLCHECK="uvx --from shellcheck-py shellcheck"
+    SHELLCHECK="uvx --from shellcheck-py==0.11.0.1 shellcheck"
   fi
   if [ -n "$SHELLCHECK" ]; then
     # shellcheck disable=SC2086
@@ -162,7 +162,7 @@ if [ -n "$ymlfiles" ]; then
   if command -v actionlint >/dev/null 2>&1; then
     ACTIONLINT="actionlint"
   elif command -v uvx >/dev/null 2>&1; then
-    ACTIONLINT="uvx --with shellcheck-py --from actionlint-py actionlint"
+    ACTIONLINT="uvx --with shellcheck-py==0.11.0.1 --from actionlint-py actionlint"
   fi
   if [ -n "$ACTIONLINT" ]; then
     # shellcheck disable=SC2086

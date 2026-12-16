@@ -45,23 +45,18 @@
 # which stays untracked: *.pem and *.key are gitignored, and a committed private
 # key is a compromised private key.
 #
-# ONE COMMAND IS AHEAD OF ITS CODE
+# WHAT EACH SERVICE STARTS
 #
-# `twinflow.api` and `twinflow.dashboard` carry a `__main__` and start. The
-# `api` process serves an empty run set and reports itself unready through
-# `/readyz` until a storage adapter can read a recorded run back off disk.
+# Every `twinflow.*` command below carries a `__main__` and starts. The two
+# device services open a Sparkplug session and hold it. `historian` subscribes
+# to the whole Sparkplug namespace, records every frame, and writes the run to
+# the `historian-data` volume when it is stopped. `api` reads that volume back
+# and reports itself unready through `/readyz` until a recorded run is there.
 #
-# `twinflow.storage` does not start. The historian needs a `ConfigSnapshot`,
-# whose `config_hash`, `schema_snapshot_hash`, and `faults_hash` are each
-# defined over something another package owns, and no producer of them exists
-# yet. It is asserted statically until one does.
-#
-# There is no `agent` service, and its absence is deliberate. ROADMAP P1 asks
-# for one agent tool, autonomy tier metadata, and structured outputs, all of
-# which WP-P1-07 and WP-P1-08 deliver as a library. No work package scopes an
-# agent process, and the loop one would run waits on the findings stream at P2
-# and closed-loop autonomy at P6-W4. A container here would be a service the
-# plan never asked for.
+# There is no `agent` service. `python -m twinflow.agent` lists, describes, and
+# calls the tools, and a long-running loop over them waits on the findings
+# stream of P2 and closed-loop autonomy at P6-W4. A container here would be a
+# service the plan never asked for.
 
 name: twinflow-garage
 
@@ -174,6 +169,8 @@ services:
     environment:
       TWINFLOW_PROFILE: /etc/twinflow/facility.yaml
       TWINFLOW_BROKER_URL: mqtts://broker:8884
+      TWINFLOW_RUN_ID: ${TWINFLOW_RUN_ID:-garage-001}
+      TWINFLOW_HISTORIAN_ROOT: /var/lib/twinflow
     volumes:
       - ../../profiles/micro_fulfillment.yaml:/etc/twinflow/facility.yaml:ro
       - ./certs/historian:/etc/twinflow/certs:ro
@@ -193,6 +190,7 @@ services:
       # loopback address, so the process inside binds every interface.
       TWINFLOW_BIND: 0.0.0.0
       TWINFLOW_HISTORIAN_ROOT: /var/lib/twinflow
+      TWINFLOW_BROWSER_ORIGINS: http://127.0.0.1:8080,http://localhost:8080
     volumes:
       - ../../profiles/micro_fulfillment.yaml:/etc/twinflow/facility.yaml:ro
       - historian-data:/var/lib/twinflow:ro
@@ -209,7 +207,9 @@ services:
       com.twinflow.role: app
     command: ["python", "-m", "twinflow.dashboard"]
     environment:
-      TWINFLOW_API_URL: http://api:8000
+      # Read by the browser on the host, where the service name `api` does not
+      # resolve, so this is the published loopback mapping.
+      TWINFLOW_API_URL: http://127.0.0.1:8000
       TWINFLOW_BIND: 0.0.0.0
       # No default for either. Section 6.2 of the dashboard design page defaults
       # neither `run_id` nor `epoch`, because a value read from a wall clock at

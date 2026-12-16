@@ -29,7 +29,6 @@ serialized once, canonically, and both the hash and the response read it.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Annotated, Any
@@ -37,6 +36,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.cors import CORSMiddleware
 
 from twinflow.agent import AutonomySession, AutonomyTier, TierRefused
 from twinflow.api.cursor import Cursor, CursorError, decode_cursor, encode_cursor
@@ -58,7 +58,7 @@ from twinflow.api.problems import (
     problem_document,
 )
 from twinflow.kernel import Clock
-from twinflow.schemas import Envelope, canonical_bytes, canonical_json
+from twinflow.schemas import Envelope, canonical_bytes, canonical_json, digest_hex
 from twinflow.storage import Historian
 
 #: The URL major of the REST contract, per the versioning table of section 5.8.
@@ -129,6 +129,7 @@ def create_api(
     resolved_config: Mapping[str, object] | None = None,
     autonomy: AutonomySession | None = None,
     problem_base_url: str = DEFAULT_PROBLEM_BASE_URL,
+    browser_origins: Sequence[str] = (),
 ) -> FastAPI:
     """Build the ASGI application over one set of recorded runs.
 
@@ -142,7 +143,18 @@ def create_api(
     state and no import-time construction, so two apps in one process serve two
     different sets of runs, which is what makes the test tier able to assert a
     `readyz` failure without tearing anything down.
+
+    `browser_origins` names the origins whose pages may read this surface. The
+    dashboard is served from its own port, so a browser treats every read it
+    makes here as cross-origin and discards the body unless the origin is named.
+    Only GET is allowed: a page never writes through this surface, because its
+    one write path is `POST /api/command` on the dashboard's own origin.
     """
+    if "*" in browser_origins:
+        raise ValueError(
+            "browser_origins refuses the wildcard: any page a reader has open could then "
+            "read every recorded run off a loopback port. Name each origin instead"
+        )
     registry = metrics if metrics is not None else MetricRegistry()
     config = dict(resolved_config or {})
 
@@ -155,6 +167,13 @@ def create_api(
             "code field carries the TF-Axxx token."
         ),
     )
+    if browser_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(browser_origins),
+            allow_methods=["GET"],
+            expose_headers=["etag"],
+        )
 
     @app.exception_handler(ProblemError)
     async def _problem_handler(_: Request, exc: ProblemError) -> Response:
@@ -410,7 +429,7 @@ def _canonical(payload: object) -> bytes:
 
 
 def _etag(body: bytes) -> str:
-    return f'"{hashlib.blake2b(body, digest_size=16, person=b"twinflow-api").hexdigest()}"'
+    return f'"{digest_hex(body, person=b"twinflow-api", size=16)}"'
 
 
 def _serve(request: Request, payload: object) -> Response:
@@ -493,9 +512,7 @@ def _proposal_id(proposal: ConfigProposal, *, at: int) -> str:
         separators=(",", ":"),
         default=str,
     )
-    digest = hashlib.blake2b(
-        canonical.encode("utf-8"), digest_size=16, person=b"twinflow-prop"
-    ).hexdigest()
+    digest = digest_hex(canonical.encode("utf-8"), person=b"twinflow-prop", size=16)
     return f"prop_{digest}"
 
 

@@ -48,6 +48,15 @@
         --tf-stale: oklch(0.58 0.02 250);
 
         /*
+          Two chart series, unload then putaway. Chosen by a palette check
+          rather than from the section 4.3 table: the pair clears 3 to 1 on its
+          surface and stays apart under simulated protan, deutan, and tritan
+          vision in both themes. Text never wears them.
+        */
+        --tf-series-1: #2a78d6;
+        --tf-series-2: #eb6834;
+
+        /*
           Section 9.2 durations. Every one of them is a token, and every
           transition below is written through a token, because section 9.4 sets
           them to zero under reduced motion and a literal duration is invisible
@@ -58,8 +67,6 @@
         --tf-duration-panel-in: 150ms;
         --tf-duration-panel-out: 100ms;
         --tf-duration-dialog: 150ms;
-        --tf-duration-sparkline: 100ms;
-        --tf-duration-rate-meter: 250ms;
         --tf-duration-theme: 200ms;
         --tf-duration-flow: 1200ms;
 
@@ -82,6 +89,8 @@
         --tf-sev-medium: oklch(0.86 0.14 92);
         --tf-sev-low: oklch(0.72 0.12 248);
         --tf-sev-info: oklch(0.68 0.02 250);
+        --tf-series-1: #3987e5;
+        --tf-series-2: #d95926;
       }
 
       html[data-theme="light"][data-contrast="more"] {
@@ -112,8 +121,6 @@
           --tf-duration-panel-in: 0ms;
           --tf-duration-panel-out: 0ms;
           --tf-duration-dialog: 0ms;
-          --tf-duration-sparkline: 0ms;
-          --tf-duration-rate-meter: 0ms;
           --tf-duration-theme: 0ms;
           --tf-duration-flow: 0ms;
         }
@@ -125,8 +132,6 @@
         --tf-duration-panel-in: 0ms;
         --tf-duration-panel-out: 0ms;
         --tf-duration-dialog: 0ms;
-        --tf-duration-sparkline: 0ms;
-        --tf-duration-rate-meter: 0ms;
         --tf-duration-theme: 0ms;
         --tf-duration-flow: 0ms;
       }
@@ -372,10 +377,159 @@
         }
       }
 
-      #tf-rate-meter div {
-        background: var(--tf-ok);
-        height: 10px;
-        transition: width var(--tf-duration-rate-meter) cubic-bezier(0, 0, 0.2, 1);
+      #tf-scrub {
+        flex: 1 1 12rem;
+        min-height: var(--tf-target);
+        accent-color: var(--tf-focus);
+      }
+
+      #tf-sim-time {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        color: var(--tf-fg);
+      }
+
+      .tf-toolbar {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+
+      .tf-panel h2:not(:first-child) {
+        margin-top: 20px;
+      }
+
+      .tf-scroll {
+        max-height: 19rem;
+        overflow-y: auto;
+      }
+
+      .tf-num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #tf-run-facts {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 14px;
+        margin: 0;
+      }
+
+      #tf-run-facts dt {
+        color: var(--tf-fg-muted);
+      }
+
+      #tf-run-facts dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .tf-station {
+        fill: var(--tf-bg-sunken);
+        stroke: var(--tf-border-strong);
+      }
+
+      .tf-station[data-state="RUNNING"] {
+        stroke: var(--tf-fg);
+        stroke-width: 2;
+      }
+
+      #tf-cycle {
+        position: relative;
+      }
+
+      #tf-cycle svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .tf-grid {
+        stroke: var(--tf-border);
+      }
+
+      .tf-axis-text {
+        fill: var(--tf-fg-muted);
+        font-size: 11px;
+      }
+
+      .tf-line {
+        fill: none;
+        stroke-width: 2;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+
+      .tf-line.tf-s1 {
+        stroke: var(--tf-series-1);
+      }
+
+      .tf-line.tf-s2 {
+        stroke: var(--tf-series-2);
+      }
+
+      .tf-dot {
+        stroke: var(--tf-bg-raised);
+        stroke-width: 2;
+      }
+
+      .tf-dot.tf-s1 {
+        fill: var(--tf-series-1);
+      }
+
+      .tf-dot.tf-s2 {
+        fill: var(--tf-series-2);
+      }
+
+      .tf-key {
+        display: inline-block;
+        width: 16px;
+        border-top: 2px solid;
+        vertical-align: middle;
+        margin-right: 5px;
+      }
+
+      .tf-key.tf-s1 {
+        border-color: var(--tf-series-1);
+      }
+
+      .tf-key.tf-s2 {
+        border-color: var(--tf-series-2);
+      }
+
+      #tf-cycle-tip {
+        position: absolute;
+        top: 4px;
+        pointer-events: none;
+        background: var(--tf-bg-raised);
+        border: 1px solid var(--tf-border-strong);
+        border-radius: 4px;
+        padding: 4px 8px;
+        font-size: 0.82rem;
+        white-space: nowrap;
+      }
+
+      #tf-events {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.86rem;
+      }
+
+      #tf-events li {
+        display: grid;
+        grid-template-columns: 4.5rem 1fr;
+        gap: 8px;
+        padding: 4px 0;
+        border-bottom: 1px solid var(--tf-border);
+      }
+
+      .tf-at {
+        color: var(--tf-fg-muted);
+        font-variant-numeric: tabular-nums;
       }
 
       dialog {
@@ -420,13 +574,15 @@
       >
         SYNTHETIC
       </button>
-      <span class="tf-status">Sim time <output id="tf-sim-time">0</output> s</span>
-      <label for="tf-speed">Clock speed</label>
+      <button id="tf-play" type="button">Play</button>
+      <span class="tf-status">Sim time <output id="tf-sim-time">00:00:00</output></span>
+      <label for="tf-scrub" class="tf-status">Position</label>
+      <input id="tf-scrub" type="range" min="0" max="0" value="0" step="1" />
+      <label for="tf-speed" class="tf-status">Clock speed</label>
       <select id="tf-speed">
         <option value="0">0x, paused</option>
         <option value="1" selected>1x, real time</option>
       </select>
-      <span class="tf-status" id="tf-achieved">achieved 1.00x</span>
       <p id="tf-provenance-note" hidden>
         This run is generated by the twinflow simulator. The badge is not dismissible: every
         screenshot and every replay frame carries it, and it reads SYNTHETIC + N PHYSICAL when a
@@ -464,6 +620,10 @@
           role="list"
           aria-label="Findings, ordered by class then severity then recency"
         ></ul>
+        <p class="tf-status" id="tf-findings-note">
+          No finding is listed because nothing raises one yet. The statistical engine is phase P2,
+          and an empty list without this sentence would read as a clean facility.
+        </p>
 
         <details>
           <summary id="tf-legend">Severity legend</summary>
@@ -574,6 +734,52 @@
             </tbody>
           </table>
         </details>
+
+        <h2 id="tf-cycle-heading">Cycle time by pallet, in seconds</h2>
+        <div class="tf-toolbar">
+          <span class="tf-status"><span class="tf-key tf-s1"></span>Unload</span>
+          <span class="tf-status"><span class="tf-key tf-s2"></span>Put away</span>
+          <button
+            id="tf-cycle-table-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="tf-cycle-table-wrap"
+          >
+            Show the cycle times as a table
+          </button>
+        </div>
+        <div id="tf-cycle">
+          <svg
+            id="tf-cycle-chart"
+            viewBox="0 0 520 190"
+            role="img"
+            aria-label="No pallet has finished yet."
+            focusable="false"
+          ></svg>
+          <div id="tf-cycle-tip" hidden></div>
+        </div>
+        <div
+          id="tf-cycle-table-wrap"
+          class="tf-scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Cycle time table"
+          hidden
+        >
+          <table id="tf-cycle-table">
+            <thead>
+              <tr>
+                <th scope="col">Pallet</th>
+                <th scope="col" class="tf-num">Unload, s</th>
+                <th scope="col" class="tf-num">Put away, s</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h2 id="tf-events-heading">Event log, newest first</h2>
+        <ul id="tf-events" aria-labelledby="tf-events-heading"></ul>
       </section>
 
       <section id="tf-left" class="tf-panel" aria-labelledby="tf-left-heading" tabindex="-1">
@@ -582,43 +788,49 @@
           Show the plan view as a table
         </button>
         <div id="tf-plan">
-          <svg viewBox="0 0 200 80" role="img" aria-labelledby="tf-plan-title" focusable="false">
+          <svg viewBox="0 0 200 68" role="img" aria-labelledby="tf-plan-title" focusable="false">
             <title id="tf-plan-title">
-              Two stations, receiving and putaway, joined by one conveyor running left to right at
-              120 units per hour.
+              Two stations, receiving and putaway, joined by one flow running left to right.
             </title>
-            <rect x="8" y="24" width="44" height="32" fill="var(--tf-bg-sunken)" stroke="var(--tf-border-strong)" />
-            <text x="30" y="44" text-anchor="middle" font-size="9" fill="var(--tf-fg)">recv-1</text>
-            <path class="tf-flow" d="M56 40 H140" />
-            <path d="M136 36 L144 40 L136 44 Z" fill="var(--tf-fg-muted)" />
-            <text x="98" y="30" text-anchor="middle" font-size="8" fill="var(--tf-fg-muted)">
-              120 per hour
-            </text>
-            <rect x="148" y="24" width="44" height="32" fill="var(--tf-bg-sunken)" stroke="var(--tf-border-strong)" />
-            <text x="170" y="44" text-anchor="middle" font-size="9" fill="var(--tf-fg)">put-1</text>
+            <rect class="tf-station" id="tf-plan-rect-unload" x="2" y="10" width="64" height="48" />
+            <text x="34" y="27" text-anchor="middle" font-size="9" fill="var(--tf-fg)">Receiving</text>
+            <text x="34" y="39" text-anchor="middle" font-size="7" fill="var(--tf-fg)" id="tf-plan-state-unload">no data</text>
+            <text x="34" y="50" text-anchor="middle" font-size="7" fill="var(--tf-fg-muted)" id="tf-plan-done-unload">0 pallets</text>
+            <path class="tf-flow" d="M68 34 H126" />
+            <path d="M124 30 L132 34 L124 38 Z" fill="var(--tf-fg-muted)" />
+            <text x="100" y="26" text-anchor="middle" font-size="7" fill="var(--tf-fg)" id="tf-plan-wip">0 units</text>
+            <text x="100" y="47" text-anchor="middle" font-size="7" fill="var(--tf-fg-muted)">in process</text>
+            <rect class="tf-station" id="tf-plan-rect-putaway" x="134" y="10" width="64" height="48" />
+            <text x="166" y="27" text-anchor="middle" font-size="9" fill="var(--tf-fg)">Putaway</text>
+            <text x="166" y="39" text-anchor="middle" font-size="7" fill="var(--tf-fg)" id="tf-plan-state-putaway">no data</text>
+            <text x="166" y="50" text-anchor="middle" font-size="7" fill="var(--tf-fg-muted)" id="tf-plan-done-putaway">0 pallets</text>
           </svg>
         </div>
         <table id="tf-plan-table" hidden>
           <caption class="tf-status">
-            The same facts as the picture. Flow direction is an arrow and a number, so nothing lives
-            only in the dashed animation.
+            The same facts as the picture, under the station ids the event log carries.
           </caption>
           <thead>
             <tr>
-              <th scope="col">From</th>
-              <th scope="col">To</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Flow per hour</th>
+              <th scope="col">Station</th>
+              <th scope="col">State</th>
+              <th scope="col" class="tf-num">Pallets done</th>
+              <th scope="col" class="tf-num">Units done</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody></tbody>
+        </table>
+
+        <h2 id="tf-devices-heading">Latest device readings</h2>
+        <table id="tf-devices" aria-labelledby="tf-devices-heading">
+          <thead>
             <tr>
-              <td>recv-1</td>
-              <td>put-1</td>
-              <td>conveyor</td>
-              <td>120</td>
+              <th scope="col">Device</th>
+              <th scope="col">Parameter</th>
+              <th scope="col" class="tf-num">Value</th>
             </tr>
-          </tbody>
+          </thead>
+          <tbody></tbody>
         </table>
       </section>
 
@@ -629,14 +841,17 @@
           <dd id="tf-run-id">not loaded</dd>
           <dt>Events</dt>
           <dd id="tf-event-count">0</dd>
+          <dt>Seed</dt>
+          <dd id="tf-seed">not loaded</dd>
+          <dt>Profile</dt>
+          <dd id="tf-profile">not loaded</dd>
           <dt>Log hash</dt>
           <dd id="tf-log-hash">not loaded</dd>
         </dl>
-        <h2 id="tf-rate-heading">Alarm rate, per ten minutes</h2>
-        <div id="tf-rate-meter" role="img" aria-labelledby="tf-rate-heading" aria-describedby="tf-rate-value">
-          <div style="width: 10%"></div>
-        </div>
-        <p class="tf-status" id="tf-rate-value">1 alarm per ten minutes, the normal-operation target</p>
+        <p class="tf-status">
+          One seed and one configuration produce this hash on every run. Every value on this page is
+          read from the events under it.
+        </p>
       </section>
     </main>
 
@@ -645,8 +860,8 @@
         Settings
       </button>
       <span id="tf-build-note">
-        Stub build. The routes this release does not serve answer TF-A020 rather than an empty
-        list.
+        One line and two devices. The routes this release does not serve answer TF-A020 rather than
+        an empty list.
       </span>
 
       <dialog id="tf-settings-dialog" aria-labelledby="tf-settings-heading">
@@ -748,11 +963,454 @@
         });
       };
 
-      TF.start = function (doc, fetchImpl) {
-        return fetchImpl("/config.json")
-          .then(function (response) {
-            return response.json();
+      /* ------------------------------------------------------------ the fold
+
+         The view is a function of the event log and one instant, so the live
+         API and a recorded bundle draw the same picture from the same events.
+         Nothing between here and "the page" touches the DOM. */
+
+      /* The API serves a flattened event and a bundle carries the CloudEvents
+         envelope. One shape past this point. */
+      TF.normalize = function (event) {
+        return {
+          type: event.type,
+          subject: event.subject,
+          sim_ts: event.sim_ts === undefined ? Number(event.twinflowsimts) : event.sim_ts,
+          data: event.data || {},
+        };
+      };
+
+      TF.emptyState = function () {
+        return { applied: 0, units: 0, stations: {}, pallets: {}, order: [], devices: {}, recent: [] };
+      };
+
+      TF.RECENT = 12;
+
+      TF.station = function (state, id) {
+        if (!state.stations[id]) {
+          state.stations[id] = { id: id, activity: null, state: null, pallets: 0, units: 0 };
+        }
+        return state.stations[id];
+      };
+
+      TF.apply = function (state, event) {
+        var kind = event.type.split(".").pop();
+        var data = event.data;
+        if (kind === "pallet_created") {
+          state.pallets[data.pallet_id] = { id: data.pallet_id, units: data.qty_units };
+          state.order.push(data.pallet_id);
+        } else if (kind === "resource_state") {
+          TF.station(state, data.resource_id).state = data.state;
+        } else if (kind === "activity_started") {
+          TF.station(state, data.station_id).activity = data.activity;
+        } else if (kind === "activity_completed") {
+          var station = TF.station(state, data.station_id);
+          station.pallets += 1;
+          station.units += data.attrs.qty_units;
+          if (state.pallets[data.case_id]) {
+            state.pallets[data.case_id][data.activity] = data.duration_s;
+          }
+        } else if (kind === "wip_sampled") {
+          state.units = data.units;
+        } else if (kind === "sensor_reading") {
+          state.devices[event.subject] = data.value;
+        }
+        if (TF.describe(event)) {
+          state.recent.unshift(event);
+          if (state.recent.length > TF.RECENT) state.recent.pop();
+        }
+        state.applied += 1;
+        return state;
+      };
+
+      /* Forward from where the state stands, or from empty when the playhead
+         moved back. `state` is mutated and returned. */
+      TF.foldTo = function (events, until, state) {
+        var next = state || TF.emptyState();
+        if (next.applied > 0 && events[next.applied - 1].sim_ts > until) next = TF.emptyState();
+        while (next.applied < events.length && events[next.applied].sim_ts <= until) {
+          TF.apply(next, events[next.applied]);
+        }
+        return next;
+      };
+
+      TF.STATE_WORDS = {
+        RUNNING: "running",
+        IDLE_NO_WORK: "idle, no work",
+        IDLE_STARVED: "idle, starved",
+      };
+
+      TF.stateWord = function (state) {
+        if (!state) return "no data";
+        return TF.STATE_WORDS[state] || state.toLowerCase().replace(/_/g, " ");
+      };
+
+      /* One sentence per event a reader follows, or null for the ones the plan
+         view and the device table already show. */
+      TF.describe = function (event) {
+        var kind = event.type.split(".").pop();
+        var data = event.data;
+        if (kind === "pallet_created") {
+          return data.pallet_id + " arrived with " + data.qty_units + " units of " + data.sku_id;
+        }
+        if (kind === "activity_completed") {
+          var verb = data.activity === "unload" ? " unloaded in " : " put away in ";
+          return data.case_id + verb + data.duration_s.toFixed(1) + " s at " + data.station_id;
+        }
+        return null;
+      };
+
+      TF.formatTicks = function (ticks, tickHz) {
+        var seconds = Math.floor(ticks / tickHz);
+        return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+          .map(function (part) {
+            return String(part).padStart(2, "0");
           })
+          .join(":");
+      };
+
+      TF.formatValue = function (value) {
+        if (typeof value !== "number") return String(value);
+        return Number.isInteger(value) ? String(value) : value.toFixed(3);
+      };
+
+      /* A round axis top with at most four intervals under it. */
+      TF.axisFor = function (value) {
+        var step = 10;
+        [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach(function (candidate) {
+          if (step * 4 < value) step = candidate;
+        });
+        return { step: step, max: step * Math.max(1, Math.ceil(value / step)) };
+      };
+
+      /* ------------------------------------------------------- the two sources */
+
+      TF.json = function (response) {
+        if (!response.ok) throw new Error(response.url + " answered " + response.status);
+        return response.json();
+      };
+
+      /* The REST surface: the manifest of the attached run, then every page of
+         its events in the canonical order. */
+      TF.loadFromApi = function (bootstrap, fetchImpl) {
+        var root = bootstrap.api_base_url + "/api/v1/runs/" + encodeURIComponent(bootstrap.run_id);
+        var events = [];
+        function page(cursor) {
+          var query = cursor ? "?cursor=" + encodeURIComponent(cursor) : "";
+          return fetchImpl(root + "/events" + query)
+            .then(TF.json)
+            .then(function (body) {
+              events = events.concat(body.events.map(TF.normalize));
+              return body.next_cursor ? page(body.next_cursor) : events;
+            });
+        }
+        return fetchImpl(root)
+          .then(TF.json)
+          .then(function (manifest) {
+            return page(null).then(function (all) {
+              return { manifest: manifest, events: all };
+            });
+          });
+      };
+
+      TF.hex = function (buffer) {
+        return Array.from(new Uint8Array(buffer), function (byte) {
+          return byte.toString(16).padStart(2, "0");
+        }).join("");
+      };
+
+      /* A recorded bundle behind a static host: `bootstrap.bundle` names its
+         manifest, and each chunk is newline-delimited envelopes, gzipped when
+         its path says so. A chunk whose bytes do not match the recorded hash is
+         refused, so an edited recording never plays as though it were the run. */
+      TF.loadFromBundle = function (bootstrap, fetchImpl) {
+        var base = bootstrap.bundle.replace(/[^/]*$/, "");
+        function chunk(entry) {
+          return fetchImpl(base + entry.path)
+            .then(function (response) {
+              if (!response.ok) throw new Error(entry.path + " answered " + response.status);
+              return response.arrayBuffer();
+            })
+            .then(function (bytes) {
+              return crypto.subtle.digest("SHA-256", bytes).then(function (digest) {
+                if (TF.hex(digest) !== entry.sha256) {
+                  throw new Error(entry.path + " does not match its recorded hash");
+                }
+                if (!/\.gz$/.test(entry.path)) return new TextDecoder().decode(bytes);
+                var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+                return new Response(stream).text();
+              });
+            })
+            .then(function (text) {
+              return text.split("\n").filter(Boolean).map(function (line) {
+                return TF.normalize(JSON.parse(line));
+              });
+            });
+        }
+        return fetchImpl(bootstrap.bundle)
+          .then(TF.json)
+          .then(function (manifest) {
+            return Promise.all(manifest.chunks.map(chunk)).then(function (parts) {
+              return { manifest: manifest.run, events: [].concat.apply([], parts) };
+            });
+          });
+      };
+
+      /* ------------------------------------------------------------- the page */
+
+      TF.setText = function (doc, id, text) {
+        var node = doc.getElementById(id);
+        if (node && node.textContent !== String(text)) node.textContent = String(text);
+      };
+
+      /* Cells from `numericFrom` on are right-aligned. */
+      TF.fillRows = function (doc, tableId, rows, numericFrom) {
+        var body = doc.getElementById(tableId).querySelector("tbody");
+        var built = rows.map(function (cells) {
+          var row = doc.createElement("tr");
+          cells.forEach(function (cell, index) {
+            var td = doc.createElement("td");
+            td.textContent = cell;
+            if (index >= numericFrom) td.className = "tf-num";
+            row.appendChild(td);
+          });
+          return row;
+        });
+        body.replaceChildren.apply(body, built);
+      };
+
+      TF.draw = function (parent, tag, attributes, text) {
+        var node = parent.ownerDocument.createElementNS("http://www.w3.org/2000/svg", tag);
+        Object.keys(attributes).forEach(function (name) {
+          node.setAttribute(name, attributes[name]);
+        });
+        if (text !== undefined) node.textContent = text;
+        parent.appendChild(node);
+      };
+
+      TF.CHART = { left: 34, right: 10, top: 10, bottom: 24, width: 520, height: 190 };
+
+      /* Every pallet whose unload has finished, in arrival order. */
+      TF.cycleRows = function (state) {
+        return state.order
+          .map(function (id) {
+            return state.pallets[id];
+          })
+          .filter(function (pallet) {
+            return pallet.unload !== undefined;
+          });
+      };
+
+      TF.seconds = function (value) {
+        return value === undefined ? "in process" : value.toFixed(1);
+      };
+
+      /* The x range is every pallet in the run and the y range is the slowest
+         one, so the lines grow into a frame that holds still. */
+      TF.renderCycle = function (doc, state) {
+        var chart = doc.getElementById("tf-cycle-chart");
+        var rows = TF.cycleRows(state);
+        var box = TF.CHART;
+        var axis = TF.run.axis;
+        var total = TF.run.pallets;
+        var floor = box.height - box.bottom;
+        var edge = box.width - box.right;
+        function x(index) {
+          return box.left + (index / Math.max(1, total - 1)) * (edge - box.left);
+        }
+        function y(value) {
+          return floor - (value / axis.max) * (floor - box.top);
+        }
+        chart.replaceChildren();
+        for (var tick = 0; tick <= axis.max; tick += axis.step) {
+          TF.draw(chart, "line", { class: "tf-grid", x1: box.left, x2: edge, y1: y(tick), y2: y(tick) });
+          TF.draw(
+            chart,
+            "text",
+            { class: "tf-axis-text", x: box.left - 6, y: y(tick) + 4, "text-anchor": "end" },
+            String(tick)
+          );
+        }
+        TF.draw(chart, "text", { class: "tf-axis-text", x: box.left, y: box.height - 6 }, "First pallet");
+        TF.draw(
+          chart,
+          "text",
+          { class: "tf-axis-text", x: edge, y: box.height - 6, "text-anchor": "end" },
+          "Pallet " + total
+        );
+        [["unload", "tf-s1"], ["putaway", "tf-s2"]].forEach(function (series) {
+          var points = rows
+            .map(function (pallet, index) {
+              return [x(index), pallet[series[0]]];
+            })
+            .filter(function (point) {
+              return point[1] !== undefined;
+            })
+            .map(function (point) {
+              return [point[0].toFixed(1), y(point[1]).toFixed(1)];
+            });
+          if (!points.length) return;
+          var last = points[points.length - 1];
+          TF.draw(chart, "polyline", { class: "tf-line " + series[1], points: points.join(" ") });
+          TF.draw(chart, "circle", { class: "tf-dot " + series[1], cx: last[0], cy: last[1], r: 4 });
+        });
+        chart.setAttribute(
+          "aria-label",
+          rows.length
+            ? "Run chart of unload and putaway seconds, " +
+                rows.length +
+                " of " +
+                total +
+                " pallets so far. The table carries the values."
+            : "No pallet has finished yet."
+        );
+        TF.cyclePoints = rows.map(function (pallet, index) {
+          return { x: x(index), pallet: pallet };
+        });
+      };
+
+      TF.renderPlan = function (doc, state) {
+        var stations = Object.keys(state.stations).map(function (id) {
+          return state.stations[id];
+        });
+        ["unload", "putaway"].forEach(function (activity) {
+          var station = stations.filter(function (candidate) {
+            return candidate.activity === activity;
+          })[0] || { pallets: 0, state: null };
+          TF.setText(doc, "tf-plan-state-" + activity, TF.stateWord(station.state));
+          TF.setText(doc, "tf-plan-done-" + activity, station.pallets + " pallets");
+          doc.getElementById("tf-plan-rect-" + activity).setAttribute("data-state", station.state || "");
+        });
+        TF.setText(doc, "tf-plan-wip", state.units + " units");
+        TF.fillRows(
+          doc,
+          "tf-plan-table",
+          stations.map(function (station) {
+            return [station.id, TF.stateWord(station.state), station.pallets, station.units];
+          }),
+          2
+        );
+      };
+
+      TF.renderLog = function (doc, state) {
+        var log = doc.getElementById("tf-events");
+        var items = state.recent.map(function (event) {
+          var item = doc.createElement("li");
+          var at = doc.createElement("span");
+          var what = doc.createElement("span");
+          at.className = "tf-at";
+          at.textContent = TF.formatTicks(event.sim_ts, TF.run.tickHz);
+          what.textContent = TF.describe(event);
+          item.append(at, what);
+          return item;
+        });
+        log.replaceChildren.apply(log, items);
+      };
+
+      TF.render = function (doc) {
+        var run = TF.run;
+        var clock = TF.formatTicks(TF.position, run.tickHz);
+        var scrub = doc.getElementById("tf-scrub");
+        TF.setText(doc, "tf-sim-time", clock);
+        scrub.value = String(Math.round(TF.position / run.tickHz));
+        scrub.setAttribute("aria-valuetext", clock);
+
+        TF.state = TF.foldTo(run.events, TF.position, TF.state);
+        if (TF.state.applied === TF.rendered) return;
+        TF.rendered = TF.state.applied;
+
+        TF.renderPlan(doc, TF.state);
+        TF.renderCycle(doc, TF.state);
+        TF.renderLog(doc, TF.state);
+        TF.fillRows(
+          doc,
+          "tf-cycle-table",
+          TF.cycleRows(TF.state).map(function (pallet) {
+            return [pallet.id, TF.seconds(pallet.unload), TF.seconds(pallet.putaway)];
+          }),
+          1
+        );
+        TF.fillRows(
+          doc,
+          "tf-devices",
+          Object.keys(TF.state.devices).sort().map(function (topic) {
+            var parts = topic.split("/").slice(-2);
+            return [parts[0], parts[1], TF.formatValue(TF.state.devices[topic])];
+          }),
+          2
+        );
+      };
+
+      TF.seek = function (doc, ticks) {
+        TF.position = Math.min(Math.max(0, ticks), TF.run.end);
+        TF.render(doc);
+      };
+
+      TF.setPlaying = function (doc, playing) {
+        TF.playing = playing;
+        TF.setText(doc, "tf-play", playing ? "Pause" : "Play");
+        if (!playing) return;
+        if (TF.position >= TF.run.end) TF.seek(doc, 0);
+        var last = null;
+        requestAnimationFrame(function frame(now) {
+          if (!TF.playing) return;
+          if (last !== null) {
+            TF.seek(doc, TF.position + ((now - last) / 1000) * TF.speed * TF.run.tickHz);
+          }
+          last = now;
+          if (TF.position >= TF.run.end) TF.setPlaying(doc, false);
+          else requestAnimationFrame(frame);
+        });
+      };
+
+      TF.offerSpeeds = function (doc, bootstrap) {
+        var select = doc.getElementById("tf-speed");
+        var options = bootstrap.speed_presets.map(function (speed) {
+          var option = doc.createElement("option");
+          option.value = String(speed);
+          option.textContent = speed + (speed === 0 ? "x, paused" : speed === 1 ? "x, real time" : "x");
+          option.selected = speed === bootstrap.default_speed;
+          return option;
+        });
+        select.replaceChildren.apply(select, options);
+        TF.speed = bootstrap.default_speed;
+      };
+
+      TF.attach = function (doc, loaded, tickHz) {
+        var events = loaded.events;
+        var manifest = loaded.manifest;
+        var slowest = 0;
+        var pallets = 0;
+        events.forEach(function (event) {
+          if (/\.pallet_created$/.test(event.type)) pallets += 1;
+          if (/\.activity_completed$/.test(event.type)) {
+            slowest = Math.max(slowest, event.data.duration_s);
+          }
+        });
+        TF.run = {
+          events: events,
+          tickHz: manifest.tick_hz || tickHz,
+          end: Math.max(events.length ? events[events.length - 1].sim_ts : 0, manifest.horizon_ticks || 0),
+          pallets: pallets,
+          axis: TF.axisFor(slowest),
+        };
+        TF.state = null;
+        TF.rendered = -1;
+
+        TF.setText(doc, "tf-run-id", manifest.run_id);
+        TF.setText(doc, "tf-event-count", events.length);
+        TF.setText(doc, "tf-seed", manifest.seed);
+        TF.setText(doc, "tf-profile", manifest.profile);
+        TF.setText(doc, "tf-log-hash", manifest.log_hash || "not recorded");
+        TF.setText(doc, "tf-stream-status", "Connected to " + manifest.run_id + ".");
+        var scrub = doc.getElementById("tf-scrub");
+        scrub.max = String(Math.round(TF.run.end / TF.run.tickHz));
+        TF.seek(doc, 0);
+      };
+
+      TF.start = function (doc, fetchImpl) {
+        return fetchImpl("config.json")
+          .then(TF.json)
           .then(function (bootstrap) {
             TF.config = bootstrap;
             doc.documentElement.setAttribute(
@@ -764,24 +1422,15 @@
               "data-tf-motion",
               bootstrap.motion === "reduced" ? "reduced" : "full"
             );
-            var badge = doc.getElementById("tf-synthetic-badge");
-            if (badge) badge.textContent = bootstrap.provenance_badge;
-            return fetchImpl(bootstrap.api_base_url + "/api/v1/runs");
+            TF.setText(doc, "tf-synthetic-badge", bootstrap.provenance_badge);
+            TF.offerSpeeds(doc, bootstrap);
+            var load = bootstrap.bundle ? TF.loadFromBundle : TF.loadFromApi;
+            return load(bootstrap, fetchImpl).then(function (loaded) {
+              TF.attach(doc, loaded, bootstrap.tick_hz);
+            });
           })
-          .then(function (response) {
-            return response.json();
-          })
-          .then(function (body) {
-            var run = body.runs && body.runs[0];
-            if (!run) return;
-            var id = doc.getElementById("tf-run-id");
-            if (id) id.textContent = run.run_id;
-            var count = doc.getElementById("tf-event-count");
-            if (count) count.textContent = String(run.event_count);
-            var hash = doc.getElementById("tf-log-hash");
-            if (hash) hash.textContent = run.log_hash;
-            var status = doc.getElementById("tf-stream-status");
-            if (status) status.textContent = "Connected to " + run.run_id + ".";
+          .catch(function (error) {
+            TF.setText(doc, "tf-stream-status", "The recorded run did not load: " + error.message);
           });
       };
 
@@ -796,15 +1445,53 @@
           });
         }
 
-        var toggle = doc.getElementById("tf-plan-table-toggle");
-        var planTable = doc.getElementById("tf-plan-table");
-        if (toggle && planTable) {
+        [
+          ["tf-plan-table-toggle", "tf-plan-table"],
+          ["tf-cycle-table-toggle", "tf-cycle-table-wrap"],
+        ].forEach(function (pair) {
+          var toggle = doc.getElementById(pair[0]);
+          var table = doc.getElementById(pair[1]);
           toggle.addEventListener("click", function () {
             var open = toggle.getAttribute("aria-expanded") === "true";
             toggle.setAttribute("aria-expanded", open ? "false" : "true");
-            planTable.hidden = open;
+            table.hidden = open;
           });
-        }
+        });
+
+        doc.getElementById("tf-play").addEventListener("click", function () {
+          if (TF.run) TF.setPlaying(doc, !TF.playing);
+        });
+
+        var scrub = doc.getElementById("tf-scrub");
+        scrub.addEventListener("input", function () {
+          if (!TF.run) return;
+          TF.setPlaying(doc, false);
+          TF.seek(doc, Number(scrub.value) * TF.run.tickHz);
+        });
+
+        var chart = doc.getElementById("tf-cycle-chart");
+        var tip = doc.getElementById("tf-cycle-tip");
+        chart.addEventListener("pointermove", function (event) {
+          if (!TF.cyclePoints || !TF.cyclePoints.length) return;
+          var bounds = chart.getBoundingClientRect();
+          var zoom = bounds.width / TF.CHART.width;
+          var at = (event.clientX - bounds.left) / zoom;
+          var nearest = TF.cyclePoints.reduce(function (best, point) {
+            return Math.abs(point.x - at) < Math.abs(best.x - at) ? point : best;
+          });
+          tip.textContent =
+            nearest.pallet.id +
+            ": unload " +
+            TF.seconds(nearest.pallet.unload) +
+            ", put away " +
+            TF.seconds(nearest.pallet.putaway);
+          tip.hidden = false;
+          var left = Math.min(nearest.x * zoom + 8, bounds.width - tip.offsetWidth);
+          tip.style.setProperty("left", left + "px");
+        });
+        chart.addEventListener("pointerleave", function () {
+          tip.hidden = true;
+        });
 
         var settings = doc.getElementById("tf-settings");
         var dialog = doc.getElementById("tf-settings-dialog");
@@ -864,7 +1551,11 @@
         var speed = doc.getElementById("tf-speed");
         if (speed) {
           speed.addEventListener("change", function () {
-            TF.post(doc, TF.buildCommand("set_speed", { speed: Number(speed.value) }));
+            TF.speed = Number(speed.value);
+            /* A bundle sits on a static host, which has no write path. */
+            if (TF.config && !TF.config.bundle) {
+              TF.post(doc, TF.buildCommand("set_speed", { speed: TF.speed }));
+            }
           });
         }
       };

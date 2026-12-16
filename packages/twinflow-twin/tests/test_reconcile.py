@@ -22,13 +22,13 @@ from twinflow.twin.reconcile import (
 PATH = "/layout/stations/0/service_time"
 
 
-def _draws(seed: int, n: int, *, family: str, scale: float, shape: float | None = None):
+def _draws(seed: int, n: int, *, family: str, scale: float, shape: float = 1.0) -> list[float]:
     rng = generator_for("twin.reconcile.test_draws", base_seed=seed)
     if family == "lognormal":
-        return [scale * float(x) for x in rng.lognormal(0.0, shape, n)]
+        return [scale * float(x) for x in rng.lognormal(0.0, shape, size=n)]
     if family == "gamma":
-        return [float(x) for x in rng.gamma(shape, scale, n)]
-    return [float(x) for x in rng.exponential(scale, n)]
+        return [float(x) for x in rng.gamma(shape, scale, size=n)]
+    return [float(x) for x in rng.exponential(scale, size=n)]
 
 
 def test_digamma_and_trigamma_match_their_closed_forms():
@@ -42,6 +42,7 @@ def test_digamma_and_trigamma_match_their_closed_forms():
 def test_the_gamma_fit_satisfies_its_likelihood_equation():
     values = _draws(1, 400, family="gamma", scale=10.0, shape=2.5)
     mean, _, shape = fit(values, "gamma")
+    assert shape is not None
     s = math.log(mean) - math.fsum(math.log(v) for v in values) / len(values)
     assert math.log(shape) - _digamma(shape) == pytest.approx(s, abs=1e-10)
     assert shape == pytest.approx(2.5, rel=0.2)
@@ -91,6 +92,7 @@ def test_a_step_past_the_policy_limit_is_rejected_with_its_reason():
     observed = _draws(6, 600, family="exponential", scale=60.0)
     estimate = calibrate(PATH, observed, family="exponential", prior=30.0, policy=SyncPolicy())
     assert not estimate.accepted
+    assert estimate.rejection_reason is not None
     assert "exceeds" in estimate.rejection_reason
 
 
@@ -145,7 +147,9 @@ def test_a_shift_with_an_input_change_points_at_the_assignable_cause():
     monitor = DivergenceMonitor("cycle_time_p50")
     for window in range(15):
         monitor.observe(_ensemble(30.0, window), 40.0)
-    assert monitor.finding(input_changed=True).suggested_next_tool == "investigate_assignable_cause"
+    finding = monitor.finding(input_changed=True)
+    assert finding is not None
+    assert finding.suggested_next_tool == "investigate_assignable_cause"
 
 
 def test_the_ewma_limit_widens_to_its_asymptote():

@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
     "quickstart", REPO_ROOT / "scripts" / "demo" / "quickstart.py"
 )
+assert _spec and _spec.loader
 quickstart = importlib.util.module_from_spec(_spec)
 sys.modules["quickstart"] = quickstart
 _spec.loader.exec_module(quickstart)

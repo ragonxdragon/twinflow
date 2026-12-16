@@ -16,6 +16,7 @@ to rewrite the backlog.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -256,7 +257,7 @@ def test_the_index_is_a_generated_document(roadmap):
     assert render.TESTS_DOC in render.DOCUMENTS
 
 
-def test_the_index_skips_hidden_directories(tmp_path, monkeypatch):
+def test_the_index_skips_hidden_directories(tmp_path):
     # A worktree under .claude/ or a checkout under .git/ is another copy of
     # the tree, not more tests. Counting it doubles the index.
     for relative in ("tests/test_a.py", ".claude/worktrees/x/tests/test_a.py", ".venv/test_b.py"):
@@ -267,4 +268,4 @@ def test_the_index_skips_hidden_directories(tmp_path, monkeypatch):
     class _Tree:
         root = tmp_path
 
-    assert render.test_files(_Tree()) == [Path("tests/test_a.py")]
+    assert render.test_files(cast(Roadmap, _Tree())) == [Path("tests/test_a.py")]

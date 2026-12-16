@@ -160,6 +160,15 @@ jobs:
           just test-e2e
           echo "e2e $((SECONDS - started))" >> "$RUNNER_TEMP/ritual.txt"
 
+      # The accessibility gate drives a headless Chromium through Playwright.
+      # A hosted runner ships without it, and the download is setup rather
+      # than ritual, so it stays outside the timed steps.
+      - name: Browser for the accessibility gate
+        working-directory: packages/twinflow-dashboard/tests/browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
+
       # 4. The phase-exit suite. The gate runner is WP-P0-15; until it lands,
       #    the gates that do exist run individually rather than through it.
       - name: Step 4, phase-exit gates
@@ -263,7 +272,7 @@ jobs:
       #         gh attestation verify <wheel> --repo ${{ github.repository }}
       - name: Step 9c, attest the build provenance
         if: ${{ !inputs.dry_run }}
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
 

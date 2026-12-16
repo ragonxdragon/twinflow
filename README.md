@@ -17,14 +17,14 @@ One simulated eight-hour shift, played back from its event log. [Play it in your
 
 ## What runs today
 
-| Works now                                                                                                                                                   | Not built yet                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                                                             | Findings on anything but cycle time, or on a run where something goes wrong (P2) |
-| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                                                       | An agent that answers a question from start to finish (P2)                       |
-| An append-only event log, a REST API over it, and the dashboard above, which lists the control-chart findings on the run's cycle times                      | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0) |
-| Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers           | A measured accuracy score for the agent (P2)                                     |
-| The parts an agent stands on: typed tools, autonomy tiers, a query trace, and a checker that rejects a number with no logged result                         | What-if experiments, process mining, and planning (P2 and later)                 |
-| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                 |
+| Works now                                                                                                                                                                       | Not built yet                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                                                                                 | Findings on anything but cycle time, or on a run where something goes wrong (P2) |
+| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                                                                           | Agent tools for bottlenecks and alarm floods (P2)                                |
+| An append-only event log, a REST API over it, and the dashboard above, which lists the control-chart findings on the run's cycle times                                          | Recorded agent questions and metric queries in the hosted replay (E1, at v0.3.0) |
+| Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers                               | A measured accuracy score for the agent (P2)                                     |
+| An agent that takes a question, runs typed tools, and answers or says why it cannot, with a checker that rejects a number with no logged result. Its tests use a scripted model | What-if experiments, process mining, and planning (P2 and later)                 |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack                     | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                 |
 
 twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
 

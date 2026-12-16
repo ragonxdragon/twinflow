@@ -18,30 +18,13 @@ here freely: the hook only ever adds.
 
 ### Added
 
-- publish the recorded shift as a page that needs no install
-- arm the statistical validation gates
-- validate the statistics against published references
-- add the statistical core package
-- reach a hosted model through the structured-output seam
-- count tokens and cost per answered question
-- verify an answer by executing it
-- ground every answer in an execution trace
-- check grounding before an answer is published
-
 ### Changed
-
-- take Cpm's root through math.hypot and close the meter before asserting
-- name the query result band ResultPlausibilityBand
-- type the accuracy stack cleanly under ty
 
 ### Deprecated
 
 ### Removed
 
 ### Fixed
-
-- narrow the types ty reports and align the markdown tables
-- keep hidden directories out of the test index
 
 ### Security
 
@@ -55,14 +38,26 @@ command back, and the agent calls its first tool under an autonomy tier. The
 scripted demo walks all of it in eleven beats, and the quickstart gate times it
 from a clean export of the commit.
 
-The tag also carries the first flow metrics and the twin's reconcile loop, which
-open phase P2.
+The tag also carries the first of phase P2: flow metrics and the twin's
+reconcile loop, the `twinflow-lss` statistical core checked against NIST and
+e-Handbook reference values, the `twinflow-accuracy` grounding and
+verification checks behind the agent's answers, and the recorded shift
+published as a page that needs no install.
 
 Take one brick: every `twinflow-*` package installs alone, and each one's
 `tests/test_brick_isolated.py` proves it.
 
 ### Added
 
+- publish the recorded shift as a page that needs no install
+- arm the statistical validation gates
+- validate the statistics against published references
+- add the statistical core package
+- reach a hosted model through the structured-output seam
+- count tokens and cost per answered question
+- verify an answer by executing it
+- ground every answer in an execution trace
+- check grounding before an answer is published
 - play a recorded run through every panel
 - compute flow metrics and reconcile the twin against reality
 - arm the quickstart and release budget gates
@@ -109,6 +104,9 @@ Take one brick: every `twinflow-*` package installs alone, and each one's
 
 ### Changed
 
+- take Cpm's root through math.hypot and close the meter before asserting
+- name the query result band ResultPlausibilityBand
+- type the accuracy stack cleanly under ty
 - give the keyed digest and the generated form one definition each
 - give the canonical serialization one definition
 - hold the log hash and count duplicates in one pass
@@ -116,6 +114,8 @@ Take one brick: every `twinflow-*` package installs alone, and each one's
 
 ### Fixed
 
+- narrow the types ty reports and align the markdown tables
+- keep hidden directories out of the test index
 - let the dashboard's origin read the surface from a browser
 - install the kernel mqtt extra in the dev environment
 - claim the replay demo metrics on the work package that measures them

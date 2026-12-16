@@ -19,8 +19,20 @@ here freely: the hook only ever adds.
 ### Added
 
 - publish the recorded shift as a page that needs no install
+- arm the statistical validation gates
+- validate the statistics against published references
+- add the statistical core package
+- reach a hosted model through the structured-output seam
+- count tokens and cost per answered question
+- verify an answer by executing it
+- ground every answer in an execution trace
+- check grounding before an answer is published
 
 ### Changed
+
+- take Cpm's root through math.hypot and close the meter before asserting
+- name the query result band ResultPlausibilityBand
+- type the accuracy stack cleanly under ty
 
 ### Deprecated
 
@@ -28,6 +40,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- narrow the types ty reports and align the markdown tables
 - keep hidden directories out of the test index
 
 ### Security

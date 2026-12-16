@@ -64,11 +64,11 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-E1-001`          | P2          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
 | `VAL-GATE-ECO-001`         | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-EDGE-001`        | P6-W1       | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
-| `VAL-GATE-EHB-001`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-EHB-002`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-EHB-001`         | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
+| `VAL-GATE-EHB-002`         | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-EHB-003`         | P3          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-EHB-004`         | 6a11        | validation   | no       | declared    | docs/design/production-quality.md         |
-| `VAL-GATE-EHB-005`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-EHB-005`         | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-ENG-001`         | P3b         | invariant    | no       | declared    | docs/design/twin-core.md                  |
 | `VAL-GATE-ENV-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.5            |
 | `VAL-GATE-EPCIS-001`       | P3          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
@@ -99,16 +99,16 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-MEIO-002`        | P3h         | validation   | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-MSA-001`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-MSA-002`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-MTB-001`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-MTB-001`         | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-MTB-002`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-MTB-003`         | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-MTLS-001`        | P5          | invariant    | no       | declared    | docs/design/repo-craft.md                 |
 | `VAL-GATE-MULTI-001`       | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-NETDES-001`      | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-NIOSH-001`       | 6a10        | validation   | no       | declared    | docs/design/human-sustain.md              |
-| `VAL-GATE-NIST-001`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-NIST-002`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
-| `VAL-GATE-NIST-003`        | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-NIST-001`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
+| `VAL-GATE-NIST-002`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
+| `VAL-GATE-NIST-003`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-NIST-004`        | P3          | validation   | no       | specified   | docs/design/lss-engine.md                 |
 | `VAL-GATE-NPV-001`         | 6a17        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-NTIER-001`       | RISK        | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -148,7 +148,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-SAST-001`        | P1          | policy       | yes      | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-SCH-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.5            |
 | `VAL-GATE-SEC-001`         | P0          | validation   | yes      | implemented | CONTRIBUTING.md                           |
-| `VAL-GATE-SIM-001`         | P2          | ground_truth | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-SIM-001`         | P2          | ground_truth | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-SLM-001`         | P6-W1       | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-SMED-001`        | P3i         | invariant    | no       | declared    | docs/design/production-quality.md         |
 | `VAL-GATE-SNF-001`         | P4          | invariant    | no       | declared    | docs/design/twin-core.md                  |
@@ -166,7 +166,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-VLM-001`         | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-VMI-001`         | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-VSM-001`         | P3c         | invariant    | no       | declared    | docs/design/lss-engine.md                 |
-| `VAL-GATE-WE-001`          | P2          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-WE-001`          | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-WEBHOOK-001`     | P3          | invariant    | no       | specified   | docs/design/iot-fleet.md                  |
 | `VAL-GATE-WX-001`          | P6-W5       | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-XDOCK-001`       | P3g         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -372,19 +372,23 @@ Declared at P6-W1, owned by docs/design/iot-fleet.md. Its assertion is specified
 
 ### `VAL-GATE-EHB-001`
 
-**Asserts.** The center line and both control limits match every digit the handbook prints, to half a unit in the last printed place, using the published unbiasing constants, and the sample mean and sample standard deviation underneath those limits reach log relative error 13 against the StRD univariate sets. Both figures are reported, so a pass on the printed check that fails the estimator check is visible.
+**Asserts.** Recomputed A2, D3, and D4 match the published table at every n it lists, to the 3 decimals it prints, and the center line and both limits match an independent evaluation of the published formulas to relative error 1e-9. The sample mean and sample standard deviation underneath those limits reach log relative error 13 against the StRD univariate sets. Both figures are reported.
 
-**Falsified by.** Any published digit that disagrees at the printed tolerance, or an underlying estimator below log relative error 13.
+**Falsified by.** A third-decimal disagreement at any listed n, a limit off the published formula by more than relative error 1e-9, or an underlying estimator below log relative error 13.
 
-**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2, What are Variables Control Charts?, the X-bar and R and individuals worked examples. The e-Handbook prints rounded results rather than certified ones, typically to four significant figures, which is why this gate carries two tolerances and reports both. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc32.htm>
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2.1, Shewhart X-bar and R and S Control Charts: the X-bar and R limit formulas and the A2, D3, and D4 factor table for n = 2 to 10, printed to 3 decimals. The handbook publishes no numeric X-bar and R chart limits, and the test docstring says so. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc321.htm>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_001`, tested by `packages/twinflow-lss/tests/test_validation_handbook.py`.
 
 ### `VAL-GATE-EHB-002`
 
-**Asserts.** Cp, Cpk, Pp, Ppk, the sigma level, and DPMO match every printed digit to half a unit in the last printed place, and the mean and standard deviation feeding each index reach log relative error 13 against StRD. Both figures are reported.
+**Asserts.** Cp, k, Cpk, Cpu, and Cpl reproduce the published values to the 4 decimals the example prints, and the mean and standard deviation feeding each index reach log relative error 13 against StRD. Both figures are reported. Pp, Ppk, sigma level, and DPMO carry no published value in this example and sit among the open questions.
 
-**Falsified by.** Any published digit that disagrees at the printed tolerance, or an underlying estimator below log relative error 13.
+**Falsified by.** A fourth-decimal difference on any printed index, or an underlying estimator below log relative error 13. A fifth-decimal difference does not fail it.
 
-**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.1.6, What is Process Capability?, the capability worked example, which prints Cpk as 0.6667 and Cpl as 1.3333. <https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc16.htm>
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.1.6, What is Process Capability?, the capability index example at USL 20, LSL 8, x-bar 16, s 2, which prints Cp 1.0, k 0.3333, Cpk 0.6667, Cpu 0.6667, and Cpl 1.3333. <https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc16.htm>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_002`, tested by `packages/twinflow-lss/tests/test_validation_handbook.py`.
 
 ### `VAL-GATE-EHB-003`
 
@@ -400,11 +404,13 @@ Declared at 6a11, owned by docs/design/production-quality.md. Its assertion is s
 
 ### `VAL-GATE-EHB-005`
 
-**Asserts.** The EWMA statistic and its variance-adjusted limits match every printed digit to half a unit in the last printed place, and the recursion reaches log relative error 12 against a closed-form expansion of the same weights. Both figures are reported.
+**Asserts.** The variance ratio 0.1765 and its square root 0.4201 reproduce to the 4 decimals printed, the limits 52.5884 and 47.4115 reproduce to 4 decimals with one unit allowed in the last printed place, and the recursion reaches log relative error 12 against a closed-form expansion of the same weights. The allowance is not slack: the published pair implies half widths of 2.5884 and 2.5885, so no single computation path reproduces both. The docstring records that the exact route gives 52.588432 and 47.411568 while the published-rounding route gives 52.588530 and 47.411470.
 
-**Falsified by.** Any published digit that disagrees at the printed tolerance, or a recursion below log relative error 12 against the closed form.
+**Falsified by.** A difference larger than one unit in the fourth decimal, or a recursion below log relative error 12 against the closed form.
 
-**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2.4, EWMA Control Charts, the worked EWMA example. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc324.htm>
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2.4, EWMA Control Charts, the worked example at EWMA0 50, s 2.0539, lambda 0.3. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc324.htm>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_005`, tested by `packages/twinflow-lss/tests/test_validation_handbook.py`.
 
 ### `VAL-GATE-ENG-001`
 
@@ -556,11 +562,13 @@ Declared at P3h, owned by docs/design/planning-supply.md. Its assertion is speci
 
 ### `VAL-GATE-MTB-001`
 
-**Asserts.** The proportions, the center line, and the variable control limits match every printed digit to half a unit in the last printed place.
+**Asserts.** Every published proportion reproduces to the 2 decimals printed, and the center line and the variable limits match an independent evaluation of the published formulas to relative error 1e-9.
 
-**Falsified by.** Any printed digit that disagrees at the printed tolerance.
+**Falsified by.** A second-decimal disagreement on any subgroup, or a limit off the published formula by more than relative error 1e-9.
 
-**Reference.** Minitab p-chart documentation example. The dataset is encoded in the test suite and the docstring cites the page; nothing is redistributed in bulk. <https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/control-charts/how-to/attributes-charts/p-chart/before-you-start/example/>
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.3.2, Proportions Control Charts, the wafer p-chart example whose subgroup proportions print to 2 decimals. The Minitab example page prints one figure and ships its data in a proprietary file, so this public-domain example stands in for it, as ROADMAP.md section 7 records. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc332.htm>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k mtb_001`, tested by `packages/twinflow-lss/tests/test_validation_handbook.py`.
 
 ### `VAL-GATE-MTB-002`
 
@@ -602,6 +610,8 @@ Declared at 6a10, owned by docs/design/human-sustain.md. Its assertion is specif
 
 **Reference.** NIST Statistical Reference Datasets, univariate summary statistics: Lottery, Lew, Mavro, Michelso, NumAcc1 to NumAcc4, and PiDigits, whose certified values are computed in multiple precision and published to 15 significant digits. <https://www.itl.nist.gov/div898/strd/>
 
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k nist_001`, tested by `packages/twinflow-lss/tests/test_validation_strd.py`.
+
 ### `VAL-GATE-NIST-002`
 
 **Asserts.** Log relative error of the F statistic and of the between and within mean squares is at least 10 on the low-difficulty sets and at least 8 on SmLs07 to SmLs09.
@@ -610,6 +620,8 @@ Declared at 6a10, owned by docs/design/human-sustain.md. Its assertion is specif
 
 **Reference.** NIST Statistical Reference Datasets, one-way analysis of variance: SiRstv, SmLs01 to SmLs09, and AtmWtAg. <https://www.itl.nist.gov/div898/strd/>
 
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k nist_002`, tested by `packages/twinflow-lss/tests/test_validation_strd.py`.
+
 ### `VAL-GATE-NIST-003`
 
 **Asserts.** Log relative error of every estimated coefficient and of the residual standard deviation is at least 7 on Filip and at least 10 on every other listed set, and the test docstring records the solver as QR or SVD.
@@ -617,6 +629,8 @@ Declared at 6a10, owned by docs/design/human-sustain.md. Its assertion is specif
 **Falsified by.** Any coefficient below its floor, or a solver that reaches the estimates through the normal equations.
 
 **Reference.** NIST Statistical Reference Datasets, linear regression: Norris, Pontius, NoInt1, NoInt2, Filip, Longley, and Wampler1 to Wampler5. <https://www.itl.nist.gov/div898/strd/>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k 'nist_003 or solver'`, tested by `packages/twinflow-lss/tests/test_validation_strd.py`.
 
 ### `VAL-GATE-NIST-004`
 
@@ -858,6 +872,8 @@ Declared at P6-W5, owned by docs/design/back-office.md. Its assertion is specifi
 
 **Noise floor.** The seed-to-seed standard deviation of each estimated variance component, measured over the same 100 seeds and published.
 
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_gage_sim.py -q`, tested by `packages/twinflow-lss/tests/test_validation_gage_sim.py`.
+
 ### `VAL-GATE-SLM-001`
 
 Declared at P6-W1, owned by docs/design/iot-fleet.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
@@ -945,6 +961,8 @@ Declared at P3c, owned by docs/design/lss-engine.md. Its assertion is specified 
 **Falsified by.** Any series that triggers a second rule, or a near-miss series that triggers any rule.
 
 **Reference.** Two rule sets the industry routinely conflates, cited separately. Lloyd S. Nelson, The Shewhart Control Chart, Tests for Special Causes, Journal of Quality Technology 16(4), 237 to 239, October 1984, for the eight tests. The Western Electric Statistical Quality Control Handbook for the four zone rules, which this gate names as the source and does not quote, its text not having been retrieved here. <https://doi.org/10.1080/00224065.1984.11978921>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_rules.py -q`, tested by `packages/twinflow-lss/tests/test_validation_rules.py`.
 
 ### `VAL-GATE-WEBHOOK-001`
 

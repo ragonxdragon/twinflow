@@ -36,3 +36,8 @@ packages/*/LICENSE -text
 packages/*/NOTICE -text
 tools/*/LICENSE -text
 tools/*/NOTICE -text
+
+# Reference datasets vendored byte for byte from their published mirrors. The
+# fixtures README records the sha256 of each file as downloaded, so git must
+# not convert line endings on the way in or out.
+packages/twinflow-lss/tests/fixtures/** -text

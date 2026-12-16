@@ -104,6 +104,48 @@ change attribution. A change made above L1 that names no approver cannot be
 represented, so the audit trail cannot contain an elevated change with nobody
 attached to it.
 
+## Every number an answer states has a result id
+
+`ExecutionTrace` records each tool call and each executed query with a result id
+and the values it returned. It is the ledger the grounding checker in
+`twinflow-accuracy` reads, so an answer can cite an entry and a number with no
+entry behind it does not ship.
+
+```python
+from twinflow.accuracy import GroundingChecker
+from twinflow.agent import AutonomyTier, ExecutionTrace
+
+trace = ExecutionTrace()
+result, rid = trace.invoke(registry, call, tier=AutonomyTier.L1)
+verdict = GroundingChecker(trace).check(answer_text)
+cited = trace.cite(verdict.cited_result_ids)
+```
+
+An id is the entry's position and a digest of what was called, so the same
+calls in the same order get the same ids on every run. A call that fails is
+recorded, so the transcript shows it, and contributes no number and no citation.
+
+## What a question cost
+
+`CostMeter` counts the tokens of every model call one question makes and prices
+them from `configs/model_prices.yaml`, a versioned price book in which every
+vendor price names the day it was quoted and the page it was read from.
+
+```python
+from twinflow.agent import CostMeter, PriceBook, TokenUsage, cost_per_answered_question
+
+book = PriceBook.load("configs/model_prices.yaml")
+meter = CostMeter(book, question_id="q-0042")
+meter.record_model_call("claude-sonnet-5-5", TokenUsage(input_tokens=1200, output_tokens=300))
+cost = meter.close(answered=True)
+per_answer = cost_per_answered_question([cost])
+```
+
+Every figure is `usd_modeled`: what the quoted tariff says, never an invoice. A
+model the book does not list is refused rather than priced at a default, and a
+question that ended without an answer still counts toward the cost of the ones
+that got one.
+
 ## Determinism
 
 Nothing here reads a wall clock, draws a random number, or mints a uuid. The
@@ -144,6 +186,28 @@ There is no unconstrained fallback. A daemon that is not running raises
 retried with the validation error rather than answered without the schema. A
 structured-output guarantee that degrades quietly is worse than none, because
 every refusal above it was built on the assumption that it holds.
+
+## The hosted model path
+
+`AnthropicStructuredOutput` fills the same seam against the Anthropic Messages
+API, with `claude-sonnet-5-5` as the default model. The schema is sent as
+structured output (`output_config.format`), narrowed to the subset the API
+accepts, and the answer is validated against the full model afterward, so a
+bound the narrowing removed is still enforced.
+
+```python
+from twinflow.agent import AnthropicStructuredOutput, CostMeter, PriceBook
+
+meter = CostMeter(PriceBook.load("configs/model_prices.yaml"), question_id="q-0042")
+adapter = AnthropicStructuredOutput(on_usage=meter.record_model_call)
+call = registry.bind_structured("query_metric", prompt_for, adapter=adapter)
+```
+
+The key is read from `TWINFLOW_LLM_API_KEY` when a request is built and appears
+in no repr, request body, or error message. The request goes over https only,
+through `urllib.request` with the operating system's certificate store, and a
+redirect is refused rather than followed. A refusal, a truncated answer, and an
+HTTP error each raise at once; only a schema failure is retried.
 
 ## On the agent framework
 

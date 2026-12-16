@@ -194,7 +194,10 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | [docs/testing-policy.md](docs/testing-policy.md)     | The rule that a fix ships with the test that catches it, and the gate behind it                 |
 | [LICENSING.md](LICENSING.md)                         | The Apache-2.0 obligations, the commercial option, and the dependency license policy            |
 | [SECURITY.md](SECURITY.md)                           | Private disclosure channel, supported versions, and the MCP and REST threat model               |
+| [docs/design/threat-model.md](docs/design/threat-model.md) | STRIDE per trust boundary: each control, the test behind it, and the gaps still open |
 | [CHANGELOG.md](CHANGELOG.md)                         | Release notes and the compatibility table for recorded runs and configs                         |
+| [docs/compatibility.md](docs/compatibility.md)       | What a release promises below 1.0.0, what it does not, and the check behind each promise        |
+| [docs/migration.md](docs/migration.md)               | How a recorded run, a facility config, and an event schema move to a newer release             |
 
 ADOPTION.md lands with milestone A5 and CONFIGURING.md with A2.
 

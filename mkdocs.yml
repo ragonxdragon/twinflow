@@ -117,6 +117,8 @@ nav:
       - Hosted replay demo (E1): prd/e1-hosted-replay-demo.md
   - Reference:
       - Layer map: reference/layer-map.md
+      - Compatibility: compatibility.md
+      - Migration story: migration.md
   - Validation gates: gates.md
   - Decision records:
       - Index: adr/index.md

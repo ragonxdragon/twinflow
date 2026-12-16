@@ -139,16 +139,24 @@ Determinism of the run is not predictability of the operation. No distribution i
 
 ## Quickstart
 
-Planned. The commands below are the committed interface, and each is kept honest as it lands.
+Both paths run locally with no cloud account and no API key.
 
 ```bash
-just demo    # zero-container: twin, in-process broker, dashboard, agent
+git clone https://github.com/ragonxdragon/twinflow && cd twinflow
+uv sync --frozen --all-packages
+uv run python scripts/demo/ten_minute_demo.py   # or: just demo
+```
 
-# full stack, OT and IT segments bridged at one crossing point
+The demo runs the station model at the profile's seed, publishes Sparkplug B births onto the unified namespace, records the append-only log, serves it through the REST API, renders the dashboard over it, and writes one audited command back. Each of its eleven beats asserts on something it observed, never on a sleep. Gate `VAL-GATE-QS-001` times those three commands from a clean export of the commit and holds them to under 300 seconds; `just quickstart` runs it.
+
+The full stack splits the OT and IT segments across two Docker networks, with the broker as the one crossing point:
+
+```bash
+sh deploy/garage/make-certs.sh
 docker compose -f deploy/garage/docker-compose.yaml up
 ```
 
-Gate `VAL-GATE-QS-001` holds the first path to under 300 seconds from a clean container on the CI reference runner, ending on a live dashboard serving non-empty state. Both paths run locally with no cloud account, and the default agent path uses a local model with constrained decoding, so the demo runs with no API key.
+The device services open a Sparkplug session over mTLS and hold it, the historian records every frame and writes the run when it stops, and `python -m twinflow.agent tools` lists the agent's tools from any checkout.
 
 ## Limitations
 

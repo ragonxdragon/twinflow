@@ -50,6 +50,17 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", nargs="?", help="the phase to exit. Default: the open phase.")
     parser.add_argument("--list", action="store_true", help="print the gate set and run none of it")
+    parser.add_argument(
+        "--except",
+        dest="excluded",
+        action="append",
+        default=[],
+        metavar="GATE",
+        help=(
+            "leave one gate out of the run. Only the release ritual measurement passes it, "
+            "for VAL-GATE-RELBUD-001: a budget gate cannot be a step of the ritual it times"
+        ),
+    )
     args = parser.parse_args(argv)
 
     roadmap = Roadmap.load(REPO_ROOT)
@@ -61,7 +72,7 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"BLOCKED: {phase} is not a phase in roadmap.yaml\n")
         return 2
 
-    gate_ids = roadmap.exit_gates(phase)
+    gate_ids = [gate for gate in roadmap.exit_gates(phase) if gate not in args.excluded]
     print(f"[phase-exit] {phase}: {len(gate_ids)} gates in force\n")
 
     unarmed: list[str] = []

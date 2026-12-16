@@ -63,9 +63,28 @@ test-e2e:
 #   just demo      one pass
 #   just demo 5    five, which is what produces the run-to-run deviation
 #                  section 7.5 asks to be published beside the measurement
+# VAL-GATE-QS-001: the published quickstart from a clean export of HEAD, under
+# 300 seconds, ending on the dashboard serving the recorded run.
+quickstart runs="1":
+    uv run python scripts/demo/quickstart.py --runs {{runs}}
+
 demo runs="1":
     uv run python scripts/demo/ten_minute_demo.py --runs {{runs}}
     uv run pytest tests/test_demo.py -q
+
+# Record one shift and open it in the dashboard at http://127.0.0.1:8080.
+dashboard port="8080":
+    uv run python scripts/demo/serve_dashboard.py --port {{port}}
+
+# Record one shift and write it as a static site that plays in a browser, with
+# no API behind it. The docs workflow publishes this beside the documentation.
+demo-site out="site/demo":
+    uv run python scripts/demo/build_replay.py --out {{ out }}
+
+# Retake the README's dashboard images. Needs `just a11y` to have installed the
+# browser tier once.
+screenshots:
+    node scripts/demo/screenshots.mjs
 
 # VAL-GATE-A11Y-001, the axe-core clause. The other three clauses are asserted
 # by the pytest tier against the rendered markup; this one needs computed style,
@@ -78,6 +97,7 @@ demo runs="1":
 # them.
 a11y:
     cd packages/twinflow-dashboard/tests/browser && npm ci --no-audit --no-fund
+    node --test packages/twinflow-dashboard/tests/browser/view.test.mjs
     node packages/twinflow-dashboard/tests/browser/axe-gate.mjs
 
 # Write one run of SCN-F1 to a file, which is what the cross-platform legs
@@ -147,8 +167,10 @@ lint:
     # The two checks the hosted lint workflow also runs. Both ship a binary on
     # PyPI, so uvx reaches them with no package manager, and a workflow that
     # does not parse fails here rather than on push.
-    uvx --from shellcheck-py shellcheck $(sh scripts/checks/shell-files.sh)
-    uvx --with shellcheck-py --from actionlint-py actionlint
+    # shellcheck-py is pinned: 0.12.0 reads `severity=` in .shellcheckrc as an
+    # unknown directive (SC1107) and fails every script.
+    uvx --from shellcheck-py==0.11.0.1 shellcheck $(sh scripts/checks/shell-files.sh)
+    uvx --with shellcheck-py==0.11.0.1 --from actionlint-py actionlint
     just actions-audit
 
 # The roadmap, as data. Without a subcommand it validates, proves coverage, and

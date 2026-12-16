@@ -7,6 +7,9 @@ name: Docs
 # discovered by whoever deployed next, which is the wrong person and the wrong
 # moment.
 #
+# The recorded shift is built here too and served at /demo/, from the code of the
+# commit being published. A change to a package therefore republishes the site.
+#
 # --strict is not optional. Without it mkdocs prints a warning for a link that
 # resolves nowhere and exits zero, so a documentation site whose navigation is
 # broken publishes green.
@@ -18,6 +21,9 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "README.md"
+      - "packages/**"
+      - "scripts/demo/**"
+      - "uv.lock"
       - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
@@ -25,6 +31,9 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "README.md"
+      - "packages/**"
+      - "scripts/demo/**"
+      - "uv.lock"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -65,9 +74,15 @@ jobs:
       - name: Build
         run: just docs-build
 
+      # After the docs, because mkdocs empties `site/` before it writes.
+      - name: Record the replay
+        run: |
+          uv sync --frozen --all-packages
+          just demo-site
+
       - name: Upload the site
         if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
@@ -86,4 +101,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0

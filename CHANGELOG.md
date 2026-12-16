@@ -18,6 +18,42 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the recorded shift as a page that needs no install
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+- keep hidden directories out of the test index
+
+### Security
+
+## [0.2.0] - 2026-12-16
+
+The walking skeleton: one receiving and putaway station end to end. Two
+devices open a Sparkplug B session over mTLS onto the unified namespace, the
+historian records every frame into the append-only log and writes the run to
+disk, the REST API serves it, the dashboard renders it and writes one audited
+command back, and the agent calls its first tool under an autonomy tier. The
+scripted demo walks all of it in eleven beats, and the quickstart gate times it
+from a clean export of the commit.
+
+The tag also carries the first flow metrics and the twin's reconcile loop, which
+open phase P2.
+
+Take one brick: every `twinflow-*` package installs alone, and each one's
+`tests/test_brick_isolated.py` proves it.
+
+### Added
+
+- play a recorded run through every panel
+- compute flow metrics and reconcile the twin against reality
+- arm the quickstart and release budget gates
+- start the historian and give the agent a command line
 - start the device services on the session they can honestly hold
 - measure the twelve payload assertions the codec puts in reach
 - encode a Sparkplug payload onto the wire, from the specification
@@ -65,12 +101,9 @@ here freely: the hook only ever adds.
 - hold the log hash and count duplicates in one pass
 - resolve the interpreter once, from the virtualenv
 
-### Deprecated
-
-### Removed
-
 ### Fixed
 
+- let the dashboard's origin read the surface from a browser
 - install the kernel mqtt extra in the dev environment
 - claim the replay demo metrics on the work package that measures them
 - satisfy the remaining eight edge-node assertions

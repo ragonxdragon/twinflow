@@ -58,6 +58,11 @@ DEFAULT_BIND = "127.0.0.1"
 DEFAULT_PORT = 8000
 
 
+def _origins(text: str) -> tuple[str, ...]:
+    """A comma-separated origin list, with the blanks a trailing comma leaves dropped."""
+    return tuple(part.strip() for part in text.split(",") if part.strip())
+
+
 def _recorded_runs(root: str) -> Mapping[str, Historian]:
     """The runs on disk under `root`, as historians.
 
@@ -111,6 +116,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("TWINFLOW_HISTORIAN_ROOT", DEFAULT_HISTORIAN_ROOT),
         help="the directory recorded runs are read from",
     )
+    parser.add_argument(
+        "--browser-origins",
+        type=_origins,
+        default=_origins(os.environ.get("TWINFLOW_BROWSER_ORIGINS", "")),
+        help="comma-separated origins whose pages may read this surface, such as the dashboard's",
+    )
     return parser
 
 
@@ -118,7 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     runs = _recorded_runs(args.historian_root)
-    app = create_api(runs=runs, clock=_clock_for(runs, args.tick_hz))
+    app = create_api(
+        runs=runs,
+        clock=_clock_for(runs, args.tick_hz),
+        browser_origins=args.browser_origins,
+    )
 
     import uvicorn
 

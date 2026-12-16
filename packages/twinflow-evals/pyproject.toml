@@ -1,0 +1,52 @@
+[project]
+name = "twinflow-evals"
+description = "The agent eval harness: simulation-derived ground truth, scoring, and the four eval metrics."
+requires-python = ">=3.12"
+# docs/design/ai-layer.md section 2 lists duckdb as this distribution's heavy
+# dependency. It arrives with incident memory, which is what reads it; the eval
+# suite v1 needs none.
+#
+# twinflow-twin computes the ground truth by running the simulation, which is
+# the whole claim of E27: a case's truth is a query of sim state, never a model
+# output. twinflow-accuracy owns the abstention policy and the record shape it
+# calibrates on (D-09), so this package produces records and imports both.
+#
+# No model SDK and no agent. The answerer is a protocol declared here, and the
+# agent satisfies it structurally, so the harness installs and refuses to run
+# without one rather than dragging a model provider in.
+dependencies = [
+    "pydantic>=2.9",
+    "pyyaml>=6.0",
+    "jsonschema>=4.23",
+    "twinflow-accuracy",
+    "twinflow-twin",
+]
+
+# Read from the module, so __version__ and the distribution metadata are one
+# value and cannot disagree.
+dynamic = ["version"]
+
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[project.scripts]
+twinflow-evals = "twinflow.evals.cli:main"
+
+[build-system]
+# 1.27 is where hatchling accepts the PEP 639 license fields above.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/twinflow/evals/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinflow"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
+
+[tool.uv.sources]
+twinflow-accuracy = { workspace = true }
+twinflow-twin = { workspace = true }

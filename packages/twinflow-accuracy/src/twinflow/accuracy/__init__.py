@@ -10,10 +10,28 @@ ledger in ledger.py, the executor and the query in verify.py.
     numerals.py    sentence segmentation and numeral extraction
     grounding.py   the grounding checker (E26f) and its policy
     verify.py      the execution verification loop (E26c) and the retry rate
+    abstention.py  calibrated abstention (E26g): the Wilson-bounded threshold
 """
 
 from __future__ import annotations
 
+from twinflow.accuracy.abstention import (
+    COMBINATION_VERSION,
+    DEFAULT_MIN_SUPPORT,
+    DEFAULT_TARGET_CONDITIONAL_ACCURACY,
+    WILSON_Z_95,
+    AbstentionDecision,
+    AbstentionPolicy,
+    ConfidenceSignals,
+    EvalResultRecord,
+    RiskCoverageCurve,
+    RiskCoveragePoint,
+    answered_at,
+    combined_confidence,
+    min_support_for,
+    sweep,
+    wilson_lower_bound,
+)
 from twinflow.accuracy.grounding import (
     ALLOWANCE_FLAGS,
     CheckedNumeral,
@@ -76,10 +94,17 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ALLOWANCE_FLAGS",
+    "AbstentionDecision",
+    "AbstentionPolicy",
     "Attempt",
+    "COMBINATION_VERSION",
     "CalendarWindow",
     "CheckedNumeral",
+    "ConfidenceSignals",
+    "DEFAULT_MIN_SUPPORT",
     "DEFAULT_REPAIR_RETRIES",
+    "DEFAULT_TARGET_CONDITIONAL_ACCURACY",
+    "EvalResultRecord",
     "ExecutorLike",
     "Extraction",
     "FailureClass",
@@ -110,6 +135,8 @@ __all__ = [
     "ResultLike",
     "ResultPlausibilityBand",
     "RetryResolution",
+    "RiskCoverageCurve",
+    "RiskCoveragePoint",
     "Sentence",
     "SimTickWindow",
     "Skipped",
@@ -117,11 +144,17 @@ __all__ = [
     "Unit",
     "VerificationOutcome",
     "VerificationStatus",
+    "WILSON_Z_95",
     "WindowedLedger",
     "__version__",
+    "answered_at",
+    "combined_confidence",
     "extract",
     "grounding_pass_rate",
     "lookup_unit",
+    "min_support_for",
     "retry_resolution_rate",
     "segment",
+    "sweep",
+    "wilson_lower_bound",
 ]

@@ -14,6 +14,7 @@ TOOL = Path(__file__).resolve().parents[1] / "tools" / "measure_replay.py"
 @pytest.fixture(scope="module")
 def measure():
     spec = importlib.util.spec_from_file_location("measure_replay", TOOL)
+    assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

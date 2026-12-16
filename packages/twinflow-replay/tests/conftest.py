@@ -14,14 +14,16 @@ from types import SimpleNamespace
 import pytest
 
 from twinflow.replay import ReplayConfig
-from twinflow.schemas import Envelope
+from twinflow.schemas import Envelope, ProducerId
 
 TICK_HZ = 1_000_000
 RUN_ID = "fixture-run"
 EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def envelope(seconds: int, seq: int, kind: str, subject: str, producer: str = "sim") -> Envelope:
+def envelope(
+    seconds: int, seq: int, kind: str, subject: str, producer: ProducerId = "sim"
+) -> Envelope:
     return Envelope(
         specversion="1.0",
         id=f"{RUN_ID}-{producer}-{seq}",

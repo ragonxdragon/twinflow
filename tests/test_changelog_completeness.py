@@ -51,13 +51,31 @@ def recorded_types() -> dict[str, str]:
     return {m.group("type"): m.group("section") for m in _MAPPED.finditer(SYNC.read_text("utf-8"))}
 
 
+#: A release heading, `## [0.2.0] - 2026-12-16`.
+_RELEASE = re.compile(r"^\[(?P<version>[0-9][^\]]*)\]")
+
+
 def unreleased_entries() -> dict[str, str]:
-    """Every bullet under [Unreleased], mapped to the section holding it."""
+    """Every bullet not yet in a tagged release, mapped to the section holding it.
+
+    That is [Unreleased] plus any release section cut ahead of its tag. Between
+    the changelog cut and the release workflow pushing `vX.Y.Z`, the entries
+    sit under the new version heading while the last tag is still the old one.
+    """
     text = CHANGELOG.read_text(encoding="utf-8")
-    body = text.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
-    entries, section = {}, None
-    for line in body.splitlines():
-        if line.startswith("### "):
+    tags = set(_git("tag", "--list", "v*").split())
+    entries, section, open_block = {}, None, False
+    for line in text.splitlines():
+        if line.startswith("## ["):
+            heading = line[3:]
+            release = _RELEASE.match(heading)
+            open_block = heading.startswith("[Unreleased]") or (
+                release is not None and f"v{release.group('version')}" not in tags
+            )
+            section = None
+        elif not open_block:
+            continue
+        elif line.startswith("### "):
             section = line[4:].strip()
         elif line.startswith("- ") and section:
             entries[line[2:].strip()] = section

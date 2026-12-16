@@ -63,6 +63,11 @@ test-e2e:
 #   just demo      one pass
 #   just demo 5    five, which is what produces the run-to-run deviation
 #                  section 7.5 asks to be published beside the measurement
+# VAL-GATE-QS-001: the published quickstart from a clean export of HEAD, under
+# 300 seconds, ending on the dashboard serving the recorded run.
+quickstart runs="1":
+    uv run python scripts/demo/quickstart.py --runs {{runs}}
+
 demo runs="1":
     uv run python scripts/demo/ten_minute_demo.py --runs {{runs}}
     uv run pytest tests/test_demo.py -q

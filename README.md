@@ -139,16 +139,24 @@ Determinism of the run is not predictability of the operation. No distribution i
 
 ## Quickstart
 
-Planned. The commands below are the committed interface, and each is kept honest as it lands.
+Both paths run locally with no cloud account and no API key.
 
 ```bash
-just demo    # zero-container: twin, in-process broker, dashboard, agent
+git clone https://github.com/ragonxdragon/twinflow && cd twinflow
+uv sync --frozen --all-packages
+uv run python scripts/demo/ten_minute_demo.py   # or: just demo
+```
 
-# full stack, OT and IT segments bridged at one crossing point
+The demo runs the station model at the profile's seed, publishes Sparkplug B births onto the unified namespace, records the append-only log, serves it through the REST API, renders the dashboard over it, and writes one audited command back. Each of its eleven beats asserts on something it observed, never on a sleep. Gate `VAL-GATE-QS-001` times those three commands from a clean export of the commit and holds them to under 300 seconds; `just quickstart` runs it.
+
+The full stack splits the OT and IT segments across two Docker networks, with the broker as the one crossing point:
+
+```bash
+sh deploy/garage/make-certs.sh
 docker compose -f deploy/garage/docker-compose.yaml up
 ```
 
-Gate `VAL-GATE-QS-001` holds the first path to under 300 seconds from a clean container on the CI reference runner, ending on a live dashboard serving non-empty state. Both paths run locally with no cloud account, and the default agent path uses a local model with constrained decoding, so the demo runs with no API key.
+The device services open a Sparkplug session over mTLS and hold it, the historian records every frame and writes the run when it stops, and `python -m twinflow.agent tools` lists the agent's tools from any checkout.
 
 ## Limitations
 
@@ -170,23 +178,26 @@ The plan, the decisions behind it, and the requirements for the next feature are
 
 Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes through this repository, sized to fifteen minutes, one hour, and a full contributor onboarding, and each step names what it is evidence of.
 
-| Document                                             | Contents                                                                                        |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [docs/reading-guide.md](docs/reading-guide.md)       | Where to start, what is built today, and the commands that check each claim on this page        |
-| [docs/glossary.md](docs/glossary.md)                 | Every domain term, marked as defined here or owned by a named external standard                 |
-| [ARCHITECTURE.md](ARCHITECTURE.md)                   | Layer map, ISA-95 and Purdue assignments, real-world counterparts, and decisions with rationale |
-| [ENGINEERING.md](ENGINEERING.md)                     | The rules the work is done under, what each costs, and where the build enforces it              |
-| [ROADMAP.md](ROADMAP.md)                             | Living backlog: every milestone with its phase, dependencies, and validation gates              |
-| [docs/design/](docs/design/)                         | The section specifications the roadmap is built from, plus the doctrine rulings                 |
-| [docs/adr/](docs/adr/)                               | Numbered decision records, and the cross-index to the technology and doctrine registers         |
-| [CONTRIBUTING.md](CONTRIBUTING.md)                   | Development setup, test tiers, and commit and review conventions                                |
-| [docs/code-review.md](docs/code-review.md)           | What a reviewer checks, what blocks a merge, and which external criteria this repository misses |
-| [docs/testing-strategy.md](docs/testing-strategy.md) | The six kinds of test, how to pick one, and what is not measured yet                            |
-| [docs/performance.md](docs/performance.md)           | What a speed claim owes, the fix ladder, and which optimizations determinism forbids            |
-| [docs/testing-policy.md](docs/testing-policy.md)     | The rule that a fix ships with the test that catches it, and the gate behind it                 |
-| [LICENSING.md](LICENSING.md)                         | The Apache-2.0 obligations, the commercial option, and the dependency license policy            |
-| [SECURITY.md](SECURITY.md)                           | Private disclosure channel, supported versions, and the MCP and REST threat model               |
-| [CHANGELOG.md](CHANGELOG.md)                         | Release notes and the compatibility table for recorded runs and configs                         |
+| Document                                                   | Contents                                                                                        |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [docs/reading-guide.md](docs/reading-guide.md)             | Where to start, what is built today, and the commands that check each claim on this page        |
+| [docs/glossary.md](docs/glossary.md)                       | Every domain term, marked as defined here or owned by a named external standard                 |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                         | Layer map, ISA-95 and Purdue assignments, real-world counterparts, and decisions with rationale |
+| [ENGINEERING.md](ENGINEERING.md)                           | The rules the work is done under, what each costs, and where the build enforces it              |
+| [ROADMAP.md](ROADMAP.md)                                   | Living backlog: every milestone with its phase, dependencies, and validation gates              |
+| [docs/design/](docs/design/)                               | The section specifications the roadmap is built from, plus the doctrine rulings                 |
+| [docs/adr/](docs/adr/)                                     | Numbered decision records, and the cross-index to the technology and doctrine registers         |
+| [CONTRIBUTING.md](CONTRIBUTING.md)                         | Development setup, test tiers, and commit and review conventions                                |
+| [docs/code-review.md](docs/code-review.md)                 | What a reviewer checks, what blocks a merge, and which external criteria this repository misses |
+| [docs/testing-strategy.md](docs/testing-strategy.md)       | The six kinds of test, how to pick one, and what is not measured yet                            |
+| [docs/performance.md](docs/performance.md)                 | What a speed claim owes, the fix ladder, and which optimizations determinism forbids            |
+| [docs/testing-policy.md](docs/testing-policy.md)           | The rule that a fix ships with the test that catches it, and the gate behind it                 |
+| [LICENSING.md](LICENSING.md)                               | The Apache-2.0 obligations, the commercial option, and the dependency license policy            |
+| [SECURITY.md](SECURITY.md)                                 | Private disclosure channel, supported versions, and the MCP and REST threat model               |
+| [docs/design/threat-model.md](docs/design/threat-model.md) | STRIDE per trust boundary: each control, the test behind it, and the gaps still open            |
+| [CHANGELOG.md](CHANGELOG.md)                               | Release notes and the compatibility table for recorded runs and configs                         |
+| [docs/compatibility.md](docs/compatibility.md)             | What a release promises below 1.0.0, what it does not, and the check behind each promise        |
+| [docs/migration.md](docs/migration.md)                     | How a recorded run, a facility config, and an event schema move to a newer release              |
 
 ADOPTION.md lands with milestone A5 and CONFIGURING.md with A2.
 

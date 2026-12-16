@@ -798,7 +798,7 @@ work_packages:
       - VAL-GATE-RELBUD-001
     brick: null
     release: v0.2.0
-    status: planned
+    status: done
   - id: WP-P1-13
     title: "Check the contributor agreement in CI"
     phase: P1
@@ -907,7 +907,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.2.0
-    status: planned
+    status: done
   - id: WP-P2-01
     title: "Build the statistical core and validate it against the published references"
     phase: P2
@@ -949,7 +949,7 @@ work_packages:
     gates: []
     brick: twinflow-twin
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-03
     title: "Sync the twin against reality through the bi-directional connector"
     phase: P2
@@ -962,7 +962,7 @@ work_packages:
     gates: []
     brick: twinflow-twin
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-04
     title: "Add get_findings, run_whatif, run_capability_report, and explain_finding"
     phase: P2
@@ -1056,7 +1056,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-11
     title: "Write SECURITY.md and the MCP and REST threat model"
     phase: P2
@@ -1070,7 +1070,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-12
     title: "Publish the hosted browser replay demo"
     phase: P2
@@ -1114,7 +1114,8 @@ work_packages:
     covers:
       - { id: "E2", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-agent/src/twinflow/agent/mcp.py"
     gates: []
     brick: twinflow-agent
     release: v0.4.0
@@ -1126,7 +1127,9 @@ work_packages:
     covers:
       - { id: "E43", partial: true, note: "E43c the red-team suite" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-agent/src/twinflow/agent/redteam.py"
+      - "docs/eval/redteam_report.md"
     gates:
       - VAL-GATE-INJ-001
     brick: twinflow-agent
@@ -1139,7 +1142,10 @@ work_packages:
     covers:
       - { id: "2b", partial: true, note: "the industrial and environmental categories" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-sensors/src/twinflow/sensors/catalog.py"
+      - "catalog/sensors/industrial_equipment.yaml"
+      - "catalog/sensors/environmental_facility.yaml"
     gates: []
     brick: twinflow-sensors
     release: v0.4.0
@@ -1152,7 +1158,9 @@ work_packages:
       - { id: "2", partial: false }
       - { id: "ARCH-2", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-sensors/src/twinflow/sensors/faults.py"
+      - "packages/twinflow-sensors/src/twinflow/sensors/host.py"
     gates:
       - VAL-GATE-SPARK-002
     brick: twinflow-sensors
@@ -1166,7 +1174,11 @@ work_packages:
       - { id: "3", partial: false }
       - { id: "ARCH-4", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-fleet/src/twinflow/fleet/registry.py"
+      - "packages/twinflow-fleet/src/twinflow/fleet/health.py"
+      - "packages/twinflow-fleet/src/twinflow/fleet/pdm.py"
+      - "packages/twinflow-lss/src/twinflow/lss/nonlinear.py"
     gates:
       - VAL-GATE-PDM-001
       - VAL-GATE-NIST-004
@@ -1180,7 +1192,9 @@ work_packages:
     covers:
       - { id: "6b", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-twin/src/twinflow/twin/erp_stub.py"
+      - "packages/twinflow-twin/src/twinflow/twin/cmms.py"
     gates: []
     brick: twinflow-twin
     release: v0.4.0
@@ -1192,7 +1206,9 @@ work_packages:
     covers:
       - { id: "E46", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-sensors/src/twinflow/sensors/rf.py"
+      - "packages/twinflow-sensors/src/twinflow/sensors/read_zone.py"
     gates:
       - VAL-GATE-RF-001
       - VAL-GATE-RF-002
@@ -1206,7 +1222,8 @@ work_packages:
     covers:
       - { id: "E43", partial: true, note: "E43a the model registry" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-fleet/src/twinflow/fleet/model_registry.py"
     gates: []
     brick: twinflow-fleet
     release: v0.4.0
@@ -1218,7 +1235,8 @@ work_packages:
     covers:
       - { id: "E35", partial: true, note: "E35a the EPCIS vocabulary" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-storage/src/twinflow/storage/epcis.py"
     gates:
       - VAL-GATE-EPCIS-001
     brick: twinflow-storage
@@ -1231,7 +1249,8 @@ work_packages:
     covers:
       - { id: "E10", partial: true, note: "E10a the passport vocabulary" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-storage/src/twinflow/storage/passport.py"
     gates: []
     brick: twinflow-storage
     release: v0.4.0
@@ -1244,7 +1263,9 @@ work_packages:
       - { id: "E4", partial: false, note: "E4b counterfactual replay and time-travel debugging" }
       - { id: "ARCH-3", partial: true, note: "the growth-tier table" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-storage/src/twinflow/storage/counterfactual.py"
+      - "packages/twinflow-storage/src/twinflow/storage/time_travel.py"
     gates: []
     brick: twinflow-storage
     release: v0.4.0
@@ -1256,7 +1277,8 @@ work_packages:
     covers:
       - { id: "E26", partial: true, note: "E26e self-consistency" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-agent/src/twinflow/agent/self_consistency.py"
     gates: []
     brick: twinflow-agent
     release: v0.4.0
@@ -1268,7 +1290,8 @@ work_packages:
     covers:
       - { id: "E26", partial: false, note: "E26g calibrated abstention" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-agent/src/twinflow/agent/abstention.py"
     gates: []
     brick: twinflow-agent
     release: v0.4.0
@@ -1280,7 +1303,9 @@ work_packages:
     covers:
       - { id: "RA-d", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-fleet/src/twinflow/fleet/alarms.py"
+      - "packages/twinflow-lss/src/twinflow/lss/multivariate.py"
     gates:
       - VAL-GATE-EHB-003
     brick: twinflow-fleet
@@ -1293,7 +1318,11 @@ work_packages:
     covers:
       - { id: "A4", partial: true, note: "the harness and the first curve" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "benchmarks/baseline.json"
+      - "benchmarks/repeatability.json"
+      - ".github/workflows/loadtest.yml"
+      - "docs/performance.md"
     gates:
       - VAL-GATE-PERF-001
     brick: null
@@ -1306,7 +1335,8 @@ work_packages:
     covers:
       - { id: "A3", partial: true, note: "the growth tier" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "deploy/growth/docker-compose.yaml"
     gates: []
     brick: null
     release: v0.4.0
@@ -1318,7 +1348,9 @@ work_packages:
     covers:
       - { id: "A2", partial: true, note: "CONFIGURING.md" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "docs/CONFIGURING.md"
+      - "packages/twinflow-config/src/twinflow/config/_impl/doctor.py"
     gates:
       - VAL-GATE-CONFTUT-001
     brick: twinflow-config
@@ -1331,7 +1363,9 @@ work_packages:
     covers:
       - { id: "A6", partial: true, note: "webhooks and the EPCIS export" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-api/src/twinflow/api/webhooks.py"
+      - "packages/twinflow-api/src/twinflow/api/epcis_export.py"
     gates:
       - VAL-GATE-WEBHOOK-001
     brick: twinflow-api
@@ -1344,7 +1378,8 @@ work_packages:
     covers:
       - { id: "7", partial: true, note: "two more tools" }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "packages/twinflow-agent/src/twinflow/agent/tools.py"
     gates: []
     brick: twinflow-agent
     release: v0.4.0
@@ -1356,7 +1391,9 @@ work_packages:
     covers:
       - { id: "CON-11", partial: false }
     depends_on: []
-    deliverables: []
+    deliverables:
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
     gates:
       - VAL-GATE-DOCSITE-001
     brick: null

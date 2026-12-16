@@ -1,0 +1,11 @@
+{
+  "ceiling_s": 185.0,
+  "measured_sum_s": 148.0,
+  "steps": {
+    "check": 83.0,
+    "e2e": 1.0,
+    "phase-exit": 48.0,
+    "property": 16.0,
+    "readme-metric": 0.0
+  }
+}

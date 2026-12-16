@@ -199,6 +199,7 @@ jobs:
       #     as the measurement this tag is held to and published with it.
       - name: Step 5b, release ritual budget
         run: |
+          cat "$RUNNER_TEMP/ritual.txt"
           uv run python tools/measure_release_ritual.py \
             --from-timings "$RUNNER_TEMP/ritual.txt" \
             --out "artifacts/measured/release-ritual-v$VERSION.json"

@@ -39,6 +39,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- read the local model timeout from TWINFLOW_OLLAMA_TIMEOUT_S
 - return the counts, rule, and cases a findings answer needs
 - tell the planner which run a question is about
 - expect only the dependencies this platform installs

@@ -150,12 +150,13 @@ just eval --answerer twinflow.evals.agent_answerer:factory \
 
 The factory takes no arguments, so it reads its model from the environment:
 
-| Variable                   | Default                  | What it sets                                |
-| -------------------------- | ------------------------ | ------------------------------------------- |
-| `TWINFLOW_EVAL_MODEL`      | `local`                  | `local` (Ollama) or `hosted`                |
-| `TWINFLOW_EVAL_MODEL_NAME` | `llama3.1` for local     | The model name                              |
-| `TWINFLOW_OLLAMA_URL`      | `http://localhost:11434` | Where Ollama listens                        |
-| `TWINFLOW_EVAL_ROOT`       | `.`                      | The repository root the runs are built from |
+| Variable                    | Default                  | What it sets                                |
+| --------------------------- | ------------------------ | ------------------------------------------- |
+| `TWINFLOW_EVAL_MODEL`       | `local`                  | `local` (Ollama) or `hosted`                |
+| `TWINFLOW_EVAL_MODEL_NAME`  | `llama3.1` for local     | The model name                              |
+| `TWINFLOW_OLLAMA_URL`       | `http://localhost:11434` | Where Ollama listens                        |
+| `TWINFLOW_OLLAMA_TIMEOUT_S` | `600`                    | Seconds one local model call may take       |
+| `TWINFLOW_EVAL_ROOT`        | `.`                      | The repository root the runs are built from |
 
 Replay a recording with no model, at no cost, with the same selection it was
 recorded with:

@@ -36,6 +36,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- tell the planner which run a question is about
 - expect only the dependencies this platform installs
 
 ### Security

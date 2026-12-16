@@ -29,6 +29,7 @@ from twinflow.agent import (
     CostClass,
     PriceBook,
     QuestionAnswerer,
+    RunContext,
     SideEffect,
     SingleSample,
     TimeWindow,
@@ -545,3 +546,56 @@ def test_ask_exit_statuses_are_distinct_and_abstentions_go_to_stdout():
     statuses = {0, EXIT_INVALID, EXIT_REFUSED, EXIT_MODEL_UNAVAILABLE, EXIT_ABSTAINED}
     assert len(statuses) == 5
     assert {0, EXIT_ABSTAINED} == main_module._STDOUT_STATUSES
+
+
+# --------------------------------------------------------------------------
+# What the planner is told about the run
+# --------------------------------------------------------------------------
+
+RUN = RunContext(
+    window=TimeWindow(start_sim_ticks=0, end_sim_ticks=28_800_000_000),
+    tick_hz=1_000_000,
+    finding_kinds=("SPC_RULE_VIOLATION",),
+    subsystems=("lss",),
+)
+
+
+def test_the_plan_prompt_states_the_run_the_question_is_about(registry):
+    """A model that is not told the window guesses one, and a guessed window
+    returns an empty page that reads as a clean run."""
+    adapter = ScriptedAdapter([plan(findings_step()), draft("The run raised 4 findings.")])
+    AnswerPipeline(registry=registry, adapter=adapter, run=RUN)(QUESTION)
+
+    prompt = adapter.prompts[0]
+    assert "start_sim_ticks 0 to end_sim_ticks 28800000000" in prompt
+    assert "1000000 ticks per second" in prompt
+    assert "SPC_RULE_VIOLATION" in prompt
+    assert "lss" in prompt
+
+
+def test_a_repair_prompt_states_the_run_too(registry):
+    missing = {"tool": "explain_finding", "args": {"finding_id": "f" * 16}}
+    adapter = ScriptedAdapter(
+        [plan(missing), {"step": findings_step()}, draft("The run raised 4 findings.")]
+    )
+    answer = AnswerPipeline(registry=registry, adapter=adapter, run=RUN)(QUESTION)
+
+    assert answer.status == "answered"
+    assert "end_sim_ticks 28800000000" in adapter.prompts[1]
+
+
+def test_without_a_run_the_prompt_claims_nothing_about_one(registry):
+    adapter = ScriptedAdapter([plan(findings_step()), draft("The run raised 4 findings.")])
+    AnswerPipeline(registry=registry, adapter=adapter)(QUESTION)
+
+    assert "ticks per second" not in adapter.prompts[0]
+
+
+def test_a_plan_has_to_state_its_steps(registry):
+    """An optional `steps` let a constrained decoder skip the plan and go
+    straight to what is missing, so a small model declined every question."""
+    model = plan_model(registry)
+
+    assert "steps" in model.model_json_schema()["required"]
+    with pytest.raises(ValidationError):
+        model.model_validate({"data_needed": ["anything"]})

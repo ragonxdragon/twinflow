@@ -122,6 +122,7 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | Symbol                   | Kind     | What it is                                                                     |
 | ------------------------ | -------- | ------------------------------------------------------------------------------ |
 | `AnswerPipeline`         | class    | Plan, execute with repair, compose, check, ground, and ship or abstain         |
+| `RunContext`             | model    | The run window, tick rate, and filter values the planner is told about         |
 | `QuestionAnswerer`       | protocol | Question in, `Answer` out; what an eval harness or a chat surface calls        |
 | `Answer`                 | model    | The pipeline's output, answered or abstained, with its trace and its cost      |
 | `AbstainReason`          | enum     | The rule that stopped an answer from shipping                                  |

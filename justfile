@@ -76,6 +76,11 @@ demo runs="1":
 dashboard port="8080":
     uv run python scripts/demo/serve_dashboard.py --port {{port}}
 
+# Retake the README's dashboard images. Needs `just a11y` to have installed the
+# browser tier once.
+screenshots:
+    node scripts/demo/screenshots.mjs
+
 # VAL-GATE-A11Y-001, the axe-core clause. The other three clauses are asserted
 # by the pytest tier against the rendered markup; this one needs computed style,
 # layout boxes, and an accessibility tree, so it drives headless chromium and

@@ -27,20 +27,20 @@ Pick the route that matches the time you have.
 
 Phase P0 is the contract phase, it is done, and v0.1.0 tags it. It carries no
 product of its own, because its job is to fix the decisions a later phase cannot
-change without invalidating every run already recorded. Phase P1 is the one open
-phase, and the running parts arrive with it.
+change without invalidating every run already recorded. Phase P1 built the
+running parts, one station end to end. Phase P2 is the open one.
 
-| Question            | Answer today                                                                                                                                                                                                                           |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is tagged      | v0.1.0, the P0 contracts release. P1 is open and untagged                                                                                                                                                                              |
-| What installs       | Eleven workspace members, each alone: the ten `twinflow-*` packages and the `twinflow-roadmap` tool. Each one carries a `tests/test_brick_isolated.py` that proves it                                                                  |
-| What runs           | `SCN-F1`, a determinism scenario that writes an event log and matches its own hash across two runs, and `just demo`, the headless ten-minute demo over the shipped packages                                                            |
-| What exists         | The station model, an RFID portal and a temperature sensor, the Sparkplug B session, the event-sourced historian, the REST API, one agent tool, and the dashboard                                                                      |
-| What does not exist | The statistical engine, which is what phase P2 delivers                                                                                                                                                                                |
-| Gates               | Every gate in force at the P0 exit is implemented and runnable. Four of the gates in force at P1 are specified rather than implemented, so P1 has an unarmed set to close. [gates.md](gates.md) generates the counts from `gates.yaml` |
+| Question            | Answer today                                                                                                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is tagged      | v0.1.0 is the P0 contracts release. v0.2.0 is the tag P1 closes at, and the releases page shows whether it is cut                                                                                                      |
+| What installs       | Eleven workspace members, each alone: the ten `twinflow-*` packages and the `twinflow-roadmap` tool. Each one carries a `tests/test_brick_isolated.py` that proves it                                                  |
+| What runs           | `just dashboard`, which records a shift and plays it in the browser, `just demo`, the headless scripted demo over the shipped packages, and `SCN-F1`, a determinism scenario that matches its own hash across two runs |
+| What exists         | The station model and its first flow metrics, an RFID portal and a temperature sensor, the Sparkplug B session, the event-sourced historian, the REST API, one agent tool with its command line, and the dashboard     |
+| What does not exist | The statistical engine, which is what phase P2 delivers, and so any finding on the dashboard                                                                                                                           |
+| Gates               | Every gate in force at the P0 and P1 exits is implemented and runnable. [gates.md](gates.md) generates the counts from `gates.yaml`                                                                                    |
 
 A reader who wants a running warehouse will not find one: one station, two
-devices, and a dashboard tile are the P1 scope, not a facility. A reader who
+devices, and one dashboard page are the P1 scope, not a facility. A reader who
 wants to see how someone sets up a system so that its later numbers can be
 trusted is in the right place.
 
@@ -133,6 +133,7 @@ above, and each one runs from a clean clone.
 ```bash
 uv sync                  # install the workspace
 just check               # lint, typecheck, and the fast test tier
+just dashboard           # record one shift and play it at 127.0.0.1:8080
 just determinism         # the two-run hash match, plus the RNG known-answer corpus
 just roadmap             # validate the plan, prove coverage, lint the dependency graph
 just lint                # every gate that needs no container

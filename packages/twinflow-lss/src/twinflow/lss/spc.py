@@ -33,6 +33,7 @@ from scipy import integrate
 from scipy.special import ndtr
 
 from twinflow.lss._exact import as_fraction
+from twinflow.lss._series import flat, nested
 from twinflow.lss.core import summarize
 from twinflow.lss.errors import InsufficientDataError, LssError, UnsupportedChartError
 from twinflow.lss.findings import EvidenceWindow, FindingSeverity
@@ -417,7 +418,7 @@ def evaluate_rules(
     sigma_units: Sequence[float],
     values: Sequence[float],
     rule_ids: Sequence[str],
-) -> list[tuple[str, int, int, str]]:
+) -> list[Firing]:
     """Run the named rules over a zone-encoded series.
 
     ``sigma_units`` is each point's signed distance from the center line in
@@ -714,7 +715,7 @@ class ControlChart:
         """Phase I: estimate the center line and sigma from a baseline."""
         chart = self.spec.chart_type
         if chart in ("i_mr", "ewma"):
-            values = [float(v) for v in series]  # type: ignore[arg-type]
+            values = flat(series)
             self._require(len(values), individuals=True)
             center = _mean(values)
             moving = [abs(values[i] - values[i - 1]) for i in range(1, len(values))]
@@ -762,7 +763,7 @@ class ControlChart:
                 lcl=self.constants.B3(n) * s_bar,
             )
             return self._finish(center, sigma, "sbar_c4", series, sizes, dispersion)
-        counts = [as_fraction(v) for v in series]  # type: ignore[arg-type]
+        counts = [as_fraction(v) for v in flat(series)]
         self._require(len(counts), individuals=False)
         if chart == "c":
             rate = float(sum(counts) / len(counts))
@@ -823,7 +824,7 @@ class ControlChart:
         clamp_low: float | None = None
         clamp_high: float | None = None
         if chart == "i_mr":
-            stat = [float(v) for v in series]  # type: ignore[arg-type]
+            stat = flat(series)
             sigmas = [fit.sigma_hat] * len(stat)
             centers = [fit.center_line] * len(stat)
         elif chart == "ewma":
@@ -832,7 +833,7 @@ class ControlChart:
             stat = []
             sigmas = []
             current = fit.center_line
-            for t, value in enumerate((float(v) for v in series), start=1):  # type: ignore[union-attr]
+            for t, value in enumerate(flat(series), start=1):
                 current = lam * value + (1.0 - lam) * current
                 stat.append(current)
                 factor = lam / (2.0 - lam)
@@ -848,7 +849,7 @@ class ControlChart:
             sigmas = [fit.sigma_hat / math.sqrt(n)] * len(stat)
             centers = [fit.center_line] * len(stat)
         else:
-            counts = [float(v) for v in series]  # type: ignore[arg-type]
+            counts = flat(series)
             clamp_low = 0.0
             if chart == "c":
                 stat = counts
@@ -928,7 +929,7 @@ class ControlChart:
                     fit_id=fit.fit_id,
                     severity=self.spec.severity_for(rule_id),
                     evidence_window=window,
-                    direction=direction,  # type: ignore[arg-type]
+                    direction=direction,
                     points=tuple(
                         (
                             i,
@@ -964,7 +965,7 @@ class ControlChart:
 
     def _groups(self, series: Sequence[float] | Sequence[Sequence[float]]) -> list[list[float]]:
         n = self.spec.subgroup_size
-        groups = [[float(v) for v in group] for group in series]  # type: ignore[union-attr]
+        groups = nested(series)
         bad = [i for i, group in enumerate(groups) if len(group) != n]
         if bad:
             raise LssError(f"subgroups {bad[:5]} do not have the declared size {n}")

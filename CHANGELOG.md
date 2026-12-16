@@ -76,6 +76,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- narrow the types ty reports and align the markdown tables
 - install the kernel mqtt extra in the dev environment
 - claim the replay demo metrics on the work package that measures them
 - satisfy the remaining eight edge-node assertions

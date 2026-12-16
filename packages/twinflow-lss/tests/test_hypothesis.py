@@ -62,6 +62,8 @@ def test_the_handbook_two_sample_t_example_reproduces_every_printed_digit() -> N
     independent = HypothesisConfig(rho_threshold=1.0)
     result = compare(us, japan, independent, test="pooled_t")
     assert result.selection_rule == "R-CALLER-OVERRIDE"
+    assert result.statistic is not None and result.critical_value is not None
+    assert result.estimate is not None
     assert abs(result.statistic - -12.62059) <= 0.5e-5
     assert result.df == (326.0,)
     assert abs(result.critical_value - 1.9673) <= 0.5e-4

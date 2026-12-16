@@ -10,12 +10,12 @@ from twinflow.lss.findings import (
     sort_findings,
     violation_findings,
 )
-from twinflow.lss.spc import ChartSpec, ControlChart
+from twinflow.lss.spc import ChartSpec, ControlChart, Stream
 
 SUBJECT = SubjectRef(type="uns_path", value="twinflow/site-a/receiving/line-1/portal-3")
 
 
-def _violations(stream: str = "observed"):
+def _violations(stream: Stream = "observed"):
     spec = ChartSpec(chart_id="dock3", chart_type="i_mr", data_type="continuous", stream=stream)
     chart = ControlChart(spec)
     fit = chart.from_standard(10.0, 1.0)

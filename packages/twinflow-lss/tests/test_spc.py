@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from twinflow.lss.errors import InsufficientDataError, UnsupportedChartError
+from twinflow.lss.errors import InsufficientDataError, LssError, UnsupportedChartError
 from twinflow.lss.spc import (
     CONSTANTS,
     ChartSpec,
@@ -99,3 +99,12 @@ def test_the_fit_id_is_deterministic() -> None:
     policy = LimitPolicy(min_points_individuals=100)
     other = ControlChart(select_chart("continuous", 1, chart_id="other"), policy)
     assert other.fit(values).fit_id != chart.fit(values).fit_id
+
+
+def test_a_series_in_the_wrong_shape_is_named_as_such() -> None:
+    individuals = ControlChart(select_chart("continuous", 1))
+    with pytest.raises(LssError, match="found a nested sequence"):
+        individuals.fit([[1.0, 2.0]] * 100)
+    subgroups = ControlChart(select_chart("continuous", 5))
+    with pytest.raises(LssError, match="found a bare number"):
+        subgroups.fit([1.0] * 125)

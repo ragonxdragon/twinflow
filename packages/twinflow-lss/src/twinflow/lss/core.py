@@ -170,7 +170,7 @@ def _fit(
     n = len(response)
     p = len(coefficients)
     df = n - p
-    rss = sum(value * value for value in residuals)
+    rss = sum((value * value for value in residuals), Fraction(0))
     residual_sd = sqrt_fraction(rss / df) if df > 0 else 0.0
     if intercept:
         mean = sum(response) / n

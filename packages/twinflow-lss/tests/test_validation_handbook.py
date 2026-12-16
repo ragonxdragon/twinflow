@@ -40,10 +40,17 @@ UNIVARIATE = ["Lottery", "Lew", "Mavro", "Michelso", "NumAcc1", "NumAcc2", "NumA
 _NUMBER = r"([-+]?(?:\d[\d.]*|\.\d+)(?:[Ee][-+]?\d+)?)"
 
 
+def _search(pattern: str, text: str) -> re.Match[str]:
+    """The first match of ``pattern``; a reference file without it fails the test."""
+    match = re.search(pattern, text)
+    assert match is not None, pattern
+    return match
+
+
 def _strd(name: str) -> tuple[float, float, list[float]]:
     text = (STRD / f"{name}.dat").read_bytes().decode("ascii").replace("\r", "")
-    mean = float(re.search(r"Sample Mean\s+ybar:\s+" + _NUMBER, text).group(1))
-    sd = float(re.search(r"\(denom\. = n-1\)\s+s:\s+" + _NUMBER, text).group(1))
+    mean = float(_search(r"Sample Mean\s+ybar:\s+" + _NUMBER, text).group(1))
+    sd = float(_search(r"\(denom\. = n-1\)\s+s:\s+" + _NUMBER, text).group(1))
     body = text.split("\n")
     start = max(i for i, line in enumerate(body) if line.startswith("Data:"))
     values = [
@@ -61,8 +68,9 @@ def _half_unit(printed: str) -> float:
     return 0.5 * 10.0**-decimals
 
 
-def assert_printed(value: float, printed: str, *, units: float = 0.5) -> None:
-    """``value`` agrees with the printed text within ``units`` of its last place."""
+def assert_printed(value: float | None, printed: str, *, units: float = 0.5) -> None:
+    """``value`` exists and agrees with the printed text within ``units`` of its last place."""
+    assert value is not None, printed
     tolerance = _half_unit(printed) * (units / 0.5)
     assert abs(value - float(printed)) <= tolerance + 1e-15, (value, printed, tolerance)
 
@@ -195,6 +203,7 @@ def test_ehb_002_capability_index_example() -> None:
     assert_printed(indices.cpu, "0.6667")
     assert_printed(indices.cpl, "1.3333")
     # The page also states Cpk = Cp (1 - k) is the algebraic equivalent of the minimum.
+    assert indices.cp is not None and indices.k is not None
     assert indices.cpk == pytest.approx(indices.cp * (1.0 - indices.k), rel=1e-15)
 
 

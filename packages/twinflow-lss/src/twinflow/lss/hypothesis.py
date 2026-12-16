@@ -637,10 +637,10 @@ def compare(
         if size_a >= 2 and size_b >= 2:
             xa = [summarize(xa[k * size_a : (k + 1) * size_a]).mean for k in range(cfg.min_batches)]
             xb = [summarize(xb[k * size_b : (k + 1) * size_b]).mean for k in range(cfg.min_batches)]
-    if selected in ("pooled_t", "welch_t", "paired_t"):
-        return _t_test(xa, xb, selected, cfg, report, rule)  # type: ignore[arg-type]
-    if selected in ("mann_whitney", "wilcoxon_signed_rank"):
-        return _rank_test(xa, xb, selected, cfg, report, rule)  # type: ignore[arg-type]
+    if selected == "pooled_t" or selected == "welch_t" or selected == "paired_t":
+        return _t_test(xa, xb, selected, cfg, report, rule)
+    if selected == "mann_whitney" or selected == "wilcoxon_signed_rank":
+        return _rank_test(xa, xb, selected, cfg, report, rule)
     raise LssError(f"{selected!r} is not a two-group test")
 
 

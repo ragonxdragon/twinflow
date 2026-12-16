@@ -71,6 +71,7 @@ def measure() -> dict:
         for name in COMPONENTS:
             component = by_source[name]
             estimates[name].append(component.variance)
+            assert component.ci_lower is not None and component.ci_upper is not None, name
             if component.ci_lower <= truth[name] <= component.ci_upper:
                 covered[name] += 1
             half_width = (component.ci_upper - component.ci_lower) / 2.0

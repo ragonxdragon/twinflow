@@ -11,11 +11,23 @@ from twinflow.lss.testing import gage_study_generator
 from twinflow.rng import StreamRegistry
 
 
-def _study(seed: int = 7, **overrides) -> GageStudy:
-    sigmas = {"sigma_part": 2.0, "sigma_operator": 0.5, "sigma_interaction": 0.3,
-              "sigma_repeatability": 0.4}  # fmt: skip
-    sigmas.update(overrides)
-    return gage_study_generator(StreamRegistry(base_seed=seed), mean=50.0, tolerance=24.0, **sigmas)
+def _study(
+    seed: int = 7,
+    *,
+    sigma_part: float = 2.0,
+    sigma_operator: float = 0.5,
+    sigma_interaction: float = 0.3,
+    sigma_repeatability: float = 0.4,
+) -> GageStudy:
+    return gage_study_generator(
+        StreamRegistry(base_seed=seed),
+        mean=50.0,
+        tolerance=24.0,
+        sigma_part=sigma_part,
+        sigma_operator=sigma_operator,
+        sigma_interaction=sigma_interaction,
+        sigma_repeatability=sigma_repeatability,
+    )
 
 
 def test_the_two_error_terms_share_components_and_differ_in_f() -> None:
@@ -26,8 +38,12 @@ def test_the_two_error_terms_share_components_and_differ_in_f() -> None:
     assert by_interaction.grr == by_repeatability.grr
     part_i = by_interaction.anova_table[0]
     part_r = by_repeatability.anova_table[0]
-    assert part_i.f == pytest.approx(part_i.ms / by_interaction.anova_table[2].ms)
-    assert part_r.f == pytest.approx(part_r.ms / by_repeatability.anova_table[3].ms)
+    interaction_ms = by_interaction.anova_table[2].ms
+    repeatability_ms = by_repeatability.anova_table[3].ms
+    assert part_i.ms is not None and part_r.ms is not None
+    assert interaction_ms is not None and repeatability_ms is not None
+    assert part_i.f == pytest.approx(part_i.ms / interaction_ms)
+    assert part_r.f == pytest.approx(part_r.ms / repeatability_ms)
     assert part_i.f != part_r.f
 
 

@@ -48,6 +48,13 @@ REGRESSION = ["Norris", "Pontius", "NoInt1", "NoInt2", "Filip", "Longley", "Wamp
 _NUMBER = r"([-+]?(?:\d[\d.]*|\.\d+)(?:[Ee][-+]?\d+)?)"
 
 
+def _search(pattern: str, text: str) -> re.Match[str]:
+    """The first match of ``pattern``; a reference file without it fails the test."""
+    match = re.search(pattern, text)
+    assert match is not None, pattern
+    return match
+
+
 def _lines(path: Path) -> list[str]:
     return path.read_bytes().decode("ascii").replace("\r", "").split("\n")
 
@@ -66,6 +73,7 @@ def _declared_count(text: str) -> int:
     match = re.search(r"Number of Observations:\s+(\d+)", text) or re.search(
         r"(\d+)\s+Observations", text
     )
+    assert match is not None, "no observation count"
     return int(match.group(1))
 
 
@@ -74,9 +82,9 @@ def univariate(name: str) -> tuple[dict[str, float], list[float]]:
     text = "\n".join(lines)
     assert len(_data_rows(lines)) == _declared_count(text), name
     certified = {
-        "mean": float(re.search(r"Sample Mean\s+ybar:\s+" + _NUMBER, text).group(1)),
-        "sd": float(re.search(r"\(denom\. = n-1\)\s+s:\s+" + _NUMBER, text).group(1)),
-        "r1": float(re.search(r"r\(1\):\s+" + _NUMBER, text).group(1)),
+        "mean": float(_search(r"Sample Mean\s+ybar:\s+" + _NUMBER, text).group(1)),
+        "sd": float(_search(r"\(denom\. = n-1\)\s+s:\s+" + _NUMBER, text).group(1)),
+        "r1": float(_search(r"r\(1\):\s+" + _NUMBER, text).group(1)),
     }
     return certified, [float(row[0]) for row in _data_rows(lines)]
 
@@ -85,17 +93,17 @@ def anova(name: str) -> tuple[dict[str, float], list[list[float]], str]:
     lines = _lines(FIXTURES / "anova" / f"{name}.dat")
     text = "\n".join(lines)
     assert len(_data_rows(lines)) == _declared_count(text), name
-    between = re.search(rf"Between \w+\s+\d+\s+{_NUMBER}\s+{_NUMBER}\s+{_NUMBER}", text)
-    within = re.search(rf"Within \w+\s+\d+\s+{_NUMBER}\s+{_NUMBER}", text)
-    difficulty = re.search(r"(Lower|Average|Higher) Level of Difficulty", text).group(1)
+    between = _search(rf"Between \w+\s+\d+\s+{_NUMBER}\s+{_NUMBER}\s+{_NUMBER}", text)
+    within = _search(rf"Within \w+\s+\d+\s+{_NUMBER}\s+{_NUMBER}", text)
+    difficulty = _search(r"(Lower|Average|Higher) Level of Difficulty", text).group(1)
     certified = {
         "ss_between": float(between.group(1)),
         "ms_between": float(between.group(2)),
         "f": float(between.group(3)),
         "ss_within": float(within.group(1)),
         "ms_within": float(within.group(2)),
-        "r_squared": float(re.search(r"Certified R-Squared\s+" + _NUMBER, text).group(1)),
-        "residual_sd": float(re.search(r"Standard Deviation\s+" + _NUMBER, text).group(1)),
+        "r_squared": float(_search(r"Certified R-Squared\s+" + _NUMBER, text).group(1)),
+        "residual_sd": float(_search(r"Standard Deviation\s+" + _NUMBER, text).group(1)),
     }
     groups: dict[int, list[float]] = {}
     for treatment, response in _data_rows(lines):
@@ -124,6 +132,7 @@ def regression(name: str) -> tuple[dict[str, float], list[list[float]]]:
 def test_nist_001_univariate_summary_statistics(name: str) -> None:
     certified, values = univariate(name)
     summary = summarize(values)
+    assert summary.sd is not None and summary.lag1_autocorrelation is not None
     floor = 10.0 if name == "NumAcc4" else 13.0
     lre = {
         "mean": log_relative_error(summary.mean, certified["mean"]),

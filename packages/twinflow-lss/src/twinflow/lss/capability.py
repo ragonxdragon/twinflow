@@ -25,6 +25,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 from scipy.stats import norm
 
+from twinflow.lss._series import flat, nested
 from twinflow.lss.core import summarize
 from twinflow.lss.errors import InsufficientDataError, LssError
 from twinflow.lss.hypothesis import NormalityCheck, anderson_darling
@@ -250,10 +251,10 @@ def capability(
     cfg = cfg or CapabilityConfig()
     n_sub = cfg.subgroup_size
     if n_sub == 1:
-        values = [float(v) for v in sample]  # type: ignore[arg-type]
+        values = flat(sample)
         groups = None
     else:
-        groups = [[float(v) for v in group] for group in sample]  # type: ignore[union-attr]
+        groups = nested(sample)
         if any(len(group) != n_sub for group in groups):
             raise LssError(f"every subgroup must hold {n_sub} values")
         values = [v for group in groups for v in group]

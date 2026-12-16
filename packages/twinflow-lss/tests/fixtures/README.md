@@ -85,8 +85,8 @@ The e-Handbook is a US Government work in the public domain, published at
 <https://www.itl.nist.gov/div898/handbook/>. That host was not reachable either,
 so the pages were read from an HTTrack mirror of it, `BRICOMATA/Bricomata_`,
 branch `master`, under `Dataplot/doc/handbook/`, whose files carry the header
-comment "Mirrored from www.itl.nist.gov/div898/handbook/ ... by HTTrack Website
-Copier/3.x, 17 Feb 2017". The pages were retrieved on 2026-12-16. Each test
+comment `Mirrored from www.itl.nist.gov/div898/handbook/ ... by HTTrack Website
+Copier/3.x, 17 Feb 2017`. The pages were retrieved on 2026-12-16. Each test
 transcribes the printed values it checks and cites the section in its
 docstring; the pages themselves are not redistributed.
 

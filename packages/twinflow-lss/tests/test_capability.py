@@ -44,6 +44,7 @@ def test_spec_limits_validate_their_order() -> None:
 
 def test_cpk_never_exceeds_cp_and_pp_over_cp_is_the_sigma_ratio() -> None:
     result = capability(_sample(), SpecLimits(lsl=6.0, usl=15.0))
+    assert result.cp is not None and result.cpk is not None and result.pp is not None
     assert result.cpk <= result.cp
     assert result.cp / result.pp == pytest.approx(
         result.sigma_overall / result.sigma_within, rel=1e-12

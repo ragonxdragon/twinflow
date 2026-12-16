@@ -23,8 +23,8 @@ from twinflow.agent import (
     AbstainReason,
     Answer,
     AnswerPipeline,
+    AnswerSignals,
     AutonomyTier,
-    ConfidenceSignals,
     ConservativeAbstention,
     CostClass,
     PriceBook,
@@ -429,7 +429,7 @@ def test_the_unavailable_tools_field_lists_only_the_unregistered_designed_tools(
 def test_conservative_abstention_ships_only_when_every_signal_passed():
     rule = ConservativeAbstention()
 
-    def signals(**overrides: Any) -> ConfidenceSignals:
+    def signals(**overrides: Any) -> AnswerSignals:
         base: dict[str, Any] = {
             "samples": 1,
             "agreeing_samples": 1,
@@ -438,7 +438,7 @@ def test_conservative_abstention_ships_only_when_every_signal_passed():
             "verification_passed": True,
             "grounding_passed": True,
         }
-        return ConfidenceSignals(**{**base, **overrides})
+        return AnswerSignals(**{**base, **overrides})
 
     assert rule.decide(signals()) is None
     assert rule.decide(signals(tool_results=0)) is AbstainReason.NO_TOOL_RESULT

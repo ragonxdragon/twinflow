@@ -131,7 +131,7 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `GroundingReport`        | model    | The grounding verdict as the answer records it                                 |
 | `VerificationReport`     | model    | Whether every cited result came from a call that succeeded                     |
 | `RepairCounts`           | model    | Repair retries by where they happened, and the two retry-resolution counts     |
-| `ConfidenceSignals`      | model    | What the abstention rule reads                                                 |
+| `AnswerSignals`          | model    | What the abstention rule reads                                                 |
 | `AnswerCost`             | model    | What the question spent, from `CostMeter`                                      |
 | `Draft`                  | model    | The composer's emission: the text and the results it cites                     |
 | `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins                |

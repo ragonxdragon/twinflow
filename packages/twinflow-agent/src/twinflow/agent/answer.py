@@ -307,7 +307,7 @@ class RepairCounts(BaseModel):
     steps_resolved_after_retry: int = Field(ge=0)
 
 
-class ConfidenceSignals(BaseModel):
+class AnswerSignals(BaseModel):
     """The inputs the abstention rule reads (section 5.3.2(g))."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -366,7 +366,7 @@ class Answer(BaseModel):
     grounding: GroundingReport | None
     verification: VerificationReport | None
     repair: RepairCounts
-    confidence: ConfidenceSignals
+    confidence: AnswerSignals
     cost: AnswerCost | None
     tier: AutonomyTier
     model: str
@@ -450,13 +450,13 @@ class AbstentionRule(Protocol):
     that reads a calibrated threshold from `configs/abstention_policy.json`.
     """
 
-    def decide(self, signals: ConfidenceSignals) -> AbstainReason | None: ...
+    def decide(self, signals: AnswerSignals) -> AbstainReason | None: ...
 
 
 class ConservativeAbstention:
     """Abstain on any failed signal. No threshold, because none is calibrated."""
 
-    def decide(self, signals: ConfidenceSignals) -> AbstainReason | None:
+    def decide(self, signals: AnswerSignals) -> AbstainReason | None:
         if signals.tool_results == 0:
             return AbstainReason.NO_TOOL_RESULT
         if signals.verification_passed is not True:
@@ -667,7 +667,7 @@ class _Turn:
         self.outcomes: list[VerificationOutcome] = []
         self.grounding: GroundingReport | None = None
         self.verification: VerificationReport | None = None
-        self.signals: ConfidenceSignals | None = None
+        self.signals: AnswerSignals | None = None
 
     # -- the run ------------------------------------------------------------
 
@@ -716,7 +716,7 @@ class _Turn:
         )
         self.grounding = _grounding_report(verdict)
         results = sum(1 for r in sample.steps if r.result_id is not None)
-        self.signals = ConfidenceSignals(
+        self.signals = AnswerSignals(
             samples=self.p._consensus.samples,
             agreeing_samples=1,
             tool_results=results,
@@ -912,7 +912,7 @@ class _Turn:
         result_ids: tuple[str, ...] = (),
         notes: tuple[str, ...] = (),
     ) -> Answer:
-        signals = self.signals or ConfidenceSignals(
+        signals = self.signals or AnswerSignals(
             samples=self.p._consensus.samples,
             agreeing_samples=0,
             tool_results=sum(1 for r in self.records if r.result_id is not None),

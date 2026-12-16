@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/agent/eval_result/v1.json",
+  "title": "twinflow eval result record",
+  "description": "One eval case scored against one answer (docs/design/ai-layer.md section 2 and 5.14). twinflow-evals writes it and AbstentionPolicy.calibrate in twinflow-accuracy reads it. The record lives in the registry rather than in either package because the harness runs the agent, the agent depends on the accuracy stack, and a class owned by one of them would close that cycle (D-09). Every measured field is nullable: an answerer that reports no grounding verdict, no retry facts, no cost, or no latency leaves them null, and the metric each feeds is then unmeasured rather than zero.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.3.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite",
+    "suite_version",
+    "case_id",
+    "case_class",
+    "split",
+    "run_seed",
+    "case_seed",
+    "transport_mode",
+    "expected_abstain",
+    "abstained",
+    "outcome",
+    "correct",
+    "score",
+    "kendall_tau",
+    "top1",
+    "f1",
+    "confidence",
+    "signals",
+    "grounding",
+    "needed_retry",
+    "resolved_after_retry",
+    "cost_usd",
+    "sim_latency_us",
+    "model_id"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1.0"] },
+    "suite": { "type": "string", "minLength": 1 },
+    "suite_version": { "type": "string", "minLength": 1 },
+    "case_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+    "case_class": {
+      "description": "The eval taxonomy of ai-layer.md section 3.8.",
+      "type": "string",
+      "enum": [
+        "lookup",
+        "metric",
+        "multi_hop",
+        "whatif",
+        "causal",
+        "ranking",
+        "abstain_required",
+        "adversarial"
+      ]
+    },
+    "split": {
+      "description": "Calibration fits the abstention threshold; test measures the rate it produces.",
+      "type": "string",
+      "enum": ["calibration", "test"]
+    },
+    "run_seed": { "type": "integer" },
+    "case_seed": { "description": "The simulation seed the case's truth was computed at.", "type": "integer" },
+    "transport_mode": { "type": "string", "enum": ["live", "record", "replay"] },
+    "expected_abstain": { "type": "boolean" },
+    "abstained": { "type": "boolean" },
+    "outcome": {
+      "description": "Over-refusal is a miss and is named apart, so a cautious answerer cannot hide behind its own refusals.",
+      "type": "string",
+      "enum": ["correct", "incorrect", "abstained_correctly", "over_refusal", "missed_abstention"]
+    },
+    "correct": { "type": "boolean" },
+    "score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "kendall_tau": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+    "top1": { "type": ["boolean", "null"] },
+    "f1": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "confidence": {
+      "description": "The combined confidence score the abstention threshold is swept over, or null when the answerer reported no signal.",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "signals": { "$ref": "#/$defs/signals" },
+    "grounding": { "type": ["string", "null"], "enum": ["pass", "refuse", null] },
+    "needed_retry": { "type": ["boolean", "null"] },
+    "resolved_after_retry": { "type": ["boolean", "null"] },
+    "cost_usd": { "type": ["number", "null"], "minimum": 0 },
+    "sim_latency_us": { "type": ["integer", "null"], "minimum": 0 },
+    "model_id": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "signals": {
+      "description": "The five confidence signals of ai-layer.md section 5.3.2(g), each null when not reported.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agreement", "rubric_score", "repair_retries", "governed_metric", "grounding"],
+      "properties": {
+        "agreement": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "rubric_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "repair_retries": { "type": ["integer", "null"], "minimum": 0 },
+        "governed_metric": { "type": ["boolean", "null"] },
+        "grounding": { "type": ["string", "null"], "enum": ["pass", "refuse", null] }
+      }
+    }
+  }
+}

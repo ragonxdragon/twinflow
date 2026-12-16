@@ -9,6 +9,7 @@ members = [
     "twinflow-api",
     "twinflow-config",
     "twinflow-dashboard",
+    "twinflow-evals",
     "twinflow-kernel",
     "twinflow-lss",
     "twinflow-rng",
@@ -1089,6 +1090,26 @@ requires-dist = [
 ]
 
 [[package]]
+name = "twinflow-evals"
+source = { editable = "packages/twinflow-evals" }
+dependencies = [
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "twinflow-accuracy" },
+    { name = "twinflow-twin" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
+    { name = "twinflow-twin", editable = "packages/twinflow-twin" },
+]
+
+[[package]]
 name = "twinflow-kernel"
 source = { editable = "packages/twinflow-kernel" }
 dependencies = [
@@ -1254,6 +1275,7 @@ dev = [
     { name = "twinflow-api" },
     { name = "twinflow-config" },
     { name = "twinflow-dashboard" },
+    { name = "twinflow-evals" },
     { name = "twinflow-kernel", extra = ["mqtt"] },
     { name = "twinflow-lss" },
     { name = "twinflow-rng" },
@@ -1280,6 +1302,7 @@ dev = [
     { name = "twinflow-api", editable = "packages/twinflow-api" },
     { name = "twinflow-config", editable = "packages/twinflow-config" },
     { name = "twinflow-dashboard", editable = "packages/twinflow-dashboard" },
+    { name = "twinflow-evals", editable = "packages/twinflow-evals" },
     { name = "twinflow-kernel", extras = ["mqtt"], editable = "packages/twinflow-kernel" },
     { name = "twinflow-lss", editable = "packages/twinflow-lss" },
     { name = "twinflow-rng", editable = "packages/twinflow-rng" },

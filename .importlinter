@@ -13,7 +13,7 @@ root_packages =
 name = A1.3 layering, apps down to schemas
 type = layers
 layers =
-    twinflow.api | twinflow.dashboard
+    twinflow.api | twinflow.dashboard | twinflow.evals
     twinflow.twin | twinflow.lss | twinflow.sensors | twinflow.agent
     twinflow.accuracy
     twinflow.storage
@@ -39,6 +39,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -59,6 +60,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -79,6 +81,7 @@ source_modules =
     twinflow.agent
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -99,6 +102,7 @@ source_modules =
     twinflow.agent
     twinflow.api
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -119,6 +123,7 @@ source_modules =
     twinflow.agent
     twinflow.api
     twinflow.config
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -131,6 +136,27 @@ forbidden_modules =
     twinflow.dashboard._internal
 allow_indirect_imports = True
 
+[importlinter:contract:private-evals]
+name = A1.1 twinflow.evals private modules stay private
+type = forbidden
+source_modules =
+    twinflow.accuracy
+    twinflow.agent
+    twinflow.api
+    twinflow.config
+    twinflow.dashboard
+    twinflow.kernel
+    twinflow.lss
+    twinflow.rng
+    twinflow.schemas
+    twinflow.sensors
+    twinflow.storage
+    twinflow.twin
+forbidden_modules =
+    twinflow.evals._impl
+    twinflow.evals._internal
+allow_indirect_imports = True
+
 [importlinter:contract:private-kernel]
 name = A1.1 twinflow.kernel private modules stay private
 type = forbidden
@@ -140,6 +166,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.lss
     twinflow.rng
     twinflow.schemas
@@ -160,6 +187,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.rng
     twinflow.schemas
@@ -180,6 +208,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.schemas
@@ -200,6 +229,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -220,6 +250,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -240,6 +271,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng
@@ -260,6 +292,7 @@ source_modules =
     twinflow.api
     twinflow.config
     twinflow.dashboard
+    twinflow.evals
     twinflow.kernel
     twinflow.lss
     twinflow.rng

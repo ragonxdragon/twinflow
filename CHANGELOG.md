@@ -19,6 +19,7 @@ here freely: the hook only ever adds.
 ### Added
 
 - read findings, capability, and what-if results through ports
+- add the agent eval harness and calibrated abstention
 
 ### Changed
 

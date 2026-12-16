@@ -37,6 +37,7 @@ twinflow-storage = { workspace = true }
 twinflow-agent = { workspace = true }
 twinflow-api = { workspace = true }
 twinflow-dashboard = { workspace = true }
+twinflow-evals = { workspace = true }
 twinflow-roadmap = { workspace = true }
 
 # One lockfile for every member, so a contributor cannot resolve a different
@@ -84,6 +85,7 @@ dev = [
     "twinflow-agent",
     "twinflow-api",
     "twinflow-dashboard",
+    "twinflow-evals",
     "twinflow-roadmap",
 ]
 
@@ -98,7 +100,10 @@ dev = [
 # dragging in a dashboard.
 [tool.twinflow.layers]
 order = ["apps", "domain", "accuracy", "storage", "config", "kernel", "rng", "schemas"]
-apps = ["api", "dashboard", "cli"]
+# evals sits with the apps because it runs the twin to compute ground truth and
+# scores an answerer on top of it. As a domain package it could import neither
+# the twin nor anything else in its own tier.
+apps = ["api", "dashboard", "cli", "evals"]
 domain = [
     "twin",
     "lss",

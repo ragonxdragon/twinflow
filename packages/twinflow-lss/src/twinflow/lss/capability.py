@@ -186,7 +186,7 @@ def capability_indices(mean: float, sigma: float, spec: SpecLimits) -> Capabilit
         midpoint = (spec.usl + spec.lsl) / 2.0
         k = abs(midpoint - mean) / (width / 2.0)
         if spec.target is not None:
-            cpm = width / (6.0 * math.sqrt(sigma * sigma + (mean - spec.target) ** 2))
+            cpm = width / (6.0 * math.hypot(sigma, mean - spec.target))
     cpk = min(value for value in (cpu, cpl) if value is not None)
     return CapabilityIndices(sigma=sigma, cp=cp, cpk=cpk, cpu=cpu, cpl=cpl, k=k, cpm=cpm)
 

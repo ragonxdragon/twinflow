@@ -231,7 +231,8 @@ def test_a_local_model_counts_tokens_and_costs_zero():
     record = meter.record_model_call("local", TokenUsage(input_tokens=900, output_tokens=40))
     assert record.usd_modeled == 0
     assert record.input_tokens == 900
-    assert meter.close(answered=True).usage.total_tokens == 940
+    closed = meter.close(answered=True)
+    assert closed.usage.total_tokens == 940
 
 
 def test_usage_rejects_negative_and_non_integer_counts():

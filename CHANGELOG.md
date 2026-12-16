@@ -30,6 +30,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- take Cpm's root through math.hypot and close the meter before asserting
 - name the query result band ResultPlausibilityBand
 - type the accuracy stack cleanly under ty
 

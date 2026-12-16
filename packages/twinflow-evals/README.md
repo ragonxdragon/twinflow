@@ -14,9 +14,12 @@ twin at a fixed seed and reading its tape. No model writes a truth.
 pip install twinflow-evals
 ```
 
-It brings pydantic, PyYAML, jsonschema, the twin, and the accuracy stack. It
-does not bring the agent or any model SDK. The answerer is a protocol declared
-here, and anything with an `answer(question)` method is an answerer.
+It brings pydantic, PyYAML, jsonschema, the twin, the accuracy stack, the LSS
+engine, and the agent. It brings no model SDK: the agent reaches Ollama and the
+hosted API over the standard library. The answerer is a protocol declared here,
+and anything with an `answer(question)` method is an answerer. The agent is one,
+composed in `recorded.py` and `agent_answerer.py`, and the scorer, the runner,
+and the metrics never import it.
 
 ## What the suite holds
 
@@ -75,6 +78,135 @@ four metrics measure an answerer, so a run with none has nothing to measure.
 
 `StructuredOutputAnswerer` adapts the agent's structured-output seam, so the
 local and hosted model paths plug in without this package importing either.
+
+## Running the agent against the suite on your machine
+
+`twinflow.evals.agent_answerer:factory` is the agent as an answerer. For each
+case it rebuilds the run the case's truth came from: the suite spec, the
+profile, the arrival rate, and the seed. It wires the agent's tools to that run
+and asks the case's question through the full answer pipeline. The pipeline
+plans, calls tools with repair, composes, checks citations and grounding, and
+then answers or abstains with a named reason.
+
+| Tool                    | Producer over the run                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `query_metric`          | `twinflow.twin.window_metrics`, for the ids in `profiles/micro_fulfillment.metrics.yaml` |
+| `get_findings`          | `twinflow.lss.cycle_time_findings`, the recorded-run findings pipeline                   |
+| `explain_finding`       | The same findings                                                                        |
+| `run_capability_report` | `twinflow.lss.capability` over each pallet's flow time in the window                     |
+| `run_whatif`            | The line rerun with the patched profile, both arms judged by `twinflow.lss.compare`      |
+
+`run_whatif` runs replication r of both arms at the request's seed with
+replication index r, so replication 0 of each arm is the same-seed rerun the
+what-if truth uses. It hands the per-stream draw counts to the LSS engine,
+which decides whether the pairing held. When the engine picks a test that
+reports no interval or no effect size, the tool refuses rather than make one up.
+
+### 1. Install a local model
+
+Install Ollama from <https://ollama.com/download>, start it (the desktop app
+does, or run `ollama serve`), and pull the default model:
+
+```bash
+ollama pull llama3.1
+```
+
+Any model Ollama serves works. Name it with `TWINFLOW_EVAL_MODEL_NAME` and pull
+it first.
+
+### 2. Ask one question about one run
+
+```bash
+uv run twinflow-evals ask --variant overloaded --seed 27010001 \
+  "What was the throughput of the line, in units put away per hour, over the shift?"
+```
+
+`--variant` is one of the arrival rates in `configs/evals/core.yaml` (`light`,
+`loaded`, `saturated`, `overloaded`) and `--seed` any seed (the spec's first by
+default). It prints the agent's `Answer` as JSON: the text, every numeral with
+the result it cites, the tool calls and their retries, and the grounding
+verdict. An answer exits 0, an abstention 5, an unreachable model 4.
+`--model hosted` uses the hosted API and reads `TWINFLOW_LLM_API_KEY`.
+`python -m twinflow.agent ask` still works, with `query_metric` alone and no
+run behind it.
+
+### 3. Run the suite
+
+The fast subset, 40 cases stratified across the classes:
+
+```bash
+just eval --answerer twinflow.evals.agent_answerer:factory \
+  --transport record --cassette docs/eval/cassettes/local-llama3.1-fast.jsonl \
+  --model-id local:llama3.1 --fast
+```
+
+The full suite:
+
+```bash
+just eval --answerer twinflow.evals.agent_answerer:factory \
+  --transport record --cassette docs/eval/cassettes/local-llama3.1.jsonl \
+  --model-id local:llama3.1
+```
+
+The factory takes no arguments, so it reads its model from the environment:
+
+| Variable                   | Default                  | What it sets                                |
+| -------------------------- | ------------------------ | ------------------------------------------- |
+| `TWINFLOW_EVAL_MODEL`      | `local`                  | `local` (Ollama) or `hosted`                |
+| `TWINFLOW_EVAL_MODEL_NAME` | `llama3.1` for local     | The model name                              |
+| `TWINFLOW_OLLAMA_URL`      | `http://localhost:11434` | Where Ollama listens                        |
+| `TWINFLOW_EVAL_ROOT`       | `.`                      | The repository root the runs are built from |
+
+Replay a recording with no model, at no cost, with the same selection it was
+recorded with:
+
+```bash
+just eval --cassette docs/eval/cassettes/local-llama3.1-fast.jsonl --fast
+```
+
+### What a run writes
+
+| File                               | What it holds                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/eval/latest.json`            | The run: the four metrics with numerators and denominators, per class, the seed, the commit, the model ids, and the fitted policy |
+| `docs/eval/records.jsonl`          | One scored record per case, in the shape of `schemas/agent/eval_result/v1.json`                                                   |
+| `configs/abstention_policy.json`   | The abstention policy fitted on the calibration split                                                                             |
+| The cassette named by `--cassette` | Every answer, keyed by case id and question hash, for replay                                                                      |
+
+`grounding_pass_rate` counts the answers that carry a grounding verdict, which
+every answer that reached the checker does. `retry_resolution_rate` counts the
+answers where a tool step's first attempt failed. Both come off the agent's own
+`Answer`, so they are measured rather than None whenever such answers exist.
+
+### Filling the README markers
+
+No script fills the METRIC markers in the repository README, and
+`tools/check_measured_claims.py` refuses a filled marker with no committed
+record behind it. After a full record run, for each of `agent_eval_accuracy`,
+`calibrated_abstention_rate`, `grounding_pass_rate`, and
+`retry_resolution_rate`:
+
+1. Write `artifacts/measured/<name>.json` with `value` (the metric's `value`
+   from `docs/eval/latest.json`), `unit` (`ratio`), `seed` (its `seed`),
+   `run_id` (its `commit` and the cassette name), and `tool`
+   (`packages/twinflow-evals/src/twinflow/evals/cli.py`).
+2. Put the same value between the marker's two comments.
+3. Run `uv run python tools/check_measured_claims.py` and
+   `sh scripts/checks/metric-marker-gate.sh`.
+
+A metric whose value is null in `latest.json` stays `TBD`.
+
+### What the tools cannot answer yet
+
+Some cases have no tool that reads their truth, so a correct agent abstains or
+answers wrong on them, and the scores say so:
+
+| Case                         | Why                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `open-pallets`               | No tool lists the pallets still open at the end of the run                    |
+| `rank-skus`                  | No metric is sliced by SKU                                                    |
+| `whatif-*`                   | `run_whatif` reports the change in throughput, not its level after the change |
+| `bottleneck-processing-time` | Needs two calls in sequence, utilization per station, then the time           |
 
 ## The metrics
 

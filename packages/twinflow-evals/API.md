@@ -74,6 +74,25 @@ are the names this package owns.
 | `Rate`                  | class    | A numerator, a denominator, and a value that is None over nothing        |
 | `__version__`           | constant | The distribution version, read by the build                              |
 
+## The agent as an answerer
+
+Not re-exported from `twinflow.evals`, so importing the harness loads no agent.
+Import them from their modules.
+
+| Symbol                            | Kind     | What it is                                                         |
+| --------------------------------- | -------- | ------------------------------------------------------------------ |
+| `recorded.RecordedRun`            | class    | One run of the line, rebuilt from a `RunRef` or a variant and seed |
+| `recorded.RunMetrics`             | class    | `MetricValueSource` over the run's flow metrics                    |
+| `recorded.RunFindings`            | class    | `FindingsSource` over the run's cycle-time findings                |
+| `recorded.RunCapability`          | class    | `CapabilityEngine` over each pallet's flow time                    |
+| `recorded.TwinWhatIf`             | class    | `WhatIfRunner` that reruns the line with a patched profile         |
+| `recorded.recorded_registry`      | function | The tool registry with every producer the run has                  |
+| `agent_answerer.AgentAnswerer`    | class    | The answer pipeline over each case's run, as an `Answerer`         |
+| `agent_answerer.factory`          | function | The `--answerer` factory, with its model read from the environment |
+| `agent_answerer.to_eval_answer`   | function | An agent `Answer` and the form read off it, as an `EvalAnswer`     |
+| `agent_answerer.eval_signals`     | function | `AnswerSignals` as `ConfidenceSignals`                             |
+| `agent_answerer.ask_recorded_run` | function | `twinflow-evals ask`: one question about one run                   |
+
 ## Re-exports
 
 None. `AbstentionPolicy`, `ConfidenceSignals`, and `EvalResultRecord` are owned

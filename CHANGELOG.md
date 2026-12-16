@@ -40,6 +40,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- key the recorded answers by the token limit the model was given
 - cap the tokens a local model call may emit
 - read the local model timeout from TWINFLOW_OLLAMA_TIMEOUT_S
 - return the counts, rule, and cases a findings answer needs

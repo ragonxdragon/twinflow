@@ -53,7 +53,8 @@ MODEL = "qwen3.5-4b-q4_k_m"
 REFRESH_TIMEOUT_S = 900.0
 
 #: The most tokens one response may take. A model that has not closed its JSON
-#: by then is rambling.
+#: by then is rambling. The pipeline's request carries this limit, so the limit
+#: is part of the key a response is stored under.
 MAX_TOKENS = 700
 
 QUESTIONS: tuple[tuple[str, str], ...] = (
@@ -123,7 +124,7 @@ class RecordingTransport:
             "messages": payload["messages"],
             "temperature": payload["options"]["temperature"],
             "seed": payload["options"]["seed"],
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": payload["options"]["num_predict"],
             "chat_template_kwargs": {"enable_thinking": False},
             "response_format": {
                 "type": "json_schema",
@@ -201,7 +202,9 @@ def answer_all(
         registry=build_default_registry(
             metrics_path=METRICS_PATH, findings=StageFindings(report, snapshot.tick_hz)
         ),
-        adapter=OllamaStructuredOutput(model_name=MODEL, transport=transport),
+        adapter=OllamaStructuredOutput(
+            model_name=MODEL, transport=transport, num_predict=MAX_TOKENS
+        ),
         run=RunContext(
             window=TimeWindow(start_sim_ticks=0, end_sim_ticks=snapshot.horizon_ticks),
             tick_hz=snapshot.tick_hz,

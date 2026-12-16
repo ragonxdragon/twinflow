@@ -132,8 +132,6 @@ MAX_PLAN_STEPS = 8
 #: full regardless, so a long result loses context, never a citable value.
 RESULT_PREVIEW_CHARS = 4000
 
-_RESULT_ID = r"^r\d{4}-[0-9a-f]{12}$"
-
 
 class AbstainReason(StrEnum):
     """Why an answer did not ship. One member per rule that can stop it."""
@@ -396,7 +394,8 @@ class Answer(BaseModel):
 class QuestionAnswerer(Protocol):
     """Question in, `Answer` out. What an eval harness or a chat surface calls."""
 
-    def __call__(self, question: str, /) -> Answer: ...
+    def __call__(self, question: str, /) -> Answer:
+        """Return the answered or abstained `Answer` for `question`."""
 
 
 # --------------------------------------------------------------------------
@@ -424,9 +423,11 @@ class ConsensusPolicy(Protocol):
     """
 
     @property
-    def samples(self) -> int: ...
+    def samples(self) -> int:
+        """Return how many plans to draw for one question."""
 
-    def select(self, candidates: Sequence[Sample]) -> int | None: ...
+    def select(self, candidates: Sequence[Sample]) -> int | None:
+        """Return the index of the winning sample, or None when none wins."""
 
 
 class SingleSample:
@@ -450,7 +451,8 @@ class AbstentionRule(Protocol):
     that reads a calibrated threshold from `configs/abstention_policy.json`.
     """
 
-    def decide(self, signals: AnswerSignals) -> AbstainReason | None: ...
+    def decide(self, signals: AnswerSignals) -> AbstainReason | None:
+        """Return the reason to abstain, or None to ship the answer."""
 
 
 class ConservativeAbstention:

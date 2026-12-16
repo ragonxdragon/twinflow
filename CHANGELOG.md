@@ -24,6 +24,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- give the answer pipeline's protocols docstring bodies
 - name the answer pipeline's abstention inputs AnswerSignals
 - give the answerer protocols docstring bodies
 - give each producer port method a docstring body

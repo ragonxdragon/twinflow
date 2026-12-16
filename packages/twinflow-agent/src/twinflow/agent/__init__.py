@@ -17,6 +17,8 @@ Two modules, one each for the two halves:
                      deterministic result id, and the ledger an answer cites
     cost.py          tokens and modeled cost per answered question, priced from
                      the versioned price book in configs/model_prices.yaml
+    hosted.py        the hosted model path: the Anthropic Messages API behind
+                     the same structured-output seam, on the standard library
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -55,6 +57,24 @@ from twinflow.agent.cost import (
     QuestionCost,
     TokenUsage,
     cost_per_answered_question,
+)
+from twinflow.agent.hosted import (
+    ANTHROPIC_VERSION,
+    DEFAULT_ANTHROPIC_BASE_URL,
+    DEFAULT_API_KEY_ENV,
+    DEFAULT_HOSTED_MODEL,
+    AnthropicStructuredOutput,
+    HostedConstraintNotHonored,
+    HostedHttpTransport,
+    HostedModelError,
+    HostedModelRefused,
+    HostedModelUnavailable,
+    HostedOutputTruncated,
+    MissingApiKey,
+    SchemaNotExpressible,
+    UrllibHttpsTransport,
+    hosted_schema,
+    usage_from_response,
 )
 from twinflow.agent.local_model import (
     DEFAULT_OLLAMA_BASE_URL,
@@ -101,7 +121,9 @@ from twinflow.agent.trace import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "ANTHROPIC_VERSION",
     "ActorId",
+    "AnthropicStructuredOutput",
     "AuditLog",
     "AutonomyError",
     "AutonomyGrant",
@@ -113,6 +135,9 @@ __all__ = [
     "CostClass",
     "CostMeter",
     "CostRecord",
+    "DEFAULT_ANTHROPIC_BASE_URL",
+    "DEFAULT_API_KEY_ENV",
+    "DEFAULT_HOSTED_MODEL",
     "DEFAULT_OLLAMA_BASE_URL",
     "DEFAULT_OLLAMA_MODEL",
     "DEFAULT_PRICE_BOOK",
@@ -124,11 +149,18 @@ __all__ = [
     "ElevationRequested",
     "EntryKind",
     "ExecutionTrace",
+    "HostedConstraintNotHonored",
+    "HostedHttpTransport",
+    "HostedModelError",
+    "HostedModelRefused",
+    "HostedModelUnavailable",
+    "HostedOutputTruncated",
     "JsonHttpTransport",
     "MetricDefinitionEcho",
     "MetricFilter",
     "MetricQueryResult",
     "MetricSelection",
+    "MissingApiKey",
     "OllamaError",
     "OllamaStructuredOutput",
     "OllamaUnavailable",
@@ -141,6 +173,7 @@ __all__ = [
     "QUERY_METRIC",
     "QUERY_METRIC_SPEC",
     "QuestionCost",
+    "SchemaNotExpressible",
     "SideEffect",
     "SimClockPort",
     "StructuredOutputAdapter",
@@ -157,10 +190,13 @@ __all__ = [
     "TracedResult",
     "TracingExecutor",
     "UnknownResult",
+    "UrllibHttpsTransport",
     "UrllibJsonTransport",
     "__version__",
     "build_default_registry",
     "cost_per_answered_question",
+    "hosted_schema",
     "query_metric",
     "result_id_for",
+    "usage_from_response",
 ]

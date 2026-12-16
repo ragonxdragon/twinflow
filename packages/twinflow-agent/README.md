@@ -187,6 +187,28 @@ retried with the validation error rather than answered without the schema. A
 structured-output guarantee that degrades quietly is worse than none, because
 every refusal above it was built on the assumption that it holds.
 
+## The hosted model path
+
+`AnthropicStructuredOutput` fills the same seam against the Anthropic Messages
+API, with `claude-sonnet-5-5` as the default model. The schema is sent as
+structured output (`output_config.format`), narrowed to the subset the API
+accepts, and the answer is validated against the full model afterward, so a
+bound the narrowing removed is still enforced.
+
+```python
+from twinflow.agent import AnthropicStructuredOutput, CostMeter, PriceBook
+
+meter = CostMeter(PriceBook.load("configs/model_prices.yaml"), question_id="q-0042")
+adapter = AnthropicStructuredOutput(on_usage=meter.record_model_call)
+call = registry.bind_structured("query_metric", prompt_for, adapter=adapter)
+```
+
+The key is read from `TWINFLOW_LLM_API_KEY` when a request is built and appears
+in no repr, request body, or error message. The request goes over https only,
+through `urllib.request` with the operating system's certificate store, and a
+redirect is refused rather than followed. A refusal, a truncated answer, and an
+HTTP error each raise at once; only a schema failure is retried.
+
 ## On the agent framework
 
 The repository's architecture decisions select Pydantic AI for the provider

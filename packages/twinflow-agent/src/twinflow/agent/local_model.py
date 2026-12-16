@@ -98,6 +98,11 @@ DEFAULT_OLLAMA_MODEL = "llama3.1"
 #: Generous, because a first call on a cold model loads weights from disk. A
 #: caller that wants a tighter bound passes one.
 DEFAULT_TIMEOUT_S = 120.0
+# Ollama sets no output limit by default, and under a JSON schema a model can
+# pad with whitespace and never close the document. Every emission this seam
+# asks for fits in a few hundred tokens, so a cut-off one is a fault the retry
+# loop already handles: the truncated text fails to parse.
+DEFAULT_NUM_PREDICT = 1024
 
 #: The schema is enforced by the decoder, so this says only what the decoder
 #: cannot: no fence, no commentary, one document.
@@ -249,7 +254,10 @@ class OllamaStructuredOutput:
         seed: int = 0,
         temperature: float = 0.0,
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
+        num_predict: int = DEFAULT_NUM_PREDICT,
     ) -> None:
+        if num_predict <= 0:
+            raise ValueError("num_predict must be positive, so every request has an output limit")
         self._model_name = model_name
         self._chat_url = _chat_url(base_url)
         self._transport: JsonHttpTransport = transport or UrllibJsonTransport()
@@ -257,6 +265,7 @@ class OllamaStructuredOutput:
         self._seed = seed
         self._temperature = temperature
         self._system_prompt = system_prompt
+        self._num_predict = num_predict
 
     @property
     def chat_url(self) -> str:
@@ -314,7 +323,11 @@ class OllamaStructuredOutput:
             # a guarantee rather than a request, so nothing may make it optional.
             "format": dict(schema),
             "stream": False,
-            "options": {"temperature": self._temperature, "seed": self._seed},
+            "options": {
+                "temperature": self._temperature,
+                "seed": self._seed,
+                "num_predict": self._num_predict,
+            },
         }
         body = self._transport.post_json(self._chat_url, payload, timeout_s=self._timeout_s)
         message = body.get("message")

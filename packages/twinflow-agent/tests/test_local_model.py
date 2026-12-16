@@ -148,6 +148,20 @@ def test_the_request_pins_the_sampler_so_two_runs_of_one_prompt_agree():
     assert transport.payloads[0]["options"]["seed"] == 7
 
 
+def test_every_request_carries_an_output_limit_so_a_padding_model_cannot_run_forever():
+    local, transport = adapter(content(VALID))
+
+    local.structured(MetricSelection, prompt_only, max_retries=0)
+
+    assert transport.payloads[0]["options"]["num_predict"] == local_model.DEFAULT_NUM_PREDICT
+    capped, short = adapter(content(VALID), num_predict=64)
+    capped.structured(MetricSelection, prompt_only, max_retries=0)
+    assert short.payloads[0]["options"]["num_predict"] == 64
+    for bad in (0, -1):
+        with pytest.raises(ValueError, match="num_predict"):
+            OllamaStructuredOutput(num_predict=bad)
+
+
 # --------------------------------------------------------------------------
 # The answer is validated a second time
 # --------------------------------------------------------------------------

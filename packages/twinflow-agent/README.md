@@ -151,6 +151,11 @@ print(answer.abstain_reason)  # None, or the rule that stopped it
 print(answer.data_needed)  # what would let the twin answer, when it abstained
 ```
 
+For questions about one recorded run, pass `run=RunContext(...)`. It puts the
+run's window, tick rate, finding types, and subsystems in the planner's prompt.
+A planner without them has to guess a window, and a wrong guess returns an empty
+page.
+
 From a shell, the same pipeline prints the `Answer` as JSON:
 
 ```bash

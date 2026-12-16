@@ -101,6 +101,7 @@ from twinflow.agent.tools import (
     RUN_CAPABILITY_REPORT,
     RUN_WHATIF,
     StructuredOutputAdapter,
+    TimeWindow,
     ToolError,
     ToolRegistry,
 )
@@ -206,12 +207,16 @@ def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> ty
     `unavailable_tools` exists only when some designed tool is unregistered,
     and its members are exactly those tools, so a planner can name what it
     lacks and cannot name anything else.
+
+    `steps` is required and may be empty. A constrained decoder is free to skip
+    an optional field, and a small model that skips this one has declined the
+    question without considering a tool.
     """
     step = step_model(registry)
     fields: dict[str, Any] = {
         "steps": (
             tuple[step, ...],  # ty: ignore[invalid-type-form]
-            Field(default=(), max_length=max_steps),
+            Field(max_length=max_steps),
         ),
         "data_needed": (tuple[str, ...], Field(default=(), max_length=16)),
     }
@@ -227,6 +232,35 @@ def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> ty
 # --------------------------------------------------------------------------
 # The Answer
 # --------------------------------------------------------------------------
+
+
+class RunContext(BaseModel):
+    """What the planner is told about the run its questions are about.
+
+    A tool's window and filters take values only the run can supply. A planner
+    that is not told them guesses, and a wrong window or kind comes back as an
+    empty page, which reads as a clean run.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    tick_hz: int = Field(ge=1)
+    finding_kinds: tuple[str, ...] = ()
+    subsystems: tuple[str, ...] = ()
+
+    def render(self) -> str:
+        lines = [
+            f"The run covers start_sim_ticks {self.window.start_sim_ticks} to end_sim_ticks "
+            f"{self.window.end_sim_ticks}, at {self.tick_hz} ticks per second. A question "
+            f"about the whole run uses that window."
+        ]
+        if self.finding_kinds:
+            lines.append(f"Finding types in this run: {', '.join(self.finding_kinds)}.")
+        if self.subsystems:
+            lines.append(f"Subsystems in this run: {', '.join(self.subsystems)}.")
+        lines.append("Leave an optional argument null unless the question asks for that filter.")
+        return "\n".join(lines) + "\n\n"
 
 
 class NumberCitation(BaseModel):
@@ -583,7 +617,8 @@ class AnswerPipeline:
     Satisfies `QuestionAnswerer`. `adapter` must own the model call (see the
     module docstring). `tier` is the autonomy tier the session holds; the
     registry refuses a call above it, and the refusal is a repairable failure
-    that ends in `tier_refused` if no allowed call replaces it.
+    that ends in `tier_refused` if no allowed call replaces it. `run` is what the
+    planner is told about the recorded run, and a question about one needs it.
     """
 
     def __init__(
@@ -601,8 +636,10 @@ class AnswerPipeline:
         abstention: AbstentionRule | None = None,
         price_book: PriceBook | None = None,
         usage: UsageRelay | None = None,
+        run: RunContext | None = None,
     ) -> None:
         self._registry = registry
+        self._run_facts = "" if run is None else run.render()
         self._adapter = adapter
         self._tier = tier
         self._model_label = model_label
@@ -787,7 +824,7 @@ class _Turn:
         return Sample(index, tuple(records), tuple(outcomes))
 
     def _plan_once(self) -> Any:
-        prompt = _plan_prompt(self.question, self.p._registry, self.p._tier)
+        prompt = _plan_prompt(self.question, self.p._registry, self.p._tier, self.p._run_facts)
         try:
             plan, retries = self._structured(self.p._plan, prompt)
         except _Rejected as rejected:
@@ -807,7 +844,9 @@ class _Turn:
         def generate(repair: RepairMessage | None) -> _StepProgram:
             if repair is None:
                 return _program(step)
-            prompt = _step_repair_prompt(self.question, self.p._registry, self.p._tier, repair)
+            prompt = _step_repair_prompt(
+                self.question, self.p._registry, self.p._tier, self.p._run_facts, repair
+            )
             try:
                 repaired, retries = self._structured(self.p._step, prompt)
             except _Rejected as rejected:
@@ -1003,13 +1042,14 @@ def _unavailable(registry: ToolRegistry) -> str:
     )
 
 
-def _plan_prompt(question: str, registry: ToolRegistry, tier: AutonomyTier) -> str:
+def _plan_prompt(question: str, registry: ToolRegistry, tier: AutonomyTier, run: str) -> str:
     return (
         "You plan tool calls that answer a question about a warehouse digital twin. "
         "You never compute a number yourself: every number in the answer must come from "
         "a tool result.\n\n"
         f"Question: {question}\n\n"
         f"Your autonomy tier: {tier}.\n\n"
+        f"{run}"
         f"Tools:\n{_catalog(registry, tier)}"
         f"{_unavailable(registry)}\n\n"
         "Emit a plan: the ordered steps, each a tool and its arguments. If no tool can "
@@ -1018,12 +1058,13 @@ def _plan_prompt(question: str, registry: ToolRegistry, tier: AutonomyTier) -> s
 
 
 def _step_repair_prompt(
-    question: str, registry: ToolRegistry, tier: AutonomyTier, repair: RepairMessage
+    question: str, registry: ToolRegistry, tier: AutonomyTier, run: str, repair: RepairMessage
 ) -> str:
     return (
         "A tool call planned for this question failed.\n\n"
         f"Question: {question}\n\n"
         f"Your autonomy tier: {tier}.\n\n"
+        f"{run}"
         f"Tools:\n{_catalog(registry, tier)}\n\n"
         f"{repair.render()}\n\n"
         "Emit one corrected step: a tool and its arguments."

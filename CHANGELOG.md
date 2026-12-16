@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- start the historian and give the agent a command line
 - start the device services on the session they can honestly hold
 - measure the twelve payload assertions the codec puts in reach
 - encode a Sparkplug payload onto the wire, from the specification

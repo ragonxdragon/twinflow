@@ -907,7 +907,7 @@ work_packages:
     gates: []
     brick: null
     release: v0.2.0
-    status: planned
+    status: done
   - id: WP-P2-01
     title: "Build the statistical core and validate it against the published references"
     phase: P2

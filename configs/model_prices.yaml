@@ -1,0 +1,31 @@
+# The price book (docs/design/ai-layer.md sections 5.13 and 6.3).
+#
+# A quoted tariff, versioned, and never live pricing. Every cost computed from
+# it is usd_modeled. A model id missing from this file is refused by the cost
+# meter rather than priced at a guess, and so is a token class whose price is
+# missing (a cache write against an entry that quotes none, for example).
+#
+# Prices are US dollars per million tokens, written as strings so they load as
+# exact decimals. To change a price: edit the entry, set quoted_on to the day
+# the source page was read, and bump version, so a cost record names the book
+# it was priced from.
+version: "2026-12-16.1"
+models:
+  claude-sonnet-5-5:
+    basis: vendor_tariff
+    input_per_mtok: "2.00"
+    output_per_mtok: "10.00"
+    # Cache hits and refreshes.
+    cached_input_per_mtok: "0.10"
+    # The five-minute cache write. The one-hour write is quoted at 4.00 and is
+    # not used by the hosted adapter.
+    cache_write_per_mtok: "2.50"
+    quoted_on: "2026-12-16"
+    source_url: "https://platform.claude.com/docs/en/about-claude/pricing"
+  llama3.1:
+    # The local model path (D10). The tokens are counted and priced at zero,
+    # because no tariff applies; the electricity and hardware are not modeled.
+    basis: local_inference
+    input_per_mtok: "0"
+    output_per_mtok: "0"
+    cached_input_per_mtok: "0"

@@ -18,7 +18,15 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- reach a hosted model through the structured-output seam
+- count tokens and cost per answered question
+- verify an answer by executing it
+- ground every answer in an execution trace
+- check grounding before an answer is published
+
 ### Changed
+
+- type the accuracy stack cleanly under ty
 
 ### Deprecated
 

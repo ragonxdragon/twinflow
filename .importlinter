@@ -15,6 +15,7 @@ type = layers
 layers =
     twinflow.api | twinflow.dashboard
     twinflow.twin | twinflow.sensors | twinflow.agent
+    twinflow.accuracy
     twinflow.storage
     twinflow.config
     twinflow.kernel
@@ -29,10 +30,30 @@ modules =
     twinflow.sensors
     twinflow.agent
 
+[importlinter:contract:private-accuracy]
+name = A1.1 twinflow.accuracy private modules stay private
+type = forbidden
+source_modules =
+    twinflow.agent
+    twinflow.api
+    twinflow.config
+    twinflow.dashboard
+    twinflow.kernel
+    twinflow.rng
+    twinflow.schemas
+    twinflow.sensors
+    twinflow.storage
+    twinflow.twin
+forbidden_modules =
+    twinflow.accuracy._impl
+    twinflow.accuracy._internal
+allow_indirect_imports = True
+
 [importlinter:contract:private-agent]
 name = A1.1 twinflow.agent private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.api
     twinflow.config
     twinflow.dashboard
@@ -51,6 +72,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.api private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.config
     twinflow.dashboard
@@ -69,6 +91,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.config private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.dashboard
@@ -87,6 +110,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.dashboard private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -105,6 +129,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.kernel private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -123,6 +148,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.rng private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -141,6 +167,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.schemas private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -159,6 +186,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.sensors private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -177,6 +205,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.storage private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config
@@ -195,6 +224,7 @@ allow_indirect_imports = True
 name = A1.1 twinflow.twin private modules stay private
 type = forbidden
 source_modules =
+    twinflow.accuracy
     twinflow.agent
     twinflow.api
     twinflow.config

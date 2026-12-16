@@ -1097,6 +1097,8 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "twinflow-accuracy" },
+    { name = "twinflow-agent" },
+    { name = "twinflow-lss" },
     { name = "twinflow-twin" },
 ]
 
@@ -1106,6 +1108,8 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
+    { name = "twinflow-agent", editable = "packages/twinflow-agent" },
+    { name = "twinflow-lss", editable = "packages/twinflow-lss" },
     { name = "twinflow-twin", editable = "packages/twinflow-twin" },
 ]
 

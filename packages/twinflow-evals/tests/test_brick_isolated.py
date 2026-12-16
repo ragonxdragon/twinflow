@@ -4,7 +4,11 @@ Gate BRICK-1 installs each package alone in CI. What runs here is the property
 that makes that install work: every workspace import resolves to a package this
 one declares. The stronger half is that the harness imports no agent and no
 model SDK. The answerer is a protocol declared here, so a model provider never
-becomes a dependency of the thing that scores it.
+becomes a dependency of the thing that scores it. The two modules that compose
+the agent as one answerer (`recorded.py` and `agent_answerer.py`) are the only
+ones that may import it, and the agent itself carries no model SDK, so the
+harness core still scores whatever answerer it is handed without knowing what
+it is.
 
 Reading the source rather than the installed module is deliberate. An import
 test passes in a workspace where every sibling is already installed, which is
@@ -69,9 +73,23 @@ def test_every_import_is_stdlib_an_allowed_library_or_a_declared_sibling():
     assert offenders == {}, f"imports outside the declared set: {offenders}"
 
 
-def test_the_manifest_declares_no_agent_and_no_model_sdk():
-    declared = _declared_workspace_dependencies()
-    assert "agent" not in declared
+#: The modules that compose the agent into an answerer. Nothing else here may
+#: import it: the cases, the scorer, the runner, and the metrics stay agnostic.
+AGENT_COMPOSITION = frozenset({"recorded.py", "agent_answerer.py"})
+
+
+def test_only_the_agent_composition_imports_the_agent():
+    """A `twinflow.agent` import in the scorer, the runner, or the CLI fails here."""
+    offenders = sorted(
+        path.name
+        for path in SOURCE_ROOT.rglob("*.py")
+        if path.name not in AGENT_COMPOSITION
+        and any(m.split(".")[:2] == ["twinflow", "agent"] for m in _imports(path))
+    )
+    assert offenders == []
+
+
+def test_the_manifest_declares_no_model_sdk():
     manifest = tomllib.loads((PACKAGE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     text = " ".join(manifest["project"]["dependencies"]).lower()
     for sdk in ("anthropic", "openai", "ollama", "pydantic-ai", "httpx"):

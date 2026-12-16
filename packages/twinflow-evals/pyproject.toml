@@ -11,14 +11,21 @@ requires-python = ">=3.12"
 # output. twinflow-accuracy owns the abstention policy and the record shape it
 # calibrates on (D-09), so this package produces records and imports both.
 #
-# No model SDK and no agent. The answerer is a protocol declared here, and the
-# agent satisfies it structurally, so the harness installs and refuses to run
-# without one rather than dragging a model provider in.
+# No model SDK. The answerer is a protocol declared here, and the harness core
+# scores whatever satisfies it. twinflow-agent and twinflow-lss are here for one
+# answerer, the agent asked about the run a case's truth came from: the agent's
+# tools declare ports and import no producer (A1.3), so an apps-layer package
+# has to wire the twin's metrics and the LSS findings, capability, and
+# hypothesis engines into them, and that is recorded.py and agent_answerer.py.
+# The agent reaches a model over the standard library alone, so neither adds a
+# model provider to this install.
 dependencies = [
     "pydantic>=2.9",
     "pyyaml>=6.0",
     "jsonschema>=4.23",
     "twinflow-accuracy",
+    "twinflow-agent",
+    "twinflow-lss",
     "twinflow-twin",
 ]
 
@@ -49,4 +56,6 @@ exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
 
 [tool.uv.sources]
 twinflow-accuracy = { workspace = true }
+twinflow-agent = { workspace = true }
+twinflow-lss = { workspace = true }
 twinflow-twin = { workspace = true }

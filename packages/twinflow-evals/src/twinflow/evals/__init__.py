@@ -13,7 +13,12 @@ eval metrics from the scored records.
     score.py      tolerance, Kendall tau, F1, and abstention scoring
     runner.py     the stratified fast subset and the scored record
     metrics.py    the four metrics and the companions that keep them honest
-    cli.py        `twinflow-evals generate | manifest | run`
+    cli.py        `twinflow-evals generate | manifest | run | ask`
+
+Two modules compose the agent as one answerer and are not imported here, so
+the harness core loads no agent: `recorded.py` wires the agent's tool ports to
+one run of the line, and `agent_answerer.py` is the `--answerer` factory and
+the adapter from the agent's `Answer` to `EvalAnswer`.
 """
 
 from __future__ import annotations

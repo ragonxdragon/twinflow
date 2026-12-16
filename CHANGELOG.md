@@ -18,6 +18,8 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- ask the agent about a recorded run and score its answers
+- read query_metric values through a MetricValueSource
 - answer a question end to end through the tools
 - show what control charts find in a recorded run
 - read findings, capability, and what-if results through ports

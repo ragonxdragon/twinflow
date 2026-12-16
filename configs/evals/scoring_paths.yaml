@@ -27,6 +27,9 @@ scored:
   # truth of those cases, which puts it on the same footing as the twin.
   - packages/twinflow-causal/**
   - profiles/micro_fulfillment.yaml
+  # The governed metrics the agent's query_metric resolves against when it is
+  # asked about a run of this profile.
+  - profiles/micro_fulfillment.metrics.yaml
   - configs/evals/**
   - schemas/agent/eval_result/**
 

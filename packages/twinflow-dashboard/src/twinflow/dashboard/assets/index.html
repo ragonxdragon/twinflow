@@ -288,8 +288,8 @@
 
       .tf-finding {
         display: grid;
-        grid-template-columns: auto auto auto 1fr;
-        gap: 8px;
+        grid-template-columns: auto auto 1fr;
+        gap: 2px 8px;
         align-items: center;
         padding: 6px 4px;
         border-bottom: 1px solid var(--tf-border);
@@ -302,6 +302,11 @@
         font-weight: 700;
         font-size: 0.78rem;
         letter-spacing: 0.06em;
+      }
+
+      .tf-finding-text {
+        grid-column: 2 / -1;
+        font-size: 0.85rem;
       }
 
       .tf-class-word {
@@ -621,8 +626,7 @@
           aria-label="Findings, ordered by class then severity then recency"
         ></ul>
         <p class="tf-status" id="tf-findings-note">
-          No finding is listed because nothing checks this run yet. The statistics exist, and feeding
-          a run through them is phase P2. An empty list alone would read as a clean facility.
+          No run is loaded yet. An empty list alone would read as a clean facility.
         </p>
 
         <details>
@@ -949,6 +953,39 @@
         return { command_id: TF.nextCommandId(), kind: kind, data: data || {} };
       };
 
+      /* A `finding/v1` record as a row: one severity word and the sim tick it was
+         detected at, which is what the playhead is compared against. */
+      TF.normalizeFinding = function (record, tickHz) {
+        var evidence = record.evidence || {};
+        var cases = evidence.case_ids || [];
+        var span = cases.length > 1 ? cases[0] + " to " + cases[cases.length - 1] : cases[0] || "";
+        return {
+          finding_id: record.finding_id,
+          kind: record.kind === "SPC_RULE_VIOLATION" ? "spc_violation" : record.kind.toLowerCase(),
+          severity: record.severity.level.toLowerCase(),
+          chattering: false,
+          last_sim_time: Math.round(record.detected_sim_time * tickHz),
+          subject: record.subject.value,
+          statement: [
+            evidence.rule_statement,
+            evidence.direction === "above" ? "slower than declared" : null,
+            evidence.direction === "below" ? "faster than declared" : null,
+            span,
+          ]
+            .filter(Boolean)
+            .join(", "),
+        };
+      };
+
+      /* The findings detected at or before the playhead, in stream order. */
+      TF.findingsAt = function (rows, position) {
+        return TF.sortFindings(
+          rows.filter(function (row) {
+            return row.last_sim_time <= position;
+          })
+        );
+      };
+
       TF.sortFindings = function (rows) {
         return rows.slice().sort(function (a, b) {
           var ca = TF.CLASS_RANK[a.kind] || 6;
@@ -1107,8 +1144,21 @@
         return fetchImpl(root)
           .then(TF.json)
           .then(function (manifest) {
-            return page(null).then(function (all) {
-              return { manifest: manifest, events: all };
+            return Promise.all([
+              page(null),
+              fetchImpl(
+                bootstrap.api_base_url +
+                  "/api/v1/findings?run=" +
+                  encodeURIComponent(bootstrap.run_id)
+              ),
+            ]).then(function (parts) {
+              /* 404 is the surface saying nothing checked this run. */
+              if (parts[1].status === 404) {
+                return { manifest: manifest, events: parts[0], report: null };
+              }
+              return TF.json(parts[1]).then(function (report) {
+                return { manifest: manifest, events: parts[0], report: report };
+              });
             });
           });
       };
@@ -1121,11 +1171,11 @@
 
       /* A recorded bundle behind a static host: `bootstrap.bundle` names its
          manifest, and each chunk is newline-delimited envelopes, gzipped when
-         its path says so. A chunk whose bytes do not match the recorded hash is
+         its path says so. A file whose bytes do not match the recorded hash is
          refused, so an edited recording never plays as though it were the run. */
       TF.loadFromBundle = function (bootstrap, fetchImpl) {
         var base = bootstrap.bundle.replace(/[^/]*$/, "");
-        function chunk(entry) {
+        function verified(entry) {
           return fetchImpl(base + entry.path)
             .then(function (response) {
               if (!response.ok) throw new Error(entry.path + " answered " + response.status);
@@ -1140,18 +1190,27 @@
                 var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
                 return new Response(stream).text();
               });
-            })
-            .then(function (text) {
-              return text.split("\n").filter(Boolean).map(function (line) {
-                return TF.normalize(JSON.parse(line));
-              });
             });
+        }
+        function chunk(entry) {
+          return verified(entry).then(function (text) {
+            return text.split("\n").filter(Boolean).map(function (line) {
+              return TF.normalize(JSON.parse(line));
+            });
+          });
         }
         return fetchImpl(bootstrap.bundle)
           .then(TF.json)
           .then(function (manifest) {
-            return Promise.all(manifest.chunks.map(chunk)).then(function (parts) {
-              return { manifest: manifest.run, events: [].concat.apply([], parts) };
+            return Promise.all([
+              Promise.all(manifest.chunks.map(chunk)),
+              manifest.findings ? verified(manifest.findings).then(JSON.parse) : null,
+            ]).then(function (parts) {
+              return {
+                manifest: manifest.run,
+                events: [].concat.apply([], parts[0]),
+                report: parts[1],
+              };
             });
           });
       };
@@ -1292,6 +1351,44 @@
         );
       };
 
+      /* The glyph is the legend's own, so the two cannot drift apart. It is hidden
+         from assistive technology because the severity word sits beside it. */
+      TF.renderFindings = function (doc, rows) {
+        var list = doc.getElementById("tf-findings");
+        var items = rows.map(function (row) {
+          var item = doc.createElement("li");
+          item.className = "tf-finding";
+          item.tabIndex = -1;
+          var glyph = doc
+            .querySelector('tr[data-severity="' + row.severity + '"] .tf-glyph')
+            .cloneNode(true);
+          glyph.querySelector("title").remove();
+          glyph.removeAttribute("role");
+          glyph.removeAttribute("aria-labelledby");
+          glyph.setAttribute("aria-hidden", "true");
+          item.append(glyph);
+          [
+            ["tf-sev-word", row.severity.toUpperCase()],
+            ["tf-class-word", row.subject],
+            ["tf-finding-text", row.statement.charAt(0).toUpperCase() + row.statement.slice(1) + ". Detected " + TF.formatTicks(row.last_sim_time, TF.run.tickHz) + "."],
+          ].forEach(function (cell) {
+            var span = doc.createElement("span");
+            span.className = cell[0];
+            span.textContent = cell[1];
+            item.append(span);
+          });
+          return item;
+        });
+        list.replaceChildren.apply(list, items);
+      };
+
+      TF.findingsNote = function (report, shown) {
+        if (!report) {
+          return "Nothing checked this run, so no finding is listed. An empty list alone would read as a clean facility.";
+        }
+        return shown + " of " + report.findings.length + " findings so far. " + report.context;
+      };
+
       TF.renderLog = function (doc, state) {
         var log = doc.getElementById("tf-events");
         var items = state.recent.map(function (event) {
@@ -1314,6 +1411,13 @@
         TF.setText(doc, "tf-sim-time", clock);
         scrub.value = String(Math.round(TF.position / run.tickHz));
         scrub.setAttribute("aria-valuetext", clock);
+
+        var found = TF.findingsAt(run.findings, TF.position);
+        if (found.length !== TF.found) {
+          TF.found = found.length;
+          TF.renderFindings(doc, found);
+          TF.setText(doc, "tf-findings-note", TF.findingsNote(run.report, found.length));
+        }
 
         TF.state = TF.foldTo(run.events, TF.position, TF.state);
         if (TF.state.applied === TF.rendered) return;
@@ -1387,15 +1491,21 @@
             slowest = Math.max(slowest, event.data.duration_s);
           }
         });
+        var hz = manifest.tick_hz || tickHz;
         TF.run = {
           events: events,
-          tickHz: manifest.tick_hz || tickHz,
+          report: loaded.report,
+          findings: (loaded.report ? loaded.report.findings : []).map(function (record) {
+            return TF.normalizeFinding(record, hz);
+          }),
+          tickHz: hz,
           end: Math.max(events.length ? events[events.length - 1].sim_ts : 0, manifest.horizon_ticks || 0),
           pallets: pallets,
           axis: TF.axisFor(slowest),
         };
         TF.state = null;
         TF.rendered = -1;
+        TF.found = -1;
 
         TF.setText(doc, "tf-run-id", manifest.run_id);
         TF.setText(doc, "tf-event-count", events.length);

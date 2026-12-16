@@ -1106,14 +1106,14 @@ def beat_api(stage: Stage) -> tuple[Observation, ...]:
         observed=seen,
     )
 
-    # A declared route this release does not build answers a problem document
-    # naming what it waits on, not an empty list. An empty list would say this
-    # facility has no findings, which is a stronger and more dangerous claim
-    # than "not built", so the demo watches the code rather than the status.
+    # This app was given no findings, so the route answers a problem document and
+    # not an empty list. An empty list would say this facility has no findings,
+    # which is a stronger and more dangerous claim than "nothing checked it", so
+    # the demo watches the code rather than the status.
     refused = client.get(f"{API_PREFIX}/findings")
     require(
         refused.headers.get("content-type", "").startswith("application/problem+json"),
-        expected="an RFC 9457 problem document from a route this release does not build",
+        expected="an RFC 9457 problem document from a route this app was given no data for",
         observed=refused.headers.get("content-type"),
     )
     refusal_code = refused.json()["code"]

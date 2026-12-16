@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from twinflow.dashboard import index_html
+from twinflow.lss import CycleTimeStandard, cycle_time_findings
 from twinflow.schemas.envelope import Envelope
 from twinflow.schemas.log_invariants import log_hash
 
@@ -61,6 +62,25 @@ def test_every_chunk_matches_the_size_count_and_hash_the_manifest_states(site: P
         assert hashlib.sha256(data).hexdigest() == chunk["sha256"]
         assert len(gzip.decompress(data).splitlines()) == chunk["envelopes"]
     assert sum(c["envelopes"] for c in manifest["chunks"]) == manifest["counts"]["envelopes"]
+
+
+def test_the_published_findings_follow_from_the_published_events(site: Path):
+    """The page's claims can be recomputed from the download: the events, the
+    standards each finding states, and the public chart rules."""
+    manifest = _manifest(site)
+    data = (site / "replay" / manifest["findings"]["path"]).read_bytes()
+    findings = json.loads(data)["findings"]
+    standards = {
+        f["subject"]["value"]: CycleTimeStandard(**f["evidence"]["standard"]) for f in findings
+    }
+
+    assert hashlib.sha256(data).hexdigest() == manifest["findings"]["sha256"]
+    assert len(findings) == manifest["counts"]["findings"] > 0
+    run = manifest["run"]
+    again = cycle_time_findings(
+        _events(site), standards, run_id=run["run_id"], tick_hz=run["tick_hz"]
+    )
+    assert [f.model_dump(mode="json") for f in again] == findings
 
 
 def test_two_builds_are_byte_identical(build_replay, site: Path, tmp_path: Path):

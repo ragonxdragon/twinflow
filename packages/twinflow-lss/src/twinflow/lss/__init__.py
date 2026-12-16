@@ -22,6 +22,7 @@ from twinflow.lss.capability import (
     sigma_level,
 )
 from twinflow.lss.core import least_squares, polynomial_fit, summarize
+from twinflow.lss.cycle_time import CycleTimeStandard, cycle_time_findings
 from twinflow.lss.findings import (
     EvidenceWindow,
     Finding,
@@ -65,6 +66,7 @@ __all__ = [
     "ChartFit",
     "ChartSpec",
     "ControlChart",
+    "CycleTimeStandard",
     "EvidenceWindow",
     "Finding",
     "FindingKind",
@@ -87,6 +89,7 @@ __all__ = [
     "check_assumptions",
     "compare",
     "compare_many",
+    "cycle_time_findings",
     "dpmo",
     "equivalence",
     "gage_rr",

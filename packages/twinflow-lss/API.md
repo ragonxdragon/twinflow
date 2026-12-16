@@ -29,6 +29,9 @@ are the names this package owns, by module.
 | `Constants`            | `spc`        | class    | Control chart factors computed from the normal range distribution         |
 | `CONSTANTS`            | `spc`        | value    | The default `Constants`                                                   |
 | `RULE_SETS`            | `spc`        | value    | The Western Electric and Nelson rule sets                                 |
+| `CycleTimeStandard`    | `cycle_time` | class    | The median and log-scale sigma one station is declared to run at          |
+| `LoggedEvent`          | `cycle_time` | protocol | The three event fields a cycle-time chart reads                           |
+| `cycle_time_findings`  | `cycle_time` | function | Western Electric findings on cycle times read off an event log            |
 | `capability`           | `capability` | function | A full capability study of one sample against one spec                    |
 | `capability_indices`   | `capability` | function | Cp, Cpk, Cpu, Cpl, and Cpm from a mean and a sigma                        |
 | `dpmo`                 | `capability` | function | Defects per million at a benchmark Z                                      |

@@ -43,8 +43,11 @@ speed move a playhead through simulated time, and every panel is a fold of the
 event log up to that instant: the station states and units in process, the cycle
 time of each pallet, the latest device readings, and the log itself. The run
 panel carries the seed, the profile, and the log hash. Nothing on the page is a
-placeholder number, and the findings panel says that nothing checks the run
-yet.
+placeholder number.
+
+The findings panel lists what control charts found in the run's cycle times, each
+at the instant it was detected, with the rule that fired and the pallets behind
+it. A run that nothing checked says so in place of an empty list.
 
 Events arrive from one of two sources, and the panels do not know which:
 

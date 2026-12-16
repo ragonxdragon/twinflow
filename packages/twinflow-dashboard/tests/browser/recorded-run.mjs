@@ -57,6 +57,27 @@ export const EVENTS = [
 
 const chunk = gzipSync(EVENTS.map((event) => JSON.stringify(event)).join("\n"));
 
+function finding(id, level, at, station, cases) {
+  return {
+    finding_id: id,
+    kind: "SPC_RULE_VIOLATION",
+    subject: { type: "station_id", value: station },
+    detected_sim_time: at,
+    severity: { level },
+    evidence: { rule_statement: "one point beyond 3 sigma", direction: "above", case_ids: cases },
+  };
+}
+
+export const REPORT = {
+  context: "How to read these.",
+  findings: [
+    finding("aa01", "LOW", 100, PUTAWAY, ["plt-0000"]),
+    finding("aa02", "HIGH", 625, RECEIVING, ["plt-0000", "plt-0001"]),
+  ],
+};
+
+const findings = Buffer.from(JSON.stringify(REPORT));
+
 export const BUNDLE = {
   "config.json": JSON.stringify({
     bundle: "replay/manifest.json",
@@ -77,6 +98,11 @@ export const BUNDLE = {
         sha256: createHash("sha256").update(chunk).digest("hex"),
       },
     ],
+    findings: {
+      path: "findings.json",
+      sha256: createHash("sha256").update(findings).digest("hex"),
+    },
   }),
+  "replay/findings.json": findings,
   "replay/frames/0000.ndjson.gz": chunk,
 };

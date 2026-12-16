@@ -543,6 +543,38 @@ def test_an_unbuilt_route_refuses_every_method_it_is_registered_for(client: Clie
         assert response.json()["code"] == "TF-A020", method
 
 
+# ----------------------------------------------------------------- findings
+
+
+@pytest.fixture
+def judged() -> Client:
+    clock = SimClock()
+    runs = {run_id: build_historian(run_id=run_id) for run_id in (RUN_ID, OTHER_RUN_ID)}
+    report = {"context": "how to read this", "findings": [{"finding_id": "ab12", "state": "NEW"}]}
+    return Client(create_api(runs=runs, clock=clock, findings={RUN_ID: report}))
+
+
+def test_a_judged_run_serves_its_findings_and_how_to_read_them(judged: Client):
+    body = judged.get(f"{API_PREFIX}/findings", params={"run": RUN_ID}).json()
+
+    assert body["run_id"] == RUN_ID
+    assert body["context"] == "how to read this"
+    assert [finding["finding_id"] for finding in body["findings"]] == ["ab12"]
+    assert judged.get(f"{API_PREFIX}/findings/ab12").json()["state"] == "NEW"
+
+
+def test_a_loaded_run_nobody_judged_is_refused_rather_than_listed_as_clean(judged: Client):
+    response = judged.get(f"{API_PREFIX}/findings", params={"run": OTHER_RUN_ID})
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "TF-A049"
+
+
+def test_an_unknown_finding_and_an_unknown_run_are_two_answers(judged: Client):
+    assert judged.get(f"{API_PREFIX}/findings/ffff").json()["code"] == "TF-A048"
+    assert judged.get(f"{API_PREFIX}/findings", params={"run": "nope"}).json()["code"] == "TF-A040"
+
+
 # ------------------------------------------------------------- the openapi doc
 
 

@@ -40,6 +40,9 @@ and `run_capability_report` tools read.
 - `twinflow.lss.spc`: individuals and moving range, X-bar and R, X-bar and S,
   p, np, c, u, and EWMA charts, frozen Phase I limits, and the Western Electric
   and Nelson rules.
+- `twinflow.lss.cycle_time`: findings read straight off an event log. Each
+  station's cycle times are charted on the log scale against the median and sigma
+  it is declared to run at, so a short run needs no baseline.
 - `twinflow.lss.capability`: Cp, Cpk, Pp, Ppk, Cpm, the Bissell interval on
   Cpk, observed and expected PPM, and a capable, unproven, or shortfall verdict.
 - `twinflow.lss.msa`: the crossed Gage R and R ANOVA with modified large sample

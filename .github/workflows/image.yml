@@ -1,0 +1,51 @@
+name: Image
+
+# Build the garage tier's image and run the scripted demo inside it.
+#
+# The test matrix runs on the runner's interpreters and never opens the
+# Dockerfile, so a base image bump can pass every other check while a locked
+# dependency has no wheel for the new interpreter. The slim base carries no
+# compiler, so that failure is a build that does not finish.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/garage/Dockerfile"
+      - "uv.lock"
+      - "packages/*/pyproject.toml"
+      - ".github/workflows/image.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/garage/Dockerfile"
+      - "uv.lock"
+      - "packages/*/pyproject.toml"
+      - ".github/workflows/image.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the garage image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build --file deploy/garage/Dockerfile --tag twinflow-garage:ci .
+
+      # The checkout is mounted read-only for the demo script and the profile it
+      # reads. The packages under test are the ones installed in the image.
+      - name: Run the scripted demo on the image's interpreter
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo twinflow-garage:ci \
+            python scripts/demo/ten_minute_demo.py

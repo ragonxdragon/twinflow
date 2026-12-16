@@ -909,7 +909,7 @@ gates:
     owner_section: "docs/design/back-office.md"
   VAL-GATE-QS-001:
     kind: budget
-    status: specified
+    status: implemented
     first_phase: P1
     standing: true
     owner_section: "docs/design/repo-craft.md"
@@ -923,14 +923,14 @@ gates:
     falsified_by: >-
       A run over 300 seconds, a run that needs a cloud account, or a dashboard serving empty
       state at the end of it.
-    # Stays specified, and the block is real work rather than bookkeeping. This
-    # gate times a quickstart that ends on a live dashboard serving non-empty
-    # state, and the garage tier has never started: five of its seven services
-    # named a command that did not exist, because the fourth seam of
-    # ARCHITECTURE.md section 2 has no port in this tree. ADR-0003 records the
-    # decision and WP-P1-23 through WP-P1-26 carry the work. Until a tier runs
-    # there is nothing to time, and a budget asserted against a stack that does
-    # not start would measure the wrong thing rather than nothing.
+    # Timed by scripts/demo/quickstart.py: `git archive HEAD` into an empty
+    # directory, `uv sync --frozen` into a fresh environment, then the scripted
+    # demo, whose beat 9 asserts the dashboard serves the recorded run. The uv
+    # wheel cache stands for the pinned image. The compose path needs a broker
+    # image and certificates, so the zero-container path is the one held to the
+    # budget, which is the path the README names first.
+    test_path: tests/test_quickstart.py
+    command: "just quickstart"
   VAL-GATE-RECALL-001:
     kind: budget
     status: declared
@@ -962,7 +962,7 @@ gates:
     command: "uv run python scripts/checks/release-gate.py"
   VAL-GATE-RELBUD-001:
     kind: budget
-    status: specified
+    status: implemented
     first_phase: P1
     standing: true
     owner_section: "docs/design/roadmap.md 7.5"
@@ -973,13 +973,13 @@ gates:
       The release ritual completes inside the release wall-time budget on the pinned reference
       runner, and the measured duration is published on ops.release.tagged.v1 whatever it is.
     falsified_by: "A ritual run over the published budget on the reference runner."
-    # Stays specified, and structurally so. This gate measures the release
-    # ritual, and the ritual is what runs the phase-exit check that reads this
-    # gate. Arming it before the ritual has run leaves a budget asserted against
-    # a duration nothing has measured, which is the ceiling-by-assumption the
-    # noise floor above refuses. tools/measure_release_ritual.py records the
-    # duration on ops.release.tagged.v1 at every tag whatever it is, so the
-    # budget arrives from measurement rather than ahead of it.
+    # The ritual runs the phase-exit check that reads this gate, so the gate
+    # reads a measurement rather than taking one. tools/measure_release_ritual.py
+    # times every step, running phase-exit with this gate excepted, and writes
+    # artifacts/measured/release-ritual-<tag>.json; the ceiling in
+    # ci_budget.yaml is derived from that file and the gate holds the two equal.
+    test_path: tests/test_relbud_gate.py
+    command: "uv run python scripts/checks/relbud-gate.py"
   VAL-GATE-RET-001:
     kind: invariant
     status: declared
@@ -1171,7 +1171,7 @@ gates:
   VAL-GATE-SPARK-001:
     kind: validation
     status: specified
-    first_phase: P1
+    first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
     reference: >-
@@ -1190,6 +1190,11 @@ gates:
     # compatibility kit this gate names has not been run, and doctrine D-11
     # rule 1 refuses this repository as a reference for itself. A green table
     # this repository wrote is evidence about the subset it chose to measure.
+    # First phase P3 rather than P1: the assertion names a device emitting
+    # NDATA, and a P1 device publishes no data message because it has no
+    # source of a reading until the sensor catalog of P3. Holding P1 to a kit
+    # run over a message type P1 does not produce would block the tag on work
+    # scoped two phases later.
     test_path: packages/twinflow-sensors/tests/test_conformance.py
   VAL-GATE-SPARK-002:
     kind: validation

@@ -207,7 +207,10 @@ async function auditOneState(browser, html, axeSource, state) {
 async function audit(pagePath) {
   const axeSource = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
   const html = await readFile(pagePath, "utf8");
-  const browser = await require("playwright").chromium.launch();
+  // TWINFLOW_CHROMIUM names a chromium already on the machine, for a container
+  // whose browser build differs from the one this Playwright pin downloads.
+  const executablePath = process.env.TWINFLOW_CHROMIUM || undefined;
+  const browser = await require("playwright").chromium.launch({ executablePath });
   const states = [];
   try {
     for (const state of STATES) {

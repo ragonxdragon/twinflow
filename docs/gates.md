@@ -128,12 +128,12 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-PM-003`          | P3c         | validation   | no       | declared    | docs/design/lss-engine.md                 |
 | `VAL-GATE-PROMO-001`       | 6a16        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-PROV-001`        | P1          | validation   | yes      | implemented | docs/design/repo-craft.md                 |
-| `VAL-GATE-QS-001`          | P1          | budget       | yes      | specified   | docs/design/repo-craft.md                 |
+| `VAL-GATE-QS-001`          | P1          | budget       | yes      | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-RECALL-001`      | 6a11        | budget       | no       | declared    | docs/design/production-quality.md         |
 | `VAL-GATE-RECALL-002`      | P6-W3       | budget       | no       | declared    | docs/design/production-quality.md         |
 | `VAL-GATE-REG-001`         | P0          | invariant    | yes      | implemented | docs/testing-policy.md                    |
 | `VAL-GATE-REL-001`         | P0          | validation   | yes      | implemented | docs/design/foundations.md 5.8            |
-| `VAL-GATE-RELBUD-001`      | P1          | budget       | yes      | specified   | docs/design/roadmap.md 7.5                |
+| `VAL-GATE-RELBUD-001`      | P1          | budget       | yes      | implemented | docs/design/roadmap.md 7.5                |
 | `VAL-GATE-RET-001`         | P3f         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-RF-001`          | P3          | validation   | no       | declared    | docs/design/sensor-catalog.md             |
 | `VAL-GATE-RF-002`          | P3          | validation   | no       | declared    | docs/design/sensor-catalog.md             |
@@ -155,7 +155,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-SOE-001`         | SOE         | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-SOP-001`         | 6a16        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-SOPGEN-001`      | P6-W4       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
-| `VAL-GATE-SPARK-001`       | P1          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
+| `VAL-GATE-SPARK-001`       | P3          | validation   | no       | specified   | docs/design/iot-fleet.md                  |
 | `VAL-GATE-SPARK-002`       | P3          | validation   | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-SPEND-001`       | 6a13        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-SUP-001`         | P3e         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -692,6 +692,8 @@ Declared at 6a16, owned by docs/design/back-office.md. Its assertion is specifie
 
 **Noise floor.** The run-to-run standard deviation of the quickstart wall time over five runs on the reference runner, published beside the measured value.
 
+**Runs.** `just quickstart`, tested by `tests/test_quickstart.py`.
+
 ### `VAL-GATE-RECALL-001`
 
 Declared at 6a11, owned by docs/design/production-quality.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
@@ -727,6 +729,8 @@ Declared at P6-W3, owned by docs/design/production-quality.md. Its assertion is 
 **Falsified by.** A ritual run over the published budget on the reference runner.
 
 **Noise floor.** The run-to-run standard deviation of the ritual duration over the releases cut so far, published beside the measured value.
+
+**Runs.** `uv run python scripts/checks/relbud-gate.py`, tested by `tests/test_relbud_gate.py`.
 
 ### `VAL-GATE-RET-001`
 
@@ -937,9 +941,9 @@ registry cannot disagree.
 | Phase     | Gates in force |
 |-----------|----------------|
 | `P0`      | 14             |
-| `P1`      | 25             |
+| `P1`      | 24             |
 | `P2`      | 39             |
-| `P3`      | 38             |
+| `P3`      | 39             |
 | `P3b`     | 29             |
 | `P3c`     | 31             |
 | `P3d`     | 31             |

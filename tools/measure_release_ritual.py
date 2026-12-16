@@ -35,7 +35,17 @@ STEP_COMMANDS: dict[str, tuple[str, ...]] = {
     "check": ("just", "check"),
     "property": ("just", "test-property"),
     "e2e": ("just", "test-e2e"),
-    "phase-exit": ("just", "gate", "phase-exit", "P1"),
+    # RELBUD-001 is left out because it checks the measurement this produces.
+    "phase-exit": (
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "scripts/checks/phase-exit-gate.py",
+        "P1",
+        "--except",
+        "VAL-GATE-RELBUD-001",
+    ),
     "readme-metric": (
         "uv",
         "run",
@@ -78,7 +88,17 @@ def margin_ratio() -> float:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="write the measurement as JSON here")
+    parser.add_argument(
+        "--from-timings",
+        type=Path,
+        help=(
+            "read `step seconds` lines the release workflow recorded rather than running "
+            "the steps again"
+        ),
+    )
     args = parser.parse_args(argv)
+    if args.from_timings:
+        return write(read_timings(args.from_timings), args.out)
 
     # Every step, always. A ceiling derived from a subset is not the ritual's
     # ceiling, and a caller who could ask for one could produce a number that
@@ -99,13 +119,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ritual] {', '.join(failed)} did not pass, so this is not a ritual measurement")
         return 1
 
+    return write(measured, args.out)
+
+
+def read_timings(path: Path) -> dict[str, float]:
+    """`step seconds` per line, as the release workflow appends them."""
+    measured: dict[str, float] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            name, seconds = line.split()
+            measured[name] = float(seconds)
+    return measured
+
+
+def write(measured: dict[str, float], out: Path | None) -> int:
+    """Print the sum and the ceiling it derives, and write both when asked."""
     total = round(sum(measured.values()), 1)
     ceiling = round(total * margin_ratio(), 1)
     print(f"[ritual] measured sum {total} s, ceiling {ceiling} s at the recorded margin")
 
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(
             json.dumps(
                 {"steps": measured, "measured_sum_s": total, "ceiling_s": ceiling},
                 indent=2,
@@ -114,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
             + "\n",
             encoding="utf-8",
         )
-        print(f"[ritual] wrote {args.out}")
+        print(f"[ritual] wrote {out}")
     return 0
 
 

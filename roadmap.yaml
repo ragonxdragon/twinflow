@@ -949,7 +949,7 @@ work_packages:
     gates: []
     brick: twinflow-twin
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-03
     title: "Sync the twin against reality through the bi-directional connector"
     phase: P2
@@ -962,7 +962,7 @@ work_packages:
     gates: []
     brick: twinflow-twin
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-04
     title: "Add get_findings, run_whatif, run_capability_report, and explain_finding"
     phase: P2

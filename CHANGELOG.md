@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- compute flow metrics and reconcile the twin against reality
 - arm the quickstart and release budget gates
 - start the historian and give the agent a command line
 - start the device services on the session they can honestly hold

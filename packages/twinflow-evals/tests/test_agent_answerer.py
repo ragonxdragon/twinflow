@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from twinflow.agent import WhatIfRequest
+from twinflow.agent import OllamaStructuredOutput, WhatIfRequest
 from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_cases, score_case
 from twinflow.evals.agent_answerer import AgentAnswerer, ask_recorded_run, factory, to_eval_answer
 from twinflow.evals.cli import main
@@ -335,3 +335,16 @@ def test_the_factory_reads_its_model_from_the_environment(repo_root):
     assert factory({"TWINFLOW_EVAL_ROOT": str(repo_root)})._label == "local:llama3.1"
     with pytest.raises(ValueError, match="local or hosted"):
         factory({"TWINFLOW_EVAL_MODEL": "remote"})
+
+
+def test_the_factory_reads_the_local_model_timeout_from_the_environment(repo_root):
+    root = str(repo_root)
+    default = factory({"TWINFLOW_EVAL_ROOT": root})._adapter
+    assert isinstance(default, OllamaStructuredOutput)
+    assert default._timeout_s == 600.0
+    slow = factory({"TWINFLOW_EVAL_ROOT": root, "TWINFLOW_OLLAMA_TIMEOUT_S": "1800"})._adapter
+    assert isinstance(slow, OllamaStructuredOutput)
+    assert slow._timeout_s == 1800.0
+    for bad in ("soon", "0", "-5"):
+        with pytest.raises(ValueError, match="TWINFLOW_OLLAMA_TIMEOUT_S"):
+            factory({"TWINFLOW_EVAL_ROOT": root, "TWINFLOW_OLLAMA_TIMEOUT_S": bad})

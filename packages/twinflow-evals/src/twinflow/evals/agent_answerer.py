@@ -10,6 +10,7 @@ with no arguments:
     TWINFLOW_EVAL_MODEL_NAME   llama3.1 for local by default, the hosted default
                                otherwise
     TWINFLOW_OLLAMA_URL        http://localhost:11434 by default
+    TWINFLOW_OLLAMA_TIMEOUT_S  600 seconds per local model call by default
     TWINFLOW_EVAL_ROOT         the repository root, . by default
 
 Per case, `AgentAnswerer` rebuilds the case's run from its `RunRef` (the suite
@@ -74,6 +75,12 @@ from twinflow.evals.recorded import RecordedRun, recorded_registry
 MODEL_ENV = "TWINFLOW_EVAL_MODEL"
 MODEL_NAME_ENV = "TWINFLOW_EVAL_MODEL_NAME"
 OLLAMA_URL_ENV = "TWINFLOW_OLLAMA_URL"
+OLLAMA_TIMEOUT_ENV = "TWINFLOW_OLLAMA_TIMEOUT_S"
+
+#: Seconds one local model call may take in an eval run. A CPU-only machine
+#: can spend minutes on one planning prompt, and a run stops at the first call
+#: that runs past this rather than scoring a timeout as an answer.
+EVAL_OLLAMA_TIMEOUT_S = 600.0
 ROOT_ENV = "TWINFLOW_EVAL_ROOT"
 
 #: Relative tolerance for finding the ledger entry behind a cited numeral. The
@@ -87,6 +94,7 @@ def model_adapter(
     model_name: str | None = None,
     *,
     ollama_url: str = DEFAULT_OLLAMA_BASE_URL,
+    ollama_timeout_s: float | None = None,
     hosted_url: str = DEFAULT_ANTHROPIC_BASE_URL,
     usage: UsageRelay | None = None,
 ) -> tuple[StructuredOutputAdapter, str]:
@@ -96,7 +104,13 @@ def model_adapter(
         hosted = AnthropicStructuredOutput(model_name=name, base_url=hosted_url, on_usage=usage)
         return hosted, f"hosted:{name}"
     name = model_name or DEFAULT_OLLAMA_MODEL
-    return OllamaStructuredOutput(model_name=name, base_url=ollama_url), f"local:{name}"
+    if ollama_timeout_s is None:
+        local = OllamaStructuredOutput(model_name=name, base_url=ollama_url)
+    else:
+        local = OllamaStructuredOutput(
+            model_name=name, base_url=ollama_url, timeout_s=ollama_timeout_s
+        )
+    return local, f"local:{name}"
 
 
 class _AnswerFormBase(BaseModel):
@@ -318,6 +332,19 @@ class AgentAnswerer:
             return None
 
 
+def _timeout_from(env: Mapping[str, str]) -> float:
+    raw = env.get(OLLAMA_TIMEOUT_ENV)
+    if not raw:
+        return EVAL_OLLAMA_TIMEOUT_S
+    try:
+        seconds = float(raw)
+    except ValueError:
+        raise ValueError(f"{OLLAMA_TIMEOUT_ENV} is a number of seconds, not {raw!r}") from None
+    if seconds <= 0:
+        raise ValueError(f"{OLLAMA_TIMEOUT_ENV} is a positive number of seconds, not {raw!r}")
+    return seconds
+
+
 def factory(environ: Mapping[str, str] | None = None) -> AgentAnswerer:
     """The `--answerer` factory: the agent over each case's run, model from the env."""
     env = os.environ if environ is None else environ
@@ -329,6 +356,7 @@ def factory(environ: Mapping[str, str] | None = None) -> AgentAnswerer:
         "hosted" if model == "hosted" else "local",
         env.get(MODEL_NAME_ENV) or None,
         ollama_url=env.get(OLLAMA_URL_ENV) or DEFAULT_OLLAMA_BASE_URL,
+        ollama_timeout_s=_timeout_from(env),
         usage=usage,
     )
     return AgentAnswerer(adapter, root=env.get(ROOT_ENV) or ".", model_label=label, usage=usage)

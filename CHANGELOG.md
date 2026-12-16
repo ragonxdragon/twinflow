@@ -18,12 +18,15 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- answer a question end to end through the tools
 - show what control charts find in a recorded run
 - read findings, capability, and what-if results through ports
 - add the agent eval harness and calibrated abstention
 
 ### Changed
 
+- give the answer pipeline's protocols docstring bodies
+- name the answer pipeline's abstention inputs AnswerSignals
 - give the answerer protocols docstring bodies
 - give each producer port method a docstring body
 

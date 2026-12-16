@@ -391,42 +391,48 @@ gates:
     owner_section: "docs/design/iot-fleet.md"
   VAL-GATE-EHB-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
     reference: >-
-      NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2, What are Variables Control
-      Charts?, the X-bar and R and individuals worked examples. The e-Handbook prints rounded
-      results rather than certified ones, typically to four significant figures, which is why this
-      gate carries two tolerances and reports both.
-    reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc32.htm"
+      NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2.1, Shewhart X-bar and R and S
+      Control Charts: the X-bar and R limit formulas and the A2, D3, and D4 factor table for n = 2
+      to 10, printed to 3 decimals. The handbook publishes no numeric X-bar and R chart limits, and
+      the test docstring says so.
+    reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc321.htm"
     assertion: >-
-      The center line and both control limits match every digit the handbook prints, to half a unit
-      in the last printed place, using the published unbiasing constants, and the sample mean and
-      sample standard deviation underneath those limits reach log relative error 13 against the
-      StRD univariate sets. Both figures are reported, so a pass on the printed check that fails
-      the estimator check is visible.
+      Recomputed A2, D3, and D4 match the published table at every n it lists, to the 3 decimals it
+      prints, and the center line and both limits match an independent evaluation of the published
+      formulas to relative error 1e-9. The sample mean and sample standard deviation underneath
+      those limits reach log relative error 13 against the StRD univariate sets. Both figures are
+      reported.
     falsified_by: >-
-      Any published digit that disagrees at the printed tolerance, or an underlying estimator below
-      log relative error 13.
+      A third-decimal disagreement at any listed n, a limit off the published formula by more than
+      relative error 1e-9, or an underlying estimator below log relative error 13.
+    test_path: packages/twinflow-lss/tests/test_validation_handbook.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_001"
   VAL-GATE-EHB-002:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
     reference: >-
       NIST/SEMATECH e-Handbook of Statistical Methods, section 6.1.6, What is Process Capability?,
-      the capability worked example, which prints Cpk as 0.6667 and Cpl as 1.3333.
+      the capability index example at USL 20, LSL 8, x-bar 16, s 2, which prints Cp 1.0, k 0.3333,
+      Cpk 0.6667, Cpu 0.6667, and Cpl 1.3333.
     reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc16.htm"
     assertion: >-
-      Cp, Cpk, Pp, Ppk, the sigma level, and DPMO match every printed digit to half a unit in the
-      last printed place, and the mean and standard deviation feeding each index reach log relative
-      error 13 against StRD. Both figures are reported.
+      Cp, k, Cpk, Cpu, and Cpl reproduce the published values to the 4 decimals the example prints,
+      and the mean and standard deviation feeding each index reach log relative error 13 against
+      StRD. Both figures are reported. Pp, Ppk, sigma level, and DPMO carry no published value in
+      this example and sit among the open questions.
     falsified_by: >-
-      Any published digit that disagrees at the printed tolerance, or an underlying estimator below
-      log relative error 13.
+      A fourth-decimal difference on any printed index, or an underlying estimator below log
+      relative error 13. A fifth-decimal difference does not fail it.
+    test_path: packages/twinflow-lss/tests/test_validation_handbook.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_002"
   VAL-GATE-EHB-003:
     kind: validation
     status: declared
@@ -441,21 +447,27 @@ gates:
     owner_section: "docs/design/production-quality.md"
   VAL-GATE-EHB-005:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
     reference: >-
       NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.2.4, EWMA Control Charts, the
-      worked EWMA example.
+      worked example at EWMA0 50, s 2.0539, lambda 0.3.
     reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc324.htm"
     assertion: >-
-      The EWMA statistic and its variance-adjusted limits match every printed digit to half a unit
-      in the last printed place, and the recursion reaches log relative error 12 against a
-      closed-form expansion of the same weights. Both figures are reported.
+      The variance ratio 0.1765 and its square root 0.4201 reproduce to the 4 decimals printed, the
+      limits 52.5884 and 47.4115 reproduce to 4 decimals with one unit allowed in the last printed
+      place, and the recursion reaches log relative error 12 against a closed-form expansion of the
+      same weights. The allowance is not slack: the published pair implies half widths of 2.5884 and
+      2.5885, so no single computation path reproduces both. The docstring records that the exact
+      route gives 52.588432 and 47.411568 while the published-rounding route gives 52.588530 and
+      47.411470.
     falsified_by: >-
-      Any published digit that disagrees at the printed tolerance, or a recursion below log
-      relative error 12 against the closed form.
+      A difference larger than one unit in the fourth decimal, or a recursion below log relative
+      error 12 against the closed form.
+    test_path: packages/twinflow-lss/tests/test_validation_handbook.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k ehb_005"
   VAL-GATE-ENG-001:
     kind: invariant
     status: declared
@@ -644,6 +656,9 @@ gates:
     first_phase: P3h
     standing: false
     owner_section: "docs/design/planning-supply.md"
+  # Left at specified by WP-P2-01. The AIAG MSA 4th edition manual is sold rather than served and
+  # was not retrieved, so its study data and printed ANOVA table are not available. gage_rr is
+  # implemented and its interval coverage is held by SIM-001.
   VAL-GATE-MSA-001:
     kind: validation
     status: specified
@@ -661,6 +676,9 @@ gates:
       The full ANOVA table and the %Study Var, %Tolerance, and ndc figures match every digit the
       manual prints, to half a unit in the last printed place.
     falsified_by: "Any printed figure that disagrees at the printed tolerance."
+  # Left at specified by WP-P2-01. It needs the AIAG study data, which was not retrieved, and a
+  # capability report that prints both error terms side by side, which is a later deliverable.
+  # gage_rr computes either error term through MsaConfig.
   VAL-GATE-MSA-002:
     kind: validation
     status: specified
@@ -681,19 +699,27 @@ gates:
       one error term without the other.
   VAL-GATE-MTB-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
     reference: >-
-      Minitab p-chart documentation example. The dataset is encoded in the test suite and the
-      docstring cites the page; nothing is redistributed in bulk.
-    reference_url: >-
-      https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/control-charts/how-to/attributes-charts/p-chart/before-you-start/example/
+      NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.3.2, Proportions Control Charts,
+      the wafer p-chart example whose subgroup proportions print to 2 decimals. The Minitab example
+      page prints one figure and ships its data in a proprietary file, so this public-domain example
+      stands in for it, as ROADMAP.md section 7 records.
+    reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc332.htm"
     assertion: >-
-      The proportions, the center line, and the variable control limits match every printed digit
-      to half a unit in the last printed place.
-    falsified_by: "Any printed digit that disagrees at the printed tolerance."
+      Every published proportion reproduces to the 2 decimals printed, and the center line and the
+      variable limits match an independent evaluation of the published formulas to relative error
+      1e-9.
+    falsified_by: "A second-decimal disagreement on any subgroup, or a limit off the published formula by more than relative error 1e-9."
+    test_path: packages/twinflow-lss/tests/test_validation_handbook.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_handbook.py -q -k mtb_001"
+  # Left at specified by WP-P2-01. The Minitab Pareto example page was not reachable from the
+  # build environment and no mirror of its data and printed output was found, so there is nothing
+  # to check the ordering and cumulative percentages against. The package also has no Pareto
+  # routine yet. Expected values are not invented to fill the gap.
   VAL-GATE-MTB-002:
     kind: validation
     status: specified
@@ -711,6 +737,12 @@ gates:
     falsified_by: >-
       A category ordering that differs from the page, or any printed digit that disagrees at the
       printed tolerance.
+  # Left at specified by WP-P2-01. The Minitab 2-sample t and Mann-Whitney pages were not
+  # reachable from the build environment. On the e-Handbook AUTO83B stand-in, the assumption
+  # checker selects Mann-Whitney because the US sample fails the Anderson-Darling normality check,
+  # while the handbook reports a pooled t, so the selection half of the assertion is not met
+  # against that source. The pooled t statistic itself is reproduced in packages/twinflow-
+  # lss/tests/test_hypothesis.py.
   VAL-GATE-MTB-003:
     kind: validation
     status: specified
@@ -754,7 +786,7 @@ gates:
     owner_section: "docs/design/human-sustain.md"
   VAL-GATE-NIST-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
@@ -768,9 +800,11 @@ gates:
       the certified values is at least 13 digits on every listed set except NumAcc4, where at least
       10 is asserted and the shortfall is documented in the test docstring.
     falsified_by: "Any listed set whose log relative error falls below its stated floor."
+    test_path: packages/twinflow-lss/tests/test_validation_strd.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k nist_001"
   VAL-GATE-NIST-002:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
@@ -782,9 +816,11 @@ gates:
       Log relative error of the F statistic and of the between and within mean squares is at least
       10 on the low-difficulty sets and at least 8 on SmLs07 to SmLs09.
     falsified_by: "Any listed set whose log relative error falls below its stated floor."
+    test_path: packages/twinflow-lss/tests/test_validation_strd.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k nist_002"
   VAL-GATE-NIST-003:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
@@ -799,6 +835,8 @@ gates:
     falsified_by: >-
       Any coefficient below its floor, or a solver that reaches the estimates through the normal
       equations.
+    test_path: packages/twinflow-lss/tests/test_validation_strd.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k 'nist_003 or solver'"
   VAL-GATE-NIST-004:
     kind: validation
     status: declared
@@ -1110,7 +1148,7 @@ gates:
     command: "uv run python scripts/checks/license-allowlist-gate.py"
   VAL-GATE-SIM-001:
     kind: ground_truth
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
@@ -1132,6 +1170,8 @@ gates:
     falsified_by: >-
       Coverage at 90 of 100 or fewer for any variance component, or a run that does not publish its
       observed count.
+    test_path: packages/twinflow-lss/tests/test_validation_gage_sim.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_gage_sim.py -q"
   VAL-GATE-SLM-001:
     kind: invariant
     status: declared
@@ -1268,7 +1308,7 @@ gates:
     owner_section: "docs/design/lss-engine.md"
   VAL-GATE-WE-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P2
     standing: false
     owner_section: "docs/design/lss-engine.md"
@@ -1285,6 +1325,8 @@ gates:
       series triggers none.
     falsified_by: >-
       Any series that triggers a second rule, or a near-miss series that triggers any rule.
+    test_path: packages/twinflow-lss/tests/test_validation_rules.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_rules.py -q"
   VAL-GATE-WEBHOOK-001:
     kind: invariant
     status: declared

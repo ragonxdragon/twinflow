@@ -936,7 +936,7 @@ work_packages:
       - VAL-GATE-SIM-001
     brick: twinflow-lss
     release: v0.3.0
-    status: planned
+    status: done
   - id: WP-P2-02
     title: "Compute takt, cycle time, WIP, utilization, OEE, and the bottleneck"
     phase: P2

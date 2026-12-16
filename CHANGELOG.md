@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- arm the statistical validation gates
 - validate the statistics against published references
 - add the statistical core package
 - arm the quickstart and release budget gates

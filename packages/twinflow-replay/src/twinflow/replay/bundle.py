@@ -10,11 +10,13 @@ What the manifest states and what it leaves out
 -----------------------------------------------
 The manifest describes the recording this release produces, not the recording
 the design will eventually produce. Section 4.4 names view-model frames,
-keyframes, a cassette, media, and recorded questions. Nothing in this release
-records any of them, so `counts.frames` and `counts.agent_turns` are zero,
-`keyframes` and `questions` are empty, and `cassette` and `media` are absent. A
-manifest that carried a placeholder for each would describe a bundle that does
-not exist.
+keyframes, and media. Nothing in this release records any of them, so
+`counts.frames` is zero, `keyframes` is empty, and `media` is absent. A manifest
+that carried a placeholder for each would describe a bundle that does not exist.
+
+An agent transcript, the questions it answers, and the cassette of model
+responses behind it are present when the caller hands them in. A bundle recorded
+without them states zero agent turns.
 
 The size budget (`BG-BUNDLE-1`)
 -------------------------------
@@ -23,8 +25,10 @@ the gzipped size of the manifest itself. A file already written as gzip counts
 at its size on disk; any other file counts at the size gzip at level 9 makes of
 it, which is what a static host that compresses on the wire sends. The
 manifest carries the total that includes its own compressed size, so the total
-is found by iterating to a fixed point, which a few digits of change reach in
-one or two rounds.
+is found by iterating to a fixed point. Some manifests have none: stating one
+total gives another and stating that gives the first. Newlines at the end of the
+file change its compressed size and nothing it says, so they are added until a
+total states itself.
 
 `record` refuses a bundle over `limit_bytes_gz` and names every file's share,
 because a budget breach is a build failure rather than a number to read later.
@@ -66,8 +70,11 @@ GZIP_LEVEL = 9
 #: stays deterministic (section 4.4.4). `check` knows them by name.
 SIDECARS = frozenset({"dataset_card.md", "provenance.json"})
 
-#: How many rounds the budget fixed point may take before the build refuses.
+#: How many rounds the budget fixed point may take before a newline is added.
 _BUDGET_ROUNDS = 8
+
+#: How many newlines the manifest may end in before the build refuses.
+_BUDGET_PADDING = 32
 
 
 class ReplayError(RuntimeError):
@@ -142,7 +149,7 @@ class FileEntry(_Frozen):
 
 
 class Question(_Frozen):
-    """A recorded question (section 5.10.2). No release records one yet."""
+    """A recorded question (section 5.10.2), and the transcript turns that answer it."""
 
     id: str
     sim_time: float
@@ -170,6 +177,7 @@ class BundleManifest(_Frozen):
     chunks: tuple[Chunk, ...]
     keyframes: tuple[Keyframe, ...] = ()
     findings: FileEntry | None = None
+    transcript: FileEntry | None = None
     cassette: FileEntry | None = None
     questions: tuple[Question, ...] = ()
     budget: Budget
@@ -232,11 +240,16 @@ def _require_empty(root: Path) -> None:
         raise FileExistsError(f"{root} is not empty; remove it or name another directory")
 
 
+def _documents(manifest: BundleManifest) -> list[FileEntry]:
+    entries = (manifest.findings, manifest.transcript, manifest.cassette)
+    return [entry for entry in entries if entry is not None]
+
+
 def named_files(manifest: BundleManifest) -> list[str]:
     """Every file the manifest names, apart from itself."""
     names = [chunk.path for chunk in manifest.chunks]
     names += [keyframe.path for keyframe in manifest.keyframes]
-    names += [entry.path for entry in (manifest.findings, manifest.cassette) if entry is not None]
+    names += [entry.path for entry in _documents(manifest)]
     return names
 
 
@@ -270,6 +283,8 @@ def build_bundle(
     run: Mapping[str, Any],
     *,
     findings: Mapping[str, Any] | None = None,
+    transcript: Mapping[str, Any] | None = None,
+    cassette: Mapping[str, Any] | None = None,
     chunk_seconds: int = 3600,
     horizon_seconds: int | None = None,
     limit_bytes_gz: int = DEFAULT_BUDGET_BYTES_GZ,
@@ -282,7 +297,13 @@ def build_bundle(
     whose events do not hash to the run's own hash is a different run.
 
     `findings` is the report the run's judge produced, with a `findings` list.
+    `transcript` holds a `turns` list, each turn with an `id`, a `question`, and
+    the `sim_time` it was asked at. `cassette` is the model responses the turns
+    were resolved from, and a transcript without one is refused: a reader could
+    not rebuild it.
     """
+    if (transcript is None) != (cassette is None):
+        raise ReplayError("a transcript and the cassette it was resolved from travel together")
     if chunk_seconds <= 0:
         raise ReplayError("chunk_seconds is a positive number of sim seconds")
     ordered = in_total_order(events)
@@ -326,13 +347,18 @@ def build_bundle(
             )
         )
 
-    findings_entry = None
-    finding_count = 0
-    if findings is not None:
-        data = pretty_json(dict(findings)).encode("utf-8")
-        files["findings.json"] = data
-        findings_entry = FileEntry(path="findings.json", bytes=len(data), sha256=sha256_hex(data))
-        finding_count = len(findings.get("findings") or [])
+    entries: dict[str, FileEntry | None] = {}
+    documents = {"findings": findings, "transcript": transcript, "cassette": cassette}
+    for name, document in documents.items():
+        entries[name] = None
+        if document is None:
+            continue
+        path = f"{name}.json"
+        data = pretty_json(dict(document)).encode("utf-8")
+        files[path] = data
+        entries[name] = FileEntry(path=path, bytes=len(data), sha256=sha256_hex(data))
+    finding_count = len((findings or {}).get("findings") or [])
+    turns = (transcript or {}).get("turns") or []
 
     last = _sim_seconds(ordered[-1], tick_hz)
     end = last if horizon_seconds is None else horizon_seconds
@@ -348,27 +374,36 @@ def build_bundle(
             envelopes=len(ordered),
             findings=finding_count,
             devices=_devices(ordered),
-            agent_turns=0,
+            agent_turns=len(turns),
         ),
         "chunks": tuple(chunks),
-        "findings": findings_entry,
+        **entries,
+        "questions": tuple(
+            Question(
+                id=turn["id"],
+                sim_time=turn["sim_time"],
+                text=turn["question"],
+                turn_ids=(turn["id"],),
+            )
+            for turn in turns
+        ),
     }
 
     others = sum(gz_size(name, data) for name, data in files.items())
     total = others
-    for _ in range(_BUDGET_ROUNDS):
+    for attempt in range(_BUDGET_ROUNDS * _BUDGET_PADDING):
         manifest = BundleManifest.model_validate(
             {**base, "budget": Budget(bytes_gz=total, limit_bytes_gz=limit_bytes_gz)}
         )
-        encoded = manifest.to_json()
+        encoded = manifest.to_json() + b"\n" * (attempt // _BUDGET_ROUNDS)
         measured = others + gz_size(MANIFEST_FILENAME, encoded)
         if measured == total:
             break
         total = measured
     else:
         raise ReplayError(
-            f"the gzipped bundle size did not settle in {_BUDGET_ROUNDS} rounds, so no "
-            f"budget figure can be written"
+            f"the gzipped bundle size did not settle with {_BUDGET_PADDING - 1} newlines added, "
+            f"so no budget figure can be written"
         )
 
     if total > limit_bytes_gz:
@@ -454,9 +489,7 @@ def check(path: Path, *, strict: bool = True) -> CheckReport:
             problems.append(f"{chunk.path} covers sequence ranges {found}, not {chunk.seq_ranges}")
         events.extend(members)
 
-    for entry in (manifest.findings, manifest.cassette):
-        if entry is None:
-            continue
+    for entry in _documents(manifest):
         data = _read(path, entry.path, problems)
         if data is None:
             continue
@@ -479,17 +512,19 @@ def check(path: Path, *, strict: bool = True) -> CheckReport:
         problems.append("counts.envelopes does not exceed counts.frames (section 4.4.2)")
     if events and log_hash(events) != manifest.run.log_hash:
         problems.append("the envelopes do not hash to the run's log hash")
-    if manifest.findings is not None:
-        data = _read(path, manifest.findings.path, [])
-        if data is not None:
-            try:
-                listed = len(json.loads(data).get("findings") or [])
-            except (ValueError, AttributeError):
-                listed = -1
-            if listed != counts.findings:
-                problems.append(
-                    f"findings.json lists {listed} findings and counts say {counts.findings}"
-                )
+    for entry, key, counted in (
+        (manifest.findings, "findings", counts.findings),
+        (manifest.transcript, "turns", counts.agent_turns),
+    ):
+        data = None if entry is None else _read(path, entry.path, [])
+        if entry is None or data is None:
+            continue
+        try:
+            listed = len(json.loads(data).get(key) or [])
+        except (ValueError, AttributeError):
+            listed = -1
+        if listed != counted:
+            problems.append(f"{entry.path} lists {listed} {key} and counts say {counted}")
 
     manifest_bytes = _read(path, MANIFEST_FILENAME, problems) or b""
     gz_total += gz_size(MANIFEST_FILENAME, manifest_bytes)

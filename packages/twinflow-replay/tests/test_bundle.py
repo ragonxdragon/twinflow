@@ -161,3 +161,38 @@ def test_an_envelope_past_the_horizon_is_refused(fx):
     late = [*fx.events(), fx.envelope(9000, 99, "twin.pallet_created", "plt-late")]
     with pytest.raises(ReplayError, match="past the horizon"):
         build_bundle(late, fx.RUN, horizon_seconds=7200)
+
+
+TURNS = {"turns": [{"id": "why", "question": "Why?", "sim_time": 7200.0, "text": "Because."}]}
+
+
+def test_a_transcript_is_named_counted_and_hashed(fx, tmp_path: Path):
+    bundle = build_bundle(fx.events(), fx.RUN, transcript=TURNS, cassette={"responses": {}})
+    manifest = bundle.manifest
+
+    assert manifest.counts.agent_turns == 1
+    assert [(q.id, q.text, q.turn_ids) for q in manifest.questions] == [("why", "Why?", ("why",))]
+    bundle.write(tmp_path / "bundle")
+    assert check(tmp_path / "bundle").ok
+
+    edited = (tmp_path / "bundle" / "transcript.json").read_text(encoding="utf-8")
+    (tmp_path / "bundle" / "transcript.json").write_text(
+        edited.replace("Because.", "No idea."), encoding="utf-8"
+    )
+    report = check(tmp_path / "bundle")
+    assert any("transcript.json" in problem for problem in report.problems)
+
+
+def test_a_transcript_with_no_cassette_behind_it_is_refused(fx):
+    with pytest.raises(ReplayError, match="travel together"):
+        build_bundle(fx.events(), fx.RUN, transcript=TURNS)
+
+
+def test_the_budget_settles_whatever_the_manifest_says(fx, tmp_path: Path):
+    """Writing the total changes the compressed size it counts, and for some
+    manifests no total states itself. A recording must not fail on that chance."""
+    for index in range(300):
+        run = {**fx.RUN, "profile": f"profile-{index * 7919}"}
+        bundle = build_bundle(fx.events(), run, findings=fx.REPORT, horizon_seconds=7200)
+        bundle.write(tmp_path / str(index))
+        assert check(tmp_path / str(index)).ok

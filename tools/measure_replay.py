@@ -33,9 +33,8 @@ query-parity   `replay_query_parity_rate`. Refuses today, naming why: the rate
                the bundle, so the denominator is empty.
 
 grounding      `replay_ungrounded_numeric_sentences`. Refuses today, naming why:
-               the count is over the recorded transcript, and the bundle records
-               no agent turn and carries no cassette. A count of zero over no
-               sentences would be a number about nothing.
+               the count is over the recorded transcript, and the checker run
+               that would count it is not wired here.
 
 EXIT CODES
 ----------

@@ -100,7 +100,9 @@ then answers or abstains with a named reason.
 replication index r, so replication 0 of each arm is the same-seed rerun the
 what-if truth uses. It hands the per-stream draw counts to the LSS engine,
 which decides whether the pairing held. When the engine picks a test that
-reports no interval or no effect size, the tool refuses rather than make one up.
+reports no interval or no effect size, the result still carries the level in
+each arm, and the verdict names the missing part in `not_reported`. Nothing
+fills it in.
 
 ### 1. Install a local model
 

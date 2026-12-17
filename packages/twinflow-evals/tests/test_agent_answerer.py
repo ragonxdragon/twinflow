@@ -28,7 +28,15 @@ from pydantic import ValidationError
 
 from twinflow.agent import AgentContext, OllamaStructuredOutput, WhatIfRequest, run_whatif
 from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_cases, score_case
-from twinflow.evals.agent_answerer import AgentAnswerer, ask_recorded_run, factory, to_eval_answer
+from twinflow.evals.agent_answerer import (
+    AgentAnswerer,
+    answer_form_model,
+    answer_form_prompt,
+    ask_recorded_run,
+    cited_numerals,
+    factory,
+    to_eval_answer,
+)
 from twinflow.evals.cli import main
 from twinflow.evals.recorded import RecordedRun, RunFindings, TwinWhatIf
 from twinflow.lss import CycleTimeStandard, cycle_time_findings
@@ -88,7 +96,7 @@ def draft_for(prompt: str) -> dict[str, Any]:
 def form_for(prompt: str) -> dict[str, Any]:
     found = CITED.search(prompt)
     assert found is not None
-    return {"kind": "scalar", "number": found.group(1)}
+    return {"form": {"kind": "scalar", "number": found.group(1)}}
 
 
 class ScriptedModel:
@@ -308,6 +316,119 @@ def test_a_what_if_that_moves_nothing_answers_with_the_unchanged_level(suite, re
     assert out.test is None and "no variance" in (out.test_note or "")
     assert delta.value == 0 and delta.variant_at_seed is not None
     assert float(delta.variant_at_seed) == pytest.approx(target.ground_truth.value)
+
+
+def test_a_what_if_whose_test_reports_no_interval_still_reports_its_levels(suite, repo_root):
+    """On this run the engine selects a rank test, which reports no interval on
+    the estimate. The tool refused the whole what-if for that, and the question
+    only asked what the throughput would be."""
+    target = next(
+        c for c in suite.cases if c.case_id == "core.loaded.27010008.whatif-receiving-plus-one"
+    )
+    recorded = RecordedRun.for_ref(repo_root, target.run)
+    request = WhatIfRequest.model_validate(
+        {
+            "config_change": [{"op": "replace", "path": "/layout/stations/0/capacity", "value": 2}],
+            "horizon": recorded.run.end_tick,
+            "replications": 30,
+            "seed": recorded.seed,
+        }
+    )
+
+    out = run_whatif(request, runner=TwinWhatIf(recorded))
+
+    assert out.test is not None and out.test.test == "wilcoxon_signed_rank"
+    assert "estimate_ci" in out.test.not_reported and out.test.estimate_ci is None
+    delta = next(d for d in out.kpi_deltas if d.status == "measured")
+    assert delta.interval is None and delta.variant_at_seed is not None
+    assert float(delta.variant_at_seed) == pytest.approx(target.ground_truth.value)
+
+
+def test_the_composer_reads_each_row_with_its_member_and_its_rank(suite, repo_root, tmp_path):
+    """The rows of a sliced metric come highest value first. A small model
+    asked to list them in that order listed them backwards, and listed them in
+    order once each row said its rank."""
+    target = case(suite, "rank-skus")
+    sliced = {"metric": "twin.flow.flow_time_seconds", "time_window": SHIFT, "dimensions": ["sku"]}
+    composed: list[str] = []
+
+    def draft(prompt: str) -> dict[str, Any]:
+        composed.append(prompt)
+        found = RESULT.search(prompt)
+        assert found is not None
+        return {
+            "answerable": True,
+            "facts": [],
+            "text": "sku-a, sku-b, sku-c",
+            "cited_result_ids": [found.group(1)],
+        }
+
+    model = ScriptedModel(
+        {"Plan": lambda _: {"steps": [{"tool": "query_metric", "args": sliced}]}, "Draft": draft}
+    )
+    asked = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    asked.ask(target.run, target.question)
+
+    [prompt] = composed
+    ranks = re.findall(r"rows\[(\d)\]\.value \((sku-[a-c]), (rank [^)]+)\) = ", prompt)
+    assert [(index, rank) for index, _, rank in ranks] == [
+        ("0", "rank 1 of 3, highest"),
+        ("1", "rank 2 of 3"),
+        ("2", "rank 3 of 3, lowest"),
+    ]
+    assert {member for _, member, _ in ranks} == {"sku-a", "sku-b", "sku-c"}
+
+
+def test_the_composer_reads_a_rate_as_per_hour(suite, repo_root, tmp_path):
+    """The governed unit of a rate is `1/hour`. A small model copied
+    `560.0 1/hour` into its answer, and the grounding check refused the `1`."""
+    target = case(suite, "throughput-per-hour")
+    composed: list[str] = []
+
+    def draft(prompt: str) -> dict[str, Any]:
+        composed.append(prompt)
+        return draft_for(prompt)
+
+    model = ScriptedModel({"Draft": draft})
+    asked = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    answer = asked.ask(target.run, target.question)
+
+    [prompt] = composed
+    values = prompt[prompt.index("Values:") : prompt.index("Result:")]
+    assert re.search(r"^  value = [0-9.]+ per hour$", values, re.MULTILINE)
+    assert "1/hour" not in values
+    assert answer.status == "answered"
+
+
+def test_the_form_offers_the_numerals_a_result_grounds_and_no_echo(suite, answerer):
+    """An answer said "at one time was 3". The form offered `one`, an echo of
+    the question, beside `3`, let the numeral be null, and the reader wrote
+    null three times."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    echo = grounded.model_copy(
+        update={"text": "one", "value": 1, "result_ids": (), "allowance": "allow_question_echo"}
+    )
+    told = answer.model_copy(update={"numbers": (echo, grounded)})
+
+    assert cited_numerals(told) == (grounded.text,)
+    assert "'one'" not in answer_form_prompt(told.question, told)
+    form = answer_form_model(told)
+    assert form.model_validate({"form": {"kind": "scalar", "number": grounded.text}})
+    for unreadable in (
+        {"form": {"kind": "scalar", "number": None}},
+        {"form": {"kind": "scalar"}},
+        {"form": {"kind": "scalar", "number": "one"}},
+        {"form": {"kind": "ranking", "items": []}},
+    ):
+        with pytest.raises(ValidationError):
+            form.model_validate(unreadable)
+
+    no_numeral = answer_form_model(answer.model_copy(update={"numbers": (echo,)}))
+    assert no_numeral.model_validate({"form": {"kind": "set", "items": ["sku-a"]}})
+    with pytest.raises(ValidationError):
+        no_numeral.model_validate({"form": {"kind": "scalar", "number": "one"}})
 
 
 def test_the_whatif_runner_refuses_a_patch_that_changes_nothing_or_the_clock(repo_root):

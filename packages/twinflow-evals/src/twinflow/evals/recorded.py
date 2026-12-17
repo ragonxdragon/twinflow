@@ -695,38 +695,37 @@ def _unchanged_payload(request: WhatIfRequest, levels: dict[str, Decimal]) -> di
 def _whatif_payload(
     request: WhatIfRequest, result: TestResult, levels: dict[str, Decimal]
 ) -> dict[str, Any]:
-    missing = [
-        name
-        for name, value in (
-            ("estimate", result.estimate),
-            ("interval on the estimate", result.estimate_ci),
-            ("effect size", result.effect_size),
-        )
-        if value is None
-    ]
-    if missing:
-        raise ToolError(
-            f"the engine selected {result.test} ({result.selection_rule}), which reports no "
-            f"{', '.join(missing)}. run_whatif reports all three, so it does not answer from "
-            f"this test"
-        )
-    assert result.estimate is not None and result.estimate_ci is not None
-    assert result.effect_size is not None
-    numbers = (
-        result.statistic,
-        result.p_value,
-        result.estimate,
-        result.estimate_ci.lower,
-        result.estimate_ci.upper,
-        result.effect_size.value,
-    )
+    """The result of a change the engine tested.
+
+    A rank test reports no interval on the estimate, and some report no
+    estimate or no effect size. The levels in each arm are measured whatever
+    test the engine selects, so the result still carries them, and the verdict
+    names each part the test left out. With no estimate from the engine, the
+    change is the variant's mean level less the baseline's, which are both in
+    the result.
+    """
+    ci, effect = result.estimate_ci, result.effect_size
+    numbers = [result.statistic, result.p_value]
+    numbers.extend(n for n in (result.estimate,) if n is not None)
+    numbers.extend([] if ci is None else [ci.lower, ci.upper])
+    numbers.extend([] if effect is None else [effect.value])
     if not all(math.isfinite(n) for n in numbers):
-        raise ToolError(f"the engine returned a non-finite figure in {numbers}")
-    interval = {
-        "lower": _decimal(result.estimate_ci.lower),
-        "upper": _decimal(result.estimate_ci.upper),
-        "level": _decimal(result.estimate_ci.level),
-    }
+        raise ToolError(f"the engine returned a non-finite figure in {tuple(numbers)}")
+    interval = None
+    if ci is not None:
+        interval = {
+            "lower": _decimal(ci.lower),
+            "upper": _decimal(ci.upper),
+            "level": _decimal(ci.level),
+        }
+    change = (
+        levels["variant_mean"] - levels["baseline_mean"]
+        if result.estimate is None
+        else _decimal(result.estimate)
+    )
+    not_reported = [
+        part for part, value in (("effect_size", effect), ("estimate_ci", ci)) if value is None
+    ]
     report = result.why_selected
     trace = "; ".join(report.decision_trace) if report is not None else "no assumption report"
     return {
@@ -734,7 +733,7 @@ def _whatif_payload(
             {
                 "metric": WHATIF_THROUGHPUT,
                 "status": "measured",
-                "value": _decimal(result.estimate),
+                "value": change,
                 "interval": interval,
                 "required_by": None,
                 **levels,
@@ -747,9 +746,10 @@ def _whatif_payload(
             "statistic": result.statistic,
             "p_value": result.p_value,
             "alpha": result.alpha,
-            "effect_size_name": result.effect_size.name,
-            "effect_size": result.effect_size.value,
+            "effect_size_name": None if effect is None else effect.name,
+            "effect_size": None if effect is None else effect.value,
             "estimate_ci": interval,
+            "not_reported": not_reported,
             "decision": result.decision,
             "verdict_sentence": result.verdict_sentence,
         },

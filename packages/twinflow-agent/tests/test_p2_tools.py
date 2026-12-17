@@ -59,6 +59,7 @@ from twinflow.agent.tools import (
     run_capability_report,
     run_whatif,
 )
+from twinflow.agent.trace import ExecutionTrace
 
 METRICS = "profiles/starter_dc.metrics.yaml"
 WINDOW = TimeWindow(start_sim_ticks=0, end_sim_ticks=3_600_000_000)
@@ -755,6 +756,87 @@ def test_a_change_that_moved_nothing_is_a_measured_zero_with_no_test():
     assert out.test is None and "same in both arms" in (out.test_note or "")
     assert delta.value == Decimal(0) and delta.interval is None
     assert delta.variant_at_seed == Decimal("560")
+
+
+def test_run_whatif_gives_a_measured_kpi_the_governed_unit():
+    """A level with no unit is a bare number: an answer that quoted it said
+    560.0 and not 560.0 per hour."""
+    units = {"twin.throughput.units_per_hour": "1/hour", "twin.operator.utilization": "ratio"}
+    out = run_whatif(whatif_request(), runner=FakeRunner(), units=units)
+    by_metric = {d.metric: d for d in out.kpi_deltas}
+    assert by_metric["twin.throughput.units_per_hour"].unit == "1/hour"
+    assert by_metric["twin.operator.utilization"].unit is None
+
+    own = FakeRunner(whatif_payload(kpi_deltas=[measured_delta(unit="pallet/h")]))
+    declared = run_whatif(whatif_request(), runner=own, units=units)
+    assert next(d for d in declared.kpi_deltas if d.status == "measured").unit == "pallet/h"
+
+    plain = run_whatif(whatif_request(), runner=FakeRunner())
+    assert all(d.unit is None for d in plain.kpi_deltas)
+
+
+def test_the_trace_holds_each_what_if_level_in_the_kpi_unit(repo_root):
+    registry = build_default_registry(
+        metrics_path=repo_root / METRICS,
+        whatif=FakeRunner(whatif_payload(kpi_deltas=[measured_delta()])),
+    )
+    args = {"config_change": PATCH, "horizon": 86_400_000_000, "replications": 10, "seed": 7}
+    trace = ExecutionTrace()
+    trace.record_tool(registry.invoke(registry.bind(RUN_WHATIF, args), tier=AutonomyTier.L1))
+
+    units = {n.path: n.unit for n in trace.numerals()}
+    kpi = "kpi_deltas[2]"
+    for part in ("value", "interval.lower", "baseline_mean", "variant_mean", "variant_at_seed"):
+        assert units[f"{kpi}.{part}"] == "1/hour", part
+    assert units["replications"] is None and units["seed"] is None
+
+
+def rank_test(**overrides: Any) -> dict[str, Any]:
+    """A verdict from a test that reports no interval and no effect size."""
+    verdict = {
+        **whatif_payload()["test"],
+        "test": "mann_whitney",
+        "effect_size_name": None,
+        "effect_size": None,
+        "estimate_ci": None,
+        "not_reported": ["effect_size", "estimate_ci"],
+    }
+    verdict.update(overrides)
+    return verdict
+
+
+def test_a_verdict_names_each_part_its_test_did_not_report():
+    """A rank test reports no interval on the estimate. The levels are measured
+    all the same, so the result carries them and the verdict says what is
+    missing, in place of a refusal of the whole what-if."""
+    payload = whatif_payload(kpi_deltas=[measured_delta(interval=None)], test=rank_test())
+    out = run_whatif(whatif_request(), runner=FakeRunner(payload))
+
+    assert out.test is not None
+    assert out.test.not_reported == ("effect_size", "estimate_ci")
+    assert out.test.estimate_ci is None and out.test.effect_size is None
+    delta = next(d for d in out.kpi_deltas if d.status == "measured")
+    assert delta.variant_at_seed == Decimal("1990") and delta.interval is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"not_reported": ["effect_size"]}, "estimate_ci is reported, or it is named"),
+        ({"not_reported": []}, "is reported, or it is named"),
+        ({"effect_size": 0.4}, "an effect size carries its name"),
+        (
+            {"not_reported": ["estimate_ci", "estimate_ci", "effect_size"]},
+            "names a part twice",
+        ),
+    ],
+)
+def test_a_part_of_the_verdict_is_reported_or_named_absent(overrides, message):
+    with pytest.raises(ValidationError, match=message):
+        WhatIfResult.model_validate(whatif_payload(test=rank_test(**overrides)))
+    named_and_present = {**whatif_payload()["test"], "not_reported": ["estimate_ci"]}
+    with pytest.raises(ValidationError, match="estimate_ci is reported, or it is named"):
+        WhatIfResult.model_validate(whatif_payload(test=named_and_present))
 
 
 def test_a_what_if_reports_its_verdict_or_says_why_no_test_ran():

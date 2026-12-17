@@ -1564,21 +1564,34 @@ def _compose_prompt(
 
 
 def _row_names(value: Any) -> dict[str, str]:
-    """The member each row value belongs to, by the value's ledger path. A row's
-    value and its member sit apart in the result, and a small model asked for
-    the member with the highest value named one and dropped the other."""
+    """The member each row value belongs to and its rank, by the value's ledger
+    path. A row's value and its member sit apart in the result, and a small
+    model asked for the member with the highest value named one and dropped the
+    other. The rows come highest value first, and the same model, asked to list
+    them in that order, listed them backwards until each row said its rank."""
+    rows = tuple(getattr(value, "rows", None) or ())
     names: dict[str, str] = {}
-    for index, row in enumerate(getattr(value, "rows", None) or ()):
+    for index, row in enumerate(rows):
         members = getattr(row, "members", None)
-        if members:
-            names[f"rows[{index}].value"] = f" ({', '.join(str(m) for m in members)})"
+        if not members:
+            continue
+        rank = f"rank {index + 1} of {len(rows)}"
+        if len(rows) > 1 and index in (0, len(rows) - 1):
+            rank += ", highest" if index == 0 else ", lowest"
+        names[f"rows[{index}].value"] = f" ({', '.join(str(m) for m in members)}, {rank})"
     return names
 
 
 def _unit_suffix(unit: str | None) -> str:
     """The unit as the composer reads it. The dimensionless unit is spelled
-    `1`, and `4480 1` reads as two numbers."""
-    return f" {unit}" if unit and unit != "1" else ""
+    `1`, and `4480 1` reads as two numbers. A rate is spelled `1/hour`, and a
+    small model that copied `560.0 1/hour` into its answer stated a `1` no
+    result holds, so a rate reads `per hour`."""
+    if not unit or unit == "1":
+        return ""
+    if unit.startswith("1/") and len(unit) > 2:
+        return f" per {unit[2:]}"
+    return f" {unit}"
 
 
 # --------------------------------------------------------------------------

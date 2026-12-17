@@ -1432,7 +1432,11 @@ class KpiDelta(BaseModel):
     mean over the replications. `baseline_at_seed` and `variant_at_seed` are
     replication 0 of each arm: the run at the request's seed, every random
     stream unchanged, which is the pair a question that holds the seed fixed is
-    asking about. A runner reports all four or none."""
+    asking about. A runner reports all four or none.
+
+    `unit` is the unit the change and the four levels are in. `run_whatif`
+    fills it from the governed metric when the runner leaves it out, so a level
+    read off the result is a quantity and never a bare number."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1445,6 +1449,7 @@ class KpiDelta(BaseModel):
     variant_mean: Decimal | None = None
     baseline_at_seed: Decimal | None = None
     variant_at_seed: Decimal | None = None
+    unit: str | None = Field(default=None, min_length=1)
 
     @property
     def levels(self) -> tuple[Decimal | None, ...]:
@@ -1484,6 +1489,11 @@ class WhatIfTest(BaseModel):
     `paired` is true only when the runner's crn_integrity record showed every
     shared stream's draw counts matching; `test_choice_reason` says which rule
     chose the test, so an unpaired fallback is stated rather than silent.
+
+    Some tests the engine selects report no interval on the estimate, or no
+    effect size: a rank test is one. `not_reported` names what this test left
+    out, and each named part is None. A part is present or named here, never
+    absent in silence and never filled in by anything but the engine.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1494,11 +1504,27 @@ class WhatIfTest(BaseModel):
     statistic: float
     p_value: float = Field(ge=0.0, le=1.0)
     alpha: float = Field(gt=0.0, lt=1.0)
-    effect_size_name: str = Field(min_length=1)
-    effect_size: float
-    estimate_ci: DeltaInterval
+    effect_size_name: str | None = Field(default=None, min_length=1)
+    effect_size: float | None = None
+    estimate_ci: DeltaInterval | None = None
+    not_reported: tuple[Literal["effect_size", "estimate_ci"], ...] = ()
     decision: Literal["reject", "fail_to_reject", "equivalent", "inconclusive"]
     verdict_sentence: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _each_part_is_present_or_named_absent(self) -> Self:
+        if len(set(self.not_reported)) != len(self.not_reported):
+            raise ValueError(f"not_reported names a part twice in {self.not_reported}")
+        if (self.effect_size is None) != (self.effect_size_name is None):
+            raise ValueError("an effect size carries its name, and a name carries a value")
+        held = {"effect_size": self.effect_size, "estimate_ci": self.estimate_ci}
+        for part, value in held.items():
+            if (value is None) != (part in self.not_reported):
+                raise ValueError(
+                    f"{part} is reported, or it is named in not_reported. This verdict "
+                    f"does neither or both"
+                )
+        return self
 
 
 class WhatIfResult(BaseModel):
@@ -1563,7 +1589,9 @@ class WhatIfRunner(Protocol):
         """Run the paired what-if `request` and return the engine's payload."""
 
 
-def run_whatif(request: WhatIfRequest, *, runner: WhatIfRunner) -> WhatIfResult:
+def run_whatif(
+    request: WhatIfRequest, *, runner: WhatIfRunner, units: Mapping[str, str] | None = None
+) -> WhatIfResult:
     """Run one what-if through the injected runner and hold it to section 5.2.
 
     The tool's own work is refusal and completion, never computation. It
@@ -1571,6 +1599,9 @@ def run_whatif(request: WhatIfRequest, *, runner: WhatIfRunner) -> WhatIfResult:
     replication count), one that ignored `use_surrogate`, and one that left out
     a KPI the simulation produces today. It completes the KPI table with an
     `awaiting_subsystem` record for every row whose producer has not landed.
+
+    `units` maps a governed metric id to its unit. A measured KPI the runner
+    reported with no unit takes the governed one.
     """
     outcome = WhatIfResult.model_validate(_plain_item(runner.run(request)))
     if (outcome.seed, outcome.replications) != (request.seed, request.replications):
@@ -1585,7 +1616,13 @@ def run_whatif(request: WhatIfRequest, *, runner: WhatIfRunner) -> WhatIfResult:
             f"status {outcome.surrogate_status!r}. The flag is honored or refused, never "
             f"ignored"
         )
-    reported = {d.metric: d for d in outcome.kpi_deltas}
+    governed = units or {}
+    reported = {
+        d.metric: d
+        if d.unit is not None or d.status != "measured" or d.metric not in governed
+        else d.model_copy(update={"unit": governed[d.metric]})
+        for d in outcome.kpi_deltas
+    }
     owed = sorted(m for m, req in WHATIF_KPI_TABLE.items() if req is None and m not in reported)
     if owed:
         raise ToolError(f"the runner left out {owed}, which the simulation produces today")
@@ -1734,7 +1771,10 @@ def build_default_registry(
         )
     if whatif is not None:
         runner = whatif
-        registry.register(RUN_WHATIF_SPEC, lambda args: run_whatif(args, runner=runner))
+        units = {str(m["id"]): str(m["unit"]) for m in declared if m.get("unit")}
+        registry.register(
+            RUN_WHATIF_SPEC, lambda args: run_whatif(args, runner=runner, units=units)
+        )
     return registry
 
 

@@ -88,6 +88,16 @@ demo runs="1":
     uv run python scripts/demo/ten_minute_demo.py --runs {{runs}}
     uv run pytest tests/test_demo.py -q
 
+# VAL-GATE-CONFTUT-001: docs/CONFIGURING.md walked from its own text over a
+# fresh facility file. Every command on the page is run, every line the page
+# prints is compared, and the demo runs on the file the page produced.
+#
+#   just configuring      one walk
+#   just configuring 5    five, for the run-to-run deviation the gate asks for
+configuring runs="1":
+    uv run python scripts/demo/configuring_tutorial.py --runs {{runs}}
+    uv run pytest tests/test_configuring.py -q
+
 # Record one shift and open it in the dashboard at http://127.0.0.1:8080.
 dashboard port="8080":
     uv run python scripts/demo/serve_dashboard.py --port {{port}}

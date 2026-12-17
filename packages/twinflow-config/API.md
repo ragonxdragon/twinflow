@@ -27,6 +27,18 @@ are the names this package owns.
 | `resolve_spec_limits` | function | TF-C103, naming the nearest declared id when a key dangles             |
 | `METRICS_SCHEMA`      | constant | The published metric registry contract                                 |
 | `METRIC_ID`           | constant | The three-part identifier grammar                                      |
+| `init_facility`       | function | Write a template as the file to start from, never over an existing one |
+| `doctor`              | function | Read a file that loads against its template and return a report        |
+| `DoctorReport`        | class    | The findings in three groups, the schema gaps, and `render`            |
+| `Gap`                 | class    | One quantity schema v1 has no key for, and the constants used instead  |
+| `SCHEMA_GAPS`         | constant | Every such quantity, reviewed whenever the facility schema grows       |
+| `template_path`       | function | The shipped profile a template name stands for                         |
+| `TEMPLATES`           | constant | The template names, each a profile the twin runs today                 |
+| `DEFAULT_TEMPLATE`    | constant | `"micro"`                                                              |
+| `DECLARED_IN`         | constant | The script a run reads the quantities of `SCHEMA_GAPS` from            |
+| `STILL_DEFAULT`       | constant | `TF-C401`, a measured value that still equals the template's           |
+| `OFF_TEMPLATE`        | constant | `TF-C411`, a template station or flow removed or changed               |
+| `NO_MODEL`            | constant | `TF-C412`, a station or flow the template lacks and no model runs      |
 | `__version__`         | constant | The distribution version, read by the build so the two cannot disagree |
 
 ## The unified namespace

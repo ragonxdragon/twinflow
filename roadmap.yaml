@@ -1353,7 +1353,7 @@ work_packages:
       - VAL-GATE-CONFTUT-001
     brick: twinflow-config
     release: v0.4.0
-    status: planned
+    status: done
   - id: WP-P3-18
     title: "Export webhooks and EPCIS documents"
     phase: P3

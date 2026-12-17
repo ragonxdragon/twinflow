@@ -95,6 +95,7 @@ nav:
   - Home: index.md
   - Start here:
       - Reading guide: reading-guide.md
+      - Configuring your facility: CONFIGURING.md
       - Glossary: glossary.md
   - Design specification:
       - Doctrine: design/DOCTRINE.md

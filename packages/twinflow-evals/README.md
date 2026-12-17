@@ -199,15 +199,17 @@ A metric whose value is null in `latest.json` stays `TBD`.
 
 ### What the tools cannot answer yet
 
-Some cases have no tool that reads their truth, so a correct agent abstains or
-answers wrong on them, and the scores say so:
+One case has no tool that reads its truth, so a correct agent abstains or
+answers wrong on it, and the scores say so:
 
-| Case                         | Why                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `open-pallets`               | No tool lists the pallets still open at the end of the run                    |
-| `rank-skus`                  | No metric is sliced by SKU                                                    |
-| `whatif-*`                   | `run_whatif` reports the change in throughput, not its level after the change |
-| `bottleneck-processing-time` | Needs two calls in sequence, utilization per station, then the time           |
+| Case           | Why                                                        |
+| -------------- | ---------------------------------------------------------- |
+| `open-pallets` | No tool lists the pallets still open at the end of the run |
+
+Every other case has a tool that reads its truth. `rank-skus` reads the flow
+time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
+after the change. `bottleneck-processing-time` reads two metrics sliced by
+station.
 
 ## The metrics
 

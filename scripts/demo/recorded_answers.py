@@ -32,6 +32,7 @@ from serve_dashboard import judge, record
 from ten_minute_demo import Stage
 
 from twinflow.agent import (
+    AgentContext,
     Answer,
     AnswerPipeline,
     OllamaStructuredOutput,
@@ -213,6 +214,7 @@ def answer_all(
             case_noun="pallet",
         ),
         model_label=f"local:{MODEL}",
+        context=AgentContext.load(),
     )
     end = snapshot.horizon_ticks / snapshot.tick_hz
     turns = []

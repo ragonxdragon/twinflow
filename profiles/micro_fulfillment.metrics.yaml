@@ -21,7 +21,7 @@ schema_version: "1.0"
 
 metrics:
   - id: twin.throughput.units_per_hour
-    title: Units put away per hour
+    title: Throughput, units put away per hour
     unit: 1/hour
     grain: [facility, station, shift, hour]
     direction: higher_is_better
@@ -32,7 +32,7 @@ metrics:
     status: active
 
   - id: twin.throughput.units_put_away
-    title: Units put away
+    title: Units put away, the count over the window
     unit: "1"
     grain: [facility, station, shift, hour]
     direction: higher_is_better

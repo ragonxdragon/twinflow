@@ -118,6 +118,7 @@ from twinflow.agent.local_model import (
     OutputLimitReached,
     UrllibJsonTransport,
 )
+from twinflow.agent.routing import AgentContext, ContextError, Route, routing_table
 from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     EXPLAIN_FINDING_SPEC,
@@ -208,6 +209,7 @@ __all__ = [
     "AbstainReason",
     "AbstentionRule",
     "ActorId",
+    "AgentContext",
     "Answer",
     "AnswerCost",
     "AnswerPipeline",
@@ -230,6 +232,7 @@ __all__ = [
     "ConsensusPolicy",
     "ConservativeAbstention",
     "ConstraintNotHonored",
+    "ContextError",
     "CostClass",
     "CostMeter",
     "CostRecord",
@@ -309,6 +312,7 @@ __all__ = [
     "RUN_WHATIF",
     "RUN_WHATIF_SPEC",
     "RepairCounts",
+    "Route",
     "RunContext",
     "SEVERITY_ORDER",
     "SURROGATE_REQUIREMENT",
@@ -354,6 +358,7 @@ __all__ = [
     "plan_model",
     "query_metric",
     "result_id_for",
+    "routing_table",
     "run_capability_report",
     "run_whatif",
     "step_model",

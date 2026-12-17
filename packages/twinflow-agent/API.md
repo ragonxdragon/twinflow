@@ -152,6 +152,19 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it   |
 | `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                               |
 
+## The context folder
+
+The routes a question is sorted into before it is planned. The folder is
+`context/` in this package: `CONTEXT.md` holds the routing table, and
+`playbooks/` holds one page per route.
+
+| Symbol          | Kind      | What it is                                                                  |
+| --------------- | --------- | --------------------------------------------------------------------------- |
+| `AgentContext`  | class     | The routes of one context folder, loaded from its playbooks                 |
+| `Route`         | model     | One kind of question: its tools, its plan bound, and its playbook text      |
+| `ContextError`  | exception | The folder breaks a rule: the message names the file and the rule           |
+| `routing_table` | function  | The routing table `CONTEXT.md` holds, generated from the playbooks          |
+
 ## Autonomy
 
 | Symbol            | Kind      | What it is                                                                |

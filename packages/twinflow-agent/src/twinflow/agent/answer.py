@@ -19,7 +19,13 @@ not run yet:
                draft to the trace's ledger (E26f)
     decide     the abstention rule turns the signals into ship or abstain (E26g)
 
-Not run here: classify and route (step 2, E45's router), the cache probe (step
+Step 2, classify and route, runs in half. With a `context`, the pipeline sorts
+the question into one route before it plans (`twinflow.agent.routing`): the
+route narrows the plan schema to the tools that kind of question needs and
+loads one playbook for the planner and the composer. The other half, E45's
+router choosing a model tier by class, is not run.
+
+Not run here: the model-tier router of step 2, the cache probe (step
 3), the budget reservation of step 1 (`BudgetLedger` is owned by governance,
 which has not landed), and the events of step 10. `Answer` carries a cost record
 from `CostMeter`, which is the accounting half of step 10 without the bus.
@@ -70,7 +76,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any, Literal, Protocol, Self, runtime_checkable
+from typing import Any, Literal, Protocol, Self, get_args, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
 
@@ -94,6 +100,7 @@ from twinflow.agent.autonomy import AutonomyTier, TierRefused
 from twinflow.agent.cost import CostMeter, PriceBook, TokenUsage
 from twinflow.agent.hosted import HostedConstraintNotHonored
 from twinflow.agent.local_model import ConstraintNotHonored
+from twinflow.agent.routing import AgentContext, ContextError, Route
 from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     GET_FINDINGS,
@@ -129,6 +136,9 @@ DESIGNED_TOOLS: dict[str, str] = {
 #: `per_question` tool-call budget belongs to governance, and this keeps a
 #: runaway plan from reaching it.
 MAX_PLAN_STEPS = 8
+
+#: What a metric choice emits when no governed metric measures the question.
+NO_METRIC = "none"
 
 #: How much of one result's JSON the composer sees. The numerals are listed in
 #: full regardless, so a long result loses context, never a citable value.
@@ -169,17 +179,33 @@ class AbstainReason(StrEnum):
 
 
 class Draft(BaseModel):
-    """The composer's emission: the answer text and the results it rests on."""
+    """The composer's emission: the answer text and the results it rests on.
+
+    `facts` comes before `text`, and it is required, for the reason `steps` is
+    in a plan. A constrained decoder writes the fields in this order, so the
+    model copies out the values it will use before it writes a sentence, and
+    the sentence is written with them in view. A small model asked for the
+    text first named a station and left out the figure the question asked for.
+    The facts are working notes: only `text` ships, and only `text` is held to
+    the ledger.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     answerable: bool
+    facts: tuple[str, ...] = Field(max_length=24)
     text: str
     cited_result_ids: tuple[str, ...] = Field(default=(), max_length=64)
     data_needed: tuple[str, ...] = Field(default=(), max_length=16)
 
 
-def step_model(registry: ToolRegistry) -> Any:
+def step_model(
+    registry: ToolRegistry,
+    *,
+    tools: Sequence[str] | None = None,
+    metrics: Sequence[str] | None = None,
+    window: TimeWindow | None = None,
+) -> Any:
     """The schema of one plan step: a union with one member per registered tool.
 
     Each member pairs a literal tool name with that tool's own args model, so
@@ -191,29 +217,76 @@ def step_model(registry: ToolRegistry) -> Any:
     A `metric` argument is narrowed to the ids the registry declares. Left as a
     free string, it lets a small model write invented names until its token
     limit, and every one of them is a call that can only be refused.
+
+    `tools` narrows the union to those registered tools, which is how a route
+    keeps a plan to the tools its kind of question needs. `metrics` narrows
+    the `metric` argument further, to the ids a metric choice settled on.
+    `window` fixes every time-window argument to the one window a window
+    choice settled on.
     """
+    names = _tool_names(registry, tools)
+    metric_ids = registry.metric_ids if metrics is None else tuple(metrics)
     members = [
         create_model(
             f"Step_{name}",
             __config__=ConfigDict(extra="forbid", frozen=True),
             tool=(Literal[name], ...),  # ty: ignore[invalid-type-form]
-            args=(_planned_args(registry.spec(name).args_model, registry.metric_ids), ...),
+            args=(_planned_args(registry.spec(name).args_model, metric_ids, window), ...),
         )
-        for name in registry.names()
+        for name in names
     ]
     if not members:
         raise ToolError("the registry holds no tool, so there is nothing to plan over")
     return functools.reduce(operator.or_, members)
 
 
-def _planned_args(args: type[BaseModel], metric_ids: tuple[str, ...]) -> type[BaseModel]:
-    if not metric_ids or "metric" not in args.model_fields:
+def _planned_args(
+    args: type[BaseModel], metric_ids: tuple[str, ...], window: TimeWindow | None = None
+) -> type[BaseModel]:
+    narrowed: dict[str, Any] = {}
+    if metric_ids and "metric" in args.model_fields:
+        narrowed["metric"] = (Literal[metric_ids], ...)  # ty: ignore[invalid-type-form]
+    if window is not None:
+        fixed = _fixed_window(window)
+        narrowed.update({name: (fixed, ...) for name in _window_fields(args)})
+    if not narrowed:
         return args
-    declared = Literal[metric_ids]  # ty: ignore[invalid-type-form]
-    return create_model(args.__name__, __base__=args, metric=(declared, ...))
+    return create_model(args.__name__, __base__=args, **narrowed)
 
 
-def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> type[BaseModel]:
+def _window_fields(args: type[BaseModel]) -> tuple[str, ...]:
+    """The arguments of `args` that take a time window, required or optional."""
+    return tuple(
+        name
+        for name, field in args.model_fields.items()
+        if field.annotation is TimeWindow or TimeWindow in get_args(field.annotation)
+    )
+
+
+def _fixed_window(window: TimeWindow) -> type[BaseModel]:
+    """A `TimeWindow` whose two ticks are the ticks of `window` and no others."""
+    return create_model(
+        "TimeWindow",
+        __base__=TimeWindow,
+        start_sim_ticks=(Literal[window.start_sim_ticks], ...),  # ty: ignore[invalid-type-form]
+        end_sim_ticks=(Literal[window.end_sim_ticks], ...),  # ty: ignore[invalid-type-form]
+    )
+
+
+def _tool_names(registry: ToolRegistry, tools: Sequence[str] | None) -> tuple[str, ...]:
+    if tools is None:
+        return tuple(registry.names())
+    return tuple(name for name in registry.names() if name in tools)
+
+
+def plan_model(
+    registry: ToolRegistry,
+    *,
+    max_steps: int = MAX_PLAN_STEPS,
+    tools: Sequence[str] | None = None,
+    metrics: Sequence[str] | None = None,
+    window: TimeWindow | None = None,
+) -> type[BaseModel]:
     """The plan schema for this registry.
 
     `unavailable_tools` exists only when some designed tool is unregistered,
@@ -223,8 +296,13 @@ def plan_model(registry: ToolRegistry, *, max_steps: int = MAX_PLAN_STEPS) -> ty
     `steps` is required and may be empty. A constrained decoder is free to skip
     an optional field, and a small model that skips this one has declined the
     question without considering a tool.
+
+    `tools` and `max_steps` are a route's narrowing: the steps come from those
+    tools alone, and no more of them than the route allows. `metrics` is a
+    metric choice's narrowing of the `metric` argument, and `window` is a
+    window choice's fixing of every time-window argument.
     """
-    step = step_model(registry)
+    step = step_model(registry, tools=tools, metrics=metrics, window=window)
     fields: dict[str, Any] = {
         "steps": (
             tuple[step, ...],  # ty: ignore[invalid-type-form]
@@ -252,6 +330,11 @@ class RunContext(BaseModel):
     A tool's window and filters take values only the run can supply. A planner
     that is not told them guesses, and a wrong window or kind comes back as an
     empty page, which reads as a clean run.
+
+    `facts` holds whatever else the run supplies that a call needs, one
+    sentence to an item: the stations, a path a what-if patches, how the hours
+    are named. They go to the planner and to a step repair. The route choice,
+    the metric choice, and the composer read the question without them.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -261,6 +344,16 @@ class RunContext(BaseModel):
     finding_kinds: tuple[str, ...] = ()
     subsystems: tuple[str, ...] = ()
     case_noun: str | None = Field(default=None, min_length=1)
+    facts: tuple[str, ...] = ()
+
+    @property
+    def ticks_per_hour(self) -> int:
+        return 3600 * self.tick_hz
+
+    @property
+    def hours(self) -> float:
+        """How long the run lasts, in hours."""
+        return (self.window.end_sim_ticks - self.window.start_sim_ticks) / self.ticks_per_hour
 
     def case_line(self) -> str:
         """What a case is in this run, for the composer. A result lists
@@ -279,6 +372,7 @@ class RunContext(BaseModel):
             lines.append(f"Finding types in this run: {', '.join(self.finding_kinds)}.")
         if self.subsystems:
             lines.append(f"Subsystems in this run: {', '.join(self.subsystems)}.")
+        lines.extend(self.facts)
         lines.append("Leave an optional argument null unless the question asks for that filter.")
         return "\n".join(lines) + "\n\n"
 
@@ -427,7 +521,7 @@ class Answer(BaseModel):
     @model_validator(mode="after")
     def _the_two_outcomes_are_exclusive(self) -> Self:
         if self.status == "answered":
-            if self.text is None or self.abstain_reason is not None:
+            if not (self.text or "").strip() or self.abstain_reason is not None:
                 raise ValueError("an answered question carries text and no abstain reason")
         elif self.abstain_reason is None or self.text is not None:
             raise ValueError("an abstained question carries a reason and no text")
@@ -628,6 +722,53 @@ class _RegistryExecutor:
         return _StepResult(rid, tool, result.value, scalars)
 
 
+@dataclass(frozen=True)
+class _Routed:
+    """One route over one registry: its tools, and the schemas narrowed to them.
+
+    `metric` is set once a metric choice has settled the one metric the
+    question asks for, and the schemas then hold that id alone. `window` is
+    set once a window choice has settled the part of the run the question asks
+    about, and every time-window argument then holds that window alone.
+    """
+
+    route: Route
+    tools: tuple[str, ...]
+    plan: type[BaseModel]
+    step: type[BaseModel]
+    metric: str | None = None
+    window: TimeWindow | None = None
+
+
+def _routed(
+    route: Route,
+    registry: ToolRegistry,
+    metric: str | None = None,
+    window: TimeWindow | None = None,
+) -> _Routed:
+    if route.max_steps > MAX_PLAN_STEPS:
+        raise ContextError(
+            f"route {route.id!r} allows {route.max_steps} steps, and no plan holds more "
+            f"than {MAX_PLAN_STEPS}"
+        )
+    tools = route.tools_among(registry.names())
+    metrics = None if metric is None else (metric,)
+    return _Routed(
+        route=route,
+        tools=tools,
+        plan=plan_model(
+            registry, max_steps=route.max_steps, tools=tools, metrics=metrics, window=window
+        ),
+        step=create_model(
+            "CorrectedStep",
+            __config__=ConfigDict(extra="forbid", frozen=True),
+            step=(step_model(registry, tools=tools, metrics=metrics, window=window), ...),
+        ),
+        metric=metric,
+        window=window,
+    )
+
+
 class AnswerPipeline:
     """Section 5.1, steps 4 through 9, over one registry and one model adapter.
 
@@ -639,6 +780,12 @@ class AnswerPipeline:
     registry refuses a call above it, and the refusal is a repairable failure
     that ends in `tier_refused` if no allowed call replaces it. `run` is what the
     planner is told about the recorded run, and a question about one needs it.
+
+    `context` turns on routing. The question is sorted into one of the
+    context's routes first, and the plan, any step repair, and the answer are
+    then made with that route's tools and playbook. A route whose tools the
+    registry does not all hold is not offered. Without a context every question
+    is planned over every registered tool.
     """
 
     def __init__(
@@ -657,8 +804,10 @@ class AnswerPipeline:
         price_book: PriceBook | None = None,
         usage: UsageRelay | None = None,
         run: RunContext | None = None,
+        context: AgentContext | None = None,
     ) -> None:
         self._registry = registry
+        self._run = run
         self._run_facts = "" if run is None else run.render()
         self._case_line = "" if run is None else run.case_line()
         self._adapter = adapter
@@ -681,6 +830,52 @@ class AnswerPipeline:
             step=(step_model(registry), ...),
         )
         self._plan = plan_model(registry)
+        self._routes: dict[str, _Routed] = {}
+        self._narrowed: dict[tuple[str, str | None, TimeWindow | None], _Routed] = {}
+        self._fallback = ""
+        self._route_choice: type[BaseModel] | None = None
+        self._metric_choice: type[BaseModel] | None = None
+        if context is not None and registry.metric_ids:
+            self._metric_choice = create_model(
+                "MetricChoice",
+                __config__=ConfigDict(extra="forbid", frozen=True),
+                metric=(Literal[(*registry.metric_ids, NO_METRIC)], ...),  # ty: ignore[invalid-type-form]
+            )
+        self._window_choice: type[BaseModel] | None = None
+        if context is not None and run is not None:
+            # `time_words` comes first for the reason `asks_for` does below.
+            self._window_choice = create_model(
+                "WindowChoice",
+                __config__=ConfigDict(extra="forbid", frozen=True),
+                time_words=(str, Field(max_length=120)),
+                whole_run=(bool, ...),
+                start_hour=(float, Field(ge=0)),
+                end_hour=(float, Field(ge=0)),
+            )
+        if context is not None:
+            self._routes = {
+                route.id: _routed(route, registry) for route in context.offered(registry.names())
+            }
+            self._fallback = context.fallback.id
+            # `asks_for` comes first for the reason `facts` does in a Draft:
+            # the model says what the question asks for before it names a
+            # route, and names the route with that in view.
+            self._route_choice = create_model(
+                "RouteChoice",
+                __config__=ConfigDict(extra="forbid", frozen=True),
+                asks_for=(str, Field(max_length=160)),
+                route=(Literal[tuple(self._routes)], ...),  # ty: ignore[invalid-type-form]
+            )
+
+    def _narrow(
+        self, held: _Routed, *, metric: str | None = None, window: TimeWindow | None = None
+    ) -> _Routed:
+        """`held` with its schemas narrowed to one metric, one window, or both,
+        keeping what an earlier choice settled. Built once per combination."""
+        key = (held.route.id, metric or held.metric, window or held.window)
+        if key not in self._narrowed:
+            self._narrowed[key] = _routed(held.route, self._registry, key[1], key[2])
+        return self._narrowed[key]
 
     def __call__(self, question: str, /) -> Answer:
         return self.ask(question)
@@ -728,6 +923,8 @@ class _Turn:
         self.grounding: GroundingReport | None = None
         self.verification: VerificationReport | None = None
         self.signals: AnswerSignals | None = None
+        self.routed: _Routed | None = None
+        self.route_notes: list[str] = []
 
     # -- the run ------------------------------------------------------------
 
@@ -767,6 +964,14 @@ class _Turn:
             raise _Abstain(
                 AbstainReason.INSUFFICIENT_DATA,
                 "the results that came back do not answer the question",
+                draft.data_needed,
+            )
+        if not draft.text.strip():
+            # A draft marked answerable with nothing written is a composer that
+            # declined without saying so. Shipped, it is an answer of no words.
+            raise _Abstain(
+                AbstainReason.INSUFFICIENT_DATA,
+                "the composer wrote no answer from the results that came back",
                 draft.data_needed,
             )
         problems = self._verify(sample, draft)
@@ -844,10 +1049,133 @@ class _Turn:
                 )
         return Sample(index, tuple(records), tuple(outcomes))
 
-    def _plan_once(self) -> Any:
-        prompt = _plan_prompt(self.question, self.p._registry, self.p._tier, self.p._run_facts)
+    def _route(self) -> _Routed | None:
+        """The route this question takes, chosen once a turn. None when the
+        pipeline holds no context."""
+        if not self.p._routes:
+            return None
+        if self.routed is None:
+            held = self.p._routes[self._choose()]
+            for choice in held.route.choose:
+                settle = self._settle_metric if choice == "metric" else self._settle_window
+                held = settle(held)
+            self.routed = held
+        return self.routed
+
+    def _settle_metric(self, held: _Routed) -> _Routed:
+        """Choose the one metric the question asks for.
+
+        The choice is a call of its own because a small model picks the right
+        metric from a list of titles when that is all it is asked, and picks a
+        neighbor when the choice sits inside a plan. A choice that does not
+        validate leaves every metric open, which is the route without this
+        step.
+        """
+        model = self.p._metric_choice
+        takes_metric = any(
+            "metric" in self.p._registry.spec(name).args_model.model_fields for name in held.tools
+        )
+        if model is None or not takes_metric:
+            return held
         try:
-            plan, retries = self._structured(self.p._plan, prompt)
+            choice, retries = self._structured(
+                model, _metric_prompt(self.question, self.p._registry)
+            )
+        except _Rejected as rejected:
+            self.plan_retries += rejected.retries
+            self.route_notes.append(
+                f"metric: not chosen, because the choice did not validate: {rejected.detail}"
+            )
+            return held
+        self.plan_retries += retries
+        self.route_notes.append(f"metric: {choice.metric}")
+        if choice.metric == NO_METRIC:
+            raise _Abstain(
+                AbstainReason.NO_TOOL_RESULT,
+                "no governed metric measures what the question asks for",
+                ("a governed metric for the figure the question asks for",),
+            )
+        return self.p._narrow(held, metric=str(choice.metric))
+
+    def _settle_window(self, held: _Routed) -> _Routed:
+        """Read the part of the run the question asks about.
+
+        A call of its own for the reason the metric has one: asked for a whole
+        plan, a small model writes the whole-run window whatever hours the
+        question names, and a question about an hour the run never reached
+        comes back answered. A window that reaches past the run's end is
+        declined here, since no call could read it. A reading that does not
+        validate leaves the window to the planner.
+        """
+        run = self.p._run
+        model = self.p._window_choice
+        takes_window = any(
+            _window_fields(self.p._registry.spec(name).args_model) for name in held.tools
+        )
+        if run is None or model is None or not takes_window:
+            return held
+        try:
+            choice, retries = self._structured(model, _window_prompt(self.question, run))
+        except _Rejected as rejected:
+            self.plan_retries += rejected.retries
+            self.route_notes.append(
+                f"window: not chosen, because the choice did not validate: {rejected.detail}"
+            )
+            return held
+        self.plan_retries += retries
+        first, last = float(choice.start_hour), float(choice.end_hour)
+        if choice.whole_run or (first, last) == (0.0, run.hours):
+            self.route_notes.append("window: the whole run")
+            return self.p._narrow(held, window=run.window)
+        if last <= first:
+            self.route_notes.append(
+                f"window: not chosen, because hours {first:g} to {last:g} is not a window"
+            )
+            return held
+        self.route_notes.append(f"window: hours {first:g} to {last:g}")
+        if last > run.hours:
+            raise _Abstain(
+                AbstainReason.NO_TOOL_RESULT,
+                f"the question asks about hours {first:g} to {last:g} of the run, and the "
+                f"run ends at hour {run.hours:g}",
+                ("a run that covers the hours the question asks about",),
+            )
+        start = run.window.start_sim_ticks
+        window = TimeWindow(
+            start_sim_ticks=start + round(first * run.ticks_per_hour),
+            end_sim_ticks=start + round(last * run.ticks_per_hour),
+        )
+        return self.p._narrow(held, window=window)
+
+    def _choose(self) -> str:
+        """Ask the model which route fits. A choice that does not validate
+        takes the fallback route, which plans over every tool, so a router
+        that fails costs the narrowing and never the answer."""
+        fallback = self.p._fallback
+        if len(self.p._routes) == 1 or self.p._route_choice is None:
+            return fallback
+        prompt = _route_prompt(self.question, [held.route for held in self.p._routes.values()])
+        try:
+            choice, retries = self._structured(self.p._route_choice, prompt)
+        except _Rejected as rejected:
+            self.plan_retries += rejected.retries
+            self.route_notes.append(
+                f"route: {fallback}, because the route choice did not validate: {rejected.detail}"
+            )
+            return fallback
+        self.plan_retries += retries
+        self.route_notes.append(f"route: {choice.route}")
+        return str(choice.route)
+
+    def _plan_once(self) -> Any:
+        routed = self._route()
+        prompt = _plan_prompt(
+            self.question, self.p._registry, self.p._tier, self.p._run_facts, routed
+        )
+        try:
+            plan, retries = self._structured(
+                self.p._plan if routed is None else routed.plan, prompt
+            )
         except _Rejected as rejected:
             self.plan_retries += rejected.retries
             raise _Abstain(
@@ -865,11 +1193,14 @@ class _Turn:
         def generate(repair: RepairMessage | None) -> _StepProgram:
             if repair is None:
                 return _program(step)
+            routed = self.routed
             prompt = _step_repair_prompt(
-                self.question, self.p._registry, self.p._tier, self.p._run_facts, repair
+                self.question, self.p._registry, self.p._tier, self.p._run_facts, repair, routed
             )
             try:
-                repaired, retries = self._structured(self.p._step, prompt)
+                repaired, retries = self._structured(
+                    self.p._step if routed is None else routed.step, prompt
+                )
             except _Rejected as rejected:
                 self.plan_retries += rejected.retries
                 return _StepProgram(
@@ -901,7 +1232,8 @@ class _Turn:
     # -- compose and verify ---------------------------------------------------
 
     def _compose(self, sample: Sample) -> Draft:
-        prompt = _compose_prompt(self.question, self.trace, sample, self.p._case_line)
+        guide = "" if self.routed is None else self.routed.route.answer
+        prompt = _compose_prompt(self.question, self.trace, sample, self.p._case_line, guide)
         try:
             draft, retries = self._structured(Draft, prompt)
         except _Rejected as rejected:
@@ -1012,7 +1344,7 @@ class _Turn:
             cost=self._cost(answered=status == "answered"),
             tier=self.p._tier,
             model=self.p._model_label,
-            notes=notes,
+            notes=(*self.route_notes, *notes),
         )
 
     def _cost(self, *, answered: bool) -> AnswerCost | None:
@@ -1043,9 +1375,9 @@ class _Rejected(Exception):
 # --------------------------------------------------------------------------
 
 
-def _catalog(registry: ToolRegistry, tier: AutonomyTier) -> str:
+def _catalog(registry: ToolRegistry, tier: AutonomyTier, routed: _Routed | None = None) -> str:
     lines = []
-    for name in registry.names():
+    for name in registry.names() if routed is None else routed.tools:
         spec = registry.spec(name)
         held = "callable" if tier.permits(spec.tier) else f"needs {spec.tier}, not callable"
         lines.append(f"- {name} ({spec.tier}, {held}): {spec.description}")
@@ -1067,7 +1399,91 @@ def _unavailable(registry: ToolRegistry) -> str:
     )
 
 
-def _plan_prompt(question: str, registry: ToolRegistry, tier: AutonomyTier, run: str) -> str:
+def _metrics(registry: ToolRegistry, routed: _Routed | None = None) -> str:
+    """The governed metrics, when a tool in play takes one. The plan schema
+    already holds the ids. This says what each id measures."""
+    names = registry.names() if routed is None else routed.tools
+    takes_metric = any("metric" in registry.spec(n).args_model.model_fields for n in names)
+    if not registry.metric_lines or not takes_metric:
+        return ""
+    if routed is not None and routed.metric is not None:
+        chosen = [line for line in registry.metric_lines if line.startswith(f"{routed.metric}:")]
+        return "\n\nThe metric this question asks for:\n" + "\n".join(f"- {c}" for c in chosen)
+    listed = "\n".join(f"- {line}" for line in registry.metric_lines)
+    return (
+        "\n\nMetrics. Each line is a metric id, what it measures, its unit, and what it "
+        f"may be filtered or sliced by:\n{listed}"
+    )
+
+
+def _window(routed: _Routed | None) -> str:
+    """The window a window choice settled, said in the plan prompt. The schema
+    already holds its ticks. This says why they are the only ones."""
+    if routed is None or routed.window is None:
+        return ""
+    return (
+        f"\n\nThe window this question asks about: start_sim_ticks "
+        f"{routed.window.start_sim_ticks} to end_sim_ticks {routed.window.end_sim_ticks}."
+    )
+
+
+def _window_prompt(question: str, run: RunContext) -> str:
+    hours = f"{run.hours:g}"
+    return (
+        "Read which part of a run a question about a warehouse digital twin asks about. "
+        "Do not answer the question.\n\n"
+        f"Question: {question}\n\n"
+        f"The run lasts {hours} hours, counted from hour 0 at its start to hour {hours} "
+        "at its end.\n\n"
+        "First copy into time_words the words of the question that name a time, or write "
+        "none. Set whole_run to true when the question asks about the whole run or the "
+        "whole shift, or names no time. Otherwise set whole_run to false and give "
+        "start_hour and end_hour, counted from the start of the run. The first hour is "
+        "0 to 1. The third hour is 2 to 3. Between hour 2 and hour 4 is 2 to 4. When "
+        f"whole_run is true, start_hour is 0 and end_hour is {hours}."
+    )
+
+
+def _playbook(routed: _Routed | None) -> str:
+    if routed is None:
+        return ""
+    return f"\n\nHow to plan this kind of question:\n{routed.route.plan}"
+
+
+def _metric_prompt(question: str, registry: ToolRegistry) -> str:
+    listed = "\n".join(f"- {line}" for line in registry.metric_lines)
+    return (
+        "Pick the governed metric a question about a warehouse digital twin asks for. "
+        "Do not answer the question.\n\n"
+        f"Question: {question}\n\n"
+        f"Metrics, each with what it measures:\n{listed}\n\n"
+        "Emit the id of the one metric whose title names the figure the question asks "
+        f"for, or the figure it compares by. Emit {NO_METRIC} if no title names it."
+    )
+
+
+def _route_prompt(question: str, routes: Sequence[Route]) -> str:
+    listed = "\n".join(
+        f"- {route.id}: {route.when}" + (f" Example: {route.example}" if route.example else "")
+        for route in routes
+    )
+    return (
+        "Sort a question about a warehouse digital twin into one route. Do not answer "
+        "the question.\n\n"
+        f"Question: {question}\n\n"
+        f"Routes:\n{listed}\n\n"
+        "First write in asks_for, in a few words, what the question asks for. Then emit "
+        "the id of the route whose description fits that."
+    )
+
+
+def _plan_prompt(
+    question: str,
+    registry: ToolRegistry,
+    tier: AutonomyTier,
+    run: str,
+    routed: _Routed | None = None,
+) -> str:
     return (
         "You plan tool calls that answer a question about a warehouse digital twin. "
         "You never compute a number yourself: every number in the answer must come from "
@@ -1075,35 +1491,51 @@ def _plan_prompt(question: str, registry: ToolRegistry, tier: AutonomyTier, run:
         f"Question: {question}\n\n"
         f"Your autonomy tier: {tier}.\n\n"
         f"{run}"
-        f"Tools:\n{_catalog(registry, tier)}"
-        f"{_unavailable(registry)}\n\n"
+        f"Tools:\n{_catalog(registry, tier, routed)}"
+        f"{_unavailable(registry)}"
+        f"{_metrics(registry, routed)}"
+        f"{_window(routed)}"
+        f"{_playbook(routed)}\n\n"
         "Emit a plan: the ordered steps, each a tool and its arguments. If no tool can "
         "answer, emit no steps and say in data_needed what data would be needed."
     )
 
 
 def _step_repair_prompt(
-    question: str, registry: ToolRegistry, tier: AutonomyTier, run: str, repair: RepairMessage
+    question: str,
+    registry: ToolRegistry,
+    tier: AutonomyTier,
+    run: str,
+    repair: RepairMessage,
+    routed: _Routed | None = None,
 ) -> str:
     return (
         "A tool call planned for this question failed.\n\n"
         f"Question: {question}\n\n"
         f"Your autonomy tier: {tier}.\n\n"
         f"{run}"
-        f"Tools:\n{_catalog(registry, tier)}\n\n"
+        f"Tools:\n{_catalog(registry, tier, routed)}"
+        f"{_metrics(registry, routed)}"
+        f"{_window(routed)}"
+        f"{_playbook(routed)}\n\n"
         f"{repair.render()}\n\n"
         "Emit one corrected step: a tool and its arguments."
     )
 
 
-def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample, cases: str) -> str:
+def _compose_prompt(
+    question: str, trace: ExecutionTrace, sample: Sample, cases: str, guide: str = ""
+) -> str:
+    playbook = f"How to answer this kind of question:\n{guide}\n\n" if guide else ""
     blocks = []
     for record in sample.steps:
         if record.result_id is None:
             continue
         entry = trace.get(record.result_id)
+        names = _row_names(entry.value)
         values = "\n".join(
-            f"  {n.path} = {n.value}" + (f" {n.unit}" if n.unit else "") for n in entry.numerals
+            f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}"
+            for n in entry.numerals
         )
         body = canonical_json(_jsonable(entry.value))
         if len(body) > RESULT_PREVIEW_CHARS:
@@ -1118,12 +1550,35 @@ def _compose_prompt(question: str, trace: ExecutionTrace, sample: Sample, cases:
         f"Question: {question}\n\n"
         f"Results:\n{results}\n\n"
         f"{cases}"
-        "Rules: every number you write must appear in a result's values, copied as "
+        f"{playbook}"
+        "Rules: first fill facts with each value the answer needs, one to an item, "
+        "copied from a Values line with the name it belongs to. Then write text from "
+        "those facts. Every number you write must appear in a result's values, copied as "
         "written or rounded. Do no arithmetic. Put the bracketed id of every result "
-        "you used in cited_result_ids. If the results do not answer the question, set "
+        "you used in cited_result_ids. Answer every part of the question: when it asks "
+        "for a figure, state the figure, and not only the name of the thing it belongs "
+        "to. If the results do not answer the question, set "
         "answerable to false, leave text empty, and say in data_needed what would be "
         "needed."
     )
+
+
+def _row_names(value: Any) -> dict[str, str]:
+    """The member each row value belongs to, by the value's ledger path. A row's
+    value and its member sit apart in the result, and a small model asked for
+    the member with the highest value named one and dropped the other."""
+    names: dict[str, str] = {}
+    for index, row in enumerate(getattr(value, "rows", None) or ()):
+        members = getattr(row, "members", None)
+        if members:
+            names[f"rows[{index}].value"] = f" ({', '.join(str(m) for m in members)})"
+    return names
+
+
+def _unit_suffix(unit: str | None) -> str:
+    """The unit as the composer reads it. The dimensionless unit is spelled
+    `1`, and `4480 1` reads as two numbers."""
+    return f" {unit}" if unit and unit != "1" else ""
 
 
 # --------------------------------------------------------------------------

@@ -46,6 +46,7 @@ from twinflow.agent import (
     ArtifactSink,
     MetricDefinitionEcho,
     MetricSelection,
+    RunContext,
     SpecLimitsOverride,
     TimeWindow,
     ToolError,
@@ -186,15 +187,16 @@ class RecordedRun:
             )
         return start, end
 
-    def brief(self) -> str:
+    def run_context(self) -> RunContext:
         """What a planner needs to know about this run to form valid calls.
 
-        Sim ticks, the stations, the metric ids, and the patch paths are not in
-        an eval question and a model cannot guess them, so the answerer appends
-        this to every question about the run.
+        Sim ticks, the stations, and the patch paths are not in an eval
+        question and a model cannot guess them, so the answerer hands them to
+        the pipeline as the run's facts. The question stays the question. The
+        metrics are not listed here: the plan prompt lists them from the
+        registry, with what each one measures.
         """
         hz = self.run.tick_hz
-        end = self.run.end_tick
         hours = self.profile.horizon_s // 3600
         stations = self.document["layout"]["stations"]
         listed = "; ".join(
@@ -202,28 +204,20 @@ class RecordedRun:
             f"/layout/stations/{index}/capacity)"
             for index, s in enumerate(stations)
         )
-        registry = _metric_lines(self.root / RUN_METRICS_REGISTRY)
-        return (
-            "Run context. Sim time is counted in ticks, "
-            f"{hz} ticks per second. The shift runs from tick 0 to tick {end} ({hours} "
-            f"hours); hour h of the shift is ticks [(h-1)*{3600 * hz}, h*{3600 * hz}). "
-            f"Stations: {listed}. Receiving feeds a staging buffer of "
-            f"{self.line.staging_capacity} pallets, and putaway empties it. Metric ids for "
-            f"query_metric: {registry}. Select a station with the filter "
-            '{"dimension": "station", "op": "eq", "value": "<station id>"}. To compare or '
-            'rank, slice a metric with "dimensions": ["station"], ["hour"], or ["sku"] where '
-            "it lists that grain; the rows come back highest first, and the hours are named "
-            "hour-1 on. run_whatif "
-            "patches the facility profile at the paths above, and its replications use "
-            f"this run's seed, {self.seed}."
+        return RunContext(
+            window=TimeWindow(start_sim_ticks=0, end_sim_ticks=self.run.end_tick),
+            tick_hz=hz,
+            facts=(
+                f"The shift is {hours} hours. Hour h of the shift is ticks "
+                f"[(h-1)*{3600 * hz}, h*{3600 * hz}). A metric sliced by hour names its "
+                f"rows hour-1 on.",
+                f"Stations: {listed}.",
+                f"Receiving feeds a staging buffer of {self.line.staging_capacity} pallets, "
+                f"and putaway empties it.",
+                f"run_whatif patches the facility profile at the patch paths above, and its "
+                f"replications use this run's seed, {self.seed}.",
+            ),
         )
-
-
-def _metric_lines(path: Path) -> str:
-    document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return ", ".join(
-        f"{m['id']} ({m['unit']}, by {'/'.join(m['grain'])})" for m in document["metrics"]
-    )
 
 
 # --------------------------------------------------------------------------

@@ -156,6 +156,48 @@ run's window, tick rate, finding types, and subsystems in the planner's prompt.
 A planner without them has to guess a window, and a wrong guess returns an empty
 page.
 
+### Sorting a question before planning it
+
+Pass `context=AgentContext.load()` and the pipeline sorts each question into a
+route before it plans. A route is one kind of question: one value, a ranking, a
+what-if, a question about findings. The route decides three things. The plan
+schema holds only the route's tools. The plan holds no more steps than the
+route allows. The planner and the composer each read the route's playbook,
+which is a few lines on how to plan and how to answer that kind of question.
+
+A route that declares `choose: metric` adds one call before the plan. The model
+picks the one governed metric the question asks for, from the ids and titles
+alone. The plan then holds that metric and no other. A small model picks
+the right metric when that is the whole question put to it, and picks a
+neighbor when the choice sits inside a plan.
+
+A route that declares `choose: metric, window` adds a second call. The model
+reads which hours of the run the question asks about, and every time-window
+argument in the plan then holds that window and no other. The pipeline declines
+a question about hours past the end of the run without planning a call. The
+window call needs `run`, since the hours are counted against the run's own
+window.
+
+```python
+from twinflow.agent import AgentContext
+
+pipeline = AnswerPipeline(
+    registry=registry, adapter=OllamaStructuredOutput(), context=AgentContext.load()
+)
+answer = pipeline("Which station had the highest utilization?")
+print(answer.notes)  # ('route: top_member',)
+```
+
+The routes live in a folder of plain text, `src/twinflow/agent/context/`.
+`CONTEXT.md` holds the routing table, and `playbooks/` holds one page for each
+route. To add a route, add a playbook and run
+`python -m twinflow.agent routes --write`, which regenerates the table from the
+playbooks. `AgentContext.load(folder)` reads a folder of your own with the same
+layout. A route is offered only when the registry holds every tool it names. A
+route choice that does not validate falls back to the route that plans over
+every tool. `python -m twinflow.agent ask` routes by default, and
+`--no-routing` turns it off.
+
 From a shell, the same pipeline prints the `Answer` as JSON:
 
 ```bash
@@ -180,8 +222,8 @@ shape an eval harness calls.
 Two parts of the design are seams rather than implementations here.
 Self-consistency samples one plan (`SingleSample`), and abstention is a rule
 that abstains on any failed signal (`ConservativeAbstention`) rather than a
-calibrated threshold, because no threshold has been calibrated. The routing,
-cache, and budget steps of the design are not run.
+calibrated threshold, because no threshold has been calibrated. The design's
+model-tier router, its cache, and its budget step are not run.
 
 ## Every number an answer states has a result id
 

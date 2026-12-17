@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- sort a question into a context route before planning it
 - rank a sliced metric and report the level a what-if reaches
 - play back recorded agent answers in the hosted demo
 - ask the agent about a recorded run and score its answers

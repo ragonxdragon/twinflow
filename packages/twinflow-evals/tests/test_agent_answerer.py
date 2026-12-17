@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from twinflow.agent import OllamaStructuredOutput, WhatIfRequest, run_whatif
+from twinflow.agent import AgentContext, OllamaStructuredOutput, WhatIfRequest, run_whatif
 from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_cases, score_case
 from twinflow.evals.agent_answerer import AgentAnswerer, ask_recorded_run, factory, to_eval_answer
 from twinflow.evals.cli import main
@@ -79,6 +79,7 @@ def draft_for(prompt: str) -> dict[str, Any]:
     key = "total_matching" if tool == "get_findings" else "value"
     return {
         "answerable": True,
+        "facts": [f"{key} = {values[key]}"],
         "text": f"The run's tools report {values[key]} for this.",
         "cited_result_ids": [rid],
     }
@@ -374,3 +375,12 @@ def test_the_factory_reads_the_local_model_timeout_from_the_environment(repo_roo
     for bad in ("soon", "0", "-5"):
         with pytest.raises(ValueError, match="TWINFLOW_OLLAMA_TIMEOUT_S"):
             factory({"TWINFLOW_EVAL_ROOT": root, "TWINFLOW_OLLAMA_TIMEOUT_S": bad})
+
+
+def test_no_route_example_is_an_eval_question(suite):
+    """A route's example is shown to the router. One taken from the suite would
+    put a graded question, with its route, in the prompt that sorts it."""
+    asked = {" ".join(case.question.lower().split()) for case in suite.cases}
+    for route in AgentContext.load().routes:
+        assert route.example is not None
+        assert " ".join(route.example.lower().split()) not in asked, route.id

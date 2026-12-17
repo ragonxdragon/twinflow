@@ -125,35 +125,39 @@ statistics behind them live in twinflow-lss, which this package does not import.
 
 ## The answer pipeline
 
-| Symbol                   | Kind     | What it is                                                                    |
-| ------------------------ | -------- | ----------------------------------------------------------------------------- |
-| `AnswerPipeline`         | class    | Plan, execute with repair, compose, check, ground, and ship or abstain        |
-| `RunContext`             | model    | The run window, tick rate, and filter values the planner is told about        |
-| `QuestionAnswerer`       | protocol | Question in, `Answer` out; what an eval harness or a chat surface calls       |
-| `Answer`                 | model    | The pipeline's output, answered or abstained, with its trace and its cost     |
-| `AbstainReason`          | enum     | The rule that stopped an answer from shipping                                 |
-| `NumberCitation`         | model    | One numeral of the answer text and the trace results that ground it           |
-| `ToolCallRecord`         | model    | One plan step, every try it took, and the result it settled on                |
-| `AttemptRecord`          | model    | One execution try of one plan step                                            |
-| `GroundingReport`        | model    | The grounding verdict as the answer records it                                |
-| `VerificationReport`     | model    | Whether every cited result came from a call that succeeded                    |
-| `RepairCounts`           | model    | Repair retries by where they happened, and the two retry-resolution counts    |
-| `AnswerSignals`          | model    | What the abstention rule reads                                                |
-| `AnswerCost`             | model    | What the question spent, from `CostMeter`                                     |
-| `Draft`                  | model    | The composer's emission: the text and the results it cites                    |
-| `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins               |
-| `SingleSample`           | class    | The default policy: one sample, selected                                      |
-| `SelfConsistency`        | class    | The policy that draws several plans and votes on what they executed           |
-| `MajorityRule`           | enum     | `strict` or `plurality`: which largest cluster wins                           |
-| `ConsensusResult`        | class    | One vote: the clusters, the winner, and the agreement                         |
-| `Sample`                 | class    | One planned and executed sample, as a consensus policy sees it                |
-| `AbstentionRule`         | protocol | The abstention seam: ship or abstain from the signals                         |
-| `ConservativeAbstention` | class    | The shipped rule: abstain on any failed signal, no threshold                  |
-| `UsageRelay`             | class    | Carries a hosted adapter's token usage to the meter of the question in flight |
-| `plan_model`             | function | The plan schema for a registry, built from the registry's args models         |
-| `step_model`             | function | One plan step's schema: a union with one member per registered tool           |
-| `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it  |
-| `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                              |
+| Symbol                      | Kind      | What it is                                                                    |
+| --------------------------- | --------- | ----------------------------------------------------------------------------- |
+| `AnswerPipeline`            | class     | Plan, execute with repair, compose, check, ground, and ship or abstain        |
+| `RunContext`                | model     | The run window, tick rate, and filter values the planner is told about        |
+| `QuestionAnswerer`          | protocol  | Question in, `Answer` out; what an eval harness or a chat surface calls       |
+| `Answer`                    | model     | The pipeline's output, answered or abstained, with its trace and its cost     |
+| `AbstainReason`             | enum      | The rule that stopped an answer from shipping                                 |
+| `NumberCitation`            | model     | One numeral of the answer text and the trace results that ground it           |
+| `ToolCallRecord`            | model     | One plan step, every try it took, and the result it settled on                |
+| `AttemptRecord`             | model     | One execution try of one plan step                                            |
+| `GroundingReport`           | model     | The grounding verdict as the answer records it                                |
+| `VerificationReport`        | model     | Whether every cited result came from a call that succeeded                    |
+| `RepairCounts`              | model     | Repair retries by where they happened, and the two retry-resolution counts    |
+| `AnswerSignals`             | model     | What the abstention rule reads                                                |
+| `AnswerCost`                | model     | What the question spent, from `CostMeter`                                     |
+| `Draft`                     | model     | The composer's emission: the text and the results it cites                    |
+| `ConsensusPolicy`           | protocol  | The self-consistency seam: how many samples, and which one wins               |
+| `SingleSample`              | class     | The default policy: one sample, selected                                      |
+| `SelfConsistency`           | class     | The policy that draws several plans and votes on what they executed           |
+| `MajorityRule`              | enum      | `strict` or `plurality`: which largest cluster wins                           |
+| `ConsensusResult`           | class     | One vote: the clusters, the winner, and the agreement                         |
+| `Sample`                    | class     | One planned and executed sample, as a consensus policy sees it                |
+| `AbstentionRule`            | protocol  | The abstention seam: ship or abstain from the signals                         |
+| `ConservativeAbstention`    | class     | The default rule: abstain on any failed signal, no threshold                  |
+| `CalibratedAbstention`      | class     | The rule that holds an answer to the threshold an eval run fitted             |
+| `confidence_signals`        | function  | An answer's signals as the five the combined confidence reads                 |
+| `AbstentionPolicyError`     | exception | A policy document the rule cannot read a threshold from                       |
+| `DEFAULT_ABSTENTION_POLICY` | constant  | `configs/abstention_policy.json`, where an eval run writes the policy         |
+| `UsageRelay`                | class     | Carries a hosted adapter's token usage to the meter of the question in flight |
+| `plan_model`                | function  | The plan schema for a registry, built from the registry's args models         |
+| `step_model`                | function  | One plan step's schema: a union with one member per registered tool           |
+| `DESIGNED_TOOLS`            | constant  | The nine designed tools and what each needs before the registry can offer it  |
+| `MAX_PLAN_STEPS`            | constant  | The most steps one plan may hold                                              |
 
 ## The context folder
 

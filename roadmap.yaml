@@ -1293,7 +1293,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
-    status: planned
+    status: done
   - id: WP-P3-14
     title: "Prioritize, rationalize, dedupe, and shelve alarms"
     phase: P3

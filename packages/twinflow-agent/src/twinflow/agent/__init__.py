@@ -115,6 +115,7 @@ from twinflow.agent.local_model import (
     OllamaError,
     OllamaStructuredOutput,
     OllamaUnavailable,
+    OutputLimitReached,
     UrllibJsonTransport,
 )
 from twinflow.agent.tools import (
@@ -290,6 +291,7 @@ __all__ = [
     "OllamaError",
     "OllamaStructuredOutput",
     "OllamaUnavailable",
+    "OutputLimitReached",
     "PriceBasis",
     "PriceBook",
     "PriceBookError",

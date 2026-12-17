@@ -40,6 +40,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- keep the schema constraint on a plan that holds a what-if patch
 - key the recorded answers by the token limit the model was given
 - cap the tokens a local model call may emit
 - read the local model timeout from TWINFLOW_OLLAMA_TIMEOUT_S

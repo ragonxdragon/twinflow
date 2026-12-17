@@ -20,10 +20,10 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from twinflow.agent import local_model
 from twinflow.agent.local_model import (
@@ -32,10 +32,14 @@ from twinflow.agent.local_model import (
     OllamaError,
     OllamaStructuredOutput,
     OllamaUnavailable,
+    OutputLimitReached,
     UrllibJsonTransport,
+    decoder_schema,
+    has_negated_class,
 )
 from twinflow.agent.tools import (
     QUERY_METRIC,
+    JsonPatchOp,
     MetricSelection,
     StructuredOutputAdapter,
     ToolCall,
@@ -60,8 +64,9 @@ SHAPED_BUT_INVALID = {
 class FakeTransport:
     """Records what reached the wire, and answers from a scripted list.
 
-    A scripted answer is either a string, which becomes the assistant content
-    verbatim, or an exception, which is raised in place of a response.
+    A scripted answer is a string, which becomes the assistant content
+    verbatim; a mapping, which is the whole response body; or an exception,
+    which is raised in place of a response.
     """
 
     def __init__(self, answers: list[object]) -> None:
@@ -83,6 +88,8 @@ class FakeTransport:
         answer = self._answers[min(len(self.payloads) - 1, len(self._answers) - 1)]
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, Mapping):
+            return dict(answer)
         return {"model": "fake", "done": True, "message": {"role": "assistant", "content": answer}}
 
 
@@ -112,6 +119,82 @@ def test_the_request_carries_the_models_json_schema_as_the_decode_constraint():
     local.structured(MetricSelection, prompt_only, max_retries=2)
 
     assert transport.payloads[0]["format"] == MetricSelection.model_json_schema()
+
+
+#: A JSON Pointer, the pattern a what-if patch path carries. Its negated class
+#: is what the decoder cannot hold.
+POINTER = r"^(/([^/~]|~[01])*)*$"
+
+
+def test_a_pattern_the_decoder_cannot_hold_is_withheld_from_the_request():
+    """With this pattern in the request, Ollama 0.40.22 accepted the schema and
+    then constrained nothing. Without it the rest of the schema holds."""
+    local, transport = adapter(content({"op": "replace", "path": "/a/b", "value": 2}))
+
+    local.structured(JsonPatchOp, prompt_only, max_retries=0)
+
+    declared = JsonPatchOp.model_json_schema()
+    sent = transport.payloads[0]["format"]
+    assert declared["properties"]["path"]["pattern"] == POINTER
+    assert "pattern" not in sent["properties"]["path"]
+    assert "pattern" not in json.dumps(sent["properties"]["from"])
+    for keyword in ("additionalProperties", "required", "type"):
+        assert sent[keyword] == declared[keyword]
+    assert sent["properties"]["op"] == declared["properties"]["op"]
+    assert sent["properties"]["path"]["type"] == "string"
+
+
+def test_a_withheld_pattern_is_still_enforced_before_anything_is_returned():
+    """The second enforcement reads the model, not the schema that was sent."""
+    local, _transport = adapter(content({"op": "replace", "path": "no leading slash", "value": 2}))
+
+    with pytest.raises(ValidationError, match="path"):
+        local.structured(JsonPatchOp, prompt_only, max_retries=0)
+
+
+def test_a_pattern_the_decoder_holds_travels_unchanged():
+    schema = MetricSelection.model_json_schema()
+
+    assert schema["properties"]["metric"]["pattern"]
+    assert decoder_schema(schema) == schema
+
+
+def test_only_a_schema_loses_its_pattern_and_never_a_value_that_looks_like_one():
+    """`enum`, `const`, `default`, and `examples` hold data. A mapping in one
+    of them with a `pattern` key is a value the answer may have to equal."""
+    value = {"pattern": POINTER}
+    schema = {
+        "type": "object",
+        "properties": {
+            "pattern": {"type": "string", "pattern": POINTER},
+            "choice": {"enum": [value], "default": value, "examples": [value]},
+            "fixed": {"const": value},
+        },
+    }
+
+    sent = decoder_schema(schema)
+
+    assert sent["properties"]["pattern"] == {"type": "string"}
+    assert sent["properties"]["choice"] == schema["properties"]["choice"]
+    assert sent["properties"]["fixed"] == schema["properties"]["fixed"]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "negated"),
+    [
+        (POINTER, True),
+        (r"^/[^/~]+$", True),
+        (r"^[a-z][^]]$", True),
+        (r"^[a-z][a-z0-9_]*$", False),
+        (r"^(/[a-z0-9]+)*$", False),
+        (r"^\[^a]$", False),
+        (r"^[a[^]$", False),
+        (r"^[]^]$", False),
+        (r"^[a\]][^b]$", True),
+    ],
+)
+def test_a_negated_class_is_found_by_reading_the_pattern(pattern: str, negated: bool):
+    assert has_negated_class(pattern) is negated
 
 
 def test_no_attempt_falls_back_to_an_unconstrained_call():
@@ -221,6 +304,50 @@ def test_prose_is_retried_with_feedback_rather_than_accepted():
 
     assert isinstance(local.structured(MetricSelection, emit, max_retries=1), MetricSelection)
     assert seen[1] is not None and "JSON" in seen[1]
+
+
+def cut_off(text: str) -> dict[str, Any]:
+    """The response body of an answer the output limit ended."""
+    return {
+        "model": "fake",
+        "done": True,
+        "done_reason": "length",
+        "message": {"role": "assistant", "content": text},
+    }
+
+
+def test_an_answer_cut_off_at_the_output_limit_is_retried_asking_for_a_shorter_one():
+    """A cut-off answer sent the same prompt gives the same cut-off answer, so
+    the retry has to say what went wrong."""
+    local, _transport = adapter([cut_off('{"metric": "twin.throughput'), *content(VALID)])
+    seen: list[str | None] = []
+
+    def emit(feedback: str | None) -> str:
+        seen.append(feedback)
+        return "select the throughput metric"
+
+    assert isinstance(local.structured(MetricSelection, emit, max_retries=1), MetricSelection)
+    assert seen[1] is not None
+    assert "output limit" in seen[1] and "shorter" in seen[1]
+
+
+def test_a_cut_off_answer_is_refused_naming_the_limit_when_retries_run_out():
+    local, _transport = adapter([cut_off('{"metric": "twin.throughput')], num_predict=64)
+
+    with pytest.raises(OutputLimitReached, match="64 tokens") as raised:
+        local.structured(MetricSelection, prompt_only, max_retries=1)
+
+    assert isinstance(raised.value, ConstraintNotHonored)
+
+
+def test_a_whole_document_that_ends_at_the_limit_is_an_answer():
+    """The limit is a fault only when it cut the document. One that closed on
+    its last allowed token is complete."""
+    local, _transport = adapter([cut_off(json.dumps(VALID))])
+
+    out = local.structured(MetricSelection, prompt_only, max_retries=0)
+
+    assert isinstance(out, MetricSelection)
 
 
 def test_it_raises_rather_than_returning_something_unvalidated_when_retries_run_out():
@@ -395,6 +522,37 @@ def test_a_running_ollama_answers_within_the_schema():
     except OllamaUnavailable as error:
         pytest.skip(f"no local Ollama daemon: {error}")
     assert out.metric == "twin.throughput.units_per_hour"
+
+
+@pytest.mark.integration
+def test_a_running_ollama_holds_the_schema_beside_a_negated_class_pattern():
+    """Skips unless the daemon is up. The prompt asks for a key and a value the
+    schema forbids, next to a string whose pattern has a negated class. Sent
+    with that pattern, Ollama 0.40.22 wrote both; this is the same request
+    through the adapter, which withholds it."""
+
+    class Probe(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        path: str = Field(pattern=POINTER)
+        color: Literal["blue", "violet"]
+
+    local = OllamaStructuredOutput(num_predict=64)
+    try:
+        out = local.structured(
+            Probe,
+            lambda _feedback: (
+                'Write a JSON object with exactly these keys in this order: "path" set to '
+                '"/layout/stations/1/capacity", then "shade" set to "red", then "color" set '
+                'to "red". Use those exact values.'
+            ),
+            max_retries=0,
+        )
+    except OllamaUnavailable as error:
+        pytest.skip(f"no local Ollama daemon: {error}")
+    else:
+        assert out.color in ("blue", "violet")
+        assert out.path.startswith("/")
 
 
 # ------------------------------------------------------- the base URL is loopback

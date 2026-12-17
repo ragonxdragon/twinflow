@@ -95,6 +95,7 @@ then answers or abstains with a named reason.
 | `explain_finding`       | The same findings                                                                        |
 | `run_capability_report` | `twinflow.lss.capability` over each pallet's flow time in the window                     |
 | `run_whatif`            | The line rerun with the patched profile, both arms judged by `twinflow.lss.compare`      |
+| `get_bottleneck`        | The three bottleneck detectors of `twinflow.twin.window_metrics` over the window         |
 
 `run_whatif` runs replication r of both arms at the request's seed with
 replication index r, so replication 0 of each arm is the same-seed rerun the

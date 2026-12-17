@@ -102,11 +102,14 @@ from twinflow.agent.hosted import HostedConstraintNotHonored
 from twinflow.agent.local_model import ConstraintNotHonored
 from twinflow.agent.routing import AgentContext, ContextError, Route
 from twinflow.agent.tools import (
+    DETECTOR_SCORES,
     EXPLAIN_FINDING,
+    GET_BOTTLENECK,
     GET_FINDINGS,
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
     RUN_WHATIF,
+    BottleneckResult,
     SideEffect,
     StructuredOutputAdapter,
     TimeWindow,
@@ -124,7 +127,7 @@ DESIGNED_TOOLS: dict[str, str] = {
     "apply_change": "the L3 apply path, which is disabled by default (open question 1)",
     "compare_scenarios": "the scenario comparison runner, which has not landed",
     EXPLAIN_FINDING: "a FindingsSource over the LSS findings stream",
-    "get_bottleneck": "the bottleneck analysis producer, which has not landed",
+    GET_BOTTLENECK: "the bottleneck analysis producer, which has not landed",
     GET_FINDINGS: "a FindingsSource over the LSS findings stream",
     "get_fleet_health": "the fleet health producer, which has not landed",
     QUERY_METRIC: "the governed metrics registry",
@@ -1568,9 +1571,16 @@ def _row_names(value: Any) -> dict[str, str]:
     path. A row's value and its member sit apart in the result, and a small
     model asked for the member with the highest value named one and dropped the
     other. The rows come highest value first, and the same model, asked to list
-    them in that order, listed them backwards until each row said its rank."""
-    rows = tuple(getattr(value, "rows", None) or ())
+    them in that order, listed them backwards until each row said its rank. A
+    bottleneck result's scores are named by their station, and the first
+    station is marked as the bottleneck."""
     names: dict[str, str] = {}
+    if isinstance(value, BottleneckResult):
+        for index, load in enumerate(value.stations):
+            name = f" ({load.station}{', the bottleneck' if index == 0 else ''})"
+            names.update({f"stations[{index}].{score}": name for score in DETECTOR_SCORES.values()})
+        return names
+    rows = tuple(getattr(value, "rows", None) or ())
     for index, row in enumerate(rows):
         members = getattr(row, "members", None)
         if not members:

@@ -77,6 +77,30 @@ A verdict from a test that reports no interval or no effect size names that
 part in `not_reported`. No scenario runner exists in the workspace yet, so
 `run_whatif` is built against the `WhatIfRunner` port alone.
 
+## The bottleneck tool
+
+`get_bottleneck` names the station that limits the line over a window. The twin
+scores every station with three detectors: utilization, mean active period, and
+the idle time a station caused its neighbors. The tool reads them through the
+`BottleneckSource` port and is registered when one is passed:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    bottleneck=my_detectors,  # get_bottleneck
+)
+```
+
+The bottleneck is the station the active period detector names, and it is the
+first row of `stations`. The result also names the station each detector scored
+highest and counts the detectors that name the bottleneck, as in 2 of 3.
+Detectors that disagree describe a bottleneck that shifts between stations.
+The result holds no confidence figure, because no detector produces one. The
+tool refuses a reading that contradicts itself, such as a leader another
+station outscored. The design lists a queue length and a sensitivity
+coefficient among the result's parts. No detector produces either yet, and
+`not_reported` names both.
+
 ## A malformed tool call is not a thing you can build
 
 The structured-output layer of the accuracy stack asks that a bad call be

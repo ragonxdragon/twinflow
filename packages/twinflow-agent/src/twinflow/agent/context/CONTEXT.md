@@ -29,6 +29,7 @@ The table is generated from the front matter of each playbook. To change a row, 
 
 | Route          | Questions that take it                                                                                                                       | Tools                             | Most steps | Chosen first   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------- | -------------- |
+| `bottleneck`   | The question asks for the bottleneck or the constraint by that word, meaning which station limits the line and how sure the detectors are.   | `get_bottleneck`                  | 1          | window         |
 | `capability`   | A process capability study of one metric against its spec limits, such as Cp, Cpk, Pp, Ppk, or defects per million.                          | `run_capability_report`           | 1          | nothing        |
 | `findings`     | What went wrong in the run, meaning which findings were raised, how many, how severe, at which station, or why one was raised.               | `get_findings`, `explain_finding` | 2          | nothing        |
 | `general`      | Any other question, a question that needs two different tools, or a question no tool here can answer.                                        | every registered tool             | 8          | nothing        |

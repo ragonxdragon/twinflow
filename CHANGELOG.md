@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add get_bottleneck over the twin's three detectors
 - pick up a record run that stopped partway
 - sort a question into a context route before planning it
 - rank a sliced metric and report the level a what-if reaches

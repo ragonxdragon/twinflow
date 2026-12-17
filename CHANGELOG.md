@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- check the built documentation site and stop it loading remote fonts
 - add the facility doctor and the tutorial it serves
 - pick up a record run that stopped partway
 - sort a question into a context route before planning it

@@ -172,6 +172,10 @@ lint:
     # the tag its input arrives at.
     uv run python scripts/checks/docs-gate.py --selftest
     uv run python scripts/checks/docs-gate.py
+    # VAL-GATE-DOCSITE-001, the half that needs no build: each refusal of the
+    # built-site check fires on a site made to break it. `just docs-build` is
+    # where the check runs over the real site.
+    uv run python scripts/checks/docsite-gate.py --selftest
     uv run python scripts/checks/spelling-gate.py --selftest
     uv run python scripts/checks/spelling-gate.py --all
     uv run python scripts/checks/workspace-members-gate.py
@@ -347,8 +351,15 @@ docs:
 # --strict is what makes this a check rather than a render. Without it mkdocs
 # prints a warning for a link that resolves nowhere and exits zero, so a site
 # with broken navigation publishes green.
+#
+# VAL-GATE-DOCSITE-001. The strict build is the first clause. The second line
+# is the other two, over the site that build wrote: every page under docs/
+# reached from the navigation, every link, image, stylesheet, and script
+# resolving to a built file and every fragment to an id, and no page loading a
+# resource from another origin.
 docs-build:
     uv run --with mkdocs-material --with pymdown-extensions mkdocs build --strict
+    uv run python scripts/checks/docsite-gate.py
 
 # Coverage over the unit tier, reported and never asserted.
 #

@@ -1396,7 +1396,7 @@ work_packages:
       - VAL-GATE-DOCSITE-001
     brick: null
     release: v0.4.0
-    status: planned
+    status: done
   - id: WP-P3-21
     title: "Publish the sensor reading subject and measure the historian's stored bytes"
     phase: P3

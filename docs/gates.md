@@ -58,7 +58,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-DET-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DET-002`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DOC-001`         | P1          | invariant    | yes      | implemented | docs/DOCUMENTATION-STANDARD.md            |
-| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | specified   | docs/design/repo-craft.md                 |
+| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-DORA-001`        | 6a15        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-DRIFT-001`       | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-E1-001`          | P3          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
@@ -349,6 +349,8 @@ Declared at P6-W6, owned by docs/design/foundations.md. Its assertion is specifi
 **Asserts.** The mkdocs-material site builds with mkdocs build --strict and zero warnings, every specification section is reachable from the site navigation, and the link check passes over the built site.
 
 **Falsified by.** One strict-mode build warning, a specification section absent from the navigation, or one broken link in the built site.
+
+**Runs.** `just docs-build`, tested by `tests/test_docsite_gate.py`.
 
 ### `VAL-GATE-DORA-001`
 

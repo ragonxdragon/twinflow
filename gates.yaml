@@ -369,7 +369,7 @@ gates:
     command: "uv run python scripts/checks/docs-gate.py"
   VAL-GATE-DOCSITE-001:
     kind: policy
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
@@ -380,6 +380,13 @@ gates:
     falsified_by: >-
       One strict-mode build warning, a specification section absent from the navigation, or one
       broken link in the built site.
+    # `just docs-build` is both halves: `mkdocs build --strict`, then
+    # scripts/checks/docsite-gate.py over the site it wrote. The check reads
+    # the built HTML, resolves each reference against the files the build
+    # wrote, and fetches nothing: a link to another site is out of scope, and
+    # a resource a page loads from another origin is a finding.
+    test_path: tests/test_docsite_gate.py
+    command: "just docs-build"
   VAL-GATE-DORA-001:
     kind: invariant
     status: declared

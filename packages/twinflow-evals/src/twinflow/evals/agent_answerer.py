@@ -16,7 +16,7 @@ with no arguments:
 Per case, `AgentAnswerer` rebuilds the case's run from its `RunRef` (the suite
 spec, the facility profile, the arrival rate, and the seed), builds the tool
 registry over that run with `twinflow.evals.recorded`, and asks the answer
-pipeline the case's question with the run's brief appended. The `Answer` it gets
+pipeline the case's question, with the run's facts in the planner's prompt. The `Answer` it gets
 back is free text with every numeral cited; the scorer needs a typed answer, so
 one more structured call reads the text into a form, and the scalar it may pick
 is restricted to the numerals the grounding checker already matched. The value
@@ -53,6 +53,7 @@ from twinflow.agent import (
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_PRICE_BOOK,
     QUERY_METRIC,
+    AgentContext,
     AnswerPipeline,
     AnthropicStructuredOutput,
     AutonomyTier,
@@ -275,8 +276,10 @@ class AgentAnswerer:
         max_repair_retries: int = 2,
         max_schema_retries: int = 2,
         price_book: PriceBook | None = None,
+        context: AgentContext | None = None,
     ) -> None:
         self._adapter = adapter
+        self._context = context
         self._root = Path(root)
         self._label = model_label
         self._artifacts = Path(
@@ -304,14 +307,16 @@ class AgentAnswerer:
                 max_schema_retries=self._max_schema_retries,
                 price_book=self._price_book,
                 usage=self._usage,
+                context=self._context,
+                run=recorded.run_context(),
             )
             self._runs[ref] = (recorded, pipeline)
         return self._runs[ref]
 
     def ask(self, ref: RunRef, question: str) -> AgentAnswer:
         """The pipeline's `Answer` to `question` about the run `ref` names."""
-        recorded, pipeline = self.pipeline_for(ref)
-        return pipeline.ask(f"{question.strip()}\n\n{recorded.brief()}")
+        _recorded, pipeline = self.pipeline_for(ref)
+        return pipeline.ask(question.strip())
 
     def answer(self, question: EvalQuestion) -> EvalAnswer:
         answer = self.ask(question.run, question.question)
@@ -359,7 +364,13 @@ def factory(environ: Mapping[str, str] | None = None) -> AgentAnswerer:
         ollama_timeout_s=_timeout_from(env),
         usage=usage,
     )
-    return AgentAnswerer(adapter, root=env.get(ROOT_ENV) or ".", model_label=label, usage=usage)
+    return AgentAnswerer(
+        adapter,
+        root=env.get(ROOT_ENV) or ".",
+        model_label=label,
+        usage=usage,
+        context=AgentContext.load(),
+    )
 
 
 def ask_recorded_run(

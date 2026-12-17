@@ -66,7 +66,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -336,16 +336,24 @@ class ToolRegistry:
     the one that disagreed would be the one an external client trusted.
     """
 
-    def __init__(self, *, metric_ids: Iterable[str] = ()) -> None:
+    def __init__(self, *, metric_ids: Iterable[str] = (), metric_lines: Iterable[str] = ()) -> None:
         self._specs: dict[str, ToolSpec] = {}
         self._fns: dict[str, Callable[[Any], Any]] = {}
         self._metric_ids = tuple(sorted(set(metric_ids)))
+        self._metric_lines = tuple(metric_lines)
 
     @property
     def metric_ids(self) -> tuple[str, ...]:
         """The governed metrics these tools answer about, sorted. Empty means
         the registry was not told, and not that there are none."""
         return self._metric_ids
+
+    @property
+    def metric_lines(self) -> tuple[str, ...]:
+        """One line per governed metric: its id, what it measures, its unit, and
+        what it may be filtered or sliced by. A planner is shown these, because
+        an id alone does not say whether a metric is a count or a rate."""
+        return self._metric_lines
 
     def register(self, spec: ToolSpec, fn: Callable[[Any], Any]) -> None:
         """Add one tool, refusing any declaration that would weaken E26d."""
@@ -1661,6 +1669,15 @@ RUN_WHATIF_SPEC = ToolSpec(
 )
 
 
+def _metric_line(metric: Mapping[str, Any]) -> str:
+    """One metric as a planner reads it, from the governed definition alone."""
+    grain = ", ".join(str(g) for g in metric.get("grain") or ())
+    return (
+        f"{metric['id']}: {metric.get('title') or 'untitled'}. Unit {metric.get('unit')}. "
+        f"By {grain or 'nothing'}."
+    )
+
+
 def build_default_registry(
     *,
     metrics_path: str | Path,
@@ -1690,8 +1707,10 @@ def build_default_registry(
     to; `whatif` brings `run_whatif`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
+    declared = [m for m in document.get("metrics") or () if m.get("id")]
     registry = ToolRegistry(
-        metric_ids=(str(m["id"]) for m in document.get("metrics") or () if m.get("id"))
+        metric_ids=(str(m["id"]) for m in declared),
+        metric_lines=(_metric_line(m) for m in declared),
     )
     registry.register(QUERY_METRIC_SPEC, lambda args: _resolve(args, document, metric_values))
     if incident_memory is not None and findings is None:

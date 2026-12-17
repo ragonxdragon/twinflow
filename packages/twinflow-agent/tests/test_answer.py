@@ -22,14 +22,17 @@ import twinflow.agent.__main__ as main_module
 from twinflow.agent import (
     QUERY_METRIC_SPEC,
     AbstainReason,
+    AgentContext,
     Answer,
     AnswerPipeline,
     AnswerSignals,
     AutonomyTier,
     ConservativeAbstention,
+    ContextError,
     CostClass,
     PriceBook,
     QuestionAnswerer,
+    Route,
     RunContext,
     SideEffect,
     SingleSample,
@@ -146,7 +149,7 @@ def draft(text: str, *, cite: bool = True) -> Callable[[str], dict[str, Any]]:
 
     def emit(prompt: str) -> dict[str, Any]:
         ids = RESULT_ID.findall(prompt) if cite else []
-        return {"answerable": True, "text": text, "cited_result_ids": ids}
+        return {"answerable": True, "facts": [], "text": text, "cited_result_ids": ids}
 
     return emit
 
@@ -250,7 +253,12 @@ def test_a_number_the_ledger_does_not_hold_abstains_on_grounding(registry):
 
 def test_a_citation_of_nothing_abstains_on_verification(registry):
     def bogus(prompt: str) -> dict[str, Any]:
-        return {"answerable": True, "text": ANSWER, "cited_result_ids": ["r0009-000000000000"]}
+        return {
+            "answerable": True,
+            "facts": [],
+            "text": ANSWER,
+            "cited_result_ids": ["r0009-000000000000"],
+        }
 
     answer = pipeline(registry, [plan(findings_step(severity_min="HIGH")), bogus])(QUESTION)
 
@@ -291,10 +299,29 @@ def test_a_declared_absence_is_not_answered_as_a_value(bare_registry):
 
 
 def test_the_composer_may_say_the_results_do_not_answer(registry):
-    declined = {"answerable": False, "text": "", "data_needed": ["operator rosters"]}
+    declined = {"answerable": False, "facts": [], "text": "", "data_needed": ["operator rosters"]}
     answer = pipeline(registry, [plan(findings_step()), declined])(QUESTION)
     assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
     assert answer.data_needed == ("operator rosters",)
+
+
+@pytest.mark.parametrize("text", ["", "  \n"])
+def test_a_draft_marked_answerable_that_says_nothing_is_an_abstention(registry, text):
+    """A small model marked a question answerable and wrote no text, and the
+    page showed an answer of no words."""
+    silent = {"answerable": True, "facts": [], "text": text, "data_needed": []}
+    answer = pipeline(registry, [plan(findings_step()), silent])(QUESTION)
+    assert answer.status == "abstained" and answer.text is None
+    assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
+    assert answer.abstain_detail == "the composer wrote no answer from the results that came back"
+
+
+def test_an_answer_with_no_words_is_not_an_answer(registry):
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ANSWER)]
+    body = pipeline(registry, script)(QUESTION).model_dump()
+    body["text"] = " "
+    with pytest.raises(ValidationError, match="an answered question carries text"):
+        Answer.model_validate(body)
 
 
 # --------------------------------------------------------------------------
@@ -493,7 +520,9 @@ def test_the_repair_schema_is_expressible_to_the_hosted_path(registry):
 
 
 def test_ask_prints_an_answer_as_json_and_exits_zero(registry):
-    adapter = ScriptedAdapter([plan(findings_step(severity_min="HIGH")), draft(ANSWER)])
+    adapter = ScriptedAdapter(
+        [chose("findings"), plan(findings_step(severity_min="HIGH")), draft(ANSWER)]
+    )
     status, text = run(["ask", QUESTION], registry, adapter=adapter)
     body = json.loads(text)
     assert status == 0
@@ -505,7 +534,7 @@ def test_ask_prints_an_answer_as_json_and_exits_zero(registry):
 
 
 def test_ask_prints_an_abstention_as_json_and_exits_abstained(bare_registry):
-    adapter = ScriptedAdapter([plan(unavailable_tools=["get_findings"])])
+    adapter = ScriptedAdapter([chose("general"), plan(unavailable_tools=["get_findings"])])
     status, text = run(["ask", QUESTION], bare_registry, adapter=adapter)
     assert status == EXIT_ABSTAINED
     body = json.loads(text)
@@ -515,7 +544,7 @@ def test_ask_prints_an_abstention_as_json_and_exits_abstained(bare_registry):
 
 def test_ask_holds_the_tier_it_is_given(write_registry):
     step = {"tool": "apply_change", "args": {"decision_id": "d-1", "alternative_id": "a-2"}}
-    adapter = ScriptedAdapter([plan(step), {"step": step}, {"step": step}])
+    adapter = ScriptedAdapter([chose("general"), plan(step), {"step": step}, {"step": step}])
     status, text = run(["ask", "Apply a-2.", "--tier", "L1"], write_registry, adapter=adapter)
     assert status == EXIT_ABSTAINED
     assert json.loads(text)["abstain_reason"] == "tier_refused"
@@ -653,3 +682,272 @@ def test_a_step_with_a_side_effect_is_never_dropped_as_a_repeat(write_registry):
     script: Script = [plan(step, step), draft("Alternative a-2 is applied.")]
     pipeline(write_registry, script, tier=AutonomyTier.L3)("Apply alternative a-2.")
     assert len(write_registry.applied) == 2
+
+
+# --------------------------------------------------------------------------
+# Routing: the question is sorted first, and the route narrows what follows
+# --------------------------------------------------------------------------
+
+CONTEXT = AgentContext.load()
+UNITS = "twin.throughput.units_per_hour"
+WIP = "twin.flow.work_in_process"
+METRIC_STEP = {"tool": "query_metric", "args": {"metric": UNITS, "time_window": WINDOW}}
+WIP_STEP = {"tool": "query_metric", "args": {"metric": WIP, "time_window": WINDOW}}
+
+
+def chose(route: str) -> dict[str, str]:
+    """A route choice: what the question asks for, then the route."""
+    return {"asks_for": "a figure about the run", "route": route}
+
+
+def routed(registry: ToolRegistry, script: Script) -> tuple[AnswerPipeline, ScriptedAdapter]:
+    adapter = ScriptedAdapter(script)
+    return AnswerPipeline(registry=registry, adapter=adapter, context=CONTEXT), adapter
+
+
+def test_a_routed_question_is_planned_and_answered_with_its_route_playbook(registry):
+    script: Script = [
+        chose("findings"),
+        plan(findings_step(severity_min="HIGH")),
+        draft(ANSWER),
+    ]
+    ask, adapter = routed(registry, script)
+    answer = ask(QUESTION)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.notes == ("route: findings",)
+    choose, plan_prompt, compose = adapter.prompts
+    assert "- findings: What went wrong in the run" in choose
+    assert f"Example: {CONTEXT.get('findings').example}" in choose
+    assert "First write in asks_for" in choose
+    assert "get_findings (L1, callable)" in plan_prompt
+    assert "query_metric (L1, callable)" not in plan_prompt
+    assert CONTEXT.get("findings").plan in plan_prompt
+    assert CONTEXT.get("findings").answer in compose
+
+
+def test_a_plan_cannot_hold_a_tool_outside_its_route(registry):
+    outside = plan(METRIC_STEP)
+    ask, _ = routed(registry, [chose("findings"), outside, outside, outside])
+    answer = ask(QUESTION)
+    assert answer.abstain_reason is AbstainReason.PLAN_REJECTED
+    assert answer.tool_calls == ()
+
+
+def test_a_plan_cannot_hold_more_steps_than_its_route_allows(bare_registry):
+    longer = {"start_sim_ticks": 0, "end_sim_ticks": 7_200_000_000}
+    later = {"tool": "query_metric", "args": {"metric": UNITS, "time_window": longer}}
+    chosen: Script = [chose("single_value"), {"metric": UNITS}]
+    two = plan(METRIC_STEP, later)
+
+    ask, _ = routed(bare_registry, [*chosen, two, two, two])
+    assert ask(QUESTION).abstain_reason is AbstainReason.PLAN_REJECTED
+
+    ask, _ = routed(bare_registry, [*chosen, plan(METRIC_STEP)])
+    assert ask(QUESTION).abstain_reason is AbstainReason.AWAITING_SUBSYSTEM
+
+
+def test_the_metric_is_chosen_in_a_call_of_its_own_and_the_plan_holds_it_alone(bare_registry):
+    """Inside a plan, a small model asked for the takt time planned a
+    throughput metric. Asked for the metric alone, it picked the right one."""
+    other = plan(WIP_STEP)
+    script: Script = [chose("single_value"), {"metric": UNITS}, other, other, other]
+    ask, adapter = routed(bare_registry, script)
+    answer = ask(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.PLAN_REJECTED
+    assert answer.notes == ("route: single_value", f"metric: {UNITS}")
+    choose_metric, plan_prompt = adapter.prompts[1], adapter.prompts[2]
+    assert f"- {WIP}: Work in process" in choose_metric
+    assert f"The metric this question asks for:\n- {UNITS}:" in plan_prompt
+    assert WIP not in plan_prompt
+
+
+def test_a_question_no_metric_measures_abstains_before_any_plan(bare_registry):
+    ask, adapter = routed(bare_registry, [chose("single_value"), {"metric": "none"}])
+    answer = ask(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.NO_TOOL_RESULT
+    assert answer.abstain_detail == "no governed metric measures what the question asks for"
+    assert len(adapter.prompts) == 2
+    assert answer.tool_calls == ()
+
+
+def test_a_metric_choice_that_does_not_validate_leaves_every_metric_open(bare_registry):
+    unknown = {"metric": "twin.no.such_metric"}
+    script: Script = [chose("single_value"), unknown, unknown, unknown, plan(WIP_STEP)]
+    ask, _ = routed(bare_registry, script)
+    answer = ask(QUESTION)
+
+    assert answer.notes[1].startswith("metric: not chosen, because the choice did not validate")
+    assert [call.tool for call in answer.tool_calls] == ["query_metric"]
+    assert answer.abstain_reason is AbstainReason.AWAITING_SUBSYSTEM
+
+
+SECOND_HOUR = {"start_sim_ticks": 3_600_000_000, "end_sim_ticks": 7_200_000_000}
+WHOLE_RUN = {"start_sim_ticks": 0, "end_sim_ticks": 28_800_000_000}
+
+
+def hours(first: float, last: float, *, whole: bool = False) -> dict[str, object]:
+    """A window choice: the question's time words, then the hours they name."""
+    return {"time_words": "none", "whole_run": whole, "start_hour": first, "end_hour": last}
+
+
+def over(window: dict[str, int]) -> dict[str, object]:
+    """A plan of one metric call over `window`."""
+    return plan({"tool": "query_metric", "args": {"metric": UNITS, "time_window": window}})
+
+
+def timed(registry: ToolRegistry, script: Script) -> tuple[AnswerPipeline, ScriptedAdapter]:
+    """A routed pipeline that holds the run, so a window can be read against it."""
+    adapter = ScriptedAdapter(script)
+    return AnswerPipeline(registry=registry, adapter=adapter, run=RUN, context=CONTEXT), adapter
+
+
+def test_the_window_is_read_in_a_call_of_its_own_and_the_plan_holds_it_alone(bare_registry):
+    """Inside a plan, a small model wrote the whole-run window whatever hours
+    the question named. Asked for the hours alone, it read them."""
+    chosen: Script = [chose("single_value"), {"metric": UNITS}, hours(1, 2)]
+    ask, adapter = timed(bare_registry, [*chosen, *[over(WHOLE_RUN)] * 3])
+    answer = ask(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.PLAN_REJECTED
+    assert answer.notes == ("route: single_value", f"metric: {UNITS}", "window: hours 1 to 2")
+    read_window, plan_prompt = adapter.prompts[2], adapter.prompts[3]
+    assert "The run lasts 8 hours" in read_window
+    assert (
+        "The window this question asks about: start_sim_ticks 3600000000 to "
+        "end_sim_ticks 7200000000." in plan_prompt
+    )
+
+    ask, _ = timed(bare_registry, [*chosen, over(SECOND_HOUR)])
+    assert ask(QUESTION).abstain_reason is AbstainReason.AWAITING_SUBSYSTEM
+
+
+def test_a_question_about_hours_past_the_end_of_the_run_abstains_before_any_plan(bare_registry):
+    ask, adapter = timed(bare_registry, [chose("single_value"), {"metric": UNITS}, hours(9, 10)])
+    answer = ask(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.NO_TOOL_RESULT
+    assert answer.abstain_detail == (
+        "the question asks about hours 9 to 10 of the run, and the run ends at hour 8"
+    )
+    assert answer.notes[-1] == "window: hours 9 to 10"
+    assert len(adapter.prompts) == 3
+    assert answer.tool_calls == ()
+
+
+def test_a_question_about_the_whole_run_is_planned_over_the_run_window(bare_registry):
+    chosen: Script = [chose("single_value"), {"metric": UNITS}, hours(0, 8, whole=True)]
+    ask, _ = timed(bare_registry, [*chosen, *[over(SECOND_HOUR)] * 3])
+    answer = ask(QUESTION)
+    assert answer.abstain_reason is AbstainReason.PLAN_REJECTED
+    assert answer.notes[-1] == "window: the whole run"
+
+    ask, _ = timed(bare_registry, [*chosen, over(WHOLE_RUN)])
+    assert ask(QUESTION).abstain_reason is AbstainReason.AWAITING_SUBSYSTEM
+
+
+@pytest.mark.parametrize(
+    ("read", "note"),
+    [
+        ([hours(3, 2)], "window: not chosen, because hours 3 to 2 is not a window"),
+        ([hours(-1, 2)] * 3, "window: not chosen, because the choice did not validate"),
+    ],
+)
+def test_a_window_that_cannot_be_read_is_left_to_the_planner(bare_registry, read, note):
+    script: Script = [chose("single_value"), {"metric": UNITS}, *read, over(SECOND_HOUR)]
+    ask, _ = timed(bare_registry, script)
+    answer = ask(QUESTION)
+
+    assert answer.notes[-1].startswith(note)
+    assert answer.abstain_reason is AbstainReason.AWAITING_SUBSYSTEM
+
+
+def test_no_window_is_read_for_a_pipeline_that_holds_no_run(bare_registry):
+    ask, adapter = routed(bare_registry, [chose("single_value"), {"metric": UNITS}, plan()])
+    answer = ask(QUESTION)
+    assert len(adapter.prompts) == 3
+    assert answer.notes == ("route: single_value", f"metric: {UNITS}")
+
+
+def test_a_route_that_chooses_nothing_plans_right_after_the_route(bare_registry):
+    ask, adapter = routed(bare_registry, [chose("top_member"), plan()])
+    ask(QUESTION)
+    assert len(adapter.prompts) == 2
+    assert "Metrics. Each line" in adapter.prompts[1]
+
+
+def test_the_run_facts_reach_the_planner_and_not_the_choices_or_the_composer(registry):
+    told = RUN.model_copy(update={"facts": ("Stations: dock-3 and dock-4.",)})
+    script: Script = [
+        chose("findings"),
+        plan(findings_step()),
+        draft("The run raised 4 findings."),
+    ]
+    adapter = ScriptedAdapter(script)
+    AnswerPipeline(registry=registry, adapter=adapter, run=told, context=CONTEXT)(QUESTION)
+
+    choose, plan_prompt, compose = adapter.prompts
+    assert "Stations: dock-3 and dock-4." in plan_prompt
+    assert "dock-3" not in choose and "dock-3" not in compose
+
+
+def test_a_step_repair_stays_inside_the_route(registry):
+    bad = {"tool": "explain_finding", "args": {"finding_id": "00000000000000ff"}}
+    outside = {"step": METRIC_STEP}
+    ask, adapter = routed(registry, [chose("findings"), plan(bad), *[outside] * 6])
+    answer = ask(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.TOOL_FAILURE
+    assert {call.tool for call in answer.tool_calls} == {"explain_finding"}
+    repair_prompt = adapter.prompts[2]
+    assert "query_metric (L1, callable)" not in repair_prompt
+    assert CONTEXT.get("findings").plan in repair_prompt
+
+
+def test_a_route_choice_that_does_not_validate_takes_the_fallback_route(registry):
+    unknown = chose("no_such_route")
+    script: Script = [unknown, unknown, unknown, plan(findings_step(severity_min="HIGH"))]
+    ask, adapter = routed(registry, [*script, draft(ANSWER)])
+    answer = ask(QUESTION)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.notes[0].startswith("route: general, because the route choice did not validate")
+    assert "query_metric (L1, callable)" in adapter.prompts[3]
+    assert answer.repair.plan_retries == 2
+
+
+def test_a_route_whose_tool_is_not_registered_is_not_offered(bare_registry):
+    ask, adapter = routed(bare_registry, [chose("general"), plan()])
+    ask(QUESTION)
+    choose = adapter.prompts[0]
+    assert "- single_value:" in choose and "- general:" in choose
+    assert "- findings:" not in choose and "- what_if:" not in choose
+
+
+def test_a_registry_only_the_fallback_serves_is_not_asked_to_choose(write_registry):
+    only = AgentContext([CONTEXT.fallback])
+    adapter = ScriptedAdapter([plan()])
+    AnswerPipeline(registry=write_registry, adapter=adapter, context=only)(QUESTION)
+    assert len(adapter.prompts) == 1
+
+
+def test_a_route_that_allows_more_steps_than_a_plan_holds_is_refused(registry):
+    wide = Route(id="wide", when="Anything.", tools=(), max_steps=9, plan="Plan.", answer="Answer.")
+    with pytest.raises(ContextError, match="no plan holds more than 8"):
+        AnswerPipeline(registry=registry, adapter=ScriptedAdapter([]), context=AgentContext([wide]))
+
+
+def test_the_planner_is_told_what_each_metric_measures(bare_registry):
+    """A count and a rate of the same thing differ only in their ids' last
+    word, and a small model answered a question about one with the other."""
+    adapter = ScriptedAdapter([plan()])
+    AnswerPipeline(registry=bare_registry, adapter=adapter)(QUESTION)
+    assert "- twin.throughput.units_per_hour: Units per hour. Unit " in adapter.prompts[0]
+
+
+def test_a_route_with_no_metric_tool_is_not_shown_the_metrics(registry):
+    ask, adapter = routed(registry, [chose("findings"), plan(findings_step()), draft(ANSWER)])
+    ask(QUESTION)
+    assert "Metrics. Each line" not in adapter.prompts[1]

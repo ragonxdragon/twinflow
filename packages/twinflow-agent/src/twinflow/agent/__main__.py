@@ -4,12 +4,16 @@
     python -m twinflow.agent schema query_metric
     python -m twinflow.agent call query_metric '{"metric": "...", "time_window": {...}}'
     python -m twinflow.agent ask "What was throughput in the first hour?" [--model local|hosted]
+    python -m twinflow.agent routes [--write]
 
 `tools`, `schema`, and `call` are the part every caller shares: list the
 registered tools, print the JSON Schema a model is constrained to, and run one
 validated call at a held tier. `ask` runs one question through the answer
 pipeline in answer.py: plan, execute with repair, compose, verify, ground, and
-ship or abstain. It prints the `Answer` as JSON, answered or abstained.
+ship or abstain. It prints the `Answer` as JSON, answered or abstained. `ask`
+sorts the question into a route of the context folder first (routing.py), and
+`--no-routing` plans over every registered tool. `routes` prints the routing
+table the playbooks generate, and `--write` puts it into `CONTEXT.md`.
 
 `ask` registers the tools whose producers exist in this workspace without
 crossing a package boundary, which today is `query_metric` alone. The findings,
@@ -55,6 +59,7 @@ from twinflow.agent.local_model import (
     OllamaError,
     OllamaStructuredOutput,
 )
+from twinflow.agent.routing import AgentContext, context_page, routing_table, with_table
 from twinflow.agent.tools import StructuredOutputAdapter, ToolRegistry, build_default_registry
 from twinflow.schemas import canonical_json
 
@@ -129,6 +134,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("TWINFLOW_PRICE_BOOK", str(_repo_root() / DEFAULT_PRICE_BOOK)),
         help="the versioned price book the cost meter reads",
     )
+    ask.add_argument(
+        "--no-routing",
+        action="store_true",
+        help="plan over every registered tool, without sorting the question into a route",
+    )
+    routes = commands.add_parser("routes", help="the routing table the playbooks generate")
+    routes.add_argument(
+        "--write", action="store_true", help="put the table into the shipped CONTEXT.md"
+    )
     return parser
 
 
@@ -163,6 +177,7 @@ def ask(
         max_repair_retries=args.max_repair_retries,
         price_book=PriceBook.load(args.price_book),
         usage=relay,
+        context=None if args.no_routing else AgentContext.load(),
     )
     try:
         answer = pipeline(args.question)
@@ -170,6 +185,16 @@ def ask(
         return EXIT_MODEL_UNAVAILABLE, f"{type(error).__name__}: {error}"
     status = EXIT_ABSTAINED if answer.abstained else 0
     return status, canonical_json(answer.model_dump(mode="json"))
+
+
+def routes(args: argparse.Namespace) -> tuple[int, str]:
+    """The routing table, and with `--write` the shipped page brought up to it."""
+    table = routing_table(AgentContext.load())
+    if args.write:
+        page = Path(str(context_page()))
+        text = with_table(page.read_text(encoding="utf-8"), table)
+        page.write_text(text, encoding="utf-8", newline="\n")
+    return 0, table
 
 
 def list_tools(registry: ToolRegistry) -> list[dict[str, str]]:
@@ -195,6 +220,8 @@ def run(
     drives the pipeline without a model.
     """
     args = build_parser().parse_args(argv)
+    if args.command == "routes":
+        return routes(args)
     if registry is None:
         registry = build_default_registry(metrics_path=args.metrics)
     if args.command == "ask":

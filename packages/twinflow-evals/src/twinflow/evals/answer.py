@@ -171,38 +171,58 @@ class Cassette:
 
     The question hash is part of the key, so a case whose wording changed after
     the recording misses rather than replaying an answer to a different question.
+
+    `commit` is the code the answers came from, when the recording names it. A
+    run that picks up a recording another run started compares it, so one
+    cassette never holds answers from two versions of the answerer.
     """
 
     recorded_on: str
     model_id: str | None
     suite_version: str
     answers: dict[str, EvalAnswer] = field(default_factory=dict)
+    commit: str | None = None
 
     @staticmethod
     def key(question: EvalQuestion) -> str:
         digest = hashlib.sha256(question.question.encode("utf-8")).hexdigest()
         return f"{question.case_id}:{digest}"
 
+    @staticmethod
+    def row(key: str, answer: EvalAnswer) -> str:
+        """One answer as the line a cassette file holds for it."""
+        return json.dumps({"key": key, "answer": answer.model_dump(mode="json")}, sort_keys=True)
+
     def dumps(self) -> str:
-        header = {
+        header: dict[str, Any] = {
             "cassette": 1,
             "recorded_on": self.recorded_on,
             "model_id": self.model_id,
             "suite_version": self.suite_version,
         }
+        if self.commit is not None:
+            header["commit"] = self.commit
         lines = [json.dumps(header, sort_keys=True)]
-        for key in sorted(self.answers):
-            lines.append(
-                json.dumps(
-                    {"key": key, "answer": self.answers[key].model_dump(mode="json")},
-                    sort_keys=True,
-                )
-            )
+        lines.extend(self.row(key, self.answers[key]) for key in sorted(self.answers))
         return "\n".join(lines) + "\n"
 
     @classmethod
-    def load(cls, path: Path) -> Cassette:
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    def load(cls, path: Path, *, partial: bool = False) -> Cassette:
+        """Read a cassette file.
+
+        `partial` reads the file of a record run that stopped before it
+        finished: a last line cut off mid-write is dropped, and its question is
+        asked again. Any other line that is not JSON is refused in both modes.
+        """
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line]
+        rows: list[Any] = []
+        for number, line in enumerate(lines, start=1):
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                if partial and 1 < number == len(lines):
+                    break
+                raise ValueError(f"{path} line {number} is not JSON") from None
         if not rows or rows[0].get("cassette") != 1:
             raise ValueError(f"{path} is not a version 1 cassette")
         header: Mapping[str, Any] = rows[0]
@@ -211,6 +231,7 @@ class Cassette:
             model_id=header.get("model_id"),
             suite_version=str(header["suite_version"]),
             answers={row["key"]: EvalAnswer.model_validate(row["answer"]) for row in rows[1:]},
+            commit=header.get("commit"),
         )
 
 
@@ -232,13 +253,32 @@ class CassetteAnswerer:
 
 
 class RecordingAnswerer:
-    """Record: ask the wrapped answerer and keep every answer on the cassette."""
+    """Record: ask the wrapped answerer and keep every answer on the cassette.
 
-    def __init__(self, inner: Answerer, cassette: Cassette):
+    A question the cassette already answers is not asked again, which is how a
+    run picks up a recording that stopped partway. `journal` is the cassette
+    file: each new answer is appended to it as it arrives, so a run that stops
+    after eleven hours has lost one answer and not the run. `asked` and
+    `reused` count the two paths.
+    """
+
+    def __init__(self, inner: Answerer, cassette: Cassette, *, journal: Path | None = None):
         self.inner = inner
         self.cassette = cassette
+        self.journal = journal
+        self.asked = 0
+        self.reused = 0
 
     def answer(self, question: EvalQuestion) -> EvalAnswer:
+        key = Cassette.key(question)
+        held = self.cassette.answers.get(key)
+        if held is not None:
+            self.reused += 1
+            return held
         reply = self.inner.answer(question)
-        self.cassette.answers[Cassette.key(question)] = reply
+        self.asked += 1
+        self.cassette.answers[key] = reply
+        if self.journal is not None:
+            with self.journal.open("a", encoding="utf-8", newline="\n") as file:
+                file.write(Cassette.row(key, reply) + "\n")
         return reply

@@ -151,6 +151,44 @@ def _resolve(args: argparse.Namespace) -> tuple[Answerer, TransportMode, Cassett
     return inner, mode, None
 
 
+def _journal(
+    recorder: RecordingAnswerer,
+    path: Path,
+    *,
+    resume: bool,
+    suite_version: str,
+    commit: str | None,
+) -> None:
+    """Start the cassette file a record run appends to, or pick one up.
+
+    The file holds the header from the first answer on, and each answer is
+    appended as it arrives. With `resume`, a file a stopped run left is read
+    first and its answers are kept, provided it names the same model, suite
+    version, and commit. A recording from other code is refused, because the
+    finished cassette would hold answers from two answerers under one label.
+    """
+    cassette = recorder.cassette
+    cassette.suite_version = suite_version
+    cassette.commit = commit
+    if resume and path.is_file():
+        held = Cassette.load(path, partial=True)
+        differs = [
+            name
+            for name in ("model_id", "suite_version", "commit")
+            if getattr(held, name) != getattr(cassette, name)
+        ]
+        if differs:
+            raise ConfigurationError(
+                f"{path} was recorded with another {', '.join(differs)}, so a resumed run "
+                f"would mix answers. Record without --resume to start over"
+            )
+        cassette.recorded_on = held.recorded_on
+        cassette.answers.update(held.answers)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(cassette.dumps(), encoding="utf-8", newline="\n")
+    recorder.journal = path
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     root = Path(args.root)
     try:
@@ -167,6 +205,19 @@ def _cmd_run(args: argparse.Namespace) -> int:
     seed = args.seed if args.seed is not None else spec.run_seed
     size = args.size if args.size is not None else spec.fast_subset_size
     cases = select(suite, fast=args.fast, size=size, seed=seed)
+    commit = args.commit or _commit(root)
+    if isinstance(answerer, RecordingAnswerer):
+        try:
+            _journal(
+                answerer,
+                Path(args.cassette),
+                resume=args.resume,
+                suite_version=suite.manifest.suite_version,
+                commit=commit,
+            )
+        except (ConfigurationError, ValueError) as error:
+            print(f"twinflow-evals: {error}", file=sys.stderr)
+            return EXIT_NO_ANSWERER
     scored = run_cases(cases, answerer)
 
     records = [
@@ -181,7 +232,6 @@ def _cmd_run(args: argparse.Namespace) -> int:
         split(records, "calibration"),
         target=spec.target_conditional_accuracy,
     )
-    commit = args.commit or _commit(root)
     model_ids = sorted({str(r["model_id"]) for r in records if r["model_id"] is not None})
     metrics = compute_metrics(records, policy)
     document: dict[str, Any] = {
@@ -222,9 +272,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
             json.dumps(document["policy"], indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     if cassette is not None and mode is TransportMode.RECORD:
-        cassette.suite_version = suite.manifest.suite_version
-        Path(args.cassette).write_text(cassette.dumps(), encoding="utf-8")
+        Path(args.cassette).write_text(cassette.dumps(), encoding="utf-8", newline="\n")
     print(f"wrote {out} ({len(records)} cases, transport {mode.value})")
+    if isinstance(answerer, RecordingAnswerer) and answerer.reused:
+        print(f"asked {answerer.asked} and kept {answerer.reused} from the earlier recording")
     return 0
 
 
@@ -272,6 +323,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--transport", choices=[m.value for m in TransportMode])
     run.add_argument("--cassette", help="the cassette to replay, or to write in record mode")
     run.add_argument("--model-id", help="the model id a record run labels its cassette with")
+    run.add_argument(
+        "--resume",
+        action="store_true",
+        help="in record mode, keep the answers the named cassette already holds",
+    )
     run.add_argument("--fast", action="store_true", help="the stratified fast subset only")
     run.add_argument("--size", type=int, help="fast subset size (default: the spec's)")
     run.add_argument("--seed", type=int, help="run seed (default: the spec's)")

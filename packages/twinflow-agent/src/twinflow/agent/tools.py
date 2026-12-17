@@ -508,6 +508,22 @@ class MetricDefinitionEcho(BaseModel):
     status: str
 
 
+class MetricRow(BaseModel):
+    """One slice of a sliced metric: its member of each dimension, and the value.
+
+    `members` lines up with the result's `dimensions`, so a selection sliced by
+    `("station",)` reports rows such as `("putaway-01",)`. A row is a
+    measurement in the metric's unit, so it is never a zero standing in for a
+    slice the source could not compute: a source with no value for a member
+    leaves the member out or refuses the selection.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    members: tuple[str, ...] = Field(min_length=1)
+    value: Decimal
+
+
 class MetricQueryResult(BaseModel):
     """The result model of `query_metric`.
 
@@ -519,6 +535,13 @@ class MetricQueryResult(BaseModel):
     such a field never resolve to a missing key and never to a zero, and the
     validator below is what makes a measured zero standing in for a missing
     number unrepresentable.
+
+    A selection with no `dimensions` measures one `value`. A selection sliced
+    by `dimensions` measures `rows`, one per member, ordered highest value
+    first with a tie broken by the member's name, so a ranking is read off the
+    result and never computed by whoever reads it. The two are exclusive: a
+    sliced result carries no total, because a mean of means or a sum of rates
+    is a number nobody measured.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -528,18 +551,30 @@ class MetricQueryResult(BaseModel):
     required_by: str | None
     value: Decimal | None
     dimensions: tuple[str, ...] = ()
+    rows: tuple[MetricRow, ...] = ()
     rows_scanned: int = Field(default=0, ge=0)
     result_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _the_two_states_are_exclusive(self) -> Self:
         if self.status == "measured":
-            if self.value is None:
-                raise ValueError("a measured result carries a value")
             if self.required_by is not None:
                 raise ValueError("a measured result waits on nothing")
+            if self.dimensions:
+                if self.value is not None:
+                    raise ValueError("a sliced result carries rows and no total")
+                if not self.rows:
+                    raise ValueError("a measured result sliced by a dimension carries its rows")
+                wide = len(self.dimensions)
+                if any(len(row.members) != wide for row in self.rows):
+                    raise ValueError(f"every row names one member for each of {self.dimensions}")
+            else:
+                if self.value is None:
+                    raise ValueError("a measured result carries a value")
+                if self.rows:
+                    raise ValueError("a result that was not sliced carries no rows")
         else:
-            if self.value is not None:
+            if self.value is not None or self.rows:
                 raise ValueError(
                     "a result awaiting a subsystem carries no value. A zero here would "
                     "read as a measurement"
@@ -552,20 +587,25 @@ class MetricQueryResult(BaseModel):
 class MetricReading(BaseModel):
     """What a `MetricValueSource` hands back for one selection.
 
-    `value` is in the governed metric's unit. `rows_scanned` is the number of
-    records the source read to produce it, the deterministic cost measure of
-    section 3.2. A source with nothing to report raises `ToolError` saying why;
-    it never returns a zero for a number it does not have.
+    `value` is in the governed metric's unit, and answers a selection with no
+    `dimensions`. `rows` answers a sliced one, in any order: the tool orders
+    them. `rows_scanned` is the number of records the source read, the
+    deterministic cost measure of section 3.2. A source with nothing to report
+    raises `ToolError` saying why; it never returns a zero for a number it does
+    not have.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    value: Decimal
+    value: Decimal | None = None
+    rows: tuple[MetricRow, ...] = ()
     rows_scanned: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
-    def _the_value_is_a_number(self) -> Self:
-        if not self.value.is_finite():
+    def _the_reading_is_one_kind(self) -> Self:
+        if (self.value is None) == (not self.rows):
+            raise ValueError("a metric reading is one value or a set of rows, never both")
+        if self.value is not None and not self.value.is_finite():
             raise ValueError(f"a metric reading is a finite number, not {self.value}")
         return self
 
@@ -578,9 +618,11 @@ class MetricValueSource(Protocol):
     designs. Until it lands, a producer that computes the metric's definition
     off a run (the twin's flow metrics, for one) fills this port, and the tool
     stays what it was: it resolves the id and the grain against the registry
-    first, so a source is only ever asked about a metric somebody declared.
-    The source answers one value per call, in the shape of `MetricReading`, and
-    refuses a selection it cannot answer with a `ToolError` naming the reason.
+    first, so a source is only ever asked about a metric somebody declared and
+    a slice the registry allows. The source answers in the shape of
+    `MetricReading`: one value for a selection with no `dimensions`, one row
+    per member for a sliced one. It refuses a selection it cannot answer with a
+    `ToolError` naming the reason.
     """
 
     def metric_value(self, selection: MetricSelection, definition: MetricDefinitionEcho) -> object:
@@ -615,7 +657,8 @@ def _resolve(
     if outside:
         raise ToolError(
             f"metric {selection.metric!r} declares grain {grain} and cannot be sliced by "
-            f"{outside}. The grain is the governed answer to what this may be sliced by"
+            f"{outside}. The grain is the governed answer to what this may be sliced by. "
+            f"Leave dimensions empty for the one value, or slice by a dimension it declares"
         )
     if selection.grain is not None and selection.grain not in grain:
         raise ToolError(
@@ -637,18 +680,40 @@ def _resolve(
     if unfiltered:
         raise ToolError(
             f"metric {selection.metric!r} declares grain {grain} and cannot be filtered by "
-            f"{unfiltered}"
+            f"{unfiltered}. Remove that filter and send the rest of the call unchanged"
         )
     reading = MetricReading.model_validate(_plain_item(source.metric_value(selection, echo)))
+    if bool(selection.dimensions) != bool(reading.rows):
+        asked = f"sliced by {selection.dimensions}" if selection.dimensions else "not sliced"
+        raise ToolError(
+            f"the selection was {asked}, and the source answered "
+            f"{'rows' if reading.rows else 'one value'}. A value is never passed off as a "
+            f"slice, and a slice is never summed into a value"
+        )
     return MetricQueryResult(
         metric=echo,
         status="measured",
         required_by=None,
         value=reading.value,
         dimensions=selection.dimensions,
+        rows=_ranked(reading.rows)[: selection.limit],
         rows_scanned=reading.rows_scanned,
         result_ids=(),
     )
+
+
+def _ranked(rows: Iterable[MetricRow]) -> tuple[MetricRow, ...]:
+    """Highest value first, a tie broken by the member's name read naturally.
+
+    Naturally means a run of digits compares as a number, so `hour-2` comes
+    before `hour-10`. The order is a function of the rows alone, which is what
+    lets a ranking be cited from the result instead of worked out from it.
+    """
+    return tuple(sorted(rows, key=lambda row: (-row.value, [_natural(m) for m in row.members])))
+
+
+def _natural(text: str) -> list[tuple[int, int | str]]:
+    return [(0, int(part)) if part.isdigit() else (1, part) for part in re.split(r"(\d+)", text)]
 
 
 def _metric_echo(metric_id: str, document: Any) -> MetricDefinitionEcho:
@@ -694,7 +759,8 @@ QUERY_METRIC_SPEC = ToolSpec(
     sim_budget=None,
     deadline_sim_s=30,
     description=(
-        "Resolve one governed metric over a sim-time window. Reads the metrics "
+        "Resolve one governed metric over a sim-time window. With dimensions, return "
+        "one row per member of that dimension, highest value first. Reads the metrics "
         "registry; computes nothing inline."
     ),
     since_version="0.1.0",
@@ -1349,7 +1415,16 @@ class KpiDelta(BaseModel):
     """One row of `kpi_deltas[]` (section 5.2, "result fields that outrun their
     producers"). A KPI whose producer has not landed is present, awaiting, and
     names the requirement it waits on. It is never a missing key and never a
-    zero."""
+    zero.
+
+    `value` is the change: variant less baseline. The four levels are the
+    before and after section 5.2 asks for, so a question about what the KPI
+    would be is answered from the result and never by adding the change to a
+    number read elsewhere. `baseline_mean` and `variant_mean` are each arm's
+    mean over the replications. `baseline_at_seed` and `variant_at_seed` are
+    replication 0 of each arm: the run at the request's seed, every random
+    stream unchanged, which is the pair a question that holds the seed fixed is
+    asking about. A runner reports all four or none."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1358,15 +1433,33 @@ class KpiDelta(BaseModel):
     value: Decimal | None
     interval: DeltaInterval | None
     required_by: str | None
+    baseline_mean: Decimal | None = None
+    variant_mean: Decimal | None = None
+    baseline_at_seed: Decimal | None = None
+    variant_at_seed: Decimal | None = None
+
+    @property
+    def levels(self) -> tuple[Decimal | None, ...]:
+        return (
+            self.baseline_mean,
+            self.variant_mean,
+            self.baseline_at_seed,
+            self.variant_at_seed,
+        )
 
     @model_validator(mode="after")
     def _the_two_states_are_exclusive(self) -> Self:
+        held = [level for level in self.levels if level is not None]
+        if held and len(held) != len(self.levels):
+            raise ValueError(f"delta {self.metric} reports all four levels or none")
         if self.status == "measured":
             if self.value is None:
                 raise ValueError(f"measured delta {self.metric} carries a value")
             if self.required_by is not None:
                 raise ValueError(f"measured delta {self.metric} waits on nothing")
         else:
+            if held:
+                raise ValueError(f"delta {self.metric} awaits a subsystem and reports no level")
             if self.value is not None or self.interval is not None:
                 raise ValueError(
                     f"delta {self.metric} awaits a subsystem and carries no value. A zero "
@@ -1401,12 +1494,19 @@ class WhatIfTest(BaseModel):
 
 
 class WhatIfResult(BaseModel):
-    """The result model of `run_whatif`."""
+    """The result model of `run_whatif`.
+
+    `test` is the engine's verdict. It is absent in one case, which `test_note`
+    states: every replication gave the same KPI in both arms, so there is no
+    variance for a test to run on. The change is then a measured zero, and the
+    result says so in place of a statistic nobody computed.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kpi_deltas: tuple[KpiDelta, ...]
-    test: WhatIfTest
+    test: WhatIfTest | None
+    test_note: str | None = None
     replications: int = Field(ge=2)
     seed: int = Field(ge=0)
     surrogate_status: Literal["not_requested", "confirmed", "unavailable"]
@@ -1419,6 +1519,10 @@ class WhatIfResult(BaseModel):
         metrics = [d.metric for d in self.kpi_deltas]
         if len(set(metrics)) != len(metrics):
             raise ValueError(f"one KPI reported twice in {metrics}")
+        if (self.test is None) == (self.test_note is None):
+            raise ValueError("a what-if reports its test verdict, or says why no test ran")
+        if self.test is None and any(d.value for d in self.kpi_deltas):
+            raise ValueError("a what-if with no test reports no change, and this one reports one")
         if self.surrogate_status == "confirmed":
             if self.surrogate_error_vs_sim is None:
                 raise ValueError("a confirmed surrogate states its error against the sim")
@@ -1550,8 +1654,8 @@ RUN_WHATIF_SPEC = ToolSpec(
     deadline_sim_s=600,
     description=(
         "Apply a JSON Patch to a copy of the facility config, run seeded replications of "
-        "baseline and variant with common random numbers, and return the KPI deltas with "
-        "the LSS hypothesis-test verdict."
+        "baseline and variant with common random numbers, and return each KPI's level "
+        "before and after, its change, and the LSS hypothesis-test verdict."
     ),
     since_version="0.3.0",
 )

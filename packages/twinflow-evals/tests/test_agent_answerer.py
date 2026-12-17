@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from twinflow.agent import OllamaStructuredOutput, WhatIfRequest
+from twinflow.agent import OllamaStructuredOutput, WhatIfRequest, run_whatif
 from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_cases, score_case
 from twinflow.evals.agent_answerer import AgentAnswerer, ask_recorded_run, factory, to_eval_answer
 from twinflow.evals.cli import main
@@ -281,6 +281,32 @@ def test_the_whatif_runner_reproduces_the_eval_truth_in_replication_zero(suite, 
     assert delta["metric"] == "twin.throughput.units_per_hour"
     held = all(a == b for a, b in crn.values())
     assert payload["test"]["paired"] is held
+    assert float(delta["variant_at_seed"]) == pytest.approx(target.ground_truth.value)
+    assert float(delta["baseline_at_seed"]) == pytest.approx(baseline[0])
+    assert float(delta["variant_mean"]) == pytest.approx(sum(variant) / 3)
+    assert float(delta["baseline_mean"]) == pytest.approx(sum(baseline) / 3)
+
+
+def test_a_what_if_that_moves_nothing_answers_with_the_unchanged_level(suite, repo_root):
+    """A second receiving server changes nothing on the light line. The eval
+    asks what the throughput would be, and the answer is the level itself."""
+    target = case(suite, "whatif-receiving-plus-one", variant="light")
+    recorded = RecordedRun.for_ref(repo_root, target.run)
+    request = WhatIfRequest.model_validate(
+        {
+            "config_change": [{"op": "replace", "path": "/layout/stations/0/capacity", "value": 2}],
+            "horizon": recorded.run.end_tick,
+            "replications": 3,
+            "seed": recorded.seed,
+        }
+    )
+
+    out = run_whatif(request, runner=TwinWhatIf(recorded))
+
+    delta = next(d for d in out.kpi_deltas if d.status == "measured")
+    assert out.test is None and "no variance" in (out.test_note or "")
+    assert delta.value == 0 and delta.variant_at_seed is not None
+    assert float(delta.variant_at_seed) == pytest.approx(target.ground_truth.value)
 
 
 def test_the_whatif_runner_refuses_a_patch_that_changes_nothing_or_the_clock(repo_root):

@@ -8,6 +8,7 @@ them.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 import pytest
@@ -17,6 +18,8 @@ from twinflow.agent.autonomy import AutonomyTier, TierRefused
 from twinflow.agent.tools import (
     QUERY_METRIC,
     CostClass,
+    MetricReading,
+    MetricRow,
     MetricSelection,
     PydanticStructuredOutput,
     SideEffect,
@@ -483,6 +486,99 @@ def test_a_source_refusal_reaches_the_caller_and_a_non_number_is_refused(repo_ro
         query_metric(
             selection(), metrics_path=repo_root / METRICS, source=FixedReading(Decimal("NaN"))
         )
+
+
+class SlicedReading:
+    """A MetricValueSource that answers rows, in an order no reader would want."""
+
+    def __init__(self, rows: Sequence[Mapping[str, object]]) -> None:
+        self.rows = rows
+
+    def metric_value(self, selection: MetricSelection, definition) -> object:  # noqa: ANN001
+        return {"rows": self.rows, "rows_scanned": 9}
+
+
+BY_STATION = [
+    {"members": ["dock-2"], "value": Decimal("40")},
+    {"members": ["dock-10"], "value": Decimal("40")},
+    {"members": ["putaway-1"], "value": Decimal("55.5")},
+    {"members": ["dock-1"], "value": Decimal("12")},
+]
+
+
+def test_a_sliced_selection_returns_its_rows_ranked_highest_first(repo_root):
+    """A ranking is read off the result. The order is the tool's, so nobody
+    downstream sorts numbers, and a tie has one order on every machine: by
+    the member's name, with `dock-2` before `dock-10`."""
+    result = query_metric(
+        selection(dimensions=("station",)),
+        metrics_path=repo_root / METRICS,
+        source=SlicedReading(BY_STATION),
+    )
+
+    assert result.status == "measured"
+    assert result.dimensions == ("station",)
+    assert result.value is None
+    assert [(row.members, row.value) for row in result.rows] == [
+        (("putaway-1",), Decimal("55.5")),
+        (("dock-2",), Decimal("40")),
+        (("dock-10",), Decimal("40")),
+        (("dock-1",), Decimal("12")),
+    ]
+
+
+def test_the_limit_keeps_the_top_rows_of_a_sliced_selection(repo_root):
+    result = query_metric(
+        selection(dimensions=("station",), limit=2),
+        metrics_path=repo_root / METRICS,
+        source=SlicedReading(BY_STATION),
+    )
+
+    assert [row.members for row in result.rows] == [("putaway-1",), ("dock-2",)]
+
+
+def test_a_value_is_never_passed_off_as_a_slice_and_a_slice_never_as_a_value(repo_root):
+    with pytest.raises(ToolError, match="one value"):
+        query_metric(
+            selection(dimensions=("station",)),
+            metrics_path=repo_root / METRICS,
+            source=FixedReading(),
+        )
+    with pytest.raises(ToolError, match="rows"):
+        query_metric(
+            selection(), metrics_path=repo_root / METRICS, source=SlicedReading(BY_STATION)
+        )
+
+
+def test_a_reading_is_one_value_or_rows_and_a_row_is_a_finite_number(repo_root):
+    both = {"value": Decimal(1), "rows": BY_STATION}
+    for reading in (both, {"rows_scanned": 3}):
+        with pytest.raises(ValidationError):
+            MetricReading.model_validate(reading)
+    with pytest.raises(ValidationError):
+        MetricRow(members=("dock-1",), value=Decimal("Infinity"))
+    with pytest.raises(ValidationError):
+        MetricRow(members=(), value=Decimal(1))
+
+
+def test_a_sliced_result_carries_no_total_and_one_member_per_dimension(repo_root):
+    """A mean of means or a sum of rates is a number nobody measured, so a
+    sliced result cannot hold one."""
+    sliced = query_metric(
+        selection(dimensions=("station",)),
+        metrics_path=repo_root / METRICS,
+        source=SlicedReading(BY_STATION),
+    )
+    shape = type(sliced)
+
+    with pytest.raises(ValidationError, match="no total"):
+        shape.model_validate({**sliced.model_dump(), "value": Decimal(147)})
+    with pytest.raises(ValidationError, match="its rows"):
+        shape.model_validate({**sliced.model_dump(), "rows": []})
+    with pytest.raises(ValidationError, match="one member"):
+        shape.model_validate({**sliced.model_dump(), "dimensions": ["facility", "station"]})
+    with pytest.raises(ValidationError, match="not sliced"):
+        shape.model_validate({**sliced.model_dump(), "dimensions": [], "value": Decimal(1)})
 
 
 def test_the_registry_reads_values_through_the_source_it_is_built_with(repo_root):

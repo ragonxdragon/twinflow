@@ -258,7 +258,7 @@ gates:
     owner_section: "docs/design/ai-layer.md"
   VAL-GATE-CONFTUT-001:
     kind: budget
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
@@ -275,6 +275,13 @@ gates:
     falsified_by: >-
       A tutorial step whose output does not load, a demo that fails against the configuration the
       tutorial produced, or a demo run over the 600-second budget on the reference runner.
+    # Walked by scripts/demo/configuring_tutorial.py from the text of the page:
+    # the commands of its sh blocks, the lines its text blocks print, and the
+    # worked-example column of its table of edits. The five-run wall time on
+    # the reference runner is printed by `just configuring 5` and is published
+    # nowhere until it has been measured there.
+    test_path: tests/test_configuring.py
+    command: "just configuring"
   VAL-GATE-COVER-001:
     kind: invariant
     status: declared

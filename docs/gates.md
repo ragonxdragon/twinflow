@@ -50,7 +50,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-CLA-001`         | P1          | invariant    | yes      | implemented | CLA.md section 7                          |
 | `VAL-GATE-COLD-001`        | P3h         | invariant    | no       | declared    | docs/design/sensor-catalog.md             |
 | `VAL-GATE-CONF-001`        | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
-| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | specified   | docs/design/repo-craft.md                 |
+| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-COVER-001`       | P6-W6       | invariant    | no       | declared    | docs/design/roadmap.md                    |
 | `VAL-GATE-CV-001`          | P4          | invariant    | no       | declared    | docs/design/twin-core.md                  |
 | `VAL-GATE-DATA-001`        | P6-W6       | invariant    | no       | declared    | docs/design/foundations.md                |
@@ -293,6 +293,8 @@ Declared at P6-W2, owned by docs/design/ai-layer.md. Its assertion is specified 
 **Falsified by.** A tutorial step whose output does not load, a demo that fails against the configuration the tutorial produced, or a demo run over the 600-second budget on the reference runner.
 
 **Noise floor.** The run-to-run standard deviation of the demo wall time over five runs of the scripted tutorial on the pinned reference runner, measured at the first tag that ships CONFIGURING.md and published beside the measured value.
+
+**Runs.** `just configuring`, tested by `tests/test_configuring.py`.
 
 ### `VAL-GATE-COVER-001`
 

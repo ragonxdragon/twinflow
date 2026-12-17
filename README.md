@@ -201,6 +201,7 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | Document                                                   | Contents                                                                                        |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [docs/reading-guide.md](docs/reading-guide.md)             | Where to start, what is built today, and the commands that check each claim on this page        |
+| [docs/CONFIGURING.md](docs/CONFIGURING.md)                 | How to start a facility file from the template, measure your building, and run the twin on it   |
 | [docs/glossary.md](docs/glossary.md)                       | Every domain term, marked as defined here or owned by a named external standard                 |
 | [ARCHITECTURE.md](ARCHITECTURE.md)                         | Layer map, ISA-95 and Purdue assignments, real-world counterparts, and decisions with rationale |
 | [ENGINEERING.md](ENGINEERING.md)                           | The rules the work is done under, what each costs, and where the build enforces it              |
@@ -219,7 +220,7 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | [docs/compatibility.md](docs/compatibility.md)             | What a release promises below 1.0.0, what it does not, and the check behind each promise        |
 | [docs/migration.md](docs/migration.md)                     | How a recorded run, a facility config, and an event schema move to a newer release              |
 
-ADOPTION.md lands with milestone A5 and CONFIGURING.md with A2.
+ADOPTION.md lands with milestone A5.
 
 ## Provenance and license
 

@@ -95,9 +95,9 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `WhatIfRequest`               | model    | Its args: a JSON Patch, horizon, replications, seed, use_surrogate               |
 | `JsonPatchOp`                 | model    | One RFC 6902 operation                                                           |
 | `WhatIfResult`                | model    | Its result: KPI deltas, the verdict or why no test ran, the surrogate status     |
-| `KpiDelta`                    | model    | One KPI's change and its levels before and after, or the requirement awaited     |
+| `KpiDelta`                    | model    | One KPI's change, unit, and levels before and after, or the requirement awaited  |
 | `DeltaInterval`               | model    | A confidence interval on one delta                                               |
-| `WhatIfTest`                  | model    | The LSS engine's hypothesis-test verdict, reported and never recomputed          |
+| `WhatIfTest`                  | model    | The LSS engine's verdict, with each part its test did not report named           |
 | `FindingRecord`               | model    | One finding/v1 record as a source hands it over                                  |
 | `FindingSubject`              | model    | What a finding is about                                                          |
 | `FindingWindow`               | model    | The span of the series a finding rests on                                        |

@@ -41,9 +41,9 @@ import tempfile
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from twinflow.accuracy import ConfidenceSignals
 from twinflow.agent import (
@@ -114,41 +114,55 @@ def model_adapter(
     return local, f"local:{name}"
 
 
-class _AnswerFormBase(BaseModel):
-    """The checks every answer form shares, whatever numerals it may pick."""
+class _ListedForm(BaseModel):
+    """A ranking or a set: the names the answer lists, and at least one."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    @model_validator(mode="after")
-    def _the_form_has_its_parts(self) -> Self:
-        kind = getattr(self, "kind", None)
-        if kind == "scalar" and getattr(self, "number", None) is None:
-            raise ValueError("a scalar answer names the numeral that answers the question")
-        if kind in ("ranking", "set") and not getattr(self, "items", ()):
-            raise ValueError(f"a {kind} answer lists its items")
-        return self
+    kind: Literal["ranking", "set"]
+    items: tuple[str, ...] = Field(min_length=1, max_length=64)
+
+
+def cited_numerals(answer: AgentAnswer) -> tuple[str, ...]:
+    """The numerals of an answer that a tool result grounds, as the answer
+    writes them. A numeral the grounding check let through as an echo of the
+    question cites no result, and it is not the answer to anything."""
+    return tuple(
+        dict.fromkeys(n.text for n in answer.numbers if n.value is not None and n.result_ids)
+    )
 
 
 def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     """The schema of the form read off one answer.
 
-    `number` is a literal over the numerals the answer cites, so the model can
-    point at a grounded numeral and cannot write a new one. With no numeral
-    cited, the scalar form does not exist.
+    The form is one of two shapes, and the schema holds the two as a union. A
+    scalar form holds `number`, a literal over the numerals the answer cites,
+    so the model points at a grounded numeral and cannot write a new one or
+    leave it out. A listed form holds its items. With no numeral cited, the
+    scalar shape does not exist.
+
+    The shapes sit under one `form` key because every adapter wants an object
+    at the top of the schema.
     """
-    texts = tuple(dict.fromkeys(n.text for n in answer.numbers if n.value is not None))
-    kinds: tuple[str, ...] = ("ranking", "set", "scalar") if texts else ("ranking", "set")
-    fields: dict[str, Any] = {
-        "kind": (Literal[kinds], ...),  # ty: ignore[invalid-type-form]
-        "items": (tuple[str, ...], Field(default=(), max_length=64)),
-    }
+    texts = cited_numerals(answer)
+    shape: Any = _ListedForm
     if texts:
-        fields["number"] = (Literal[texts] | None, None)  # ty: ignore[invalid-type-form]
-    return create_model("AnswerForm", __base__=_AnswerFormBase, **fields)
+        scalar = create_model(
+            "_ScalarForm",
+            __config__=ConfigDict(extra="forbid", frozen=True),
+            kind=(Literal["scalar"], ...),
+            number=(Literal[texts], ...),  # ty: ignore[invalid-type-form]
+        )
+        shape = scalar | _ListedForm
+    return create_model(
+        "AnswerForm",
+        __config__=ConfigDict(extra="forbid", frozen=True),
+        form=(shape, ...),  # ty: ignore[invalid-type-form]
+    )
 
 
 def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
-    numerals = ", ".join(dict.fromkeys(repr(n.text) for n in answer.numbers)) or "none"
+    numerals = ", ".join(repr(text) for text in cited_numerals(answer)) or "none"
     return (
         "Below is a question about a warehouse digital twin and the answer an agent gave "
         "from its tool results. Say which form the answer takes and copy it out. Do not "
@@ -332,9 +346,10 @@ class AgentAnswerer:
             return f"{prompt}\n\nYour previous emission was rejected. {feedback}"
 
         try:
-            return self._adapter.structured(model, emit, max_retries=self._max_schema_retries)
+            read = self._adapter.structured(model, emit, max_retries=self._max_schema_retries)
         except (ValidationError, ConstraintNotHonored, HostedConstraintNotHonored):
             return None
+        return getattr(read, "form", None)
 
 
 def _timeout_from(env: Mapping[str, str]) -> float:

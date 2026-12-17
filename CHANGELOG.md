@@ -42,6 +42,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- give a what-if level its unit and each ranked row its rank
 - keep the schema constraint on a plan that holds a what-if patch
 - key the recorded answers by the token limit the model was given
 - cap the tokens a local model call may emit

@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from twinflow.accuracy import ExecutorLike, LedgerNumeral, ResultId, SimTickWindow
-from twinflow.agent.tools import MetricQueryResult, ToolCall, ToolResult
+from twinflow.agent.tools import MetricQueryResult, ToolCall, ToolResult, WhatIfResult
 from twinflow.schemas import canonical_json
 
 if TYPE_CHECKING:
@@ -405,6 +405,25 @@ def _declared_units(value: Any) -> Iterator[tuple[str, str]]:
         yield "value", value.metric.unit
         for index in range(len(value.rows)):
             yield f"rows[{index}].value", value.metric.unit
+    if isinstance(value, WhatIfResult):
+        for index, delta in enumerate(value.kpi_deltas):
+            if delta.unit is None:
+                continue
+            for part in _KPI_QUANTITIES:
+                yield f"kpi_deltas[{index}].{part}", delta.unit
+
+
+#: The parts of one what-if KPI that are quantities in the KPI's unit: the
+#: change, its interval, and the four levels.
+_KPI_QUANTITIES = (
+    "value",
+    "interval.lower",
+    "interval.upper",
+    "baseline_mean",
+    "variant_mean",
+    "baseline_at_seed",
+    "variant_at_seed",
+)
 
 
 def _leaves(payload: Any, prefix: str = "") -> Iterator[tuple[str, Any]]:

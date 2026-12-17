@@ -71,9 +71,11 @@ The tools compute nothing. They order, page, and refuse. `explain_finding`
 carries `similar_cases` from the start. Until incident memory exists, the list
 is empty with `memory_status: awaiting_subsystem` and `required_by: E27`.
 `run_whatif` fills in an `awaiting_subsystem` row for each KPI whose producer has
-not landed, and refuses a runner that ignored `use_surrogate`. No scenario
-runner exists in the workspace yet, so `run_whatif` is built against the
-`WhatIfRunner` port alone.
+not landed, and refuses a runner that ignored `use_surrogate`. A measured KPI
+carries its unit, taken from the governed metric when the runner leaves it out.
+A verdict from a test that reports no interval or no effect size names that
+part in `not_reported`. No scenario runner exists in the workspace yet, so
+`run_whatif` is built against the `WhatIfRunner` port alone.
 
 ## A malformed tool call is not a thing you can build
 

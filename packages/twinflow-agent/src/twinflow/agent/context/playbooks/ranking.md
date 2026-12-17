@@ -23,5 +23,5 @@ choose: metric
 ## Answer
 
 - The answer is the list of every member, in the order the question asks for, on one line with commas between them. Write each member as the result names it.
-- The rows are in order, highest value first. For highest first, list them from the first row to the last. For lowest first, list them from the last row to the first.
+- Each row is labeled with its rank, and rank 1 has the highest value. For longest, most, or highest first, list the members by rank, from rank 1 on. For shortest, least, or lowest first, list them from the last rank back to rank 1.
 - Do not leave a member out, and do not stop at the first row.

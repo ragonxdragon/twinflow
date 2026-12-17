@@ -72,85 +72,88 @@ Each reads its producer through a port the registry is built with. The
 statistics behind them live in twinflow-lss, which this package does not import.
 `build_default_registry` registers a tool only when its producer is passed.
 
-| Symbol                        | Kind     | What it is                                                                       |
-| ----------------------------- | -------- | -------------------------------------------------------------------------------- |
-| `get_findings`                | function | One page of the findings stream, filtered and in a total order                   |
-| `FindingsQuery`               | model    | Its args: window, type, severity_min, subsystem, limit, cursor                   |
-| `FindingsPage`                | model    | Its result: the page, the next cursor, and counts over every match               |
-| `SubjectCount`                | model    | How many matching findings one subject has                                       |
-| `FindingDigest`               | model    | One row of a page: the rule, the cases, evidence refs, the suggested next tool   |
-| `EvidenceRef`                 | model    | A pointer to a query result, a chart, or a fit                                   |
-| `explain_finding`             | function | The rule, evidence, chart state, SOP clause, and prior art for one finding       |
-| `FindingRef`                  | model    | Its args: one finding id                                                         |
-| `FindingExplanation`          | model    | Its result, with `similar_cases` and `memory_status` present from Phase 2 on     |
-| `ChartState`                  | model    | The control chart as it stood when an SPC rule fired                             |
-| `SimilarCase`                 | model    | One prior case incident memory offers                                            |
-| `run_capability_report`       | function | A capability study of one governed metric, written as an artifact                |
-| `CapabilityRequest`           | model    | Its args: metric, window, optional spec limits, format                           |
-| `SpecLimitsOverride`          | model    | Spec limits a caller supplies in place of the configured ones                    |
-| `CapabilityReport`            | model    | Its result: the artifact path and digest, and the headline                       |
-| `CapabilityHeadline`          | model    | The capability numbers an answer quotes, as the engine computed them             |
-| `CpkBounds`                   | model    | The confidence interval on Cpk, with its method                                  |
-| `run_whatif`                  | function | One what-if through the injected runner, held to the section 5.2 contract        |
-| `WhatIfRequest`               | model    | Its args: a JSON Patch, horizon, replications, seed, use_surrogate               |
-| `JsonPatchOp`                 | model    | One RFC 6902 operation                                                           |
-| `WhatIfResult`                | model    | Its result: KPI deltas, the verdict or why no test ran, the surrogate status     |
-| `KpiDelta`                    | model    | One KPI's change, unit, and levels before and after, or the requirement awaited  |
-| `DeltaInterval`               | model    | A confidence interval on one delta                                               |
-| `WhatIfTest`                  | model    | The LSS engine's verdict, with each part its test did not report named           |
-| `FindingRecord`               | model    | One finding/v1 record as a source hands it over                                  |
-| `FindingSubject`              | model    | What a finding is about                                                          |
-| `FindingWindow`               | model    | The span of the series a finding rests on                                        |
-| `FindingSeverityView`         | model    | Severity with its ordinal, shape, and label                                      |
-| `NextToolHint`                | model    | One step of the chain a finding suggests                                         |
-| `FindingsSource`              | protocol | Where `get_findings` and `explain_finding` read findings                         |
-| `IncidentMemory`              | protocol | E27's incident memory, optional until it lands                                   |
-| `CapabilityEngine`            | protocol | The LSS capability study                                                         |
-| `ArtifactSink`                | protocol | Where a report is written                                                        |
-| `DirectoryArtifactSink`       | class    | An `ArtifactSink` over one directory, refusing paths that leave it               |
-| `WhatIfRunner`                | protocol | The scenario runner. No engine exists yet, so the tool is built against this     |
-| `GET_FINDINGS`                | constant | `"get_findings"`                                                                 |
-| `EXPLAIN_FINDING`             | constant | `"explain_finding"`                                                              |
-| `RUN_CAPABILITY_REPORT`       | constant | `"run_capability_report"`                                                        |
-| `RUN_WHATIF`                  | constant | `"run_whatif"`                                                                   |
-| `GET_FINDINGS_SPEC`           | constant | The `ToolSpec` of `get_findings`                                                 |
-| `EXPLAIN_FINDING_SPEC`        | constant | The `ToolSpec` of `explain_finding`                                              |
-| `RUN_CAPABILITY_REPORT_SPEC`  | constant | The `ToolSpec` of `run_capability_report`                                        |
-| `RUN_WHATIF_SPEC`             | constant | The `ToolSpec` of `run_whatif`, L1 with sim budget `per_whatif`                  |
-| `WHATIF_KPI_TABLE`            | constant | Each what-if KPI and the requirement that produces it, None when the sim does    |
-| `SEVERITY_ORDER`              | constant | The finding/v1 severity levels, lowest first                                     |
-| `TOP_SUBJECTS`                | constant | How many subjects a findings page counts by name                                 |
-| `INCIDENT_MEMORY_REQUIREMENT` | constant | `"E27"`                                                                          |
-| `SURROGATE_REQUIREMENT`       | constant | `"E28"`                                                                          |
+| Symbol                        | Kind     | What it is                                                                      |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------- |
+| `get_findings`                | function | One page of the findings stream, filtered and in a total order                  |
+| `FindingsQuery`               | model    | Its args: window, type, severity_min, subsystem, limit, cursor                  |
+| `FindingsPage`                | model    | Its result: the page, the next cursor, and counts over every match              |
+| `SubjectCount`                | model    | How many matching findings one subject has                                      |
+| `FindingDigest`               | model    | One row of a page: the rule, the cases, evidence refs, the suggested next tool  |
+| `EvidenceRef`                 | model    | A pointer to a query result, a chart, or a fit                                  |
+| `explain_finding`             | function | The rule, evidence, chart state, SOP clause, and prior art for one finding      |
+| `FindingRef`                  | model    | Its args: one finding id                                                        |
+| `FindingExplanation`          | model    | Its result, with `similar_cases` and `memory_status` present from Phase 2 on    |
+| `ChartState`                  | model    | The control chart as it stood when an SPC rule fired                            |
+| `SimilarCase`                 | model    | One prior case incident memory offers                                           |
+| `run_capability_report`       | function | A capability study of one governed metric, written as an artifact               |
+| `CapabilityRequest`           | model    | Its args: metric, window, optional spec limits, format                          |
+| `SpecLimitsOverride`          | model    | Spec limits a caller supplies in place of the configured ones                   |
+| `CapabilityReport`            | model    | Its result: the artifact path and digest, and the headline                      |
+| `CapabilityHeadline`          | model    | The capability numbers an answer quotes, as the engine computed them            |
+| `CpkBounds`                   | model    | The confidence interval on Cpk, with its method                                 |
+| `run_whatif`                  | function | One what-if through the injected runner, held to the section 5.2 contract       |
+| `WhatIfRequest`               | model    | Its args: a JSON Patch, horizon, replications, seed, use_surrogate              |
+| `JsonPatchOp`                 | model    | One RFC 6902 operation                                                          |
+| `WhatIfResult`                | model    | Its result: KPI deltas, the verdict or why no test ran, the surrogate status    |
+| `KpiDelta`                    | model    | One KPI's change, unit, and levels before and after, or the requirement awaited |
+| `DeltaInterval`               | model    | A confidence interval on one delta                                              |
+| `WhatIfTest`                  | model    | The LSS engine's verdict, with each part its test did not report named          |
+| `FindingRecord`               | model    | One finding/v1 record as a source hands it over                                 |
+| `FindingSubject`              | model    | What a finding is about                                                         |
+| `FindingWindow`               | model    | The span of the series a finding rests on                                       |
+| `FindingSeverityView`         | model    | Severity with its ordinal, shape, and label                                     |
+| `NextToolHint`                | model    | One step of the chain a finding suggests                                        |
+| `FindingsSource`              | protocol | Where `get_findings` and `explain_finding` read findings                        |
+| `IncidentMemory`              | protocol | E27's incident memory, optional until it lands                                  |
+| `CapabilityEngine`            | protocol | The LSS capability study                                                        |
+| `ArtifactSink`                | protocol | Where a report is written                                                       |
+| `DirectoryArtifactSink`       | class    | An `ArtifactSink` over one directory, refusing paths that leave it              |
+| `WhatIfRunner`                | protocol | The scenario runner. No engine exists yet, so the tool is built against this    |
+| `GET_FINDINGS`                | constant | `"get_findings"`                                                                |
+| `EXPLAIN_FINDING`             | constant | `"explain_finding"`                                                             |
+| `RUN_CAPABILITY_REPORT`       | constant | `"run_capability_report"`                                                       |
+| `RUN_WHATIF`                  | constant | `"run_whatif"`                                                                  |
+| `GET_FINDINGS_SPEC`           | constant | The `ToolSpec` of `get_findings`                                                |
+| `EXPLAIN_FINDING_SPEC`        | constant | The `ToolSpec` of `explain_finding`                                             |
+| `RUN_CAPABILITY_REPORT_SPEC`  | constant | The `ToolSpec` of `run_capability_report`                                       |
+| `RUN_WHATIF_SPEC`             | constant | The `ToolSpec` of `run_whatif`, L1 with sim budget `per_whatif`                 |
+| `WHATIF_KPI_TABLE`            | constant | Each what-if KPI and the requirement that produces it, None when the sim does   |
+| `SEVERITY_ORDER`              | constant | The finding/v1 severity levels, lowest first                                    |
+| `TOP_SUBJECTS`                | constant | How many subjects a findings page counts by name                                |
+| `INCIDENT_MEMORY_REQUIREMENT` | constant | `"E27"`                                                                         |
+| `SURROGATE_REQUIREMENT`       | constant | `"E28"`                                                                         |
 
 ## The answer pipeline
 
-| Symbol                   | Kind     | What it is                                                                     |
-| ------------------------ | -------- | ------------------------------------------------------------------------------ |
-| `AnswerPipeline`         | class    | Plan, execute with repair, compose, check, ground, and ship or abstain         |
-| `RunContext`             | model    | The run window, tick rate, and filter values the planner is told about         |
-| `QuestionAnswerer`       | protocol | Question in, `Answer` out; what an eval harness or a chat surface calls        |
-| `Answer`                 | model    | The pipeline's output, answered or abstained, with its trace and its cost      |
-| `AbstainReason`          | enum     | The rule that stopped an answer from shipping                                  |
-| `NumberCitation`         | model    | One numeral of the answer text and the trace results that ground it            |
-| `ToolCallRecord`         | model    | One plan step, every try it took, and the result it settled on                 |
-| `AttemptRecord`          | model    | One execution try of one plan step                                             |
-| `GroundingReport`        | model    | The grounding verdict as the answer records it                                 |
-| `VerificationReport`     | model    | Whether every cited result came from a call that succeeded                     |
-| `RepairCounts`           | model    | Repair retries by where they happened, and the two retry-resolution counts     |
-| `AnswerSignals`          | model    | What the abstention rule reads                                                 |
-| `AnswerCost`             | model    | What the question spent, from `CostMeter`                                      |
-| `Draft`                  | model    | The composer's emission: the text and the results it cites                     |
-| `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins                |
-| `SingleSample`           | class    | The shipped policy: one sample, selected                                       |
-| `Sample`                 | class    | One planned and executed sample, as a consensus policy sees it                 |
-| `AbstentionRule`         | protocol | The abstention seam: ship or abstain from the signals                          |
-| `ConservativeAbstention` | class    | The shipped rule: abstain on any failed signal, no threshold                   |
-| `UsageRelay`             | class    | Carries a hosted adapter's token usage to the meter of the question in flight  |
-| `plan_model`             | function | The plan schema for a registry, built from the registry's args models          |
-| `step_model`             | function | One plan step's schema: a union with one member per registered tool            |
-| `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it   |
-| `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                               |
+| Symbol                   | Kind     | What it is                                                                    |
+| ------------------------ | -------- | ----------------------------------------------------------------------------- |
+| `AnswerPipeline`         | class    | Plan, execute with repair, compose, check, ground, and ship or abstain        |
+| `RunContext`             | model    | The run window, tick rate, and filter values the planner is told about        |
+| `QuestionAnswerer`       | protocol | Question in, `Answer` out; what an eval harness or a chat surface calls       |
+| `Answer`                 | model    | The pipeline's output, answered or abstained, with its trace and its cost     |
+| `AbstainReason`          | enum     | The rule that stopped an answer from shipping                                 |
+| `NumberCitation`         | model    | One numeral of the answer text and the trace results that ground it           |
+| `ToolCallRecord`         | model    | One plan step, every try it took, and the result it settled on                |
+| `AttemptRecord`          | model    | One execution try of one plan step                                            |
+| `GroundingReport`        | model    | The grounding verdict as the answer records it                                |
+| `VerificationReport`     | model    | Whether every cited result came from a call that succeeded                    |
+| `RepairCounts`           | model    | Repair retries by where they happened, and the two retry-resolution counts    |
+| `AnswerSignals`          | model    | What the abstention rule reads                                                |
+| `AnswerCost`             | model    | What the question spent, from `CostMeter`                                     |
+| `Draft`                  | model    | The composer's emission: the text and the results it cites                    |
+| `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins               |
+| `SingleSample`           | class    | The default policy: one sample, selected                                      |
+| `SelfConsistency`        | class    | The policy that draws several plans and votes on what they executed           |
+| `MajorityRule`           | enum     | `strict` or `plurality`: which largest cluster wins                           |
+| `ConsensusResult`        | class    | One vote: the clusters, the winner, and the agreement                         |
+| `Sample`                 | class    | One planned and executed sample, as a consensus policy sees it                |
+| `AbstentionRule`         | protocol | The abstention seam: ship or abstain from the signals                         |
+| `ConservativeAbstention` | class    | The shipped rule: abstain on any failed signal, no threshold                  |
+| `UsageRelay`             | class    | Carries a hosted adapter's token usage to the meter of the question in flight |
+| `plan_model`             | function | The plan schema for a registry, built from the registry's args models         |
+| `step_model`             | function | One plan step's schema: a union with one member per registered tool           |
+| `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it  |
+| `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                              |
 
 ## The context folder
 
@@ -158,12 +161,12 @@ The routes a question is sorted into before it is planned. The folder is
 `context/` in this package: `CONTEXT.md` holds the routing table, and
 `playbooks/` holds one page per route.
 
-| Symbol          | Kind      | What it is                                                                  |
-| --------------- | --------- | --------------------------------------------------------------------------- |
-| `AgentContext`  | class     | The routes of one context folder, loaded from its playbooks                 |
-| `Route`         | model     | One kind of question: its tools, its plan bound, and its playbook text      |
-| `ContextError`  | exception | The folder breaks a rule: the message names the file and the rule           |
-| `routing_table` | function  | The routing table `CONTEXT.md` holds, generated from the playbooks          |
+| Symbol          | Kind      | What it is                                                             |
+| --------------- | --------- | ---------------------------------------------------------------------- |
+| `AgentContext`  | class     | The routes of one context folder, loaded from its playbooks            |
+| `Route`         | model     | One kind of question: its tools, its plan bound, and its playbook text |
+| `ContextError`  | exception | The folder breaks a rule: the message names the file and the rule      |
+| `routing_table` | function  | The routing table `CONTEXT.md` holds, generated from the playbooks     |
 
 ## Autonomy
 

@@ -150,6 +150,12 @@ just eval --answerer twinflow.evals.agent_answerer:factory \
   --model-id local:llama3.1
 ```
 
+A record run appends each answer to its cassette as the answer arrives. If the
+run stops partway, run the same command again with `--resume`. It keeps the
+answers the cassette holds and asks only the rest. A cassette recorded with
+another model id, suite version, or commit is refused, so one cassette never
+holds answers from two versions of the answerer.
+
 The factory takes no arguments, so it reads its model from the environment:
 
 | Variable                    | Default                  | What it sets                                |

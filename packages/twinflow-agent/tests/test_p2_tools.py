@@ -662,6 +662,7 @@ class FakeRunner:
 def test_run_whatif_reports_the_engine_verdict_and_completes_the_kpi_table():
     runner = FakeRunner()
     out = run_whatif(whatif_request(), runner=runner)
+    assert out.test is not None
     assert out.test.test == "paired_t" and out.test.decision == "reject"
     assert out.test.p_value == 0.00002
     by_metric = {d.metric: d for d in out.kpi_deltas}
@@ -685,6 +686,86 @@ def test_kpi_delta_coverage():
             assert delta.value is not None
     assert by_metric["twin.operator.utilization"].required_by == "E6"
     assert by_metric["twin.energy.kwh_per_pallet"].required_by == "E7"
+
+
+LEVELS = {
+    "baseline_mean": "1950.05",
+    "variant_mean": "1991.55",
+    "baseline_at_seed": "1948",
+    "variant_at_seed": "1990",
+}
+
+
+def measured_delta(**overrides: Any) -> dict[str, Any]:
+    delta = {**whatif_payload()["kpi_deltas"][0], **LEVELS}
+    delta.update(overrides)
+    return delta
+
+
+def test_run_whatif_reports_the_level_before_and_after_beside_the_change():
+    """Section 5.2 asks for before and after. A question about what the KPI
+    would be is answered from these, never by adding the change to a number
+    read from another call."""
+    out = run_whatif(
+        whatif_request(), runner=FakeRunner(whatif_payload(kpi_deltas=[measured_delta()]))
+    )
+
+    delta = next(d for d in out.kpi_deltas if d.status == "measured")
+    assert (delta.baseline_mean, delta.variant_mean) == (Decimal("1950.05"), Decimal("1991.55"))
+    assert (delta.baseline_at_seed, delta.variant_at_seed) == (Decimal("1948"), Decimal("1990"))
+    assert all(level is None for d in out.kpi_deltas if d is not delta for level in d.levels)
+
+
+def test_a_delta_reports_all_four_levels_or_none():
+    with pytest.raises(ValidationError, match="all four"):
+        KpiDelta.model_validate(measured_delta(variant_at_seed=None))
+    with pytest.raises(ValidationError, match="finite number"):
+        KpiDelta.model_validate(measured_delta(variant_mean="NaN"))
+    with pytest.raises(ValidationError, match="reports no level"):
+        KpiDelta.model_validate(
+            {
+                "metric": "twin.operator.utilization",
+                "status": "awaiting_subsystem",
+                "value": None,
+                "interval": None,
+                "required_by": "E6",
+                **LEVELS,
+            }
+        )
+
+
+def unchanged_payload(**overrides: Any) -> dict[str, Any]:
+    same = {"baseline_mean": "560", "variant_mean": "560"}
+    same |= {"baseline_at_seed": "560", "variant_at_seed": "560"}
+    payload = whatif_payload(
+        kpi_deltas=[measured_delta(value="0", interval=None, **same)],
+        test=None,
+        test_note="throughput was the same in both arms of all 10 replications",
+    )
+    payload.update(overrides)
+    return payload
+
+
+def test_a_change_that_moved_nothing_is_a_measured_zero_with_no_test():
+    """Identical arms leave the engine no variance to test. The result says
+    that, and still answers what the KPI would be: the same."""
+    out = run_whatif(whatif_request(), runner=FakeRunner(unchanged_payload()))
+
+    delta = next(d for d in out.kpi_deltas if d.status == "measured")
+    assert out.test is None and "same in both arms" in (out.test_note or "")
+    assert delta.value == Decimal(0) and delta.interval is None
+    assert delta.variant_at_seed == Decimal("560")
+
+
+def test_a_what_if_reports_its_verdict_or_says_why_no_test_ran():
+    with pytest.raises(ValidationError, match="says why no test ran"):
+        WhatIfResult.model_validate(unchanged_payload(test_note=None))
+    with pytest.raises(ValidationError, match="says why no test ran"):
+        WhatIfResult.model_validate(whatif_payload(test_note="a note beside a verdict"))
+    with pytest.raises(ValidationError, match="reports no change"):
+        WhatIfResult.model_validate(
+            unchanged_payload(kpi_deltas=[measured_delta(value="41.5", interval=None)])
+        )
 
 
 def test_a_kpi_awaiting_its_subsystem_cannot_carry_a_zero():

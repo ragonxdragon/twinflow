@@ -11,6 +11,11 @@
 # file does not name. OEE and takt are declared because the twin defines them;
 # the run declares no ideal cycle time and no demand, so a query for either is
 # refused with the twin's own reason rather than answered.
+#
+# A grain lists what a metric may be sliced by. `hour` is a whole hour of the
+# shift, on every metric the twin computes over a window; `sku` is the SKU a
+# pallet was created with, on the flow time, which is the one figure the run
+# keeps per pallet.
 
 schema_version: "1.0"
 
@@ -18,7 +23,7 @@ metrics:
   - id: twin.throughput.units_per_hour
     title: Units put away per hour
     unit: 1/hour
-    grain: [facility, station, shift]
+    grain: [facility, station, shift, hour]
     direction: higher_is_better
     precision: 2
     owner: twinflow-twin
@@ -29,7 +34,7 @@ metrics:
   - id: twin.throughput.units_put_away
     title: Units put away
     unit: "1"
-    grain: [facility, station, shift]
+    grain: [facility, station, shift, hour]
     direction: higher_is_better
     precision: 0
     owner: twinflow-twin
@@ -40,7 +45,7 @@ metrics:
   - id: twin.flow.flow_time_seconds
     title: Flow time from pallet creation to putaway
     unit: second
-    grain: [facility]
+    grain: [facility, hour, sku]
     direction: lower_is_better
     precision: 1
     owner: twinflow-twin
@@ -51,7 +56,7 @@ metrics:
   - id: twin.flow.work_in_process
     title: Work in process, time-weighted mean units
     unit: "1"
-    grain: [facility, zone]
+    grain: [facility, zone, hour]
     direction: target_is_best
     precision: 2
     owner: twinflow-twin
@@ -62,7 +67,7 @@ metrics:
   - id: twin.station.processing_time_seconds
     title: Mean processing time per pallet
     unit: second
-    grain: [station]
+    grain: [station, hour]
     direction: lower_is_better
     precision: 1
     owner: twinflow-twin
@@ -73,7 +78,7 @@ metrics:
   - id: twin.station.utilization
     title: Station utilization, share of the window running
     unit: ratio
-    grain: [station]
+    grain: [station, hour]
     direction: target_is_best
     precision: 4
     owner: twinflow-twin

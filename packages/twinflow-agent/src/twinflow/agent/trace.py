@@ -403,6 +403,8 @@ def _declared_units(value: Any) -> Iterator[tuple[str, str]]:
     """The units a result model declares about itself."""
     if isinstance(value, MetricQueryResult):
         yield "value", value.metric.unit
+        for index in range(len(value.rows)):
+            yield f"rows[{index}].value", value.metric.unit
 
 
 def _leaves(payload: Any, prefix: str = "") -> Iterator[tuple[str, Any]]:

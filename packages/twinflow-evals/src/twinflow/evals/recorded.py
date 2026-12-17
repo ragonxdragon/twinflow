@@ -210,7 +210,10 @@ class RecordedRun:
             f"Stations: {listed}. Receiving feeds a staging buffer of "
             f"{self.line.staging_capacity} pallets, and putaway empties it. Metric ids for "
             f"query_metric: {registry}. Select a station with the filter "
-            '{"dimension": "station", "op": "eq", "value": "<station id>"}. run_whatif '
+            '{"dimension": "station", "op": "eq", "value": "<station id>"}. To compare or '
+            'rank, slice a metric with "dimensions": ["station"], ["hour"], or ["sku"] where '
+            "it lists that grain; the rows come back highest first, and the hours are named "
+            "hour-1 on. run_whatif "
             "patches the facility profile at the paths above, and its replications use "
             f"this run's seed, {self.seed}."
         )
@@ -236,15 +239,96 @@ class RunMetrics:
 
     def metric_value(self, selection: MetricSelection, definition: MetricDefinitionEcho) -> object:
         recorded = self._run
-        if selection.dimensions:
-            raise ToolError(
-                f"query_metric returns one value per call, so it cannot slice by "
-                f"{selection.dimensions}. Filter by one station at a time instead"
-            )
         station = _station_filter(selection, recorded)
         window = recorded.inside(selection.time_window)
-        m = recorded.metrics(window)
+        scanned = len(recorded.run.events)
         metric = selection.metric
+        if not selection.dimensions:
+            value = self._scalar(metric, window, station)
+            return {"value": _decimal(value), "rows_scanned": scanned}
+        if len(selection.dimensions) != 1:
+            raise ToolError(
+                f"this run slices by one dimension per call, and the selection names "
+                f"{selection.dimensions}. Ask once for each"
+            )
+        dimension = selection.dimensions[0]
+        if dimension == "station":
+            rows = self._by_station(metric, window, station)
+        elif dimension == "hour":
+            rows = self._by_hour(metric, window, station)
+        elif dimension == "sku":
+            rows = self._by_sku(metric, window)
+        else:
+            raise ToolError(
+                f"this run has one facility, one shift, and no zone slices, so slicing by "
+                f"{dimension!r} gives one row. Leave dimensions empty for that value, or "
+                f"slice by station, hour, or sku where the metric declares it"
+            )
+        return {"rows": rows, "rows_scanned": scanned}
+
+    def _by_station(
+        self, metric: str, window: tuple[int, int], station: str | None
+    ) -> list[dict[str, Any]]:
+        """One row per station the metric has a value for inside the window."""
+        if station is not None:
+            raise ToolError(
+                f"the selection slices by station and also filters to {station}. Drop the "
+                f"filter to compare stations, or drop the dimension for {station} alone"
+            )
+        return self._rows(
+            (name, lambda name=name: self._scalar(metric, window, name))
+            for name in sorted(self._run.run.traces)
+        )
+
+    def _by_hour(
+        self, metric: str, window: tuple[int, int], station: str | None
+    ) -> list[dict[str, Any]]:
+        """One row per whole hour of the shift inside the window, named hour-1 on."""
+        hour = 3600 * self._run.run.tick_hz
+        start, end = window
+        if start % hour or end % hour:
+            raise ToolError(
+                f"slicing by hour needs a window on hour boundaries, and [{start}, {end}) "
+                f"is not. Hour h of the shift is ticks [(h-1)*{hour}, h*{hour})"
+            )
+        return self._rows(
+            (
+                f"hour-{h + 1}",
+                lambda h=h: self._scalar(metric, (h * hour, (h + 1) * hour), station),
+            )
+            for h in range(start // hour, end // hour)
+        )
+
+    def _by_sku(self, metric: str, window: tuple[int, int]) -> list[dict[str, Any]]:
+        """One row per SKU with a pallet put away inside the window."""
+        if metric != "twin.flow.flow_time_seconds":
+            raise ToolError(f"this run slices only the flow time by sku, not {metric}")
+        flows = _flow_times_by_sku(self._run, *window)
+        if not flows:
+            raise ToolError("no pallet was put away inside the window, so no flow time exists")
+        return [
+            {"members": [sku], "value": _decimal(sum(times) / len(times))}
+            for sku, times in sorted(flows.items())
+        ]
+
+    def _rows(self, members: Any) -> list[dict[str, Any]]:
+        """A row for each member the metric measures. A member it refuses is
+        left out, and a slice with no member left is the refusal itself."""
+        rows: list[dict[str, Any]] = []
+        refusal: ToolError | None = None
+        for name, read in members:
+            try:
+                rows.append({"members": [name], "value": _decimal(read())})
+            except ToolError as error:
+                refusal = error
+        if not rows:
+            raise refusal or ToolError("the slice holds no member inside the window")
+        return rows
+
+    def _scalar(self, metric: str, window: tuple[int, int], station: str | None) -> float | int:
+        """The metric's one value over `window`, for `station` when one is named."""
+        recorded = self._run
+        m = recorded.metrics(window)
         value: float | int | None
         if metric in ("twin.throughput.units_per_hour", "twin.throughput.units_put_away"):
             if station is not None and station != recorded.downstream:
@@ -287,7 +371,7 @@ class RunMetrics:
             value = recorded.run.max_staged_pallets
         else:
             raise ToolError(f"this run does not produce {metric}, which the registry declares")
-        return {"value": _decimal(value), "rows_scanned": len(recorded.run.events)}
+        return value
 
 
 def _station_filter(selection: MetricSelection, recorded: RecordedRun) -> str | None:
@@ -296,7 +380,8 @@ def _station_filter(selection: MetricSelection, recorded: RecordedRun) -> str | 
         if item.dimension != "station":
             raise ToolError(
                 f"this run has one facility, one shift, and no zone slices, so a filter on "
-                f"{item.dimension!r} selects nothing. Leave it out, or filter by station"
+                f"{item.dimension!r} selects nothing. Remove that filter and send the rest "
+                f"of the call unchanged. Only a per-station metric takes a station filter"
             )
         if item.op != "eq" or not isinstance(item.value, str):
             raise ToolError('a station is selected with op "eq" and one station id')
@@ -422,21 +507,28 @@ class RunCapability:
 
 def _flow_times(recorded: RecordedRun, start: int, end: int) -> list[float]:
     """Seconds from creation to putaway for each pallet put away in [start, end)."""
+    return [t for times in _flow_times_by_sku(recorded, start, end).values() for t in times]
+
+
+def _flow_times_by_sku(recorded: RecordedRun, start: int, end: int) -> dict[str, list[float]]:
+    """`_flow_times`, kept apart by the SKU each pallet was created with."""
     hz = recorded.run.tick_hz
     born: dict[str, int] = {}
-    flows: list[float] = []
+    sku_of: dict[str, str] = {}
+    flows: dict[str, list[float]] = {}
     for event in recorded.run.events:
         at = int(event.twinflowsimts)
         pallet = event.subject or ""
         if event.type == CREATED:
             born[pallet] = at
+            sku_of[pallet] = str(event.data["sku_id"])
         elif (
             event.type == COMPLETED
             and event.data["station_id"] == recorded.downstream
             and start <= at < end
             and pallet in born
         ):
-            flows.append((at - born[pallet]) / hz)
+            flows.setdefault(sku_of[pallet], []).append((at - born[pallet]) / hz)
     return flows
 
 
@@ -461,16 +553,14 @@ class TwinWhatIf:
 
     def run(self, request: WhatIfRequest) -> dict[str, Any]:
         baseline, variant, crn = self.arms(request, self.variant_line(request))
+        levels = _levels(baseline, variant)
         if baseline == variant:
-            raise ToolError(
-                f"throughput was {baseline} in both arms of every replication, so the engine "
-                f"has no variance to test. The change moved nothing over this horizon"
-            )
+            return _unchanged_payload(request, levels)
         try:
             result = compare(variant, baseline, crn_integrity=crn)
         except (LssError, ValueError, ArithmeticError) as error:
             raise ToolError(f"the hypothesis engine refused: {error}") from None
-        return _whatif_payload(request, result)
+        return _whatif_payload(request, result, levels)
 
     def arms(
         self, request: WhatIfRequest, variant_line: StationLineSpec
@@ -561,7 +651,56 @@ def _draws(recorded: RecordedRun, run: StationRun) -> dict[str, int]:
     return counts
 
 
-def _whatif_payload(request: WhatIfRequest, result: TestResult) -> dict[str, Any]:
+def _levels(baseline: list[float], variant: list[float]) -> dict[str, Decimal]:
+    """Throughput in each arm: the mean over the replications, and replication
+    0, which is the run at the request's seed."""
+    return {
+        "baseline_mean": _decimal(sum(baseline) / len(baseline)),
+        "variant_mean": _decimal(sum(variant) / len(variant)),
+        "baseline_at_seed": _decimal(baseline[0]),
+        "variant_at_seed": _decimal(variant[0]),
+    }
+
+
+def _surrogate(request: WhatIfRequest) -> dict[str, Any]:
+    if request.use_surrogate:
+        return {"surrogate_status": "unavailable", "surrogate_required_by": "E28"}
+    return {"surrogate_status": "not_requested"}
+
+
+def _unchanged_payload(request: WhatIfRequest, levels: dict[str, Decimal]) -> dict[str, Any]:
+    """The result of a change that moved nothing: a measured zero and no test.
+
+    Every replication gave the same throughput in both arms, so the engine has
+    no variance to test. That is an answer, and refusing it would leave "what
+    would the throughput be" unanswerable exactly when the answer is "the same".
+    """
+    return {
+        "kpi_deltas": [
+            {
+                "metric": WHATIF_THROUGHPUT,
+                "status": "measured",
+                "value": Decimal(0),
+                "interval": None,
+                "required_by": None,
+                **levels,
+            }
+        ],
+        "test": None,
+        "test_note": (
+            f"throughput was the same in both arms of all {request.replications} "
+            f"replications, so there is no variance to test. The change moved nothing over "
+            f"this horizon"
+        ),
+        "replications": request.replications,
+        "seed": request.seed,
+        **_surrogate(request),
+    }
+
+
+def _whatif_payload(
+    request: WhatIfRequest, result: TestResult, levels: dict[str, Decimal]
+) -> dict[str, Any]:
     missing = [
         name
         for name, value in (
@@ -596,9 +735,6 @@ def _whatif_payload(request: WhatIfRequest, result: TestResult) -> dict[str, Any
     }
     report = result.why_selected
     trace = "; ".join(report.decision_trace) if report is not None else "no assumption report"
-    surrogate: dict[str, Any] = {"surrogate_status": "not_requested"}
-    if request.use_surrogate:
-        surrogate = {"surrogate_status": "unavailable", "surrogate_required_by": "E28"}
     return {
         "kpi_deltas": [
             {
@@ -607,6 +743,7 @@ def _whatif_payload(request: WhatIfRequest, result: TestResult) -> dict[str, Any
                 "value": _decimal(result.estimate),
                 "interval": interval,
                 "required_by": None,
+                **levels,
             }
         ],
         "test": {
@@ -624,7 +761,7 @@ def _whatif_payload(request: WhatIfRequest, result: TestResult) -> dict[str, Any
         },
         "replications": request.replications,
         "seed": request.seed,
-        **surrogate,
+        **_surrogate(request),
     }
 
 

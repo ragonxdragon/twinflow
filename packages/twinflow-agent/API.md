@@ -41,6 +41,7 @@ alone. ADR-0002 records why this is written here rather than imported.
 | `OllamaError`             | exception | The local model could not answer, and nothing partial came back with it            |
 | `OllamaUnavailable`       | exception | The daemon is not reachable. Raised once, never retried, never caught              |
 | `ConstraintNotHonored`    | exception | The answer was not a JSON document, so `format` did not take effect                |
+| `OutputLimitReached`      | exception | The answer hit the output limit before its document closed; the retry asks shorter |
 | `DEFAULT_OLLAMA_BASE_URL` | constant  | `"http://localhost:11434"`, loopback, which is why no certificate bundle is needed |
 | `DEFAULT_OLLAMA_MODEL`    | constant  | `"llama3.1"`, the model the quickstart pulls                                       |
 
@@ -57,12 +58,13 @@ callback for the prompt. A callback returning anything but a string raises
 | ---------------------- | -------- | ------------------------------------------------------------------------ |
 | `query_metric`         | function | Resolve one metric against the governed registry                         |
 | `MetricSelection`      | model    | Its args: metric id, sim-time window, dimensions, filters, grain, limit  |
-| `MetricQueryResult`    | model    | Its result, carrying either a measurement or the requirement it waits on |
+| `MetricQueryResult`    | model    | Its result: a value, ranked rows for a slice, or the requirement awaited |
+| `MetricRow`            | model    | One slice of a sliced metric: its member per dimension, and the value    |
 | `MetricDefinitionEcho` | model    | The governed definition, echoed from the registry rather than restated   |
 | `MetricFilter`         | model    | One predicate over a declared dimension                                  |
 | `TimeWindow`           | model    | A half-open window in sim ticks                                          |
 | `MetricValueSource`    | protocol | Where a value is read; without one the result awaits E26                 |
-| `MetricReading`        | model    | What a source returns: the value and the rows it read                    |
+| `MetricReading`        | model    | What a source returns: a value or a row per member, and the rows read    |
 
 ## The Phase 2 tools
 
@@ -92,8 +94,8 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `run_whatif`                  | function | One what-if through the injected runner, held to the section 5.2 contract        |
 | `WhatIfRequest`               | model    | Its args: a JSON Patch, horizon, replications, seed, use_surrogate               |
 | `JsonPatchOp`                 | model    | One RFC 6902 operation                                                           |
-| `WhatIfResult`                | model    | Its result: KPI deltas, the test verdict, and the surrogate status               |
-| `KpiDelta`                    | model    | One KPI delta, measured or awaiting the requirement that produces it             |
+| `WhatIfResult`                | model    | Its result: KPI deltas, the verdict or why no test ran, the surrogate status     |
+| `KpiDelta`                    | model    | One KPI's change and its levels before and after, or the requirement awaited     |
 | `DeltaInterval`               | model    | A confidence interval on one delta                                               |
 | `WhatIfTest`                  | model    | The LSS engine's hypothesis-test verdict, reported and never recomputed          |
 | `FindingRecord`               | model    | One finding/v1 record as a source hands it over                                  |

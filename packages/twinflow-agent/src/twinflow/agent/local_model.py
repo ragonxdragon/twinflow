@@ -37,6 +37,25 @@ build, a proxy, or a grammar compiler that drops `pattern` all produce a
 document that is shaped right and still wrong. `SHAPED_BUT_INVALID` in the test
 module is exactly that document.
 
+One keyword the decoder is not given
+------------------------------------
+A `pattern` holding a negated character class, `[^...]`, is withheld from the
+schema the request carries. Measured against Ollama 0.40.22 with llama3.1: a
+schema with one such pattern is accepted, the answer obeys it up to that
+string, and nothing after the string is constrained. The rest of the answer
+holds keys `additionalProperties: false` forbids, values outside an `enum`, and
+prose after the document. A pattern built from positive classes and groups
+holds. The JSON Pointer pattern of a what-if patch path is the one a plan
+reaches, so a plan whose first step is a what-if is unconstrained from that
+step on.
+
+Withholding it costs nothing the seam promised. The decoder constrains every
+other keyword of the same schema, and the second enforcement still applies the
+full pattern, because validation runs on the pydantic model and not on the
+schema that was sent. `decoder_schema` is the one place this happens, and
+`test_a_running_ollama_holds_the_schema_beside_a_negated_class_pattern` is the
+measurement, rerun against whatever daemon is listening.
+
 What this module refuses to do
 ------------------------------
 There is no path that answers without the schema in the request, and no path
@@ -101,8 +120,17 @@ DEFAULT_TIMEOUT_S = 120.0
 # Ollama sets no output limit by default, and under a JSON schema a model can
 # pad with whitespace and never close the document. Every emission this seam
 # asks for fits in a few hundred tokens, so a cut-off one is a fault the retry
-# loop already handles: the truncated text fails to parse.
+# loop handles: the truncated text fails to parse, and the retry is told the
+# answer hit the limit, so it does not send the same prompt for the same answer.
 DEFAULT_NUM_PREDICT = 1024
+
+#: What Ollama puts in `done_reason` when the output limit ended the answer.
+_DONE_AT_LIMIT = "length"
+
+#: Schema keywords whose values are data, not schemas. A walk that rewrites
+#: schemas leaves them alone, so an enum member that happens to be a mapping
+#: with a `pattern` key is not mistaken for a string schema.
+_DATA_KEYWORDS = frozenset({"const", "default", "enum", "examples"})
 
 #: The schema is enforced by the decoder, so this says only what the decoder
 #: cannot: no fence, no commentary, one document.
@@ -163,6 +191,15 @@ class ConstraintNotHonored(OllamaError):
     model produced the wrong document, which a retry can repair. This means the
     server did not apply the constraint at all, which is a deployment fact the
     reader needs to see named.
+    """
+
+
+class OutputLimitReached(ConstraintNotHonored):
+    """The answer stopped at the output limit before its document closed.
+
+    A subclass, so every caller that refuses an unparseable answer refuses
+    this one too. It is named apart because the repair differs: the constraint
+    held, the answer was too long, and the retry asks for a shorter one.
     """
 
 
@@ -321,7 +358,7 @@ class OllamaStructuredOutput:
             ],
             # The decode-time constraint. This key is what makes the local path
             # a guarantee rather than a request, so nothing may make it optional.
-            "format": dict(schema),
+            "format": decoder_schema(schema),
             "stream": False,
             "options": {
                 "temperature": self._temperature,
@@ -340,11 +377,66 @@ class OllamaStructuredOutput:
         try:
             return json.loads(content)
         except json.JSONDecodeError as error:
+            if body.get("done_reason") == _DONE_AT_LIMIT:
+                raise OutputLimitReached(
+                    f"{self._chat_url} stopped the answer at the output limit of "
+                    f"{self._num_predict} tokens before the document closed"
+                ) from error
             raise ConstraintNotHonored(
                 f"{self._chat_url} returned text that is not a JSON document, so the "
                 f"`format` constraint was not applied. Check that the daemon is a build "
                 f"that supports schema-constrained decoding"
             ) from error
+
+
+def decoder_schema(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """The schema as the request carries it: `schema` less the patterns the
+    decoder cannot hold.
+
+    Only a `pattern` with a negated character class is withheld, for the reason
+    the module docstring gives. Every other keyword travels unchanged, and the
+    answer is validated against the model that produced `schema`, so the
+    withheld pattern is still enforced before anything is returned.
+    """
+    return _without_unsafe_patterns(schema)
+
+
+def _without_unsafe_patterns(node: Any) -> Any:
+    if isinstance(node, Mapping):
+        return {
+            key: value if key in _DATA_KEYWORDS else _without_unsafe_patterns(value)
+            for key, value in node.items()
+            if not (key == "pattern" and isinstance(value, str) and has_negated_class(value))
+        }
+    if isinstance(node, list | tuple):
+        return [_without_unsafe_patterns(item) for item in node]
+    return node
+
+
+def has_negated_class(pattern: str) -> bool:
+    """Whether a regular expression holds a negated character class, `[^...]`.
+
+    A scan rather than a search for the two characters, because an escaped
+    bracket followed by an anchor and `[a[^]` is a class that lists a
+    bracket and a caret.
+    """
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char == "[":
+            if pattern.startswith("^", index + 1):
+                return True
+            index += 1
+            # A closing bracket first in a class is a member of it.
+            if pattern.startswith("]", index):
+                index += 1
+            while index < len(pattern) and pattern[index] != "]":
+                index += 2 if pattern[index] == "\\" else 1
+        index += 1
+    return False
 
 
 def _is_loopback(host: str) -> bool:
@@ -406,6 +498,12 @@ def _feedback_for(model: type[BaseModel], error: Exception) -> str:
     """
     if isinstance(error, ValidationError):
         return _repair_prompt(model, error)
+    if isinstance(error, OutputLimitReached):
+        return (
+            f"That answer ran to the output limit before the document closed. Emit a "
+            f"shorter {model.__name__} JSON document: only what the question needs, each "
+            f"item once, on one line."
+        )
     return (
         f"That answer was not a JSON document. Emit one {model.__name__} JSON "
         f"document and nothing else."

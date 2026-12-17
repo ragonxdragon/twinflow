@@ -24,6 +24,7 @@ Two modules, one each for the two halves:
                      verify, ground, and ship or abstain, as one `Answer`
     self_consistency.py  the vote over several executed plans, and the rule
                      that names its winner
+    abstention.py    the rule that holds an answer to a calibrated threshold
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -34,6 +35,12 @@ domain package this one does not import.
 
 from __future__ import annotations
 
+from twinflow.agent.abstention import (
+    DEFAULT_ABSTENTION_POLICY,
+    AbstentionPolicyError,
+    CalibratedAbstention,
+    confidence_signals,
+)
 from twinflow.agent.answer import (
     DESIGNED_TOOLS,
     MAX_PLAN_STEPS,
@@ -214,6 +221,7 @@ __version__ = "0.1.0"
 __all__ = [
     "ANTHROPIC_VERSION",
     "AbstainReason",
+    "AbstentionPolicyError",
     "AbstentionRule",
     "ActorId",
     "AgentContext",
@@ -230,6 +238,7 @@ __all__ = [
     "AutonomySession",
     "AutonomyTier",
     "CHANGE_ATTRIBUTED",
+    "CalibratedAbstention",
     "CapabilityEngine",
     "CapabilityHeadline",
     "CapabilityReport",
@@ -245,6 +254,7 @@ __all__ = [
     "CostMeter",
     "CostRecord",
     "CpkBounds",
+    "DEFAULT_ABSTENTION_POLICY",
     "DEFAULT_ANTHROPIC_BASE_URL",
     "DEFAULT_API_KEY_ENV",
     "DEFAULT_HOSTED_MODEL",
@@ -361,6 +371,7 @@ __all__ = [
     "WhatIfTest",
     "__version__",
     "build_default_registry",
+    "confidence_signals",
     "cost_per_answered_question",
     "explain_finding",
     "get_findings",

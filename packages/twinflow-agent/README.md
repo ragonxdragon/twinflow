@@ -221,11 +221,10 @@ answer records every tool call and each try it took, the trace and its digest,
 and the grounding verdict. It also records the repair retries and the cost. `pipeline` is a plain callable from question to `Answer`, which is the
 shape an eval harness calls.
 
-One part of the design is a seam rather than an implementation here.
-Abstention is a rule that abstains on any failed signal
-(`ConservativeAbstention`) rather than a calibrated threshold, because no
-threshold has been calibrated. The design's model-tier router, its cache, and
-its budget step are not run.
+By default a pipeline draws one plan and abstains on any failed signal
+(`ConservativeAbstention`). The two sections below are the policies that
+replace those defaults. The design's model-tier router, its cache, and its
+budget step are not run.
 
 ### Voting over several plans
 
@@ -267,6 +266,38 @@ route and the choices a route makes are settled once per question, before any
 plan is drawn. Every sample is a model call and its tool calls, so `n = 5` costs
 five plans where one sample costs one. No accuracy gain is claimed here: the
 design's MEAS-AI-9 measures the yield at each `n`, and it has not run.
+
+### Abstaining on a calibrated threshold
+
+An eval run scores each answer with a combined confidence, sweeps a threshold
+over it, and writes the lowest threshold whose answered questions reach the
+target accuracy to `configs/abstention_policy.json`. `CalibratedAbstention`
+holds a question to that threshold:
+
+```python
+from twinflow.agent import AnswerPipeline, CalibratedAbstention
+
+rule = CalibratedAbstention.load("configs/abstention_policy.json")
+pipeline = AnswerPipeline(registry=registry, adapter=adapter, abstention=rule)
+```
+
+A failed signal abstains first, as it does by default: no tool result, a
+verification failure, or a grounding refusal stops an answer at any threshold.
+An answer that passes those is scored, and one under the threshold abstains
+with `below_threshold` and states its confidence and the threshold.
+
+The confidence is `twinflow.accuracy.combined_confidence`, the mean of the
+signals the answer carries: the share of samples that agree when more than one
+was drawn, one over one plus the repair retries, whether a call read the
+governed metrics layer, and the grounding verdict. `confidence_signals` builds
+those from the answer, and the eval harness calls the same function, so the
+threshold is read against the quantity it was fitted on.
+
+A policy whose run earned no threshold ships nothing, because a threshold that
+was never earned is not a threshold of zero. The document also holds a
+threshold per eval class. A question asked of the pipeline carries no eval
+class, so the rule reads the global threshold alone. A document written under
+another combination version is refused.
 
 ## Every number an answer states has a result id
 

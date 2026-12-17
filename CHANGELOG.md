@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- hold an answer to the threshold an eval run fitted
 - vote over several executed plans before answering
 - pick up a record run that stopped partway
 - sort a question into a context route before planning it

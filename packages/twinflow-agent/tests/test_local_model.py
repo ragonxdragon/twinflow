@@ -550,8 +550,9 @@ def test_a_running_ollama_holds_the_schema_beside_a_negated_class_pattern():
         )
     except OllamaUnavailable as error:
         pytest.skip(f"no local Ollama daemon: {error}")
-    assert out.color in ("blue", "violet")
-    assert out.path.startswith("/")
+    else:
+        assert out.color in ("blue", "violet")
+        assert out.path.startswith("/")
 
 
 # ------------------------------------------------------- the base URL is loopback

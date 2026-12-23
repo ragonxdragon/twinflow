@@ -20,10 +20,14 @@ pipeline the case's question, with the run's facts in the planner's prompt. The 
 back is free text with every numeral cited; the scorer needs a typed answer, so
 one more structured call reads the text into a form, and the scalar it may pick
 is restricted to the numerals the grounding checker already matched. The value
-and the unit then come from the cited ledger entry, not from the model. A list
-the answer carries as a listing is read the same way. One call reads from the
-question alone whether it asks for names, and the members then come from the
-listing the answer carries.
+and the unit then come from the cited ledger entry, not from the model.
+
+What the question asks for is read first, from the question alone, in a call
+of its own: a number, or names. An answer that names one pallet also states
+that there is one, and a reader shown that text called it a number. So a
+question for names is offered no scalar form. When the answer carries a
+listing, the same read names the listing, and the members come from the
+listing and not from a model.
 
 What the harness measures comes off the `Answer` itself:
 
@@ -236,7 +240,33 @@ def may_name_nothing(answer: AgentAnswer) -> bool:
     )
 
 
-def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
+class QuestionRead(BaseModel):
+    """What a question asks for, read from the question alone."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    asks_for: Literal["a number", "names or ids"]
+
+
+def question_read_prompt(question: str) -> str:
+    """The question, and neither the answer nor its results.
+
+    An answer that names one pallet also states that there is one, and a
+    reader shown that text called the answer a number. What a question asks
+    for is in the question, so this read is of the question alone.
+    """
+    return (
+        "Below is a question about a warehouse digital twin. Say what the question asks "
+        "for. Do not answer the question.\n\n"
+        f"Question: {question}\n\n"
+        f"asks_for {ASKS_FOR_NUMBER}: the question asks how many, how much, or for another "
+        "single figure. A question that tells you to find a thing and then asks for a figure "
+        f"about it asks for a number. asks_for {ASKS_FOR_NAMES}: the last thing the question "
+        "asks for is which ones, or a list or a ranking of names or ids."
+    )
+
+
+def answer_form_model(answer: AgentAnswer, *, names_asked: bool = False) -> type[BaseModel]:
     """The schema of the form read off one answer.
 
     The form is one of two shapes, and the schema holds the two as a union. A
@@ -244,7 +274,9 @@ def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     so the model points at a grounded numeral and cannot write a new one or
     leave it out. A listed form holds its items, and holds none only for an
     answer that `may_name_nothing`. With no numeral cited, the scalar shape
-    does not exist.
+    does not exist. It does not exist either when `names_asked` says the
+    question asks for names: a count the answer states beside them is then
+    not the answer.
 
     The shapes sit under one `form` key because every adapter wants an object
     at the top of the schema.
@@ -252,7 +284,7 @@ def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     texts = cited_numerals(answer)
     listed: Any = _OpenListedForm if may_name_nothing(answer) else _ListedForm
     shape: Any = listed
-    if texts:
+    if texts and not names_asked:
         scalar = create_model(
             "_ScalarForm",
             __config__=ConfigDict(extra="forbid", frozen=True),
@@ -267,8 +299,15 @@ def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     )
 
 
-def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
+def answer_form_prompt(question: str, answer: AgentAnswer, *, names_asked: bool = False) -> str:
     numerals = ", ".join(repr(text) for text in cited_numerals(answer)) or "none"
+    scalar = (
+        "The question asks for names or ids, so the answer is a ranking or a set, and a "
+        "count it states is not the answer. "
+        if names_asked
+        else "kind scalar: the answer is one number; put in number the numeral, as written "
+        "in the answer, that answers the question. "
+    )
     nothing = (
         "When the question asks which ones and the answer says there are none, kind is "
         "set and items is empty. "
@@ -282,8 +321,7 @@ def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
         f"Question: {question}\n\n"
         f"Answer: {answer.text}\n\n"
         f"Numerals cited in the answer: {numerals}\n\n"
-        "kind scalar: the answer is one number; put in number the numeral, as written in "
-        "the answer, that answers the question. kind ranking: put the ranked names in "
+        f"{scalar}kind ranking: put the ranked names in "
         "items, first to last, in the answer's order. kind set: put the members in items. "
         f"{nothing}Copy names and ids exactly as the answer writes them."
     )
@@ -452,8 +490,9 @@ class AgentAnswerer:
             attached = self._listing(answer)
             if attached is not None:
                 return attached
-        model = answer_form_model(answer)
-        prompt = answer_form_prompt(answer.question, answer)
+        names_asked = not answer.listings and self._asks_for_names(answer.question)
+        model = answer_form_model(answer, names_asked=names_asked)
+        prompt = answer_form_prompt(answer.question, answer, names_asked=names_asked)
 
         def emit(feedback: str | None) -> str:
             if feedback is None:
@@ -465,6 +504,25 @@ class AgentAnswerer:
         except (ValidationError, ConstraintNotHonored, HostedConstraintNotHonored):
             return None
         return getattr(read, "form", None)
+
+    def _asks_for_names(self, question: str) -> bool:
+        """Whether the question asks for names or ids, read from the question
+        alone. False when it asks for a number, or the read fails: the answer
+        is then read with both shapes offered."""
+        prompt = question_read_prompt(question)
+
+        def emit(feedback: str | None) -> str:
+            if feedback is None:
+                return prompt
+            return f"{prompt}\n\nYour previous emission was rejected. {feedback}"
+
+        try:
+            read = self._adapter.structured(
+                QuestionRead, emit, max_retries=self._max_schema_retries
+            )
+        except (ValidationError, ConstraintNotHonored, HostedConstraintNotHonored):
+            return False
+        return getattr(read, "asks_for", None) == ASKS_FOR_NAMES
 
     def _listing(self, answer: AgentAnswer) -> BaseModel | None:
         """The listing that answers the question, when the question asks for

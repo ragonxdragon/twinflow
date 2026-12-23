@@ -38,7 +38,7 @@ The table is generated from the front matter of each playbook. To change a row, 
 | `single_value`    | One figure, such as a count, a rate, or a mean, for the whole run, or for a station or an hour the question names outright.                          | `query_metric`                    | 1          | metric, window |
 | `top_member`      | The question names no hour, station, or SKU, and asks which one has the most or the least of something, or asks for a figure about that one.         | `query_metric`                    | 2          | nothing        |
 | `what_if`         | The effect of a change to the facility configuration, meaning the value a figure would have if one setting were different.                           | `run_whatif`                      | 1          | nothing        |
-| `work_in_process` | Which pallets or units are unfinished at the end of a run or window, created but not put away, listed by id and never a count of units put away.     | `get_work_in_process`             | 1          | window         |
+| `work_in_process` | The ids of the pallets or units still unfinished at the end of a run or window, for a question that asks which ones and never how many.              | `get_work_in_process`             | 1          | window         |
 
 <!-- routes:end -->
 

@@ -1218,7 +1218,9 @@ def test_a_question_for_the_units_in_process_is_one_call_that_lists_them(repo_ro
     assert answer.status == "answered", answer.abstain_detail
     assert answer.notes == ("route: work_in_process", "window: the whole run")
     choose, _, plan_prompt, compose = adapter.prompts
-    assert "- work_in_process: Which pallets or units are unfinished at the end of" in choose
+    assert (
+        "- work_in_process: The ids of the pallets or units still unfinished at the end" in choose
+    )
     assert "get_work_in_process (L1, callable)" in plan_prompt
     assert "get_findings (L1, callable)" not in plan_prompt
     assert '"unit_ids":["plt-0007","plt-0011"]' in compose

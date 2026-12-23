@@ -1,6 +1,6 @@
 ---
 title: Work in process playbook
-description: Which pallets or units are unfinished at the end of a run or window, created but not put away, listed by id and never a count of units put away.
+description: The ids of the pallets or units still unfinished at the end of a run or window, for a question that asks which ones and never how many.
 topic_type: reference
 audience: contributors
 route: work_in_process

@@ -66,7 +66,6 @@ from twinflow.agent import (
     DEFAULT_OLLAMA_BASE_URL,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_PRICE_BOOK,
-    QUERY_METRIC,
     AgentContext,
     AnswerPipeline,
     AnthropicStructuredOutput,
@@ -81,6 +80,7 @@ from twinflow.agent import (
     PriceBook,
     StructuredOutputAdapter,
     UsageRelay,
+    confidence_signals,
 )
 from twinflow.agent import Answer as AgentAnswer
 from twinflow.evals.answer import EvalAnswer, EvalQuestion
@@ -328,16 +328,12 @@ def answer_form_prompt(question: str, answer: AgentAnswer, *, names_asked: bool 
 
 
 def eval_signals(answer: AgentAnswer) -> ConfidenceSignals:
-    """`AnswerSignals` as the accuracy stack's `ConfidenceSignals`."""
-    signals = answer.confidence
-    results = [r for r in answer.tool_calls if r.result_id is not None]
-    return ConfidenceSignals(
-        agreement=(signals.agreeing_samples / signals.samples if signals.samples > 1 else None),
-        rubric_score=None,
-        repair_retries=signals.repair_retries,
-        governed_metric=(any(r.tool == QUERY_METRIC for r in results) if results else None),
-        grounding=None if answer.grounding is None else answer.grounding.status,
-    )
+    """`AnswerSignals` as the accuracy stack's `ConfidenceSignals`.
+
+    The agent's own `confidence_signals`, so the confidence a run is scored
+    with is the one `CalibratedAbstention` holds an answer to.
+    """
+    return confidence_signals(answer.confidence)
 
 
 def retry_facts(answer: AgentAnswer) -> tuple[bool | None, bool | None]:

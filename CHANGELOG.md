@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- hold an answer to the threshold an eval run fitted
 - vote over several executed plans before answering
 - answer the bottleneck question from the twin's detectors
 - add get_work_in_process and carry a long list on the answer

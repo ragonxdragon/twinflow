@@ -183,6 +183,10 @@ class AbstainReason(StrEnum):
     #: The consensus policy found no majority among its samples (E26e). The
     #: shipped `SingleSample` never returns it.
     NO_MAJORITY = "no_majority"
+    #: The answer's combined confidence is under the calibrated threshold, or
+    #: the policy earned no threshold (E26g). The default
+    #: `ConservativeAbstention` never returns it.
+    BELOW_THRESHOLD = "below_threshold"
 
 
 # --------------------------------------------------------------------------
@@ -492,6 +496,9 @@ class AnswerSignals(BaseModel):
     repair_retries: int = Field(ge=0)
     verification_passed: bool | None
     grounding_passed: bool | None
+    #: Whether a call that returned a result read the governed metrics layer.
+    #: None when no call returned one.
+    governed_metric: bool | None = None
 
 
 class AnswerCost(BaseModel):
@@ -674,8 +681,10 @@ class SingleSample:
 class AbstentionRule(Protocol):
     """Step 9, E26g. Ship or abstain from the confidence signals.
 
-    Returns None to ship, or the reason to abstain. WP-P3-13 supplies the rule
-    that reads a calibrated threshold from `configs/abstention_policy.json`.
+    Returns None to ship, or the reason to abstain.
+    `twinflow.agent.abstention.CalibratedAbstention` is the rule that reads a
+    calibrated threshold from `configs/abstention_policy.json`. A rule may also
+    hold `why(signals)`, the sentence its `below_threshold` abstention carries.
     """
 
     def decide(self, signals: AnswerSignals) -> AbstainReason | None:
@@ -1079,9 +1088,13 @@ class _Turn:
             repair_retries=self._retries(),
             verification_passed=self.verification.passed,
             grounding_passed=verdict.passed,
+            governed_metric=self._governed_metric(),
         )
         reason = self.p._abstention.decide(self.signals)
         if reason is not None:
+            why = getattr(self.p._abstention, "why", None)
+            if reason is AbstainReason.BELOW_THRESHOLD and why is not None:
+                raise _Abstain(reason, str(why(self.signals)))
             raise _Abstain(reason, _why(reason, problems, verdict))
         cited = set(verdict.cited_result_ids) | set(self.trace.cite(draft.cited_result_ids))
         return self._build(
@@ -1389,6 +1402,11 @@ class _Turn:
         self.model_calls += calls
         return value, max(calls - 1, 0)
 
+    def _governed_metric(self) -> bool | None:
+        """Whether a call that returned a result read the governed metrics layer."""
+        returned = [r for r in self.records if r.result_id is not None]
+        return any(r.tool == QUERY_METRIC for r in returned) if returned else None
+
     def _retries(self) -> int:
         return self.plan_retries + self.draft_retries + sum(r.retries for r in self.records)
 
@@ -1423,6 +1441,7 @@ class _Turn:
             repair_retries=self._retries(),
             verification_passed=None if self.verification is None else self.verification.passed,
             grounding_passed=None if self.grounding is None else self.grounding.status == "pass",
+            governed_metric=self._governed_metric(),
         )
         return Answer(
             question_id=self.question_id,

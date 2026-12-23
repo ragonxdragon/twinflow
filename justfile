@@ -302,6 +302,14 @@ measure-row-bytes seed="20260813" readings="20000":
 measure-read-rate seed="20260813":
     uv run python tools/measure_read_rate.py --seed {{seed}}
 
+# Draw 200 Gen2 inventory frames at every Q from 0 to 9 and every population
+# from 1 to 512 tags, and compare the slots that read a tag with what counting
+# predicts. Writes the artifact VG-IOT-12 and its metric marker read.
+#
+#   just measure-gen2-throughput
+measure-gen2-throughput seed="20260813":
+    uv run python tools/measure_gen2_throughput.py --seed {{seed}}
+
 # The E1 replay metrics of docs/prd/e1-hosted-replay-demo.md section 5. Exit 3
 # means a precondition is absent and nothing is written.
 #

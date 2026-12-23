@@ -239,11 +239,47 @@ frame at the Q it holds.
 `read_probability` does not call the loop. It thins a reader's rounds at one
 fixed Q, which is the opening Q unless the caller names another.
 
-Three parts of the design are not here yet: the regulatory ceilings on radiated
-power, cross-reads between neighboring portals, and antenna placement as a
-search over candidate positions. An `Antenna` can be configured to a power no regulation allows, and
-nothing refuses it. Nothing connects a `ReadZone` to `PortalReader` either, so
-the demo's portal still draws its read rate the way it did.
+### Cross-reads
+
+A cross-read is a tag at one portal that the next portal reads. The read is
+genuine. The tag answered and the reader heard it, so deduplication cannot
+remove it. The pallet is at the wrong door.
+
+`cross_read` gets it from the geometry. A `DockScene` holds neighboring portals
+in one frame of coordinates. `portal_hearings` computes the same link budget
+from every portal's antennas to one tag, and marks each result with the portal
+the tag is at. A neighbor has the tag in the air for as long as the tag dwells
+in its own zone. `cross_read_candidates` lists the neighbors that can read it.
+
+Four mitigations are changes to the scene, and the tag stays where it is.
+
+| Mitigation                | How the scene changes                                   |
+| ------------------------- | ------------------------------------------------------- |
+| Lower the transmit power  | `with_antenna(portal_id, antenna_id, tx_power_dbm=...)` |
+| Re-aim the antenna        | `with_antenna(portal_id, antenna_id, boresight=...)`    |
+| Shield between two doors  | `with_shield(Shield(between=...))`                      |
+| Gate on a presence signal | `with_presence_gate(portal_id, share_on)`               |
+
+A shield attenuates both links between a portal's antennas and a tag at the
+other portal. Its loss is the occlusion loss of its material, which is a
+modeling assumption.
+
+A presence gate accepts a portal's reads only while that portal's own presence
+signal is on. A pallet holds its own portal's signal on, so the gate costs a
+true read nothing. A neighbor's reader hears the tag as often as before, and
+the read is accepted with the chance the neighbor's gate is open. The model
+takes the gate to be open or shut for a whole pass.
+
+The tests hold each mitigation to the same two results. The neighbor's chance
+of an accepted read falls. The tag's own portal reads it as often as before.
+
+Two parts of the design are not here yet: the regulatory ceilings on radiated
+power, and antenna placement as a search over candidate positions. An `Antenna`
+can be configured to a power no regulation allows, and nothing refuses it.
+Reads are not yet events on the wire with their ground truth beside them.
+Nothing connects a `ReadZone` to `PortalReader` either. The demo's portal
+draws its read rate from a scaled beta distribution, through
+`PortalReader.draw_read_rate`.
 
 ## Absent is not zero
 

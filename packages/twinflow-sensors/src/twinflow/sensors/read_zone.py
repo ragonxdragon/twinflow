@@ -25,10 +25,10 @@ fails.
 `MissCause` names what a missed pass ran out of. Four percent missed is a
 number. Four percent missed for orientation is a fix.
 
-Not here yet: the regulatory ceilings on radiated power, cross-reads between
-neighboring portals, and antenna placement as a search. An `Antenna` in this
-module can be configured to a power no regulation allows, and nothing refuses
-it.
+Not here yet: the regulatory ceilings on radiated power, and antenna placement
+as a search. An `Antenna` in this module can be configured to a power no
+regulation allows, and nothing refuses it. Cross-reads between neighboring
+portals are in `cross_read`.
 """
 
 from __future__ import annotations
@@ -413,12 +413,25 @@ class RoundSupply:
 
 
 def round_supply(
-    zone: ReadZone, *, pallet_speed_mps: float, tags_in_zone: int = 1, q: int | None = None
+    zone: ReadZone,
+    *,
+    pallet_speed_mps: float,
+    tags_in_zone: int = 1,
+    q: int | None = None,
+    dwell_s: float | None = None,
 ) -> RoundSupply:
+    """The rounds a reader has for one tag on one pass.
+
+    The dwell is the zone's depth over the pallet's speed. `dwell_s` names it
+    outright where it is something else: a neighboring reader has a tag in the
+    air for as long as the tag stays in its own portal's zone.
+    """
     if pallet_speed_mps <= 0:
         raise RfError(f"a pallet passing a portal moves and {pallet_speed_mps} m/s does not")
+    if dwell_s is not None and dwell_s < 0:
+        raise RfError(f"a dwell is not negative and {dwell_s} s is")
     q = int(DEFAULT_Q.value) if q is None else q
-    dwell = zone.zone_length_m / pallet_speed_mps
+    dwell = zone.zone_length_m / pallet_speed_mps if dwell_s is None else dwell_s
     rounds = dwell * zone.round_rate_hz
     return RoundSupply(
         dwell_s=dwell,
@@ -478,9 +491,20 @@ def read_probability(
     pallet_speed_mps: float,
     tags_in_zone: int = 1,
     q: int | None = None,
+    dwell_s: float | None = None,
 ) -> PassRead:
-    """The chance one tag is read on one pass, and the cause a miss would carry."""
-    supply = round_supply(zone, pallet_speed_mps=pallet_speed_mps, tags_in_zone=tags_in_zone, q=q)
+    """The chance one tag is read on one pass, and the cause a miss would carry.
+
+    `dwell_s` is how long the reader has the tag in the air, where that is not
+    the zone's own depth over the pallet's speed.
+    """
+    supply = round_supply(
+        zone,
+        pallet_speed_mps=pallet_speed_mps,
+        tags_in_zone=tags_in_zone,
+        q=q,
+        dwell_s=dwell_s,
+    )
     terms = [link_terms(zone, antenna, tag, pose) for antenna in zone.antennas]
     p_round = tuple(term.round_probability(zone.propagation.k_factor_db) for term in terms)
 

@@ -224,7 +224,11 @@ Every case has a tool that reads its truth. `open-pallets` reads the units
 on a run that stored every pallet, and the answer form holds an empty set, so
 an answer that says none were open is scored as one. The form offers the empty
 set only for an answer that cites no figure other than zero, so an answer that
-states a figure is never read as naming nothing. An overloaded run leaves
+states a figure is never read as naming nothing. A bare count above zero rules
+the empty set out even when the count is echoed from the question. An agent
+whose result held no pallet wrote that 45 pallets were open, and the 45 was the
+arrival rate the question gave. That answer is not read as an empty set, so it
+is scored as a miss. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
 listing and states the count in its text.
 

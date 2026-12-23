@@ -545,6 +545,47 @@ def test_an_answer_that_states_a_figure_is_not_read_as_an_empty_set(suite, answe
         assert "there are none" in answer_form_prompt(nothing.question, nothing)
 
 
+def test_a_count_echoed_from_the_question_is_not_read_as_an_empty_set(suite, answerer):
+    """A run held no open pallet, and the agent wrote that 45 pallets were
+    open, with the 45 echoed from the arrival rate in the question. A reader
+    offered the empty set scored that answer as right. A bare count above zero
+    rules the empty set out, and a numeral with a unit does not."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    echoed = {"result_ids": (), "allowance": "allow_question_echo", "unit": None}
+    rate = grounded.model_copy(update={"text": "45", "value": "45", **echoed})
+    hours = grounded.model_copy(update={"text": "8 hours", "value": "8", **echoed, "unit": "h"})
+    empty = {"form": {"kind": "set", "items": []}}
+
+    wrong = answer.model_copy(
+        update={"text": "45 pallets were created but not yet put away.", "numbers": (rate,)}
+    )
+    assert not may_name_nothing(wrong)
+    with pytest.raises(ValidationError):
+        answer_form_model(wrong, asked=ASKS_FOR_NAMES).model_validate(empty)
+    assert "there are none" not in answer_form_prompt(wrong.question, wrong, asked=ASKS_FOR_NAMES)
+
+    right = answer.model_copy(
+        update={"text": "No pallet was open at the end of the 8 hours.", "numbers": (hours,)}
+    )
+    assert may_name_nothing(right)
+    assert answer_form_model(right, asked=ASKS_FOR_NAMES).model_validate(empty)
+
+
+def test_the_form_prompt_never_ends_on_a_word_a_reader_copies_as_a_name(suite, answerer):
+    """A prompt that closed with "and add none" was answered with the item
+    "none", and an answer that said no pallet was open could not be read."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question).model_copy(update={"numbers": ()})
+    prompt = answer_form_prompt(answer.question, answer, asked=ASKS_FOR_NAMES)
+    assert prompt.endswith("and write no other item.")
+    with pytest.raises(ValidationError, match="items is an empty list"):
+        answer_form_model(answer, asked=ASKS_FOR_NAMES).model_validate(
+            {"form": {"kind": "set", "items": ["none"]}}
+        )
+
+
 def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, repo_root, tmp_path):
     """An answer named the one open pallet and said there was 1. A reader shown
     that text called the answer a number. What a question asks for is in the

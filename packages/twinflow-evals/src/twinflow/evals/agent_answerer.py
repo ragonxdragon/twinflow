@@ -163,9 +163,14 @@ class _Listed(BaseModel):
         absent = [item for item in self.items if item not in self.written]
         if absent:
             listed = ", ".join(repr(item) for item in absent[:3])
+            nothing = (
+                " When the answer names nothing, items is an empty list."
+                if self.may_be_empty and self.kind != "ranking"
+                else ""
+            )
             raise ValueError(
                 f"the answer does not write {listed}: copy each name or id exactly as the "
-                "answer writes it, and add none"
+                f"answer writes it, and write no other item.{nothing}"
             )
         return self
 
@@ -263,10 +268,19 @@ def may_name_nothing(answer: AgentAnswer) -> bool:
     answer that cites a figure other than zero states that figure, and a
     reader offered the empty set for one called a processing time no names
     at all.
+
+    A bare count above zero rules the empty set out as well, whatever admitted
+    it. An agent whose result held no pallet wrote that 45 pallets were open,
+    with the 45 echoed from the question's arrival rate, and a reader offered
+    the empty set read that answer as no pallet at all. A numeral with a unit,
+    such as the hours of the shift, is not a count of what the answer names.
     """
-    return not any(
-        Decimal(str(n.value)) != 0 for n in answer.numbers if n.value is not None and n.result_ids
-    )
+    for number in answer.numbers:
+        if number.value is None or Decimal(str(number.value)) == 0:
+            continue
+        if number.result_ids or (number.kind == "quantity" and number.unit is None):
+            return False
+    return True
 
 
 class QuestionRead(BaseModel):
@@ -377,7 +391,8 @@ def answer_form_prompt(question: str, answer: AgentAnswer, *, asked: str | None 
         f"Question: {question}\n\n"
         f"Answer: {answer.text}\n\n"
         f"Numerals cited in the answer: {numerals}\n\n"
-        f"{kinds}Copy names and ids exactly as the answer writes them, and add none."
+        f"{kinds}Copy names and ids exactly as the answer writes them, and write no "
+        "other item."
     )
 
 

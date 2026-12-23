@@ -11,43 +11,43 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.206053,
-      "deviation_sd": 0.0031,
+      "charted_read_rate": 0.991907,
+      "deviation_sd": 0.0745,
+      "geometric_read_probability": 0.991798,
+      "implied_read_count": 4958.991,
+      "mean_read_count": 4959.533,
+      "portal_id": "portal-02",
+      "sd_read_count": 7.281,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.207307,
+      "deviation_sd": 0.1679,
       "geometric_read_probability": 0.206073,
       "implied_read_count": 1030.365,
-      "mean_read_count": 1030.267,
-      "portal_id": "portal-02",
-      "sd_read_count": 31.492,
+      "mean_read_count": 1036.533,
+      "portal_id": "portal-03",
+      "sd_read_count": 36.736,
       "shifts_charted": 30
     },
     {
       "charted_read_rate": 0.992187,
-      "deviation_sd": 0.1595,
+      "deviation_sd": 0.1736,
       "geometric_read_probability": 0.992391,
       "implied_read_count": 4961.953,
       "mean_read_count": 4960.933,
-      "portal_id": "portal-03",
-      "sd_read_count": 6.395,
-      "shifts_charted": 30
-    },
-    {
-      "charted_read_rate": 0.790193,
-      "deviation_sd": 0.1721,
-      "geometric_read_probability": 0.791103,
-      "implied_read_count": 3955.517,
-      "mean_read_count": 3950.967,
       "portal_id": "portal-04",
-      "sd_read_count": 26.44,
+      "sd_read_count": 5.878,
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.13038,
-      "deviation_sd": 0.2968,
-      "geometric_read_probability": 0.128875,
-      "implied_read_count": 644.374,
-      "mean_read_count": 651.9,
+      "charted_read_rate": 0.624533,
+      "deviation_sd": 0.0524,
+      "geometric_read_probability": 0.62412,
+      "implied_read_count": 3120.599,
+      "mean_read_count": 3122.667,
       "portal_id": "portal-05",
-      "sd_read_count": 25.36,
+      "sd_read_count": 39.432,
       "shifts_charted": 30
     },
     {
@@ -101,13 +101,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.98646,
-      "deviation_sd": 0.0312,
-      "geometric_read_probability": 0.986413,
-      "implied_read_count": 4932.067,
-      "mean_read_count": 4932.3,
+      "charted_read_rate": 0.984787,
+      "deviation_sd": 0.1163,
+      "geometric_read_probability": 0.984591,
+      "implied_read_count": 4922.957,
+      "mean_read_count": 4923.933,
       "portal_id": "portal-11",
-      "sd_read_count": 7.489,
+      "sd_read_count": 8.395,
       "shifts_charted": 30
     },
     {
@@ -201,13 +201,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.604147,
-      "deviation_sd": 0.1048,
-      "geometric_read_probability": 0.603481,
-      "implied_read_count": 3017.404,
-      "mean_read_count": 3020.733,
+      "charted_read_rate": 0.593227,
+      "deviation_sd": 0.0995,
+      "geometric_read_probability": 0.592568,
+      "implied_read_count": 2962.838,
+      "mean_read_count": 2966.133,
       "portal_id": "portal-21",
-      "sd_read_count": 31.783,
+      "sd_read_count": 33.138,
       "shifts_charted": 30
     },
     {
@@ -221,23 +221,23 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.243167,
-      "deviation_sd": 0.0884,
-      "geometric_read_probability": 0.242644,
-      "implied_read_count": 1213.219,
-      "mean_read_count": 1215.833,
+      "charted_read_rate": 0.228853,
+      "deviation_sd": 0.0758,
+      "geometric_read_probability": 0.228415,
+      "implied_read_count": 1142.075,
+      "mean_read_count": 1144.267,
       "portal_id": "portal-23",
-      "sd_read_count": 29.565,
+      "sd_read_count": 28.93,
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.970653,
-      "deviation_sd": 0.0747,
-      "geometric_read_probability": 0.970831,
-      "implied_read_count": 4854.155,
-      "mean_read_count": 4853.267,
+      "charted_read_rate": 0.907407,
+      "deviation_sd": 0.1156,
+      "geometric_read_probability": 0.907862,
+      "implied_read_count": 4539.31,
+      "mean_read_count": 4537.033,
       "portal_id": "portal-24",
-      "sd_read_count": 11.89,
+      "sd_read_count": 19.697,
       "shifts_charted": 30
     },
     {
@@ -271,13 +271,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.75554,
-      "deviation_sd": 0.0048,
-      "geometric_read_probability": 0.75557,
-      "implied_read_count": 3777.852,
-      "mean_read_count": 3777.7,
+      "charted_read_rate": 0.7455,
+      "deviation_sd": 0.0178,
+      "geometric_read_probability": 0.745388,
+      "implied_read_count": 3726.942,
+      "mean_read_count": 3727.5,
       "portal_id": "portal-28",
-      "sd_read_count": 31.676,
+      "sd_read_count": 31.272,
       "shifts_charted": 30
     },
     {
@@ -301,13 +301,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.895947,
-      "deviation_sd": 0.2213,
-      "geometric_read_probability": 0.896821,
-      "implied_read_count": 4484.103,
-      "mean_read_count": 4479.733,
+      "charted_read_rate": 0.80816,
+      "deviation_sd": 0.5042,
+      "geometric_read_probability": 0.80999,
+      "implied_read_count": 4049.952,
+      "mean_read_count": 4040.8,
       "portal_id": "portal-31",
-      "sd_read_count": 19.75,
+      "sd_read_count": 18.15,
       "shifts_charted": 30
     },
     {
@@ -411,13 +411,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.186113,
-      "deviation_sd": 0.0381,
-      "geometric_read_probability": 0.186347,
-      "implied_read_count": 931.733,
-      "mean_read_count": 930.567,
+      "charted_read_rate": 0.16354,
+      "deviation_sd": 0.0103,
+      "geometric_read_probability": 0.163601,
+      "implied_read_count": 818.003,
+      "mean_read_count": 817.7,
       "portal_id": "portal-42",
-      "sd_read_count": 30.606,
+      "sd_read_count": 29.459,
       "shifts_charted": 30
     },
     {
@@ -431,13 +431,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.964,
-      "deviation_sd": 0.03,
-      "geometric_read_probability": 0.964073,
-      "implied_read_count": 4820.367,
-      "mean_read_count": 4820.0,
+      "charted_read_rate": 0.96328,
+      "deviation_sd": 0.0074,
+      "geometric_read_probability": 0.96326,
+      "implied_read_count": 4816.302,
+      "mean_read_count": 4816.4,
       "portal_id": "portal-44",
-      "sd_read_count": 12.245,
+      "sd_read_count": 13.213,
       "shifts_charted": 30
     },
     {
@@ -481,13 +481,13 @@
       "shifts_charted": 30
     },
     {
-      "charted_read_rate": 0.511227,
-      "deviation_sd": 0.1182,
-      "geometric_read_probability": 0.510385,
-      "implied_read_count": 2551.926,
-      "mean_read_count": 2556.133,
+      "charted_read_rate": 0.375707,
+      "deviation_sd": 0.1335,
+      "geometric_read_probability": 0.376665,
+      "implied_read_count": 1883.327,
+      "mean_read_count": 1878.533,
       "portal_id": "portal-49",
-      "sd_read_count": 35.594,
+      "sd_read_count": 35.9,
       "shifts_charted": 30
     },
     {
@@ -535,82 +535,82 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.198693,
+        "charted_delta": -0.63856,
+        "decisive": true,
+        "from_azimuth_deg": -3.433,
+        "geometric_delta": -0.638789,
+        "portal_id": "portal-02",
+        "to_azimuth_deg": 36.567,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.639133,
+        "decisive": true,
+        "from_azimuth_deg": 36.567,
+        "geometric_delta": 0.639369,
+        "portal_id": "portal-02",
+        "to_azimuth_deg": -8.151,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.199733,
         "decisive": true,
         "from_azimuth_deg": 9.534,
         "geometric_delta": -0.198683,
-        "portal_id": "portal-02",
+        "portal_id": "portal-03",
         "to_azimuth_deg": -30.466,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.202813,
+        "charted_delta": 0.203267,
         "decisive": true,
         "from_azimuth_deg": -30.466,
         "geometric_delta": 0.202476,
-        "portal_id": "portal-02",
+        "portal_id": "portal-03",
         "to_azimuth_deg": 14.045,
         "whatif": "turn_onto_tag"
       },
       {
         "agrees": true,
-        "charted_delta": -0.176393,
+        "charted_delta": -0.175313,
         "decisive": true,
         "from_azimuth_deg": 20.177,
         "geometric_delta": -0.17476,
-        "portal_id": "portal-03",
+        "portal_id": "portal-04",
         "to_azimuth_deg": 60.177,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.177727,
+        "charted_delta": 0.176387,
         "decisive": true,
         "from_azimuth_deg": 60.177,
         "geometric_delta": 0.17595,
-        "portal_id": "portal-03",
+        "portal_id": "portal-04",
         "to_azimuth_deg": 7.797,
         "whatif": "turn_onto_tag"
       },
       {
         "agrees": true,
-        "charted_delta": -0.790193,
+        "charted_delta": -0.624533,
         "decisive": true,
         "from_azimuth_deg": -14.986,
-        "geometric_delta": -0.791103,
-        "portal_id": "portal-04",
+        "geometric_delta": -0.62412,
+        "portal_id": "portal-05",
         "to_azimuth_deg": -54.986,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.981553,
+        "charted_delta": 0.94932,
         "decisive": true,
         "from_azimuth_deg": -54.986,
-        "geometric_delta": 0.981772,
-        "portal_id": "portal-04",
+        "geometric_delta": 0.948973,
+        "portal_id": "portal-05",
         "to_azimuth_deg": 21.349,
-        "whatif": "turn_onto_tag"
-      },
-      {
-        "agrees": true,
-        "charted_delta": -0.130373,
-        "decisive": true,
-        "from_azimuth_deg": -13.716,
-        "geometric_delta": -0.128866,
-        "portal_id": "portal-05",
-        "to_azimuth_deg": -53.716,
-        "whatif": "turn_away"
-      },
-      {
-        "agrees": true,
-        "charted_delta": 0.148993,
-        "decisive": true,
-        "from_azimuth_deg": -53.716,
-        "geometric_delta": 0.147685,
-        "portal_id": "portal-05",
-        "to_azimuth_deg": -5.025,
         "whatif": "turn_onto_tag"
       },
       {
@@ -715,20 +715,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.95836,
+        "charted_delta": -0.959127,
         "decisive": true,
         "from_azimuth_deg": -6.334,
-        "geometric_delta": -0.958037,
+        "geometric_delta": -0.958728,
         "portal_id": "portal-11",
         "to_azimuth_deg": -46.334,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.963587,
+        "charted_delta": 0.964907,
         "decisive": true,
         "from_azimuth_deg": -46.334,
-        "geometric_delta": 0.963383,
+        "geometric_delta": 0.96471,
         "portal_id": "portal-11",
         "to_azimuth_deg": 4.694,
         "whatif": "turn_onto_tag"
@@ -915,20 +915,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.60154,
+        "charted_delta": -0.5909,
         "decisive": true,
         "from_azimuth_deg": -3.161,
-        "geometric_delta": -0.600921,
+        "geometric_delta": -0.590324,
         "portal_id": "portal-21",
         "to_azimuth_deg": 36.839,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.67466,
+        "charted_delta": 0.665293,
         "decisive": true,
         "from_azimuth_deg": 36.839,
-        "geometric_delta": 0.673981,
+        "geometric_delta": 0.664454,
         "portal_id": "portal-21",
         "to_azimuth_deg": -20.287,
         "whatif": "turn_onto_tag"
@@ -955,40 +955,40 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.243167,
+        "charted_delta": -0.228853,
         "decisive": true,
         "from_azimuth_deg": -5.85,
-        "geometric_delta": -0.242636,
+        "geometric_delta": -0.228409,
         "portal_id": "portal-23",
         "to_azimuth_deg": -45.85,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.32524,
+        "charted_delta": 0.308573,
         "decisive": true,
         "from_azimuth_deg": -45.85,
-        "geometric_delta": 0.324749,
+        "geometric_delta": 0.308425,
         "portal_id": "portal-23",
         "to_azimuth_deg": 10.301,
         "whatif": "turn_onto_tag"
       },
       {
         "agrees": true,
-        "charted_delta": -0.958907,
+        "charted_delta": -0.904167,
         "decisive": true,
         "from_azimuth_deg": -3.711,
-        "geometric_delta": -0.959383,
+        "geometric_delta": -0.904661,
         "portal_id": "portal-24",
         "to_azimuth_deg": -43.711,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.967813,
+        "charted_delta": 0.92618,
         "decisive": true,
         "from_azimuth_deg": -43.711,
-        "geometric_delta": 0.967942,
+        "geometric_delta": 0.926499,
         "portal_id": "portal-24",
         "to_azimuth_deg": 5.54,
         "whatif": "turn_onto_tag"
@@ -1055,20 +1055,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.73878,
+        "charted_delta": -0.730093,
         "decisive": true,
         "from_azimuth_deg": -20.283,
-        "geometric_delta": -0.738746,
+        "geometric_delta": -0.72992,
         "portal_id": "portal-28",
         "to_azimuth_deg": -60.283,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.757093,
+        "charted_delta": 0.74858,
         "decisive": true,
         "from_azimuth_deg": -60.283,
-        "geometric_delta": 0.756844,
+        "geometric_delta": 0.748454,
         "portal_id": "portal-28",
         "to_azimuth_deg": -12.972,
         "whatif": "turn_onto_tag"
@@ -1115,20 +1115,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.864553,
+        "charted_delta": -0.79702,
         "decisive": true,
         "from_azimuth_deg": 3.966,
-        "geometric_delta": -0.864786,
+        "geometric_delta": -0.798523,
         "portal_id": "portal-31",
         "to_azimuth_deg": 43.966,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.890607,
+        "charted_delta": 0.83888,
         "decisive": true,
         "from_azimuth_deg": 43.966,
-        "geometric_delta": 0.89095,
+        "geometric_delta": 0.840222,
         "portal_id": "portal-31",
         "to_azimuth_deg": -9.277,
         "whatif": "turn_onto_tag"
@@ -1335,20 +1335,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.18468,
+        "charted_delta": -0.162713,
         "decisive": true,
         "from_azimuth_deg": 2.408,
-        "geometric_delta": -0.184934,
+        "geometric_delta": -0.162704,
         "portal_id": "portal-42",
         "to_azimuth_deg": 42.408,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.203613,
+        "charted_delta": 0.180713,
         "decisive": true,
         "from_azimuth_deg": 42.408,
-        "geometric_delta": 0.204054,
+        "geometric_delta": 0.180774,
         "portal_id": "portal-42",
         "to_azimuth_deg": -8.587,
         "whatif": "turn_onto_tag"
@@ -1375,20 +1375,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.964,
+        "charted_delta": -0.96328,
         "decisive": true,
         "from_azimuth_deg": 23.914,
-        "geometric_delta": -0.964073,
+        "geometric_delta": -0.96326,
         "portal_id": "portal-44",
         "to_azimuth_deg": 63.914,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.995633,
+        "charted_delta": 0.995533,
         "decisive": true,
         "from_azimuth_deg": 63.914,
-        "geometric_delta": 0.995916,
+        "geometric_delta": 0.995804,
         "portal_id": "portal-44",
         "to_azimuth_deg": -8.435,
         "whatif": "turn_onto_tag"
@@ -1475,20 +1475,20 @@
       },
       {
         "agrees": true,
-        "charted_delta": -0.46712,
+        "charted_delta": -0.361333,
         "decisive": true,
         "from_azimuth_deg": 22.099,
-        "geometric_delta": -0.466275,
+        "geometric_delta": -0.362364,
         "portal_id": "portal-49",
         "to_azimuth_deg": 62.099,
         "whatif": "turn_away"
       },
       {
         "agrees": true,
-        "charted_delta": 0.475973,
+        "charted_delta": 0.37058,
         "decisive": true,
         "from_azimuth_deg": 62.099,
-        "geometric_delta": 0.475026,
+        "geometric_delta": 0.371421,
         "portal_id": "portal-49",
         "to_azimuth_deg": 16.115,
         "whatif": "turn_onto_tag"
@@ -1518,8 +1518,8 @@
     "turn_deg": 40.0,
     "whatifs": 100
   },
-  "run_id": "read-rate-e401fa8e8de6",
-  "scenario": "SCN-READRATE-1",
+  "run_id": "read-rate-02827837fb15",
+  "scenario": "SCN-READRATE-2",
   "seed": 20260813,
   "seeds": [
     20260813,
@@ -1555,7 +1555,7 @@
   ],
   "tool": "tools/measure_read_rate.py",
   "unit": "seed-to-seed standard deviation of the read count",
-  "value": 0.49,
+  "value": 0.5,
   "window_passes": 200,
   "windows": 25
 }

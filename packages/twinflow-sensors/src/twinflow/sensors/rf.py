@@ -100,6 +100,21 @@ REFERENCE_DISTANCE_M = PhysicalConstant(
     name="path_loss_reference_distance", value=1.0, unit="m", source=MODELING_ASSUMPTION
 )
 
+#: The gain of a half-wave dipole over an isotropic antenna, which is what
+#: turns a gain in dBi into the gain effective radiated power is stated in.
+#: Not quoted from a book: the directivity of a thin half-wave dipole with a
+#: sinusoidal current is 2 over the integral of cos(pi/2 cos t) ** 2 / sin t
+#: from 0 to pi, which is 1.64, and the test suite integrates it.
+HALF_WAVE_DIPOLE_GAIN_DBI = PhysicalConstant(
+    name="half_wave_dipole_gain",
+    value=2.15,
+    unit="dBi",
+    source=(
+        "derived: 10 log10 of the directivity 1.64 of a thin half-wave dipole with a "
+        "sinusoidal current, integrated in the test suite"
+    ),
+)
+
 
 class Material(StrEnum):
     """What sits between a tag and the antenna, in the order it attenuates."""
@@ -147,6 +162,7 @@ LINK_CONSTANTS: tuple[PhysicalConstant, ...] = (
     POLARIZATION_NULL_FLOOR_DB,
     PATTERN_NULL_FLOOR_DB,
     REFERENCE_DISTANCE_M,
+    HALF_WAVE_DIPOLE_GAIN_DBI,
     *OCCLUSION_LOSS_DB.values(),
 )
 

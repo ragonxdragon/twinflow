@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- model the RF link budget and the read zone of a portal
 - replay a recorded run through a changed config and read it at one event
 - check the built documentation site and stop it loading remote fonts
 - add the facility doctor and the tutorial it serves

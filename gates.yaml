@@ -1139,7 +1139,7 @@ gates:
     owner_section: "docs/design/planning-supply.md"
   VAL-GATE-RF-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
@@ -1157,6 +1157,8 @@ gates:
     falsified_by: >-
       A departure from the closed form at relative error 1e-9, or a read probability that is not
       monotone in distance or in orientation angle.
+    test_path: packages/twinflow-sensors/tests/test_rf_gate.py
+    command: "uv run pytest packages/twinflow-sensors/tests/test_rf_gate.py -q"
   VAL-GATE-RF-002:
     kind: validation
     status: specified

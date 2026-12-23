@@ -183,6 +183,77 @@ because such a read does not happen: the sensitivity is the floor below which
 the reader cannot demodulate a backscatter response at all. Deciding what is
 readable belongs to the RF layer.
 
+## Link budget (`rf`)
+
+| Symbol                             | What it is                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `LinkTerms`                        | Every term of one tag's budget against one antenna, and both margins   |
+| `path_loss_db(...)`                | The exponent model, pinned to free space at one meter                  |
+| `free_space_path_loss_db(...)`     | The Friis path loss between isotropic antennas                         |
+| `rician_survival(k_db, fade_db)`   | The chance Rician fading gives at least that much gain                 |
+| `dipole_pattern_db(angle)`         | A short dipole's gain against its peak                                 |
+| `patch_pattern_db(angle, ...)`     | A patch's gain against its peak, cosine to the exponent                |
+| `circular_to_linear_loss_db()`     | What a circular reader antenna loses into a linear tag                 |
+| `linear_polarization_loss_db(...)` | Loss between two linear polarizations at an angle                      |
+| `occlusion_loss_db(material, n)`   | Loss through `n` layers of one material                                |
+| `center_frequency_hz(band)`        | The carrier a band is computed at                                      |
+| `wavelength_m(frequency_hz)`       | The wavelength of a carrier                                            |
+| `Band`                             | `US_902_928`, `EU_865_868`, `EU_915_921`                               |
+| `Material`                         | `NONE`, `CARDBOARD`, `LIQUID`, `METAL`, in the order they attenuate    |
+| `PhysicalConstant`                 | One number, its unit, and its source. Refuses an empty source          |
+| `MODELING_ASSUMPTION`              | The one source string a number with no publication behind it may carry |
+| `SPEED_OF_LIGHT`                   | The SI defining constant                                               |
+| `OCCLUSION_LOSS_DB`                | Loss per layer by material. Assumptions that claim an ordering only    |
+| `MAX_K_FACTOR_DB`                  | The largest Rician K factor `rician_survival` accepts                  |
+| `RfError`                          | A quantity outside what the model computes or physics allows           |
+
+`LinkTerms.fade_threshold_db` is the fading gain a round needs for both links
+to close. One draw of the channel serves a round. The signal crosses that
+channel once on the way out and again on the way back. So a gain of `f`
+decibels adds `f` to the forward margin and `2f` to the reverse margin.
+
+`LinkTerms.closes` is true when both links close on the average channel.
+`LinkTerms.round_probability(k_db)` is the chance they close on one round.
+
+The budget applies polarization loss and occlusion loss on the forward link
+only. That is the budget as `docs/design/iot-fleet.md` 5.21 writes it.
+
+## Read zone (`read_zone`)
+
+| Symbol                          | What it is                                                            |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `ReadZone`                      | One portal: antennas, depth along travel, round rate, noise floor     |
+| `Antenna`                       | Position, boresight, pattern, gain, power, cable loss, polarization   |
+| `TagModel`                      | One tag type: sensitivity, backscatter loss, peak gain                |
+| `TagPose`                       | Where a tag is, which way its dipole points, and what it sits behind  |
+| `Propagation`                   | Path-loss exponent and Rician K factor of a zone                      |
+| `Vec3`, `Orientation`           | A point in meters with z up, and a direction as azimuth and elevation |
+| `Polarization`                  | `RHCP`, `LHCP`, `LINEAR_H`, `LINEAR_V`                                |
+| `PatchPattern`, `DipolePattern` | The two reader antenna patterns                                       |
+| `link_terms(...)`               | The budget of one tag against one antenna of a zone                   |
+| `round_supply(...)`             | The rounds a pass holds, and the rounds a tag is heard alone in       |
+| `singulation_probability(t, q)` | The chance a tag answers alone among `t` tags in `2 ** q` slots       |
+| `read_probability(...)`         | The chance one tag is read on one pass, and the cause a miss carries  |
+| `draw_reads(rng, model)`        | The rounds that read the tag on one sampled pass                      |
+| `PassRead`, `RoundSupply`       | What the two functions above return                                   |
+| `MissCause`                     | The six things a missed pass can have run out of                      |
+| `RF_CONSTANTS`                  | Every `PhysicalConstant` the RF model ships                           |
+
+A zone with several antennas gives each round to one antenna, in the order the
+zone lists them. A round left over goes to the antenna listed first.
+
+`read_probability` evaluates the budget at the one position the `TagPose`
+names. It does not move the tag through the zone during the pass.
+
+`draw_reads` uses the injected generator through its `binomial` method. Zero
+is a miss, and the miss carries `PassRead.miss_cause`.
+
+`link_terms` takes three flags, `aligned`, `unoccluded`, and `quiet`. Each
+removes one family of loss, which is how a miss is charged to its cause.
+
+Tabulated gain grids are not supported as an antenna pattern. The regulatory
+ceilings on radiated power are not checked.
+
 ## Temperature sensor (`temperature`)
 
 | Symbol                               | What it is                                              |

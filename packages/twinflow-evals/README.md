@@ -222,11 +222,15 @@ states a figure is never read as naming nothing. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
 listing and states the count in its text.
 
-One call reads from the question alone whether it asks for names or for a
-number. A question for names is offered no scalar form, so a count stated
-beside the names is not scored as the answer. When the answer carries a
-listing, the set scored is the listing's members, and no model copies one of
-them. A read that fails leaves both forms open.
+One call reads from the question alone what it asks for: a number, names in no
+order, or a ranking. The question decides the kind of the form, and the read
+of the answer only copies the numeral or the names out. A question for names
+is offered the set alone, so a count stated beside the names is not scored as
+the answer. A question for a ranking is offered the ranking alone, so a
+correct ranking is not labeled a set. A name the answer does not write is
+refused, so the reader cannot add one. When the answer carries a listing, the
+set scored is the listing's members, and no model copies one of them. A read
+of the question that fails leaves every form open.
 
 `rank-skus` reads the flow time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
 after the change. `bottleneck-processing-time` reads two metrics sliced by

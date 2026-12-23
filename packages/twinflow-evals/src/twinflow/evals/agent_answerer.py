@@ -23,11 +23,16 @@ is restricted to the numerals the grounding checker already matched. The value
 and the unit then come from the cited ledger entry, not from the model.
 
 What the question asks for is read first, from the question alone, in a call
-of its own: a number, or names. An answer that names one pallet also states
-that there is one, and a reader shown that text called it a number. So a
-question for names is offered no scalar form. When the answer carries a
-listing, the same read names the listing, and the members come from the
-listing and not from a model.
+of its own: a number, names in no order, or a ranking. An answer that names
+one pallet also states that there is one, and a reader shown that text called
+it a number. A reader shown a correct ranking called it a set, and a set of
+nothing. So the question decides the form's kind, and the read of the answer
+only copies out the numeral or the names: a question for a number is offered
+the scalar form alone, a question for names the set, and a question for a
+ranking the ranking. A name the answer does not write is refused, so the
+reader cannot supply one. When the answer carries a listing, a read of the
+question names the listing, and the members come from the listing and not
+from a model.
 
 What the harness measures comes off the `Answer` itself:
 
@@ -48,7 +53,7 @@ import tempfile
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -134,39 +139,63 @@ def model_adapter(
 LISTED_FORM_CAP = 64
 
 
-class _ListedForm(BaseModel):
-    """A ranking or a set: the names the answer lists, and at least one."""
+class _Listed(BaseModel):
+    """The base of a listed form: the names an answer lists, under one kind.
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    kind: Literal["ranking", "set"]
-    items: tuple[str, ...] = Field(min_length=1, max_length=LISTED_FORM_CAP)
-
-
-class _OpenListedForm(BaseModel):
-    """A ranking or a set whose set may be empty.
-
-    An answer that says nothing matched is an answer, and a form that could
-    not hold it would be read as a number or not at all. This shape is
-    offered only for an answer that `may_name_nothing`.
+    `listed_form` binds the kinds a read may pick, whether the list may be
+    empty, and the answer text every name is held to.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["ranking", "set"]
+    #: The answer's text. A name it does not write is not the answer's.
+    written: ClassVar[str] = ""
+    #: Whether a set may hold no name. A ranking never may.
+    may_be_empty: ClassVar[bool] = False
+
+    kind: str
     items: tuple[str, ...] = Field(max_length=LISTED_FORM_CAP)
 
     @model_validator(mode="after")
-    def _a_ranking_ranks_something(self) -> Self:
-        if self.kind == "ranking" and not self.items:
-            raise ValueError("a ranking lists at least one name")
+    def _the_answer_writes_every_name(self) -> Self:
+        if not self.items and (self.kind == "ranking" or not self.may_be_empty):
+            raise ValueError(f"a {self.kind} of this answer lists at least one name")
+        absent = [item for item in self.items if item not in self.written]
+        if absent:
+            listed = ", ".join(repr(item) for item in absent[:3])
+            raise ValueError(
+                f"the answer does not write {listed}: copy each name or id exactly as the "
+                "answer writes it, and add none"
+            )
         return self
 
 
-#: What a question asks for, as the reader of an answer that carries a listing
-#: says it.
+def listed_form(
+    answer: AgentAnswer, kinds: tuple[str, ...], *, may_be_empty: bool = False
+) -> type[BaseModel]:
+    """A listed form of `answer`: a ranking, a set, or either, as `kinds` says.
+
+    An answer that says nothing matched is an answer, and a form that could
+    not hold it would be read as a number or not at all. So a set may be empty
+    when `may_be_empty`, which a caller passes only for an answer that
+    `may_name_nothing`. Each name is held to the answer's text: a reader shown
+    an answer that stated a count and wrote no id filled the list with ids of
+    its own.
+    """
+    model = create_model(
+        "ListedForm",
+        __base__=_Listed,
+        kind=(Literal[kinds], ...),  # ty: ignore[invalid-type-form]
+    )
+    model.written = answer.text or ""
+    model.may_be_empty = may_be_empty
+    return model
+
+
+#: What a question asks for, as a read of the question alone says it.
 ASKS_FOR_NUMBER = "a number"
 ASKS_FOR_NAMES = "names or ids"
+ASKS_FOR_RANKING = "a ranking"
 
 
 class _AttachedForm(BaseModel):
@@ -245,7 +274,7 @@ class QuestionRead(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    asks_for: Literal["a number", "names or ids"]
+    asks_for: Literal["a number", "names or ids", "a ranking"]
 
 
 def question_read_prompt(question: str) -> str:
@@ -261,37 +290,50 @@ def question_read_prompt(question: str) -> str:
         f"Question: {question}\n\n"
         f"asks_for {ASKS_FOR_NUMBER}: the question asks how many, how much, or for another "
         "single figure. A question that tells you to find a thing and then asks for a figure "
-        f"about it asks for a number. asks_for {ASKS_FOR_NAMES}: the last thing the question "
-        "asks for is which ones, or a list or a ranking of names or ids."
+        f"about it asks for a number. asks_for {ASKS_FOR_RANKING}: the question tells you to "
+        "rank, sort, or order names or ids, so their order is part of the answer. asks_for "
+        f"{ASKS_FOR_NAMES}: the last thing the question asks for is which ones, or a list of "
+        "names or ids, and it asks for no order."
     )
 
 
-def answer_form_model(answer: AgentAnswer, *, names_asked: bool = False) -> type[BaseModel]:
+def answer_form_model(answer: AgentAnswer, *, asked: str | None = None) -> type[BaseModel]:
     """The schema of the form read off one answer.
 
-    The form is one of two shapes, and the schema holds the two as a union. A
-    scalar form holds `number`, a literal over the numerals the answer cites,
-    so the model points at a grounded numeral and cannot write a new one or
-    leave it out. A listed form holds its items, and holds none only for an
-    answer that `may_name_nothing`. With no numeral cited, the scalar shape
-    does not exist. It does not exist either when `names_asked` says the
-    question asks for names: a count the answer states beside them is then
-    not the answer.
+    `asked` is what a read of the question says it asks for, and it decides
+    the kind. For `ASKS_FOR_RANKING` the form is a ranking, and for
+    `ASKS_FOR_NAMES` a set: a count the answer states beside the names is then
+    not the answer, and the reader does not pick between a ranking and a set.
+    For `ASKS_FOR_NUMBER` the form is a scalar when the answer cites a
+    numeral. With `asked` None, the read failed or was not made, and the form
+    is a union of the shapes the answer can take.
+
+    A scalar form holds `number`, a literal over the numerals the answer
+    cites, so the model points at a grounded numeral and cannot write a new
+    one or leave it out. With no numeral cited, the scalar shape does not
+    exist. A listed form holds its items, each one a name the answer writes,
+    and holds none only for an answer that `may_name_nothing`.
 
     The shapes sit under one `form` key because every adapter wants an object
     at the top of the schema.
     """
     texts = cited_numerals(answer)
-    listed: Any = _OpenListedForm if may_name_nothing(answer) else _ListedForm
-    shape: Any = listed
-    if texts and not names_asked:
-        scalar = create_model(
-            "_ScalarForm",
-            __config__=ConfigDict(extra="forbid", frozen=True),
-            kind=(Literal["scalar"], ...),
-            number=(Literal[texts], ...),  # ty: ignore[invalid-type-form]
-        )
-        shape = scalar | listed
+    empty = may_name_nothing(answer)
+    shape: Any
+    if asked == ASKS_FOR_RANKING:
+        shape = listed_form(answer, ("ranking",))
+    elif asked == ASKS_FOR_NAMES:
+        shape = listed_form(answer, ("set",), may_be_empty=empty)
+    else:
+        shape = listed_form(answer, ("ranking", "set"), may_be_empty=empty)
+        if texts:
+            scalar = create_model(
+                "_ScalarForm",
+                __config__=ConfigDict(extra="forbid", frozen=True),
+                kind=(Literal["scalar"], ...),
+                number=(Literal[texts], ...),  # ty: ignore[invalid-type-form]
+            )
+            shape = scalar if asked == ASKS_FOR_NUMBER else scalar | shape
     return create_model(
         "AnswerForm",
         __config__=ConfigDict(extra="forbid", frozen=True),
@@ -299,21 +341,35 @@ def answer_form_model(answer: AgentAnswer, *, names_asked: bool = False) -> type
     )
 
 
-def answer_form_prompt(question: str, answer: AgentAnswer, *, names_asked: bool = False) -> str:
-    numerals = ", ".join(repr(text) for text in cited_numerals(answer)) or "none"
+def answer_form_prompt(question: str, answer: AgentAnswer, *, asked: str | None = None) -> str:
+    texts = cited_numerals(answer)
+    numerals = ", ".join(repr(text) for text in texts) or "none"
     scalar = (
-        "The question asks for names or ids, so the answer is a ranking or a set, and a "
-        "count it states is not the answer. "
-        if names_asked
-        else "kind scalar: the answer is one number; put in number the numeral, as written "
+        "kind scalar: the answer is one number; put in number the numeral, as written "
         "in the answer, that answers the question. "
     )
+    ranking = "kind ranking: put the ranked names in items, first to last, in the answer's order. "
+    members = "kind set: put the members in items. "
     nothing = (
         "When the question asks which ones and the answer says there are none, kind is "
         "set and items is empty. "
         if may_name_nothing(answer)
         else ""
     )
+    if asked == ASKS_FOR_RANKING:
+        kinds = (
+            "The question asks for a ranking, so the answer is a ranking, and a count it "
+            f"states is not the answer. {ranking}"
+        )
+    elif asked == ASKS_FOR_NAMES:
+        kinds = (
+            "The question asks for names or ids, so the answer is a set, and a count it "
+            f"states is not the answer. {members}{nothing}"
+        )
+    elif asked == ASKS_FOR_NUMBER and texts:
+        kinds = f"The question asks for a number. {scalar}"
+    else:
+        kinds = f"{scalar}{ranking}{members}{nothing}"
     return (
         "Below is a question about a warehouse digital twin and the answer an agent gave "
         "from its tool results. Say which form the answer takes and copy it out. Do not "
@@ -321,9 +377,7 @@ def answer_form_prompt(question: str, answer: AgentAnswer, *, names_asked: bool 
         f"Question: {question}\n\n"
         f"Answer: {answer.text}\n\n"
         f"Numerals cited in the answer: {numerals}\n\n"
-        f"{scalar}kind ranking: put the ranked names in "
-        "items, first to last, in the answer's order. kind set: put the members in items. "
-        f"{nothing}Copy names and ids exactly as the answer writes them."
+        f"{kinds}Copy names and ids exactly as the answer writes them, and add none."
     )
 
 
@@ -490,9 +544,9 @@ class AgentAnswerer:
             attached = self._listing(answer)
             if attached is not None:
                 return attached
-        names_asked = not answer.listings and self._asks_for_names(answer.question)
-        model = answer_form_model(answer, names_asked=names_asked)
-        prompt = answer_form_prompt(answer.question, answer, names_asked=names_asked)
+        asked = None if answer.listings else self._asked(answer.question)
+        model = answer_form_model(answer, asked=asked)
+        prompt = answer_form_prompt(answer.question, answer, asked=asked)
 
         def emit(feedback: str | None) -> str:
             if feedback is None:
@@ -505,10 +559,10 @@ class AgentAnswerer:
             return None
         return getattr(read, "form", None)
 
-    def _asks_for_names(self, question: str) -> bool:
-        """Whether the question asks for names or ids, read from the question
-        alone. False when it asks for a number, or the read fails: the answer
-        is then read with both shapes offered."""
+    def _asked(self, question: str) -> str | None:
+        """What the question asks for, read from the question alone: a number,
+        names or ids, or a ranking. None when the read fails: the answer is
+        then read with every shape offered."""
         prompt = question_read_prompt(question)
 
         def emit(feedback: str | None) -> str:
@@ -521,8 +575,9 @@ class AgentAnswerer:
                 QuestionRead, emit, max_retries=self._max_schema_retries
             )
         except (ValidationError, ConstraintNotHonored, HostedConstraintNotHonored):
-            return False
-        return getattr(read, "asks_for", None) == ASKS_FOR_NAMES
+            return None
+        asked = getattr(read, "asks_for", None)
+        return None if asked is None else str(asked)
 
     def _listing(self, answer: AgentAnswer) -> BaseModel | None:
         """The listing that answers the question, when the question asks for

@@ -33,6 +33,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- let the question decide whether an answer is a ranking, a set, or a number
 - score a ranking of the true members as the set a question asks for
 - read what a question asks for before reading the answer's form
 - mark the row a later sliced result holds for an earlier leader

@@ -40,6 +40,7 @@ from twinflow.accuracy.grounding import (
     GroundingRefused,
     GroundingStatus,
     GroundingVerdict,
+    UnloggedName,
     grounding_pass_rate,
 )
 from twinflow.accuracy.ledger import (
@@ -78,6 +79,7 @@ from twinflow.accuracy.verify import (
     QueryRefused,
     QuerySchemaViolation,
     QueryTimeout,
+    QueryUnanswerable,
     RepairContext,
     RepairLoop,
     RepairMessage,
@@ -128,6 +130,7 @@ __all__ = [
     "QueryRefused",
     "QuerySchemaViolation",
     "QueryTimeout",
+    "QueryUnanswerable",
     "RepairContext",
     "RepairLoop",
     "RepairMessage",
@@ -142,6 +145,7 @@ __all__ = [
     "Skipped",
     "StaticLedger",
     "Unit",
+    "UnloggedName",
     "VerificationOutcome",
     "VerificationStatus",
     "WILSON_Z_95",

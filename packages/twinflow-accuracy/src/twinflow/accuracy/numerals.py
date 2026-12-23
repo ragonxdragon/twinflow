@@ -565,6 +565,14 @@ def extract(text: str) -> Extraction:
     return Extraction(sentences, tuple(found), tuple(skipped))
 
 
+def identifier_tokens(text: str) -> frozenset[str]:
+    """The ids `text` writes, lowercased: each token that fuses letters with
+    digits and is not a quantity with its unit, as `extract` sets them aside."""
+    return frozenset(
+        token.text.lower() for token in extract(text).skipped if token.reason == "identifier_token"
+    )
+
+
 def _known_suffix(suffix: str) -> bool:
     return (
         suffix in _SCALES

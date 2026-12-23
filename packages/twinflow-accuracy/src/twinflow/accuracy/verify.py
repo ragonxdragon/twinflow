@@ -5,7 +5,9 @@ contract. Every generated query runs before an answer is written. A failure
 feeds a structured repair message back to the generator for a bounded number of
 attempts. The failure classes are the six the design names: `SqlError`,
 `EmptyResult`, `ImplausibleMagnitude`, `Timeout`, `PermissionDenied`, and
-`SchemaViolation`.
+`SchemaViolation`. An executor that knows its source does not hold the value
+raises `QueryUnanswerable`, and the loop stops there with no retry, because no
+corrected query returns a value the source never computed.
 
 Implausible magnitude is decided by a band. A metric's declared domain gives
 one directly (a fill rate outside 0 to 1 is rejected outright). For an
@@ -65,6 +67,8 @@ class QueryRefused(Exception):
     """
 
     failure_class = FailureClass.SQL_ERROR
+    #: False when no rewritten query can succeed, so the loop stops at it.
+    repairable = True
 
 
 class QueryTimeout(QueryRefused):
@@ -83,6 +87,17 @@ class QuerySchemaViolation(QueryRefused):
     """The result did not match the shape the caller declared."""
 
     failure_class = FailureClass.SCHEMA_VIOLATION
+
+
+class QueryUnanswerable(QueryRefused):
+    """The source does not hold what the query asks for, however it is written.
+
+    The loop stops at it. A repair message asks the generator for a corrected
+    query, and no correction returns a value the source never computed.
+    """
+
+    failure_class = FailureClass.EMPTY_RESULT
+    repairable = False
 
 
 @runtime_checkable
@@ -223,6 +238,8 @@ class Attempt:
     failure: FailureClass | None
     detail: str | None
     result: Any = field(default=None, compare=False, repr=False)
+    #: False when the executor said no rewritten query can succeed.
+    repairable: bool = True
 
 
 class VerificationStatus(StrEnum):
@@ -263,6 +280,11 @@ class VerificationOutcome:
     def resolved_after_retry(self) -> bool:
         return self.status is VerificationStatus.RESOLVED_AFTER_RETRY
 
+    @property
+    def unanswerable(self) -> bool:
+        """The loop stopped at a refusal no rewritten query can repair."""
+        return not self.attempts[-1].repairable
+
 
 @dataclass(frozen=True, slots=True)
 class RetryResolution:
@@ -281,7 +303,8 @@ def retry_resolution_rate(outcomes: Iterable[VerificationOutcome]) -> RetryResol
     """The `retry_resolution_rate` metric over a set of verification outcomes.
 
     The denominator counts every outcome whose first attempt failed, including
-    one run with no retries allowed and one reported as special cause. The
+    one run with no retries allowed, one stopped at a refusal no rewrite can
+    repair, and one reported as special cause. The
     numerator counts only those a later attempt verified. A special-cause
     report ships a value, but no retry resolved it, so it is not counted as
     resolved.
@@ -329,8 +352,8 @@ class RepairLoop:
 
         for number in range(max_retries + 1):
             query = gen(repair)
-            failure, detail, result = self._execute(query, executor, limits)
-            attempts.append(Attempt(number, query.sql, failure, detail, result))
+            failure, detail, result, repairable = self._execute(query, executor, limits)
+            attempts.append(Attempt(number, query.sql, failure, detail, result, repairable))
 
             if failure is None:
                 status = (
@@ -357,7 +380,7 @@ class RepairLoop:
                         f"than suppressed, and a finding is due"
                     ),
                 )
-            if number == max_retries:
+            if number == max_retries or not repairable:
                 break
 
             implausible_sql = query.sql if failure is FailureClass.IMPLAUSIBLE_MAGNITUDE else None
@@ -368,17 +391,20 @@ class RepairLoop:
 
     def _execute(
         self, query: QueryLike, executor: ExecutorLike, limits: Any
-    ) -> tuple[FailureClass | None, str | None, Any]:
+    ) -> tuple[FailureClass | None, str | None, Any, bool]:
+        """The failure class, its detail, the result, and whether a rewritten
+        query could repair the failure."""
         try:
             result = executor.run_sql(query.sql, limits=limits)
         except QueryRefused as error:
-            return error.failure_class, f"{type(error).__name__}: {error}", None
+            detail = f"{type(error).__name__}: {error}"
+            return error.failure_class, detail, None, error.repairable
         except Exception as error:
-            return FailureClass.SQL_ERROR, f"{type(error).__name__}: {error}", None
+            return FailureClass.SQL_ERROR, f"{type(error).__name__}: {error}", None, True
         if result.error is not None:
-            return FailureClass.SQL_ERROR, result.error, result
+            return FailureClass.SQL_ERROR, result.error, result, True
         if result.row_count == 0:
-            return FailureClass.EMPTY_RESULT, "the query returned no rows", result
+            return FailureClass.EMPTY_RESULT, "the query returned no rows", result, True
         for metric in sorted(set(query.metric_refs)):
             band = self._bands.get(metric)
             if band is None:
@@ -391,5 +417,6 @@ class RepairLoop:
                         f"{key} = {value} is outside the {band.source} band "
                         f"[{band.low}, {band.high}] of {metric}",
                         result,
+                        True,
                     )
-        return None, None, result
+        return None, None, result, True

@@ -33,6 +33,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- hold an answer's ids to the ledger and stop at a refusal no retry repairs
 - let the question decide whether an answer is a ranking, a set, or a number
 - score a ranking of the true members as the set a question asks for
 - read what a question asks for before reading the answer's form

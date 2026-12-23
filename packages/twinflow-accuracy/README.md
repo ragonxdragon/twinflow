@@ -53,6 +53,13 @@ They are a numeral echoed from the question, a list index, a timestamp inside a
 window a result covers, and an identifier a result carried. `GroundingPolicy.strict()`
 turns all four off.
 
+`GroundingPolicy(require_logged_names=True)` holds an id to the ledger too. An id
+is a token that fuses letters with digits, such as `plt-0159` or `hour-4`. Each
+one must be written in an identifier string a result carried, be the id of a
+logged result, or be written in the question. Any other id is listed in
+`GroundingVerdict.unlogged_names` and the answer is refused. The flag is off by
+default, because a ledger has to carry identifiers before an id can pass.
+
 The checker is a pure function of the answer, the ledger, and the policy. It
 reads no clock and calls no model.
 
@@ -77,6 +84,11 @@ A value outside its plausibility band drives a retry. If the generator returns
 the same query and the value holds, the value is reported with a special-cause
 note rather than discarded. The rate is None when nothing needed a retry,
 because a rate over nothing is not a measurement.
+
+An executor raises `QueryUnanswerable` when its source does not hold the value
+at all. The loop stops there with no retry, and `outcome.unanswerable` is true.
+The first attempt failed, so the outcome counts in the rate's denominator and
+never in its numerator.
 
 ## Calibrated abstention
 

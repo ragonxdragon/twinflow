@@ -117,6 +117,10 @@ class ListingModel:
         assert attached is not None and "Answer with pallet ids" in prompt
         return {"asks_for": ASKS_FOR_NAMES, "listing": attached.group(1)}
 
+    def _QuestionRead(self, prompt: str) -> dict[str, Any]:  # noqa: N802
+        assert "Answer with pallet ids" in prompt and "Answer:" not in prompt
+        return {"asks_for": ASKS_FOR_NAMES}
+
     def _AnswerForm(self, prompt: str) -> dict[str, Any]:  # noqa: N802
         found = ANSWER.search(prompt)
         assert found is not None

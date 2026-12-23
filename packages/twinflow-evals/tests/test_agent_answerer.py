@@ -45,6 +45,7 @@ from twinflow.evals.agent_answerer import (
     factory,
     listing_read_model,
     may_name_nothing,
+    question_read_prompt,
     to_eval_answer,
 )
 from twinflow.evals.cli import main
@@ -118,6 +119,7 @@ class ScriptedModel:
             "CorrectedStep": repair_for,
             "Draft": draft_for,
             "AnswerForm": form_for,
+            "QuestionRead": lambda _: {"asks_for": ASKS_FOR_NUMBER},
             **(script or {}),
         }
         self.calls: list[str] = []
@@ -504,6 +506,54 @@ def test_an_answer_that_states_a_figure_is_not_read_as_an_empty_set(suite, answe
         assert "there are none" in answer_form_prompt(nothing.question, nothing)
 
 
+def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, repo_root, tmp_path):
+    """An answer named the one open pallet and said there was 1. A reader shown
+    that text called the answer a number. What a question asks for is in the
+    question, so one call reads the question alone, and a question for names
+    is offered no scalar form."""
+    target = case(suite, "units-put-away")
+    read: list[str] = []
+    forms: list[str] = []
+
+    def asks(prompt: str) -> dict[str, Any]:
+        read.append(prompt)
+        return {"asks_for": ASKS_FOR_NAMES}
+
+    def form(prompt: str) -> dict[str, Any]:
+        forms.append(prompt)
+        return {"form": {"kind": "set", "items": ["plt-0359"]}}
+
+    model = ScriptedModel({"QuestionRead": asks, "AnswerForm": form})
+    names = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    answer = names.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    scalar = {"form": {"kind": "scalar", "number": grounded.text}}
+
+    scored = to_eval_answer(answer, names._form(answer))
+
+    assert (scored.kind, scored.items) == ("set", ("plt-0359",))
+    assert read == [question_read_prompt(answer.question)]
+    assert answer.question in read[0] and str(answer.text) not in read[0]
+    assert "a count it states is not the answer" in forms[0] and "kind scalar" not in forms[0]
+    with pytest.raises(ValidationError):
+        answer_form_model(answer, names_asked=True).model_validate(scalar)
+    assert answer_form_model(answer).model_validate(scalar)
+    assert "kind scalar" in answer_form_prompt(answer.question, answer)
+
+
+def test_a_question_read_that_fails_leaves_both_forms_open(suite, repo_root, tmp_path):
+    target = case(suite, "units-put-away")
+    model = ScriptedModel({"QuestionRead": lambda _: {"asks_for": "both"}})
+    asked = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    answer = asked.ask(target.run, target.question)
+    model.calls.clear()
+
+    scored = to_eval_answer(answer, asked._form(answer))
+
+    assert scored.kind == "scalar"
+    assert set(model.calls[:-1]) == {"QuestionRead"} and model.calls[-1] == "AnswerForm"
+
+
 def test_a_question_for_names_is_read_off_the_listing_the_answer_carries(
     suite, repo_root, tmp_path
 ):
@@ -548,7 +598,7 @@ def test_a_question_for_names_is_read_off_the_listing_the_answer_carries(
     AgentAnswerer(plain, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)._form(
         answer
     )
-    assert plain.calls == ["AnswerForm"]
+    assert plain.calls == ["QuestionRead", "AnswerForm"]
 
 
 def test_the_whatif_runner_refuses_a_patch_that_changes_nothing_or_the_clock(repo_root):

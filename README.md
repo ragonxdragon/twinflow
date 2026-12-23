@@ -41,8 +41,8 @@ Every quantitative result in this file sits inside a pair of HTML comment marker
 an opening marker naming the metric, the value, then a closing marker. TBD means
 the number has not been measured.
 
-Nothing here has been measured, so every marker reads TBD. That is the intended
-state, not an oversight.
+The four rates of the agent eval suite are measured. Every other marker reads
+TBD, and that is the intended state, not an oversight.
 
   1. A marker value is only ever replaced by a number from a recorded run, with
      the seed and the commit that produced it.
@@ -150,7 +150,7 @@ The target: the agent never states a number it did not get from an execution. Se
 6. **Grounding checker.** A sentence carrying a number that matches no logged query result ID does not ship.
 7. **Calibrated abstention.** Below the calibrated agreement threshold the agent says the twin lacks the data to answer reliably.
 
-Rates, unfilled until the eval harness runs: eval-suite accuracy <!--METRIC:agent_eval_accuracy@v0.3.0-->TBD<!--/METRIC-->, abstention <!--METRIC:calibrated_abstention_rate@v0.3.0-->TBD<!--/METRIC-->, grounding pass <!--METRIC:grounding_pass_rate@v0.3.0-->TBD<!--/METRIC-->, retry resolution <!--METRIC:retry_resolution_rate@v0.3.0-->TBD<!--/METRIC-->. Layers 3 to 7 ship as `twinflow-accuracy`, which installs with no LLM SDK, so a team that already has an agent can take the grounding checker alone.
+Rates on the full eval suite, 720 questions answered by a local `llama3.1` model: eval-suite accuracy <!--METRIC:agent_eval_accuracy@v0.3.0-->0.9125<!--/METRIC-->, grounding pass <!--METRIC:grounding_pass_rate@v0.3.0-->0.9983<!--/METRIC-->, retry resolution <!--METRIC:retry_resolution_rate@v0.3.0-->0.3333<!--/METRIC-->, abstention under the calibrated policy <!--METRIC:calibrated_abstention_rate@v0.3.0-->1.0<!--/METRIC-->. The abstention figure is the policy failing closed. No confidence threshold reaches the 0.98 accuracy target on the calibration split, so the policy answers nothing, and gate VAL-GATE-AGT-001 is not met. Of the 120 answers that needed a retry, 80 are on questions the twin cannot answer, where the right outcome is an abstention. [docs/eval/latest.json](docs/eval/latest.json) holds the run. Layers 3 to 7 ship as `twinflow-accuracy`, which installs with no LLM SDK, so a team that already has an agent can take the grounding checker alone.
 
 ## Private data stays inside the boundary
 

@@ -4,8 +4,9 @@ S-IOT-07 of docs/design/iot-fleet.md places two portals with overlapping read
 volumes. It asks that the geometry produce reads at the wrong portal, that
 ground truth mark them, and that gating acceptance on a presence signal lower
 the cross-read rate while the true read rate stays where it was. Those three
-are held here. The scenario's other two clauses are about deduplication on the
-wire and the physics-versus-device rule, and neither is in this package yet.
+are held here. Of the scenario's other two clauses, deduplication on the wire
+is not in this package yet, and test_diagnose.py holds the
+physics-versus-device rule.
 
 Every mitigation is checked the same way: the neighbor's chance of an accepted
 read falls, and the tag's own portal reads it exactly as often as before.

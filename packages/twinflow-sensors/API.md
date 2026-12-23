@@ -307,6 +307,48 @@ with one value draws nothing.
 A second antenna shares the reader's rounds with the first. Each antenna gets
 its share of the rounds a pass holds.
 
+## Diagnosis (`diagnose`)
+
+| Symbol                                            | What it is                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| `diagnose(evidence)`                              | The verdict on one portal's drop, as a `Diagnosis`               |
+| `Diagnosis`                                       | A `Cause`, the signals it rests on, and the vote of every signal |
+| `Cause`                                           | `PHYSICS`, `DEVICE`, `UNDETERMINED`                              |
+| `Signal`                                          | The seven rows of the design's table, in its order               |
+| `PortalWindow`                                    | What one portal showed over one window of passes                 |
+| `BandCount`                                       | Passes and reads of the tags in one orientation band             |
+| `evidence(reference, suspect)`                    | Two windows reduced to a `PortalEvidence`                        |
+| `PortalEvidence`                                  | One number for each signal. `None` is a signal nobody observed   |
+| `votes(evidence)`                                 | The column of the table each signal matches, as `Vote` values    |
+| `majority(votes, among)`                          | The larger column among the named signals                        |
+| `correlation(xs, ys)`                             | Pearson's, or `None` where a series never varies                 |
+| `vswr_from_reflection(r)`, `reflection_from_vswr` | A standing-wave ratio and the reflection that sets it up         |
+| `mismatch_loss_db(r)`                             | What a reflecting joint costs the power through it               |
+| `DIAGNOSIS_CONSTANTS`                             | Every threshold of the rule, each a labeled assumption           |
+
+`diagnose` reads its evidence in a fixed order. A risen VSWR decides for the
+device. An unhealthy reader decides for the device. A strong correlation with
+load decides for physics. Otherwise the signals of the link vote.
+
+`Diagnosis.decided_by` names the one signal that decided alone, or the link
+signals that voted for the winning side. It is empty for `UNDETERMINED`.
+
+`Diagnosis.majority` is the plain count of the seven votes. It can differ from
+`Diagnosis.cause`.
+
+The signals of the link are the read rate by orientation, the RSSI, the read
+share by port, and the neighbors' read rate. A neighbor votes for physics
+where its read rate rose and does not vote where it did not.
+
+`evidence` takes the correlation with load as an argument. A `PortalWindow`
+holds counts, and the correlation needs a record of each pass.
+
+A band with fewer than 30 passes in either window, or with no read in the
+reference window, is left out of the orientation spread.
+
+`PortalWindow.vswr` holds one reading for each antenna port, and both windows
+must hold the same ports.
+
 ## Regulatory limits (`regulatory`)
 
 | Symbol                            | What it is                                                          |

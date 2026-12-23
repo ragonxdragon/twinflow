@@ -310,6 +310,14 @@ measure-read-rate seed="20260813":
 measure-gen2-throughput seed="20260813":
     uv run python tools/measure_gen2_throughput.py --seed {{seed}}
 
+# Draw sixty working dock doors for each of ten faults, inject the fault with
+# its cause recorded, and score the physics-versus-device rule on every door
+# whose chart flags the drop. Writes the artifact its metric marker reads.
+#
+#   just measure-rf-diagnosis
+measure-rf-diagnosis seed="20260813":
+    uv run python tools/measure_rf_diagnosis.py --seed {{seed}}
+
 # The E1 replay metrics of docs/prd/e1-hosted-replay-demo.md section 5. Exit 3
 # means a precondition is absent and nothing is written.
 #

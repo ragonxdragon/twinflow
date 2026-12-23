@@ -1402,6 +1402,9 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
+    # get_bottleneck is registered and reads the twin's three detectors. The
+    # package stays planned on get_fleet_health, which needs a fleet health
+    # producer that no package holds.
     status: planned
   - id: WP-P3-20
     title: "Publish the mkdocs documentation site"

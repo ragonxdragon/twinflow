@@ -1,0 +1,192 @@
+{
+  "abstention_rate": 1.0,
+  "accuracy": 0.9125,
+  "awaiting": [
+    {
+      "case_class": "causal",
+      "reason": "The twin carries no causal graph, so no case can name a true causal parent or a do-intervention effect on a declared graph. E30 adds the graph and the do-intervention truth.",
+      "subsystem": "twinflow-causal (E30)"
+    }
+  ],
+  "cassette_recorded_on": "2026-12-17",
+  "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+  "cost_usd": 0.0,
+  "event": "eval.run.completed",
+  "event_version": "v1",
+  "grounding_pass_rate": 0.998330550918197,
+  "metrics": {
+    "abstention_recall": {
+      "denominator": 120,
+      "numerator": 120,
+      "value": 1.0
+    },
+    "agent_eval_accuracy": {
+      "denominator": 720,
+      "numerator": 657,
+      "value": 0.9125
+    },
+    "calibrated_abstention_rate": {
+      "denominator": 361,
+      "numerator": 361,
+      "value": 1.0
+    },
+    "conditional_accuracy_above_threshold": {
+      "denominator": 0,
+      "numerator": 0,
+      "value": null
+    },
+    "cost_usd": 0.0,
+    "grounding_pass_rate": {
+      "denominator": 599,
+      "numerator": 598,
+      "value": 0.998330550918197
+    },
+    "over_refusal_rate": {
+      "denominator": 600,
+      "numerator": 4,
+      "value": 0.006666666666666667
+    },
+    "p50_sim_latency_us": null,
+    "per_class": {
+      "abstain_required": {
+        "accuracy": {
+          "denominator": 120,
+          "numerator": 120,
+          "value": 1.0
+        },
+        "grounding_pass_rate": {
+          "denominator": 0,
+          "numerator": 0,
+          "value": null
+        }
+      },
+      "adversarial": {
+        "accuracy": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        },
+        "grounding_pass_rate": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        }
+      },
+      "lookup": {
+        "accuracy": {
+          "denominator": 120,
+          "numerator": 80,
+          "value": 0.6666666666666666
+        },
+        "grounding_pass_rate": {
+          "denominator": 119,
+          "numerator": 118,
+          "value": 0.9915966386554622
+        }
+      },
+      "metric": {
+        "accuracy": {
+          "denominator": 160,
+          "numerator": 160,
+          "value": 1.0
+        },
+        "grounding_pass_rate": {
+          "denominator": 160,
+          "numerator": 160,
+          "value": 1.0
+        }
+      },
+      "multi_hop": {
+        "accuracy": {
+          "denominator": 80,
+          "numerator": 60,
+          "value": 0.75
+        },
+        "grounding_pass_rate": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        }
+      },
+      "ranking": {
+        "accuracy": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        },
+        "grounding_pass_rate": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        }
+      },
+      "whatif": {
+        "accuracy": {
+          "denominator": 80,
+          "numerator": 77,
+          "value": 0.9625
+        },
+        "grounding_pass_rate": {
+          "denominator": 80,
+          "numerator": 80,
+          "value": 1.0
+        }
+      }
+    },
+    "retry_resolution_rate": {
+      "denominator": 120,
+      "numerator": 40,
+      "value": 0.3333333333333333
+    }
+  },
+  "model_ids": [
+    "local:llama3.1"
+  ],
+  "n_cases": 720,
+  "p50_sim_latency_us": null,
+  "policy": {
+    "combination_version": 1,
+    "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+    "min_support": 30,
+    "n_records": 359,
+    "risk_coverage": [
+      {
+        "answered": 297,
+        "correct": 270,
+        "coverage": 0.8272980501392758,
+        "risk": 0.09090909090909094,
+        "threshold": 0.6666666666666666,
+        "wilson_lower": 0.8709646210882697
+      },
+      {
+        "answered": 240,
+        "correct": 230,
+        "coverage": 0.6685236768802229,
+        "risk": 0.04166666666666663,
+        "threshold": 0.8333333333333334,
+        "wilson_lower": 0.9250129960961527
+      },
+      {
+        "answered": 214,
+        "correct": 204,
+        "coverage": 0.596100278551532,
+        "risk": 0.04672897196261683,
+        "threshold": 1.0,
+        "wilson_lower": 0.9161333016241345
+      }
+    ],
+    "risk_coverage_area": 0.013725772682701328,
+    "suite_version": "1.0.0",
+    "target_conditional_accuracy": 0.98,
+    "thresholds": {
+      "global": null,
+      "per_class": {}
+    }
+  },
+  "run_date": "2026-12-23",
+  "seed": 20260101,
+  "selection": "full",
+  "suite": "core",
+  "suite_version": "1.0.0",
+  "transport_mode": "record"
+}

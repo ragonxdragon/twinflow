@@ -1,0 +1,20 @@
+{
+  "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+  "denominator": 361,
+  "metric": "calibrated_abstention_rate",
+  "model_ids": [
+    "local:llama3.1"
+  ],
+  "n_cases": 720,
+  "numerator": 361,
+  "run_date": "2026-12-23",
+  "run_id": "1a903b72436ce2d134e138cc396c7d1b1f017559:docs/eval/cassettes/local-llama3.1.jsonl",
+  "seed": 20260101,
+  "selection": "full",
+  "source": "docs/eval/latest.json",
+  "suite": "core",
+  "suite_version": "1.0.0",
+  "tool": "packages/twinflow-evals/src/twinflow/evals/cli.py",
+  "unit": "ratio",
+  "value": 1.0
+}

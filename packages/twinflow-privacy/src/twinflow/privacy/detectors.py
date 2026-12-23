@@ -42,7 +42,7 @@ class DataClass(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Span:
+class Detection:
     """One detection: where it is, what it is, and which detector found it."""
 
     start: int
@@ -65,14 +65,14 @@ class Detector:
     group: int = 0
     accept: Callable[[str], bool] | None = None
 
-    def find(self, text: str) -> Iterable[Span]:
+    def find(self, text: str) -> Iterable[Detection]:
         for m in self.pattern.finditer(text):
             start, end = m.span(self.group)
             if start < 0 or end <= start:
                 continue
             if self.accept is not None and not self.accept(text[start:end]):
                 continue
-            yield Span(start, end, self.cls, self.name)
+            yield Detection(start, end, self.cls, self.name)
 
 
 def _digits(value: str) -> str:
@@ -122,7 +122,8 @@ def secret_like(value: str) -> bool:
 _NOT_NAMES = frozenset(
     (  # noqa: SIM905 - a word list reads as words
         "Team Group Department Desk Dock Station Line Service Services Support Office Center "
-        "Centre Portal Manager Admin Dashboard Update Install Setup Run Build Test Check Rust "
+        "Centre "  # spell-ok Centre a UK site label the detector has to skip
+        "Portal Manager Admin Dashboard Update Install Setup Run Build Test Check Rust "
         "Python Safety Receiving Putaway Shipping Operations Ops Quality"
     ).split()
 )
@@ -289,18 +290,18 @@ DEFAULT_DETECTORS: tuple[Detector, ...] = (
 )
 
 
-def detect(text: str, detectors: Sequence[Detector] = DEFAULT_DETECTORS) -> tuple[Span, ...]:
+def detect(text: str, detectors: Sequence[Detector] = DEFAULT_DETECTORS) -> tuple[Detection, ...]:
     """Every private span in `text`, in order, with overlaps resolved.
 
     Longer spans win; at equal length the earlier detector in the sequence wins,
     which is why credentials are listed first.
     """
-    found: list[tuple[int, int, Span]] = []
+    found: list[tuple[int, int, Detection]] = []
     for rank, detector in enumerate(detectors):
         for span in detector.find(text):
             found.append((rank, span.start, span))
     found.sort(key=lambda item: (-(item[2].end - item[2].start), item[0], item[1]))
-    taken: list[Span] = []
+    taken: list[Detection] = []
     for _, _, span in found:
         if all(span.end <= t.start or span.start >= t.end for t in taken):
             taken.append(span)

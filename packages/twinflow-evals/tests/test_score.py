@@ -191,6 +191,24 @@ def test_the_wrong_answer_shape_is_incorrect():
     assert result.outcome is Outcome.INCORRECT
 
 
+def test_a_ranking_of_the_true_members_answers_a_set_question():
+    case = _case(SetTruth(members=("a", "b"), min_f1=1.0))
+    result = score_case(case, EvalAnswer(kind="ranking", items=("b", "a")))
+    assert result.outcome is Outcome.CORRECT and result.f1 == 1.0
+
+
+def test_a_ranking_of_other_members_misses_a_set_question():
+    case = _case(SetTruth(members=("a", "b"), min_f1=1.0))
+    result = score_case(case, EvalAnswer(kind="ranking", items=("a", "c")))
+    assert result.outcome is Outcome.INCORRECT and result.f1 == pytest.approx(0.5)
+
+
+def test_a_set_does_not_answer_a_ranking_question():
+    case = _case(RankingTruth(order=("a", "b"), min_tau=0.8))
+    result = score_case(case, EvalAnswer(kind="set", items=("a", "b")))
+    assert result.outcome is Outcome.INCORRECT
+
+
 def test_an_answer_must_carry_the_fields_its_kind_needs():
     with pytest.raises(ValueError):
         EvalAnswer(kind="scalar")

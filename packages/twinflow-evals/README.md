@@ -59,6 +59,9 @@ does not.
 | Set        | F1 against the true members                                              |
 | Abstention | Correct when the data was withheld, a miss when it was not               |
 
+A ranking answers a set question: its names are scored as a set, because a set
+question asks for no order. A set does not answer a ranking question.
+
 A miss by abstention is reported as over-refusal, apart from a wrong answer.
 
 ## Running it

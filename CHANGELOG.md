@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- replay a recorded run through a changed config and read it at one event
 - check the built documentation site and stop it loading remote fonts
 - add the facility doctor and the tutorial it serves
 - pick up a record run that stopped partway

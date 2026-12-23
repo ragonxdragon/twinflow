@@ -35,8 +35,8 @@ pass is short beside that, so the gate is taken to be open or shut for the
 whole of it: the neighbor's reader hears the tag as often as before, and the
 read is accepted with the chance the gate is open.
 
-Not here: the reads as events on the wire with their ground truth, and the
-rule that tells a physics problem from a device problem.
+Not here: the reads as events on the wire with their ground truth. The rule
+that tells a physics problem from a device problem is in `diagnose`.
 """
 
 from __future__ import annotations

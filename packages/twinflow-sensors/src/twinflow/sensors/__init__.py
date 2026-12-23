@@ -12,8 +12,9 @@ devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
 geometry that fills it in and the chance a passing tag is read, `gen2` owns
 the inventory round a reader singulates tags in, `cross_read` owns the
 read a neighboring portal makes of a tag that is not its own, `regulatory`
-owns the ceiling on what an antenna may radiate, and `placement` owns the
-search for where an antenna goes. Nothing here
+owns the ceiling on what an antenna may radiate, `placement` owns the
+search for where an antenna goes, and `diagnose` owns the rule that puts a
+fallen read rate down to the air or to the hardware. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -51,6 +52,24 @@ from twinflow.sensors.cross_read import (
     cross_read_candidates,
     draw_hearings,
     portal_hearings,
+)
+from twinflow.sensors.diagnose import (
+    DIAGNOSIS_CONSTANTS,
+    BandCount,
+    Cause,
+    Diagnosis,
+    PortalEvidence,
+    PortalWindow,
+    Signal,
+    Vote,
+    correlation,
+    diagnose,
+    evidence,
+    majority,
+    mismatch_loss_db,
+    reflection_from_vswr,
+    votes,
+    vswr_from_reflection,
 )
 from twinflow.sensors.gen2 import (
     ANNEX_D_LOOP,
@@ -218,14 +237,18 @@ __all__ = [
     "AssertionResult",
     "BDSEQ_METRIC",
     "Band",
+    "BandCount",
     "BeamwidthRule",
     "Candidate",
+    "Cause",
     "Compliance",
     "ConformanceReport",
     "Coverage",
     "DEFAULT_Q",
     "DERIVED_PARAMETER",
+    "DIAGNOSIS_CONSTANTS",
     "DataType",
+    "Diagnosis",
     "DipolePattern",
     "DockScene",
     "EPC",
@@ -266,10 +289,12 @@ __all__ = [
     "PlausibilityBand",
     "PlausibilityViolation",
     "Polarization",
+    "PortalEvidence",
     "PortalFault",
     "PortalHearing",
     "PortalReader",
     "PortalTelemetry",
+    "PortalWindow",
     "PowerQuantity",
     "Profile",
     "Propagation",
@@ -297,6 +322,7 @@ __all__ = [
     "SPEED_OF_LIGHT",
     "Setting",
     "Shield",
+    "Signal",
     "Span",
     "SparkplugIds",
     "TYPICAL_RSSI_BAND_DBM",
@@ -307,6 +333,7 @@ __all__ = [
     "TemperatureSensor",
     "TemperatureSensorConfig",
     "Vec3",
+    "Vote",
     "Weights",
     "WhatIf",
     "WillRegistration",
@@ -319,10 +346,12 @@ __all__ = [
     "check_antenna",
     "check_zone",
     "circular_to_linear_loss_db",
+    "correlation",
     "cross_read_candidates",
     "decode_metric",
     "decode_payload",
     "default_slot_budget",
+    "diagnose",
     "diagnose_portal",
     "dipole_pattern_db",
     "draw_hearings",
@@ -334,6 +363,7 @@ __all__ = [
     "encode_metric",
     "encode_payload",
     "evaluate",
+    "evidence",
     "exclusions_by_reason",
     "expected_frame_throughput",
     "format_report",
@@ -344,8 +374,10 @@ __all__ = [
     "link_terms",
     "load_slot",
     "load_slots",
+    "majority",
     "max_tx_power_dbm",
     "mirror_topic_for",
+    "mismatch_loss_db",
     "occlusion_loss_db",
     "pareto_front",
     "patch_pattern_db",
@@ -353,6 +385,7 @@ __all__ = [
     "portal_hearings",
     "qos_and_retain_for",
     "read_probability",
+    "reflection_from_vswr",
     "region_of",
     "require_compliant",
     "rician_survival",
@@ -363,6 +396,8 @@ __all__ = [
     "singulation_probability",
     "state_topic_for",
     "topic_for",
+    "votes",
+    "vswr_from_reflection",
     "wavelength_m",
     "whatif_add_antenna",
     "whatif_reaim_antenna",

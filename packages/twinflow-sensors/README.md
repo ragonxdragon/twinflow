@@ -353,6 +353,76 @@ from an optional dependency, and that sampler is not here. The what-ifs carry
 no hypothesis test, no downstream throughput from the twin, and no hardware
 cost. The agent cannot call them yet.
 
+### A physics problem or a device problem
+
+A portal's read rate has fallen under the lower limit of its chart. Either the
+air between the antenna and the tags changed, or a part of the reader is
+failing. A moved antenna or a new pallet build fixes the first. A new part
+fixes the second. `diagnose` says which.
+
+The design gives seven signals, and each reads differently under the two
+causes.
+
+| Signal                         | Physics problem        | Device problem  |
+| ------------------------------ | ---------------------- | --------------- |
+| Read rate by tag orientation   | Drops in some bands    | Drops uniformly |
+| RSSI of successful reads       | Shifts                 | Unchanged       |
+| Read share by antenna port     | Shifts toward one port | Uniform decline |
+| Antenna VSWR                   | Unchanged              | Rising          |
+| Pallet build or conveyor speed | Strong correlation     | None            |
+| Reader temperature, reboots    | Unchanged              | Elevated        |
+| Neighbors' read rate           | May rise               | Unchanged       |
+
+`evidence` reduces a window from before the drop and a window from after it to
+one number for each signal. `diagnose` reads the numbers as a list, from the
+top.
+
+1. A VSWR that has risen on any port is a device problem.
+2. A reader that runs hot or has rebooted is a device problem.
+3. A read rate that moves with pallet build or conveyor speed is a physics
+   problem.
+4. Otherwise the signals of the link vote, and a tie is `undetermined`.
+
+The list is ordered because a failing part changes the link too. A connector
+that reflects power costs every tag the same decibels. The marginal tags are
+the ones lost, and the orientation bands and the RSSI then look the way a
+moved antenna makes them look. The VSWR is the one reading that differs.
+
+`tools/measure_rf_diagnosis.py` scores the rule. It draws a working dock door
+and injects one of ten faults with the cause recorded. It asks the rule about
+every door whose chart flags the drop. The share of flagged doors put down to
+the injected cause is
+<!--METRIC:rf_diagnosis_accuracy@v0.4.0-->0.81<!--/METRIC-->.
+
+| Fault injected         | Cause   | Flagged | Right |
+| ---------------------- | ------- | ------- | ----- |
+| `antenna_knocked`      | Physics | 42      | 29    |
+| `pallet_build_changed` | Physics | 60      | 57    |
+| `conveyor_sped_up`     | Physics | 43      | 42    |
+| `rf_noise_raised`      | Physics | 60      | 51    |
+| `tag_stock_changed`    | Physics | 59      | 47    |
+| `connector_degraded`   | Device  | 34      | 34    |
+| `cable_lossy`          | Device  | 49      | 7     |
+| `reader_overheating`   | Device  | 36      | 36    |
+| `reboot_loop`          | Device  | 60      | 60    |
+| `reader_degraded`      | Device  | 39      | 29    |
+
+The rule is right on 392 of 482 flagged doors. A plain count of the seven rows
+is right on 367.
+
+The rule's miss is `cable_lossy`, a cable that loses power and reflects none.
+It costs every tag the same decibels and moves no hardware reading. The model
+gives the rule nothing that tells it from a tag stock that needs more power.
+
+The score is a score on this repository's model. The faults and their ranges
+are assumptions, no reader was measured, and the injection sets the
+temperature and reboot readings of the two reader faults. Every threshold of
+the rule is an assumption too, and `DIAGNOSIS_CONSTANTS` lists them. The order
+of the list was settled on seed 20260814. The score is from seed 20260813.
+
+The rule does not decide whether a portal has dropped. A caller runs it on a
+portal its chart has flagged.
+
 Nothing in `read_zone` calls `regulatory`, so an `Antenna` can still be built
 at a power no regulation allows.
 Reads are not yet events on the wire with their ground truth beside them.

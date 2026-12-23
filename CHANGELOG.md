@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- tell a physics problem from a device problem
 - keep private text inside the boundary the user drew
 - search antenna placement under the regulatory ceiling
 - hold an antenna to the regulatory ceiling of its band

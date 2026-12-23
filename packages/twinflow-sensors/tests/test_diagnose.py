@@ -93,8 +93,9 @@ def test_every_signal_of_a_physics_problem_matches_the_physics_column():
 
 def test_every_signal_of_a_device_problem_matches_the_device_column_but_the_neighbors():
     cast = {vote.signal: vote.cause for vote in votes(ALL_DEVICE)}
-    assert cast.pop(Signal.NEIGHBORS) is None
-    assert set(cast.values()) == {Cause.DEVICE}
+    assert cast[Signal.NEIGHBORS] is None
+    others = {cause for signal, cause in cast.items() if signal is not Signal.NEIGHBORS}
+    assert others == {Cause.DEVICE}
 
 
 @pytest.mark.parametrize(

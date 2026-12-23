@@ -313,9 +313,48 @@ configuration of a grid over the three bands.
 A dipole counts as a beam of 360 degrees however it is mounted. A horizontally
 mounted dipole at high power can be refused here where the clause allows it.
 
-One part of the design is not here yet: antenna placement as a search over
-candidate positions. Nothing in `read_zone` calls `regulatory`, so an `Antenna`
-can still be built at a power no regulation allows.
+### Antenna placement
+
+A portal that misses reads has three fixes: move or re-aim the antenna, drive
+it harder, or slow the conveyor. Each fix costs something different.
+`placement` puts a number on each.
+
+A `PlacementProblem` names one antenna of one portal in a `DockScene` and the
+tag poses the portal must read. It also names the space a search may move in:
+the antenna's position, its aim, its transmit power, and the conveyor's speed.
+`evaluate` measures a setting three ways.
+
+| Measure         | What it is                                                  |
+| --------------- | ----------------------------------------------------------- |
+| Read rate       | The mean chance a pose is read at its own portal            |
+| Cross-read rate | The mean chance a tag is read at a portal it is not at      |
+| Throughput cost | The share of the conveyor's speed that the setting gives up |
+
+A cross-read runs both ways, and the rate counts both. A neighbor can read one
+of this portal's tags. This portal can read a tag that sits at a neighbor,
+which is what the antenna's aim and power decide.
+
+`search` draws settings from the space with one injected generator and
+evaluates each. It stops at a count of trials and never at a time, so one seed
+returns the same candidates in the same order on any machine. The regulatory
+ceiling is a hard constraint. A sampled power above the ceiling is turned down
+to it.
+
+`PlacementResult.front` holds the candidates that no other candidate beats on
+all three measures. A choice among them is a preference, and `Weights` states
+one outright.
+
+The four what-ifs of the design are functions: `whatif_reaim_antenna`,
+`whatif_set_power`, `whatif_add_antenna`, and `whatif_set_conveyor_speed`. Each
+returns a read-rate delta, a cross-read delta, and a throughput-cost delta.
+
+The sampler is uniform over the space. The design names a different sampler
+from an optional dependency, and that sampler is not here. The what-ifs carry
+no hypothesis test, no downstream throughput from the twin, and no hardware
+cost. The agent cannot call them yet.
+
+Nothing in `read_zone` calls `regulatory`, so an `Antenna` can still be built
+at a power no regulation allows.
 Reads are not yet events on the wire with their ground truth beside them.
 Nothing connects a `ReadZone` to `PortalReader` either. The demo's portal
 draws its read rate from a scaled beta distribution, through

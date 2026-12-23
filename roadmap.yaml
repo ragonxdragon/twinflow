@@ -1210,6 +1210,7 @@ work_packages:
       - "packages/twinflow-sensors/src/twinflow/sensors/gen2.py"
       - "packages/twinflow-sensors/src/twinflow/sensors/cross_read.py"
       - "packages/twinflow-sensors/src/twinflow/sensors/regulatory.py"
+      - "packages/twinflow-sensors/src/twinflow/sensors/placement.py"
       - "metric:read_rate_chart_max_deviation_sd"
       - "metric:gen2_frame_max_throughput"
     gates:
@@ -1219,9 +1220,10 @@ work_packages:
     release: v0.4.0
     # The link budget, the read probability, the miss cause, the read-rate
     # charts, the Gen2 inventory round, cross-reads with their four
-    # mitigations, and the regulatory ceilings are in the tree, and both gates
-    # run. The package stays planned on what E46 still asks for: antenna
-    # placement as a search the agent can call.
+    # mitigations, the regulatory ceilings, and antenna placement as a seeded
+    # search are in the tree, and both gates run. The package stays planned on
+    # what E46 still asks for: the what-ifs as tools the agent can call, and
+    # the rule that tells a physics problem from a device problem.
     status: planned
   - id: WP-P3-08
     title: "Register models with versions and lineage"

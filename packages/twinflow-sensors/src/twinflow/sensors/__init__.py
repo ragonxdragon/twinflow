@@ -11,8 +11,9 @@ addressing of an ISA-95 point. `portal` and `temperature` own the two P1
 devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
 geometry that fills it in and the chance a passing tag is read, `gen2` owns
 the inventory round a reader singulates tags in, `cross_read` owns the
-read a neighboring portal makes of a tag that is not its own, and `regulatory`
-owns the ceiling on what an antenna may radiate. Nothing here
+read a neighboring portal makes of a tag that is not its own, `regulatory`
+owns the ceiling on what an antenna may radiate, and `placement` owns the
+search for where an antenna goes. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -68,6 +69,23 @@ from twinflow.sensors.gen2 import (
     load_slot,
     load_slots,
     run_inventory,
+)
+from twinflow.sensors.placement import (
+    Candidate,
+    Evaluation,
+    PlacementProblem,
+    PlacementResult,
+    Setting,
+    Span,
+    Weights,
+    WhatIf,
+    evaluate,
+    pareto_front,
+    search,
+    whatif_add_antenna,
+    whatif_reaim_antenna,
+    whatif_set_conveyor_speed,
+    whatif_set_power,
 )
 from twinflow.sensors.portal import (
     EPC,
@@ -201,6 +219,7 @@ __all__ = [
     "BDSEQ_METRIC",
     "Band",
     "BeamwidthRule",
+    "Candidate",
     "Compliance",
     "ConformanceReport",
     "Coverage",
@@ -213,6 +232,7 @@ __all__ = [
     "EPC_LENGTH",
     "EdgeNodeSession",
     "EpcPrefixFilter",
+    "Evaluation",
     "Exclusion",
     "FrameOutcome",
     "GROUP_DELIMITER",
@@ -241,6 +261,8 @@ __all__ = [
     "PatchPattern",
     "Payload",
     "PhysicalConstant",
+    "PlacementProblem",
+    "PlacementResult",
     "PlausibilityBand",
     "PlausibilityViolation",
     "Polarization",
@@ -273,7 +295,9 @@ __all__ = [
     "SPEC_ASSERTION_COUNT",
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
+    "Setting",
     "Shield",
+    "Span",
     "SparkplugIds",
     "TYPICAL_RSSI_BAND_DBM",
     "TagModel",
@@ -283,6 +307,8 @@ __all__ = [
     "TemperatureSensor",
     "TemperatureSensorConfig",
     "Vec3",
+    "Weights",
+    "WhatIf",
     "WillRegistration",
     "WireError",
     "__version__",
@@ -307,6 +333,7 @@ __all__ = [
     "eirp_dbm",
     "encode_metric",
     "encode_payload",
+    "evaluate",
     "exclusions_by_reason",
     "expected_frame_throughput",
     "format_report",
@@ -320,6 +347,7 @@ __all__ = [
     "max_tx_power_dbm",
     "mirror_topic_for",
     "occlusion_loss_db",
+    "pareto_front",
     "patch_pattern_db",
     "path_loss_db",
     "portal_hearings",
@@ -331,8 +359,13 @@ __all__ = [
     "round_supply",
     "run_edge_node_conformance",
     "run_inventory",
+    "search",
     "singulation_probability",
     "state_topic_for",
     "topic_for",
     "wavelength_m",
+    "whatif_add_antenna",
+    "whatif_reaim_antenna",
+    "whatif_set_conveyor_speed",
+    "whatif_set_power",
 ]

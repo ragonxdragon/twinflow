@@ -534,6 +534,8 @@ Everything else fails. `GroundingPolicy.strict()` sets all four to false and is 
 
 `require_logged_names` (default false) holds an id to the ledger as well. An id is a token that fuses letters with digits, such as `plt-0159` or `hour-4`. With the flag on, each id in the answer must be written in an identifier string a result carried, be the id of a logged result, or, under `allow_question_echo`, be written in the question. Any other id is listed in `unlogged_names` on the verdict and the answer is refused. The flag is a requirement and admits nothing, so `GroundingPolicy.allowances()` does not list it and the allowance set stays at four. It is off by default because a caller's ledger has to carry identifiers before an id can pass. The answer pipeline in `twinflow.agent` turns it on through `ANSWER_GROUNDING`, because a model asked which pallets were open wrote twenty ids no result held while every numeral beside them matched.
 
+`echo_needs_a_result` (default false) narrows the question echo. With the flag on, a numeral the question wrote is admitted only in an answer that also states a number that matched the ledger or an id a result carried. An id the question wrote and the id of a result are neither. An answer whose every figure is copied from the question rests on no result, and the echo in it is refused. The flag is a requirement like `require_logged_names`, so the allowance set stays at four. `ANSWER_GROUNDING` turns it on. A model that read an empty list of open pallets wrote the arrival rate from the question as their count, and the echo allowance admitted the figure.
+
 `on_violation: refuse` is the default and the profile CI asserts it; `strip_sentence` and `annotate` exist for interactive debugging and are refused by the release profile check. The checker is a pure function of (answer text, ledger, policy) with no model in the loop, so it is fast, deterministic, and separately installable.
 
 **(g) Calibrated abstention.** Confidence signals are the self-consistency agreement fraction, the rubric score, the repair-retry count, whether every step used a governed metric, and the grounding verdict. Calibration sweeps a threshold over the combined score on the eval suite's calibration split and selects the lowest threshold whose conditional accuracy on answered questions has a Wilson 95% lower bound at or above `target_conditional_accuracy` (0.98) with at least `min_support` answered cases. The resulting `AbstentionPolicy` is a checked-in JSON artifact with the suite version and commit that produced it, so the threshold is reproducible and reviewable. The risk-coverage curve and the area under it are published. Thresholds are fit per question class when a class has enough support and fall back to the global threshold otherwise.
@@ -821,6 +823,7 @@ ai:
       allow_timestamp_match: true # bool
       allow_identifier_match: false # bool
       require_logged_names: false # bool; the answer pipeline sets true
+      echo_needs_a_result: false # bool; the answer pipeline sets true
       on_violation: refuse # enum: refuse | strip_sentence | annotate
       policy_version: 1 # int, recorded on every verdict
     abstention:

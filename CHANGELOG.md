@@ -35,6 +35,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- keep a count copied from the question out of an answer about an empty result
 - admit a figure echoed from the question only beside something a result holds
 - never read an answer that states a count above zero as an empty set
 - route by what a question picks out, ground ids, and redraft a refused draft

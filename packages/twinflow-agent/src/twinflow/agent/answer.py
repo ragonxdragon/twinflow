@@ -120,6 +120,7 @@ from twinflow.agent.tools import (
     ToolError,
     ToolRegistry,
     ToolUnanswerable,
+    WorkInProcessResult,
 )
 from twinflow.agent.trace import ExecutionTrace, UnknownResult
 from twinflow.schemas import canonical_json
@@ -163,8 +164,11 @@ INLINE_LIST_LIMIT = 24
 
 #: The grounding policy of a pipeline built with none. It holds each id the
 #: draft writes to a string a result carried, beside every numeral: a model
-#: asked which pallets were open wrote twenty ids that no result held.
-ANSWER_GROUNDING = GroundingPolicy(require_logged_names=True)
+#: asked which pallets were open wrote twenty ids that no result held. It
+#: admits a figure echoed from the question only in a draft that also states a
+#: number or an id from a result: the same model read an empty list and wrote
+#: the arrival rate from the question as the count of open pallets.
+ANSWER_GROUNDING = GroundingPolicy(require_logged_names=True, echo_needs_a_result=True)
 
 #: The most drafts a composer may write again after the grounding check
 #: refuses one. Each is checked like the first, so the bound limits cost and
@@ -1724,10 +1728,14 @@ def _compose_prompt(
         entry = trace.get(record.result_id)
         names = _row_names(entry.value, earlier)
         earlier.append((record.result_id, entry.value))
-        values = "\n".join(
-            f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}"
+        lines = [
+            (n.path, f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}")
             for n in entry.numerals
-        )
+        ]
+        in_words = _in_words(entry.value)
+        if in_words:
+            lines = sorted([*lines, *in_words])
+        values = "\n".join(line for _, line in lines)
         body = canonical_json(_listed_apart(_jsonable(entry.value), record.result_id, offered))
         if len(body) > RESULT_PREVIEW_CHARS:
             body = body[:RESULT_PREVIEW_CHARS] + " ...(truncated)"
@@ -1831,7 +1839,8 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
     other. The rows come highest value first, and the same model, asked to list
     them in that order, listed them backwards until each row said its rank. A
     bottleneck result's scores are named by their station, and the first
-    station is marked as the bottleneck.
+    station is marked as the bottleneck. A work-in-process result's total says
+    what it counts.
 
     `earlier` is the results that ran before this one, by id. A question
     that asks for a figure about the highest member of another metric gets
@@ -1844,6 +1853,8 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
             name = f" ({load.station}{', the bottleneck' if index == 0 else ''})"
             names.update({f"stations[{index}].{score}": name for score in DETECTOR_SCORES.values()})
         return names
+    if isinstance(value, WorkInProcessResult):
+        return {"total": " (units in the system)"}
     rows = tuple(getattr(value, "rows", None) or ())
     standings = _standings_elsewhere(rows, earlier)
     for index, row in enumerate(rows):
@@ -1860,6 +1871,16 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
             f" ({', '.join(str(m) for m in members)}, {elsewhere}{rank})"
         )
     return names
+
+
+def _in_words(value: Any) -> tuple[tuple[str, str], ...]:
+    """A Values line for what a result holds that no numeral says, by ledger
+    path. A work-in-process result with no unit holds an empty list, and a
+    small model shown `[]` beside a total of 0 wrote the arrival rate from the
+    question as the count of open pallets. The empty list is said in words."""
+    if isinstance(value, WorkInProcessResult) and not value.unit_ids:
+        return (("unit_ids", "  unit_ids = empty: the list holds no unit"),)
+    return ()
 
 
 def _members_in_order(value: Any) -> tuple[tuple[str, ...], ...]:

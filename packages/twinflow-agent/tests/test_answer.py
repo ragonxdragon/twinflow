@@ -1222,7 +1222,8 @@ def test_a_question_for_the_units_in_process_is_one_call_that_lists_them(repo_ro
     assert "get_work_in_process (L1, callable)" in plan_prompt
     assert "get_findings (L1, callable)" not in plan_prompt
     assert '"unit_ids":["plt-0007","plt-0011"]' in compose
-    assert "  total = 2" in compose
+    assert "  total (units in the system) = 2" in compose
+    assert "unit_ids = " not in compose
     assert CONTEXT.get("work_in_process").answer in compose
 
 
@@ -1238,6 +1239,56 @@ def test_an_empty_line_is_answered_and_not_abstained(repo_root):
 
     assert answer.status == "answered", answer.abstain_detail
     assert '"unit_ids":[]' in adapter.prompts[-1]
+
+
+def test_the_composer_reads_an_empty_line_in_words(repo_root):
+    """A small model shown a total of 0 and an empty list wrote the arrival
+    rate from the question as the count of open pallets, on about half the
+    runs that stored every pallet. The total says what it counts, and the
+    empty list is said in words beside it."""
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft("No pallet was still in the line when the run ended."),
+    ]
+    ask, adapter = timed(wip_registry(repo_root), script)
+    ask(OPEN_UNITS)
+
+    compose = adapter.prompts[-1]
+    said = "  total (units in the system) = 0\n  unit_ids = empty: the list holds no unit\n"
+    assert said in compose
+
+
+def test_a_count_copied_from_the_question_is_refused_and_written_again(repo_root):
+    """A small model read an empty list of open pallets and wrote the arrival
+    rate from the question as their count. The draft states nothing a result
+    holds, so the figure is no echo the check admits."""
+    question = "At 20 pallets an hour, which pallets were still in the line when the run ended?"
+    copied = "20 pallets were still in the line when the run ended."
+    none_open = "No pallet was still in the line when the run ended."
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft(copied),
+        draft(none_open),
+    ]
+    ask, _ = timed(wip_registry(repo_root), script)
+    answer = ask(question)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.text == none_open
+    assert answer.repair.draft_retries == 1
+    assert "redraft: the draft before stated '20', which no result holds" in answer.notes
+
+    twice: Script = [*script[:4], draft(copied)]
+    ask, _ = timed(wip_registry(repo_root), twice)
+    assert ask(question).abstain_reason is AbstainReason.GROUNDING_FAILED
+
+    beside_an_id: Script = [*script[:3], draft("At 20 pallets an hour, plt-0007 was still open.")]
+    ask, _ = timed(wip_registry(repo_root, "plt-0007"), beside_an_id)
+    assert ask(question).status == "answered"
 
 
 def test_the_work_in_process_route_is_offered_only_when_its_tool_is_registered(registry):
@@ -1277,7 +1328,7 @@ def test_a_list_too_long_to_write_out_rides_on_the_answer_and_is_not_retyped(rep
     assert f"  [{listing.name}] 112 items, first plt-0001, last plt-0112" in compose
     assert f'"unit_ids":"112 items, in listing [{listing.name}]"' in compose
     assert "plt-0050" not in compose
-    assert "  total = 112" in compose
+    assert "  total (units in the system) = 112" in compose
 
 
 def test_a_list_short_enough_to_write_out_is_no_listing(repo_root):

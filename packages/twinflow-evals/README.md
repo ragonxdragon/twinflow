@@ -228,7 +228,9 @@ states a figure is never read as naming nothing. A bare count above zero rules
 the empty set out even when the count is echoed from the question. An agent
 whose result held no pallet wrote that 45 pallets were open, and the 45 was the
 arrival rate the question gave. That answer is not read as an empty set, so it
-is scored as a miss. An overloaded run leaves
+is scored as a miss. The agent's grounding check refuses such a draft before it
+ships, because its one figure is the question's and nothing in it is a
+result's. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
 listing and states the count in its text.
 

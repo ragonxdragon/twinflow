@@ -169,6 +169,11 @@ chooses to attach the list, so none can leave it off. A small model asked to wri
 output limit before the draft closed, and a copied id is one a model can get
 wrong.
 
+A model does not read an empty list as a count of zero either. The composer is
+shown a work-in-process total with what it counts, and an empty list of units
+is said in words on its own line. A small model shown a total of 0 and `[]`
+wrote the arrival rate from the question as the count of open pallets.
+
 A model does not join two results either. A question for a figure about the
 busiest station reads two metrics sliced by station, and each result comes
 highest value first, in its own order. The composer is shown each row with its
@@ -324,7 +329,11 @@ The pipeline checks its draft under `ANSWER_GROUNDING`, which is the default
 grounding policy with `require_logged_names` on. A pallet, station, or hour id
 the draft writes has to come from a result or from the question. A draft that
 lists an id no result held abstains on grounding, the same as a draft with an
-unlogged number. Pass `grounding=` to check under another policy.
+unlogged number. The policy also turns `echo_needs_a_result` on. A figure the
+draft copies from the question passes only when the draft also states a number
+or an id from a result. A draft that read an empty list and wrote the arrival
+rate from the question as a count is refused. Pass `grounding=` to check under
+another policy.
 
 A refused draft is not the end of the question. The composer is asked once more,
 with what the check refused named in the prompt, and the new draft meets the

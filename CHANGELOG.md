@@ -19,6 +19,7 @@ here freely: the hook only ever adds.
 ### Added
 
 - publish the shift desk, an open agentic website over the recorded shift
+- answer questions about the recorded shift by phone through the voice desk
 - price a change to an RFID portal through run_rf_whatif
 - hold an answer to the threshold an eval run fitted
 - vote over several executed plans before answering

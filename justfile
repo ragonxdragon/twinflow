@@ -126,6 +126,15 @@ agents-site out="site/agents":
 agents-check site="site":
     node scripts/demo/check_agents_site.mjs {{ site }}
 
+# The voice desk: the shift desk on a phone number, through Twilio
+# ConversationRelay. Reads its settings from the environment; web/voice/README.md
+# lists them. Needs Node 22 or newer.
+voice-desk:
+    node web/voice/server.mjs
+
+voice-test:
+    node --test "web/voice/tests/*.test.mjs"
+
 # NFR-5 of the E1 PRD: the replay bundle, rebuilt from a clone with no model
 # and no key. The same build as demo-site.
 demo-bundle out="site/replay":

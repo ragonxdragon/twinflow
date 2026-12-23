@@ -1212,6 +1212,10 @@ work_packages:
       - VAL-GATE-RF-002
     brick: twinflow-sensors
     release: v0.4.0
+    # The link budget, the read probability, and the miss cause are in the tree,
+    # and VAL-GATE-RF-001 runs. The package stays planned on what E46 still
+    # asks for: the regulatory ceilings, cross-reads, antenna placement as a
+    # what-if, and the read-rate charts of VAL-GATE-RF-002.
     status: planned
   - id: WP-P3-08
     title: "Register models with versions and lineage"

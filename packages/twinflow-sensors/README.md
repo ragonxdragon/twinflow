@@ -108,6 +108,97 @@ receiving door that sees four trailers a shift is quiet for hours with nothing
 wrong, and a sortation induct quiet for thirty seconds has already stopped the
 line. A default here would be a number pretending to be a fact.
 
+## The read zone and its link budget
+
+`PortalReader` aggregates the reads a portal produced. Whether a tag is read at
+all is settled before that, by two radio links. A passive tag has no battery,
+so the reader's carrier has to deliver enough power to wake its chip. The tag's
+reflection then has to reach the reader above the reader's noise floor.
+
+`rf` is that budget, term for term from `docs/design/iot-fleet.md` 5.21.
+`read_zone` fills it in from a portal's geometry and turns it into the chance
+that a passing tag is read.
+
+```python
+from twinflow.sensors import (
+    Antenna,
+    Orientation,
+    ReadZone,
+    TagModel,
+    TagPose,
+    Vec3,
+    read_probability,
+)
+
+portal = ReadZone(
+    portal_id="dock-3",
+    antennas=(
+        Antenna(
+            antenna_id="a1",
+            position_m=Vec3(0.0, 0.0, 1.5),
+            boresight=Orientation(azimuth_deg=0.0),
+            peak_gain_dbi=6.0,
+            tx_power_dbm=30.0,
+            cable_loss_db=1.0,
+        ),
+    ),
+    zone_length_m=1.2,
+    inventory_round_rate_hz=20.0,
+)
+tag = TagModel(tag_type_id="inlay-a")
+far_and_upright = TagPose(
+    position_m=Vec3(14.0, 0.0, 1.5),
+    orientation=Orientation(azimuth_deg=0.0, elevation_deg=90.0),
+)
+
+fast = read_probability(portal, tag, far_and_upright, pallet_speed_mps=6.0)
+slow = read_probability(portal, tag, far_and_upright, pallet_speed_mps=1.5)
+assert slow.p_read > fast.p_read  # more dwell is more rounds
+fast.miss_cause                   # MissCause.OUT_OF_RANGE
+```
+
+Three decisions shape the model.
+
+Fading is a probability and not a draw. The channel is redrawn every inventory
+round, which is why more rounds help. The chance that one round closes both
+links is computed in closed form, so `read_probability` returns the same number
+on every machine with no seed. A caller that needs individual reads samples a
+pass with `draw_reads`, through an injected generator.
+
+Other tags cost rounds. A round is one frame of `2 ** Q` slots, and a tag is
+heard only in a slot no other tag picked. A forty-case pallet reads worse than
+a five-case pallet at the same speed for that reason, with the same antennas
+and the same power.
+
+A miss carries its cause. `MissCause` names the first thing the pass ran out
+of, in the order the terms enter the budget.
+
+| Cause              | What failed                                                         |
+| ------------------ | ------------------------------------------------------------------- |
+| `SPEED`            | The dwell held no round, or too few on a link that closes           |
+| `COLLISION`        | Other tags took the rounds the dwell held                           |
+| `OUT_OF_RANGE`     | The link is open with the tag turned ideally and nothing in the way |
+| `ORIENTATION_NULL` | The link closes only with the tag turned toward the antenna         |
+| `OCCLUSION`        | The link closes only with the material taken away                   |
+| `INTERFERENCE`     | The link closes only at a quiet reader's noise floor                |
+
+Every physical number is a `PhysicalConstant` that names its source, and
+`RF_CONSTANTS` lists them all. A number with no publication behind it carries
+the sentence `repo-defined modeling assumption, not a measurement`. The
+occlusion losses are the plain case. They claim an ordering, air below
+cardboard below liquid below metal, and they do not claim a magnitude.
+
+Gate VAL-GATE-RF-001 holds the model to the Friis transmission formula. Its
+test computes received power a second way, in watts, at twenty geometries, and
+allows a relative error of 1e-9. It also sweeps distance and tag tilt and
+refuses a read probability that rises with either.
+
+Three parts of the design are not here yet: the regulatory ceilings on radiated
+power, cross-reads between neighboring portals, and antenna placement as a
+search. An `Antenna` can be configured to a power no regulation allows, and
+nothing refuses it. Nothing connects a `ReadZone` to `PortalReader` either, so
+the demo's portal still draws its read rate the way it did.
+
 ## Absent is not zero
 
 A value that could not be read is omitted from the published payload. It is

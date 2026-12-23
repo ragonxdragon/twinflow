@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- chart a fleet's read rate against each portal's geometry
 - model the RF link budget and the read zone of a portal
 - replay a recorded run through a changed config and read it at one event
 - check the built documentation site and stop it loading remote fonts

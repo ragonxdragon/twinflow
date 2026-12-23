@@ -523,3 +523,21 @@ def draw_reads(rng: Any, model: PassRead) -> int:
         int(rng.binomial(rounds, probability))
         for probability, rounds in zip(model.p_round, model.antenna_rounds, strict=True)
     )
+
+
+def draw_passes(rng: Any, model: PassRead, passes: int) -> Any:
+    """The rounds that read the tag on each of many passes, as the generator's own array.
+
+    One entry a pass, drawn round by round like `draw_reads` and in one call an
+    antenna, so a fleet of portals over a shift is a handful of draws. An entry
+    of zero is a missed pass. This package imports no array library, so the
+    return type is whatever the injected generator's `binomial` returns for a
+    `size`.
+    """
+    if passes < 1:
+        raise RfError(f"a count of passes is at least one and {passes} is not")
+    total: Any = None
+    for probability, rounds in zip(model.p_round, model.antenna_rounds, strict=True):
+        drawn = rng.binomial(rounds, probability, size=passes)
+        total = drawn if total is None else total + drawn
+    return total

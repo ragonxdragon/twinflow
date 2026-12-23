@@ -31,6 +31,7 @@ from twinflow.sensors import (
     TagPose,
     Vec3,
     circular_to_linear_loss_db,
+    draw_passes,
     draw_reads,
     free_space_path_loss_db,
     link_terms,
@@ -436,6 +437,36 @@ def test_drawn_passes_are_read_as_often_as_the_probability_says():
     read = sum(draw_reads(rng, model) > 0 for _ in range(passes))
     sigma = math.sqrt(model.p_read * (1 - model.p_read) / passes)
     assert abs(read / passes - model.p_read) <= 4 * sigma
+
+
+def test_many_passes_drawn_at_once_read_as_often_as_the_probability_says():
+    model = read_probability(ZONE, TAG, pose(14.0), pallet_speed_mps=6.0)
+    rng = generator_for("sensor.rfid_read.dock-3.rounds", base_seed=20260813)
+    passes = 50_000
+    rounds_read = draw_passes(rng, model, passes)
+    assert len(rounds_read) == passes
+    assert int(rounds_read.max()) <= model.supply.singulated
+    read = int((rounds_read > 0).sum())
+    sigma = math.sqrt(model.p_read * (1 - model.p_read) / passes)
+    assert abs(read / passes - model.p_read) <= 4 * sigma
+
+
+def test_many_passes_add_up_the_rounds_of_every_antenna():
+    twin = antenna(antenna_id="a2")
+    model = read_probability(zone(antennas=(ANTENNA, twin)), TAG, pose(2.0), pallet_speed_mps=4.0)
+    assert model.antenna_rounds == (3, 3)
+    rounds_read = draw_passes(
+        generator_for("sensor.rfid_read.dock-3.rounds", base_seed=3), model, 500
+    )
+    # At two meters nearly every round reads, whichever antenna it was given to.
+    assert int(rounds_read.min()) >= 4
+    assert int(rounds_read.max()) == 6
+
+
+def test_a_count_of_passes_below_one_is_refused():
+    model = read_probability(ZONE, TAG, pose(2.0), pallet_speed_mps=1.0)
+    with pytest.raises(RfError, match="at least one"):
+        draw_passes(generator_for("sensor.rfid_read.dock-3.rounds", base_seed=1), model, 0)
 
 
 def test_a_pass_with_no_round_draws_no_read():

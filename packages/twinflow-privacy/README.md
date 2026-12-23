@@ -50,13 +50,13 @@ detected at release and admitted as `MODEL_GENERATED`.
 
 ## The flow policy
 
-| Sink     | Default                                                                                                                                |
-|----------|----------------------------------------------------------------------------------------------------------------------------------------|
-| model    | Placeholder, always                                                                                                                    |
+| Sink     | Default                                                                                                                              |
+|----------|--------------------------------------------------------------------------------------------------------------------------------------|
+| model    | Placeholder, always                                                                                                                  |
 | reply    | The user's own text comes back. A card, SSN, or IBAN comes back masked to four characters. A credential or secret does not come back |
-| tool     | Blocked. A rule can allow one class from one origin into one named tool                                                                |
-| log      | Placeholder, always                                                                                                                    |
-| artifact | Placeholder, always                                                                                                                    |
+| tool     | Blocked. A rule can allow one class from one origin into one named tool                                                              |
+| log      | Placeholder, always                                                                                                                  |
+| artifact | Placeholder, always                                                                                                                  |
 
 ```python
 from twinflow.privacy import DataClass, FlowPolicy, Origin, Sink
@@ -70,18 +70,18 @@ tool, because the rule names the origin.
 
 ## What it detects
 
-| Class         | Found by                                                         |
-|---------------|------------------------------------------------------------------|
-| EMAIL         | Pattern                                                          |
-| PHONE         | North American and international formats with separators         |
+| Class         | Found by                                                          |
+|---------------|-------------------------------------------------------------------|
+| EMAIL         | Pattern                                                           |
+| PHONE         | North American and international formats with separators          |
 | CARD          | Pattern, Luhn, and an issuer digit from 2 to 6                    |
 | SSN           | Pattern, outside the ranges the SSA never issues                  |
-| IBAN          | Pattern and the ISO 13616 mod 97 check                           |
-| CREDENTIAL    | Provider, cloud, and repository key formats, bearer tokens, PEM  |
+| IBAN          | Pattern and the ISO 13616 mod 97 check                            |
+| CREDENTIAL    | Provider, cloud, and repository key formats, bearer tokens, PEM   |
 | SECRET        | A digit-bearing value after a label such as password or door code |
-| ADDRESS       | A number, a street name, and a street type                       |
-| DATE_OF_BIRTH | A date after a label such as DOB                                 |
-| PERSON        | A role or an honorific before the name, or a declaration         |
+| ADDRESS       | A number, a street name, and a street type                        |
+| DATE_OF_BIRTH | A date after a label such as DOB                                  |
+| PERSON        | A role or an honorific before the name, or a declaration          |
 
 A bare name is found only when it is declared. The
 expected output for each class, and for the lookalikes that pass through

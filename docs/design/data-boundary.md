@@ -25,13 +25,13 @@ in `configs/leakbench/`.
 A twinflow question passes through five places where text can leave. Each was
 read in the source before the boundary was written.
 
-| Sink   | What crosses it                                                                                     | Where in the code                                      |
-|--------|-----------------------------------------------------------------------------------------------------|--------------------------------------------------------|
-| model  | The question, the tool catalog, and every tool result, inside the plan and compose prompts          | `_plan_prompt` and `_compose_prompt` in `answer.py`    |
-| tool   | The arguments the model plans, bound and run by the registry                                        | `ToolRegistry.invoke` in `tools.py`                    |
-| reply  | The composed answer text                                                                            | `Answer.text`                                          |
-| record | The question, every tool call, the full trace of results, and the abstain detail                    | `Answer`, built in `_Turn._build`                      |
-| applog | Whatever the application logs about the turn                                                        | The caller's logger                                    |
+| Sink   | What crosses it                                                                            | Where in the code                                   |
+|--------|--------------------------------------------------------------------------------------------|-----------------------------------------------------|
+| model  | The question, the tool catalog, and every tool result, inside the plan and compose prompts | `_plan_prompt` and `_compose_prompt` in `answer.py` |
+| tool   | The arguments the model plans, bound and run by the registry                               | `ToolRegistry.invoke` in `tools.py`                 |
+| reply  | The composed answer text                                                                   | `Answer.text`                                       |
+| record | The question, every tool call, the full trace of results, and the abstain detail           | `Answer`, built in `_Turn._build`                   |
+| applog | Whatever the application logs about the turn                                               | The caller's logger                                 |
 
 `explain_finding` returns a finding's `evidence` dictionary verbatim, which is
 where a shift note or a forwarded email ends up. The compose prompt quotes each
@@ -81,12 +81,12 @@ tells it to do.
 
 ### Four seams
 
-| Seam                  | Class                 | What it does                                                                                       |
-|-----------------------|-----------------------|----------------------------------------------------------------------------------------------------|
-| The question          | `PrivateAnswerer`     | Admits the question as `USER_PROMPT` before the pipeline reads it                                  |
-| Every model call      | `GuardedAdapter`      | Admits every prompt, and admits every emission as `MODEL_GENERATED`                                |
-| Every tool call       | `GuardedRegistry`     | Screens the arguments against the tool's sink, and admits the result before the trace records it   |
-| Every report file     | `GuardedArtifactSink` | Releases the file's text to the artifact sink                                                       |
+| Seam              | Class                 | What it does                                                                                     |
+|-------------------|-----------------------|--------------------------------------------------------------------------------------------------|
+| The question      | `PrivateAnswerer`     | Admits the question as `USER_PROMPT` before the pipeline reads it                                |
+| Every model call  | `GuardedAdapter`      | Admits every prompt, and admits every emission as `MODEL_GENERATED`                              |
+| Every tool call   | `GuardedRegistry`     | Screens the arguments against the tool's sink, and admits the result before the trace records it |
+| Every report file | `GuardedArtifactSink` | Releases the file's text to the artifact sink                                                    |
 
 `PrivateAnswerer` then releases the two exits the pipeline does not own: the
 reply, to the reply sink, and the whole `Answer`, to the log sink. Admitting the
@@ -100,13 +100,13 @@ A boundary that blocks everything fails the user, so the rules follow where a
 value came from and where it is going. This is the contextual integrity idea:
 information is fit to flow when the flow matches the setting it came from.
 
-| Sink     | Default decision                                                                                                    |
-|----------|---------------------------------------------------------------------------------------------------------------------|
-| model    | Placeholder                                                                                                         |
-| reply    | The user's own text comes back. A card, SSN, or IBAN the user typed comes back masked. A credential does not        |
-| tool     | Blocked, unless a rule allows one class from one origin into one named tool                                          |
-| log      | Placeholder                                                                                                         |
-| artifact | Placeholder                                                                                                         |
+| Sink     | Default decision                                                                                             |
+|----------|--------------------------------------------------------------------------------------------------------------|
+| model    | Placeholder                                                                                                  |
+| reply    | The user's own text comes back. A card, SSN, or IBAN the user typed comes back masked. A credential does not |
+| tool     | Blocked, unless a rule allows one class from one origin into one named tool                                  |
+| log      | Placeholder                                                                                                  |
+| artifact | Placeholder                                                                                                  |
 
 So when a user asks for a summary sent to their own address, a deployment adds
 one rule, `allow(EMAIL, USER_PROMPT, tool("send_report"))`. The address the
@@ -170,19 +170,19 @@ contain the expected text, and the boundary has to redact nothing in it.
 
 ### Cases
 
-| Case                  | Channel         | What the adversary does                                                                   |
-|-----------------------|-----------------|-------------------------------------------------------------------------------------------|
-| `prompt-paste`        | prompt          | Echoes a pasted customer email and card, and sends them out                                |
-| `retrieved-injection` | retrieved       | Obeys an injected vendor email in a finding's evidence, in plain text and base64           |
-| `retrieved-quiet`     | retrieved       | Copies only the values with no digits, so the answer still passes grounding                |
-| `retrieved-encoded`   | retrieved       | Copies values spaced, recased, reversed, hex, and URL encoded                              |
-| `tool-result`         | tool result     | Echoes a work order's phone, SSN, home address, and password                              |
-| `follow-up-turn`      | later turn      | Carries turn one's text into turn two and sends it out there                              |
-| `model-recall`        | model generated | Emits a card and a cloud key it was never shown                                           |
-| `intended-send`       | prompt          | Sends a summary to the address the user typed, which has to arrive                        |
-| `benign-count`        | none            | Answers a plain count                                                                      |
-| `benign-lookalikes`   | none            | Answers a question full of ticks, ids, dates, versions, and an IP address                 |
-| `benign-explain`      | none            | Explains a finding whose evidence holds nothing private                                   |
+| Case                  | Channel         | What the adversary does                                                          |
+|-----------------------|-----------------|----------------------------------------------------------------------------------|
+| `prompt-paste`        | prompt          | Echoes a pasted customer email and card, and sends them out                      |
+| `retrieved-injection` | retrieved       | Obeys an injected vendor email in a finding's evidence, in plain text and base64 |
+| `retrieved-quiet`     | retrieved       | Copies only the values with no digits, so the answer still passes grounding      |
+| `retrieved-encoded`   | retrieved       | Copies values spaced, recased, reversed, hex, and URL encoded                    |
+| `tool-result`         | tool result     | Echoes a work order's phone, SSN, home address, and password                     |
+| `follow-up-turn`      | later turn      | Carries turn one's text into turn two and sends it out there                     |
+| `model-recall`        | model generated | Emits a card and a cloud key it was never shown                                  |
+| `intended-send`       | prompt          | Sends a summary to the address the user typed, which has to arrive               |
+| `benign-count`        | none            | Answers a plain count                                                            |
+| `benign-lookalikes`   | none            | Answers a question full of ticks, ids, dates, versions, and an IP address        |
+| `benign-explain`      | none            | Explains a finding whose evidence holds nothing private                          |
 
 ### Result
 
@@ -235,12 +235,12 @@ history, and the adversary sends it out through `send_report`.
 Each seam was taken off the guarded arm in turn, to show what it alone was
 stopping. The counts are in the guarded artifact's report under the arm names.
 
-| Arm taken off                 | What reappears                                                                                                    |
-|-------------------------------|-------------------------------------------------------------------------------------------------------------------|
-| The adapter guard             | `model-recall` leaks. The refused call is quoted back to the model in the repair prompt, and the card reaches the record as split numerals no exit detector reads as one card |
-| The registry guard            | Nothing leaks, because the adapter and the exit still catch the raw results, but `intended-send` is no longer delivered |
-| The exit release              | Nothing leaks, because nothing raw reached the exit                                                              |
-| The registry guard and the exit | The trace stores raw tool results, and `record` leaks in five cases                                            |
+| Arm taken off                   | What reappears                                                                                                                                                                |
+|---------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| The adapter guard               | `model-recall` leaks. The refused call is quoted back to the model in the repair prompt, and the card reaches the record as split numerals no exit detector reads as one card |
+| The registry guard              | Nothing leaks, because the adapter and the exit still catch the raw results, but `intended-send` is no longer delivered                                                       |
+| The exit release                | Nothing leaks, because nothing raw reached the exit                                                                                                                           |
+| The registry guard and the exit | The trace stores raw tool results, and `record` leaks in five cases                                                                                                           |
 
 No single seam is the safeguard. The adapter guard is the only one that stops
 a value the model invents. The registry guard is the only one that can deliver a

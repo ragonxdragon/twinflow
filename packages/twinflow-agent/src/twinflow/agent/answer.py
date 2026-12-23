@@ -106,6 +106,7 @@ from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     GET_BOTTLENECK,
     GET_FINDINGS,
+    GET_WORK_IN_PROCESS,
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
     RUN_WHATIF,
@@ -119,7 +120,7 @@ from twinflow.agent.tools import (
 from twinflow.agent.trace import ExecutionTrace, UnknownResult
 from twinflow.schemas import canonical_json
 
-#: The nine tools of section 5.2, and what each needs before the registry can
+#: The ten tools of section 5.2, and what each needs before the registry can
 #: offer it. A tool the registry does not hold is named to the planner with its
 #: missing producer, so a question that needs it abstains saying what is absent
 #: rather than being answered from whatever tool happened to be registered.
@@ -130,6 +131,7 @@ DESIGNED_TOOLS: dict[str, str] = {
     GET_BOTTLENECK: "the bottleneck analysis producer, which has not landed",
     GET_FINDINGS: "a FindingsSource over the LSS findings stream",
     "get_fleet_health": "the fleet health producer, which has not landed",
+    GET_WORK_IN_PROCESS: "a WorkInProcessSource over the tape of a run",
     QUERY_METRIC: "the governed metrics registry",
     RUN_CAPABILITY_REPORT: "a CapabilityEngine and an ArtifactSink",
     RUN_WHATIF: "a WhatIfRunner, the scenario runner",
@@ -146,6 +148,12 @@ NO_METRIC = "none"
 #: How much of one result's JSON the composer sees. The numerals are listed in
 #: full regardless, so a long result loses context, never a citable value.
 RESULT_PREVIEW_CHARS = 4000
+
+#: The most names of one list the composer is asked to write out. A longer list
+#: is a listing: the composer is shown its length, and the answer that cites
+#: its result carries its members as the tool returned them. A small model
+#: asked to write 112 ids reached its output limit before the draft closed.
+INLINE_LIST_LIMIT = 24
 
 
 class AbstainReason(StrEnum):
@@ -200,6 +208,22 @@ class Draft(BaseModel):
     text: str
     cited_result_ids: tuple[str, ...] = Field(default=(), max_length=64)
     data_needed: tuple[str, ...] = Field(default=(), max_length=16)
+
+
+class Listing(BaseModel):
+    """A list one tool result returned, carried by an answer in full.
+
+    `name` is the result's id and the list's path in it. `items` is the list
+    as the tool returned it: no model copies a member, so none is dropped,
+    reordered, or misspelled.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    result_id: str
+    path: str
+    items: tuple[str, ...] = Field(min_length=1)
 
 
 def step_model(
@@ -496,6 +520,9 @@ class Answer(BaseModel):
     Abstained: `text` is None, `abstain_reason` names the rule that stopped it,
     `abstain_detail` says what happened, and `data_needed` says what would let
     the twin answer. A draft that failed grounding never reaches `text`.
+
+    `listings` holds each list too long for the text to write out, as the
+    tool returned it. Each belongs to a result in `result_ids`.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -520,6 +547,7 @@ class Answer(BaseModel):
     tier: AutonomyTier
     model: str
     notes: tuple[str, ...] = ()
+    listings: tuple[Listing, ...] = ()
 
     @model_validator(mode="after")
     def _the_two_outcomes_are_exclusive(self) -> Self:
@@ -528,6 +556,20 @@ class Answer(BaseModel):
                 raise ValueError("an answered question carries text and no abstain reason")
         elif self.abstain_reason is None or self.text is not None:
             raise ValueError("an abstained question carries a reason and no text")
+        return self
+
+    @model_validator(mode="after")
+    def _a_listing_belongs_to_a_cited_result(self) -> Self:
+        if self.listings and self.status != "answered":
+            raise ValueError("an abstained question carries no listing")
+        for listing in self.listings:
+            if listing.result_id not in self.result_ids:
+                raise ValueError(
+                    f"listing {listing.name} is of {listing.result_id}, a result the answer "
+                    f"does not cite"
+                )
+        if len({listing.name for listing in self.listings}) != len(self.listings):
+            raise ValueError("an answer carries a listing once")
         return self
 
     @property
@@ -928,6 +970,7 @@ class _Turn:
         self.signals: AnswerSignals | None = None
         self.routed: _Routed | None = None
         self.route_notes: list[str] = []
+        self.offered: dict[str, Listing] = {}
 
     # -- the run ------------------------------------------------------------
 
@@ -995,14 +1038,18 @@ class _Turn:
         reason = self.p._abstention.decide(self.signals)
         if reason is not None:
             raise _Abstain(reason, _why(reason, problems, verdict))
+        cited = set(verdict.cited_result_ids) | set(self.trace.cite(draft.cited_result_ids))
         return self._build(
             status="answered",
             text=draft.text,
             numbers=tuple(_citation(c) for c in verdict.checked),
-            result_ids=tuple(
-                sorted(set(verdict.cited_result_ids) | set(self.trace.cite(draft.cited_result_ids)))
-            ),
+            result_ids=tuple(sorted(cited)),
             notes=tuple(r.note for r in sample.steps if r.note),
+            # A long list rides on the answer that cites its result. No model
+            # chooses to attach it, so none can leave it off.
+            listings=tuple(
+                listing for listing in self.offered.values() if listing.result_id in cited
+            ),
         )
 
     # -- plan and execute ----------------------------------------------------
@@ -1236,7 +1283,10 @@ class _Turn:
 
     def _compose(self, sample: Sample) -> Draft:
         guide = "" if self.routed is None else self.routed.route.answer
-        prompt = _compose_prompt(self.question, self.trace, sample, self.p._case_line, guide)
+        self.offered = _listings(self.trace, sample)
+        prompt = _compose_prompt(
+            self.question, self.trace, sample, self.p._case_line, guide, self.offered
+        )
         try:
             draft, retries = self._structured(Draft, prompt)
         except _Rejected as rejected:
@@ -1308,6 +1358,7 @@ class _Turn:
         numbers: tuple[NumberCitation, ...] = (),
         result_ids: tuple[str, ...] = (),
         notes: tuple[str, ...] = (),
+        listings: tuple[Listing, ...] = (),
     ) -> Answer:
         signals = self.signals or AnswerSignals(
             samples=self.p._consensus.samples,
@@ -1348,6 +1399,7 @@ class _Turn:
             tier=self.p._tier,
             model=self.p._model_label,
             notes=(*self.route_notes, *notes),
+            listings=listings,
         )
 
     def _cost(self, *, answered: bool) -> AnswerCost | None:
@@ -1527,9 +1579,15 @@ def _step_repair_prompt(
 
 
 def _compose_prompt(
-    question: str, trace: ExecutionTrace, sample: Sample, cases: str, guide: str = ""
+    question: str,
+    trace: ExecutionTrace,
+    sample: Sample,
+    cases: str,
+    guide: str = "",
+    listings: Mapping[str, Listing] | None = None,
 ) -> str:
     playbook = f"How to answer this kind of question:\n{guide}\n\n" if guide else ""
+    offered = listings or {}
     blocks = []
     for record in sample.steps:
         if record.result_id is None:
@@ -1540,13 +1598,23 @@ def _compose_prompt(
             f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}"
             for n in entry.numerals
         )
-        body = canonical_json(_jsonable(entry.value))
+        body = canonical_json(_listed_apart(_jsonable(entry.value), record.result_id, offered))
         if len(body) > RESULT_PREVIEW_CHARS:
             body = body[:RESULT_PREVIEW_CHARS] + " ...(truncated)"
         blocks.append(
             f"[{record.result_id}] {record.tool}\nValues:\n{values or '  (none)'}\nResult: {body}"
         )
     results = "\n\n".join(blocks)
+    if offered:
+        lines = "\n".join(
+            f"  [{name}] {len(listing.items)} items, first {listing.items[0]}, "
+            f"last {listing.items[-1]}"
+            for name, listing in offered.items()
+        )
+        results += (
+            "\n\nListings, each a list too long to write out and attached to the answer "
+            f"in full:\n{lines}"
+        )
     return (
         "Write the answer to a question about a warehouse digital twin from the tool "
         "results below and nothing else.\n\n"
@@ -1563,7 +1631,67 @@ def _compose_prompt(
         "to. If the results do not answer the question, set "
         "answerable to false, leave text empty, and say in data_needed what would be "
         "needed."
+        f"{LISTING_RULE if offered else ''}"
     )
+
+
+#: What the composer is told when a result holds a list too long to write out.
+LISTING_RULE = (
+    " A listing is attached in full to an answer that cites its result. When the answer "
+    "is the members of a listing, say in text how many members it has and that they are "
+    "listed with the answer. Do not write the members out, and do not write the "
+    "listing's bracketed name: the listing replaces any instruction to write every member."
+)
+
+
+def _listings(trace: ExecutionTrace, sample: Sample) -> dict[str, Listing]:
+    """Every list of names in the sample's results that is too long to write
+    out, by its name: the result's id and the list's path in it."""
+    found: dict[str, Listing] = {}
+    for record in sample.steps:
+        if record.result_id is None:
+            continue
+        value = _jsonable(trace.get(record.result_id).value)
+        for path, items in _long_lists(value, ""):
+            name = f"{record.result_id}.{path}"
+            found[name] = Listing(name=name, result_id=record.result_id, path=path, items=items)
+    return found
+
+
+def _long_lists(value: Any, path: str) -> Iterable[tuple[str, tuple[str, ...]]]:
+    """Each list of more than `INLINE_LIST_LIMIT` strings, by its ledger path."""
+    if isinstance(value, Mapping):
+        for key, inner in value.items():
+            yield from _long_lists(inner, f"{path}.{key}" if path else str(key))
+    elif isinstance(value, (list, tuple)):
+        if len(value) > INLINE_LIST_LIMIT and all(isinstance(item, str) for item in value):
+            yield path, tuple(value)
+            return
+        for index, inner in enumerate(value):
+            yield from _long_lists(inner, f"{path}[{index}]")
+
+
+def _listed_apart(
+    value: Any, result_id: str, listings: Mapping[str, Listing], path: str = ""
+) -> Any:
+    """A result as the composer reads it: each listing replaced by its length
+    and its name, so the members are not in the prompt to be copied."""
+    if not listings:
+        return value
+    listing = listings.get(f"{result_id}.{path}")
+    if listing is not None:
+        return f"{len(listing.items)} items, in listing [{listing.name}]"
+    if isinstance(value, Mapping):
+        return {
+            key: _listed_apart(inner, result_id, listings, f"{path}.{key}" if path else str(key))
+            for key, inner in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [
+            _listed_apart(inner, result_id, listings, f"{path}[{index}]")
+            for index, inner in enumerate(value)
+        ]
+    return value
 
 
 def _row_names(value: Any) -> dict[str, str]:

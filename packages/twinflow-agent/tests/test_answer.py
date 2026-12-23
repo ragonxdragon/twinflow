@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 import twinflow.agent.__main__ as main_module
 from twinflow.agent import (
+    INLINE_LIST_LIMIT,
     QUERY_METRIC_SPEC,
     AbstainReason,
     AgentContext,
@@ -1037,3 +1038,133 @@ def test_the_bottleneck_route_is_offered_only_when_its_tool_is_registered(bare_r
     assert "- bottleneck:" not in choose
     assert "- get_bottleneck: needs " in plan_prompt
     assert answer.status == "abstained"
+
+
+# --------------------------------------------------------------------------
+# The work in process route
+# --------------------------------------------------------------------------
+
+OPEN_UNITS = "Which pallets were still in the line when the run ended? Give their ids."
+WIP_CALL = {"tool": "get_work_in_process", "args": {"window": WHOLE_RUN}}
+
+
+class FakeTape:
+    def __init__(self, *units: str) -> None:
+        self.units = list(units)
+
+    def units_in_system(self, at_sim_ticks: int) -> list[str]:
+        return self.units
+
+
+def wip_registry(repo_root, *units: str) -> ToolRegistry:
+    return build_default_registry(
+        metrics_path=repo_root / METRICS, findings=FakeFindings(), work_in_process=FakeTape(*units)
+    )
+
+
+def test_a_question_for_the_units_in_process_is_one_call_that_lists_them(repo_root):
+    """With no such tool, a small model named the pallets another result
+    happened to hold. The route offers the one tool that holds the answer."""
+    text = "2 pallets were still in the line: plt-0007 and plt-0011."
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft(text),
+    ]
+    ask, adapter = timed(wip_registry(repo_root, "plt-0007", "plt-0011"), script)
+    answer = ask(OPEN_UNITS)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.notes == ("route: work_in_process", "window: the whole run")
+    choose, _, plan_prompt, compose = adapter.prompts
+    assert "- work_in_process: Which units, such as pallets, are still in the system" in choose
+    assert "get_work_in_process (L1, callable)" in plan_prompt
+    assert "get_findings (L1, callable)" not in plan_prompt
+    assert '"unit_ids":["plt-0007","plt-0011"]' in compose
+    assert "  total = 2" in compose
+    assert CONTEXT.get("work_in_process").answer in compose
+
+
+def test_an_empty_line_is_answered_and_not_abstained(repo_root):
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft("No pallet was still in the line when the run ended."),
+    ]
+    ask, adapter = timed(wip_registry(repo_root), script)
+    answer = ask(OPEN_UNITS)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert '"unit_ids":[]' in adapter.prompts[-1]
+
+
+def test_the_work_in_process_route_is_offered_only_when_its_tool_is_registered(registry):
+    adapter = ScriptedAdapter([chose("general"), plan()])
+    AnswerPipeline(registry=registry, adapter=adapter, context=CONTEXT)(OPEN_UNITS)
+
+    assert "- work_in_process:" not in adapter.prompts[0]
+
+
+# --------------------------------------------------------------------------
+# A list too long to write out
+# --------------------------------------------------------------------------
+
+MANY = tuple(f"plt-{n:04d}" for n in range(1, 113))
+COUNTED = "112 pallets were still in the line when the run ended."
+
+
+def asked_for_units(repo_root, units: tuple[str, ...], *drafts: object):  # noqa: ANN201
+    script: Script = [chose("work_in_process"), hours(0, 8, whole=True), plan(WIP_CALL), *drafts]
+    ask, adapter = timed(wip_registry(repo_root, *units), script)
+    return ask(OPEN_UNITS), adapter
+
+
+def test_a_list_too_long_to_write_out_rides_on_the_answer_and_is_not_retyped(repo_root):
+    """A small model asked to write 112 ids ran into its output limit, and the
+    question went unanswered. The composer is shown how long the list is, and
+    the answer carries the members as the tool returned them."""
+    answer, adapter = asked_for_units(repo_root, MANY, draft(COUNTED))
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.text == COUNTED
+    (listing,) = answer.listings
+    assert (listing.path, listing.items) == ("unit_ids", MANY)
+    assert listing.name == f"{listing.result_id}.unit_ids"
+    assert listing.result_id in answer.result_ids
+    compose = adapter.prompts[-1]
+    assert f"  [{listing.name}] 112 items, first plt-0001, last plt-0112" in compose
+    assert f'"unit_ids":"112 items, in listing [{listing.name}]"' in compose
+    assert "plt-0050" not in compose
+    assert "  total = 112" in compose
+
+
+def test_a_list_short_enough_to_write_out_is_no_listing(repo_root):
+    """The prompt of a question that never meets a long list does not change."""
+    short = MANY[:INLINE_LIST_LIMIT]
+    text = f"24 pallets were still in the line: {', '.join(short)}."
+    answer, adapter = asked_for_units(repo_root, short, draft(text))
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.listings == ()
+    assert "isting" not in adapter.prompts[-1].split("How to answer this kind of question")[0]
+    assert "isting" not in adapter.prompts[-1].split("Rules: ")[1]
+    assert all(unit in adapter.prompts[-1] for unit in short)
+
+
+def test_an_answer_carries_a_listing_only_of_a_result_it_cites(repo_root):
+    answer, _ = asked_for_units(repo_root, MANY, draft(COUNTED))
+
+    with pytest.raises(ValidationError, match="a result the answer does not cite"):
+        Answer.model_validate({**answer.model_dump(), "result_ids": ()})
+    with pytest.raises(ValidationError, match="carries a listing once"):
+        Answer.model_validate({**answer.model_dump(), "listings": answer.listings * 2})
+
+
+def test_an_abstained_question_carries_no_listing(repo_root):
+    declined = {"answerable": False, "facts": [], "text": "", "data_needed": ["the units"]}
+    answer, _ = asked_for_units(repo_root, MANY, declined)
+
+    assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
+    assert answer.listings == ()

@@ -144,6 +144,23 @@ tools read theirs. `build_default_registry` registers it when a
 | `HEADLINE_DETECTOR`        | constant | `"active_period"`, the detector whose leader is the bottleneck                  |
 | `BOTTLENECK_PARTS_AWAITED` | constant | The designed parts no detector produces yet                                     |
 
+## get_work_in_process
+
+It lists by id the units in the system at the end of a window. A governed
+metric says how much work is in process, and this tool says which units they
+are. `build_default_registry` registers it when a `WorkInProcessSource` is
+passed.
+
+| Symbol                     | Kind     | What it is                                                              |
+| -------------------------- | -------- | ----------------------------------------------------------------------- |
+| `get_work_in_process`      | function | The ids of the units in the system at the end of a window, oldest first |
+| `WorkInProcessQuery`       | model    | Its args: the window whose end the units are read at                    |
+| `WorkInProcessResult`      | model    | Its result: the ids, their total, and whether the list is cut           |
+| `WorkInProcessSource`      | protocol | Where `get_work_in_process` reads the units                             |
+| `GET_WORK_IN_PROCESS`      | constant | `"get_work_in_process"`                                                 |
+| `GET_WORK_IN_PROCESS_SPEC` | constant | The `ToolSpec` of `get_work_in_process`                                 |
+| `WORK_IN_PROCESS_LIST_CAP` | constant | The most unit ids one result lists                                      |
+
 ## The answer pipeline
 
 | Symbol                   | Kind     | What it is                                                                    |
@@ -162,6 +179,8 @@ tools read theirs. `build_default_registry` registers it when a
 | `AnswerSignals`          | model    | What the abstention rule reads                                                |
 | `AnswerCost`             | model    | What the question spent, from `CostMeter`                                     |
 | `Draft`                  | model    | The composer's emission: the text and the results it cites                    |
+| `Listing`                | model    | A list one tool result returned, carried by an answer in full                 |
+| `INLINE_LIST_LIMIT`      | constant | The most names of one list the composer is asked to write out                 |
 | `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins               |
 | `SingleSample`           | class    | The shipped policy: one sample, selected                                      |
 | `Sample`                 | class    | One planned and executed sample, as a consensus policy sees it                |
@@ -170,7 +189,7 @@ tools read theirs. `build_default_registry` registers it when a
 | `UsageRelay`             | class    | Carries a hosted adapter's token usage to the meter of the question in flight |
 | `plan_model`             | function | The plan schema for a registry, built from the registry's args models         |
 | `step_model`             | function | One plan step's schema: a union with one member per registered tool           |
-| `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it  |
+| `DESIGNED_TOOLS`         | constant | The ten designed tools and what each needs before the registry can offer it   |
 | `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                              |
 
 ## The context folder

@@ -13,11 +13,13 @@ from datetime import UTC, datetime
 import pytest
 
 from twinflow.twin.flow_metrics import (
+    WIP_SAMPLED,
     Distribution,
     MetricError,
     bottleneck_report,
     oee_breakdown,
     quantile,
+    units_in_system,
     window_metrics,
 )
 from twinflow.twin.station import (
@@ -219,3 +221,57 @@ def test_the_same_seed_produces_the_same_report():
 def test_an_empty_window_is_refused(slow_putaway):
     with pytest.raises(MetricError):
         _metrics(slow_putaway, window=(5, 5))
+
+
+# ------------------------------------------------------- the units in system
+
+
+def _sampled_level(run, at: int) -> int:
+    """The level the line last published at or before `at`."""
+    level = 0
+    for event in run.events:
+        if int(event.twinflowsimts) > at:
+            break
+        if event.type == WIP_SAMPLED:
+            level = int(event.data["units"])
+    return level
+
+
+def test_the_units_in_system_hold_the_quantity_the_line_sampled(slow_putaway):
+    """Two paths to one number. The listing walks the created and completed
+    events, and the sample is the level the line published as it ran."""
+    end = slow_putaway.end_tick
+    held = []
+    for at in (end // 8, end // 4, end // 2, 3 * end // 4):
+        units = units_in_system(slow_putaway, downstream=PUT, at_tick=at)
+        assert sum(unit.qty_units for unit in units) == _sampled_level(slow_putaway, at)
+        held.append(len(units))
+    assert max(held) > 1
+
+
+def test_the_units_in_system_come_oldest_first_and_once_each(slow_putaway):
+    units = units_in_system(slow_putaway, downstream=PUT, at_tick=slow_putaway.end_tick // 2)
+
+    assert [unit.created_tick for unit in units] == sorted(unit.created_tick for unit in units)
+    assert len({unit.unit_id for unit in units}) == len(units)
+    assert {unit.sku_id for unit in units} == {"sku-0001"}
+
+
+def test_a_run_that_stored_every_pallet_ends_with_none_in_system(slow_putaway):
+    assert _metrics(slow_putaway).flow_time_s.n == 20
+    assert units_in_system(slow_putaway, downstream=PUT) == ()
+
+
+def test_a_pallet_still_in_the_line_at_the_horizon_is_in_system():
+    spec = _line(20, gap_s=20.0, recv_s=15.0, put_s=30.0)
+    cut = run_station_line(spec, seed=7, horizon_ticks=300 * HZ)
+    units = units_in_system(cut, downstream=PUT)
+
+    assert units
+    assert sum(unit.qty_units for unit in units) == _sampled_level(cut, cut.end_tick)
+
+
+@pytest.mark.parametrize("at", [-1, 10**12])
+def test_an_instant_outside_the_run_is_refused(slow_putaway, at):
+    with pytest.raises(MetricError, match="outside the run"):
+        units_in_system(slow_putaway, downstream=PUT, at_tick=at)

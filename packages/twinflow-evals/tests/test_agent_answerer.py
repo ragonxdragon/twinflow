@@ -26,15 +26,24 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from twinflow.agent import AgentContext, OllamaStructuredOutput, WhatIfRequest, run_whatif
+from twinflow.agent import (
+    AgentContext,
+    Listing,
+    OllamaStructuredOutput,
+    WhatIfRequest,
+    run_whatif,
+)
 from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_cases, score_case
 from twinflow.evals.agent_answerer import (
+    ASKS_FOR_NAMES,
+    ASKS_FOR_NUMBER,
     AgentAnswerer,
     answer_form_model,
     answer_form_prompt,
     ask_recorded_run,
     cited_numerals,
     factory,
+    listing_read_model,
     to_eval_answer,
 )
 from twinflow.evals.cli import main
@@ -429,6 +438,53 @@ def test_the_form_offers_the_numerals_a_result_grounds_and_no_echo(suite, answer
     assert no_numeral.model_validate({"form": {"kind": "set", "items": ["sku-a"]}})
     with pytest.raises(ValidationError):
         no_numeral.model_validate({"form": {"kind": "scalar", "number": "one"}})
+
+
+def test_a_question_for_names_is_read_off_the_listing_the_answer_carries(
+    suite, repo_root, tmp_path
+):
+    """An answer that carries 112 ids states their count, and a reader shown
+    that text called it a number. A reader asked to copy the ids out would meet
+    the composer's output limit a second time. So one call reads the question
+    alone, and the set scored is the list the tool returned."""
+    target = case(suite, "units-put-away")
+    asked: list[str] = []
+
+    def reads(asks_for: str) -> AgentAnswerer:
+        def read(prompt: str) -> dict[str, Any]:
+            asked.append(prompt)
+            name = re.search(r"^  (r\d{4}-[0-9a-f]{12}\.unit_ids): 112 items", prompt, re.MULTILINE)
+            assert name is not None
+            return {"asks_for": asks_for, "listing": name.group(1)}
+
+        model = ScriptedModel({"ListingRead": read})
+        return AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+
+    names = reads(ASKS_FOR_NAMES)
+    answer = names.ask(target.run, target.question)
+    rid = answer.result_ids[0]
+    members = tuple(f"plt-{n:04d}" for n in range(1, 113))
+    listing = Listing(name=f"{rid}.unit_ids", result_id=rid, path="unit_ids", items=members)
+    carrying = answer.model_copy(update={"listings": (listing,)})
+
+    scored = to_eval_answer(carrying, names._form(carrying))
+    assert (scored.kind, scored.items) == ("set", members)
+    assert f"Question: {carrying.question}" in asked[0]
+    assert "first plt-0001, last plt-0112" in asked[0]
+    assert "plt-0050" not in asked[0] and str(carrying.text) not in asked[0]
+    with pytest.raises(ValidationError):
+        listing_read_model(carrying).model_validate(
+            {"asks_for": ASKS_FOR_NAMES, "listing": "r0001-000000000000.unit_ids"}
+        )
+
+    count = to_eval_answer(carrying, reads(ASKS_FOR_NUMBER)._form(carrying))
+    assert count.kind == "scalar"
+
+    plain = ScriptedModel()
+    AgentAnswerer(plain, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)._form(
+        answer
+    )
+    assert plain.calls == ["AnswerForm"]
 
 
 def test_the_whatif_runner_refuses_a_patch_that_changes_nothing_or_the_clock(repo_root):

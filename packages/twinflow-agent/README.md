@@ -101,6 +101,33 @@ station outscored. The design lists a queue length and a sensitivity
 coefficient among the result's parts. No detector produces either yet, and
 `not_reported` names both.
 
+## The work in process tool
+
+`get_work_in_process` lists by id the units that are in the system at the end
+of a window: created, and not yet finished at the last station. A metric
+answers how much work is in process. This tool answers which units they are.
+It reads them through the `WorkInProcessSource` port:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    work_in_process=my_tape,  # get_work_in_process
+)
+```
+
+The ids come oldest first with their total. A line that holds nothing returns
+a total of zero and an empty list, which is a measurement. A line that holds
+more than `WORK_IN_PROCESS_LIST_CAP` units lists the oldest and sets
+`truncated`.
+
+A model does not retype a long list. When a result holds more than
+`INLINE_LIST_LIMIT` names in one list, the composer is shown how long the list
+is and not its members. An answer that cites the result carries the list in
+`listings`, as the tool returned it, and its text states the count. No model
+chooses to attach the list, so none can leave it off. A small model asked to write 112 pallet ids reached its
+output limit before the draft closed, and a copied id is one a model can get
+wrong.
+
 ## A malformed tool call is not a thing you can build
 
 The structured-output layer of the accuracy stack asks that a bad call be

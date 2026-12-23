@@ -3,13 +3,14 @@
 docs/design/ai-layer.md sections 3.3 and 5.2 own the shape here: a `ToolSpec`
 carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
-module ships that registry and six of the nine tools: `query_metric`, the
+module ships that registry and seven of the ten tools: `query_metric`, the
 four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
-and `run_whatif`, and `get_bottleneck`. Each reads its producer through a port
-declared here (`MetricValueSource`, `FindingsSource`, `IncidentMemory`,
-`CapabilityEngine`, `ArtifactSink`, `WhatIfRunner`, `BottleneckSource`), because
-the run and the statistics that produce their numbers live in sibling domain
-packages this one may not import (A1.3). An apps-layer package composes the real producers.
+and `run_whatif`, then `get_bottleneck` and `get_work_in_process`. Each reads
+its producer through a port declared here (`MetricValueSource`,
+`FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
+`WhatIfRunner`, `BottleneckSource`, `WorkInProcessSource`), because the run
+and the statistics that produce their numbers live in sibling domain packages
+this one may not import (A1.3). An apps-layer package composes the real producers.
 
 What E26d actually requires
 ---------------------------
@@ -2016,6 +2017,127 @@ GET_BOTTLENECK_SPEC = ToolSpec(
 )
 
 
+# --------------------------------------------------------------------------
+# get_work_in_process
+# --------------------------------------------------------------------------
+#
+# A governed metric says how much work is in process. This tool says which
+# units they are. Section 5.2 adds it to the tools requirement 7 names, because
+# a question that asks for the units by id has no other tool to read them from,
+# and a planner with no such tool answered from whatever ids another result
+# happened to hold.
+
+GET_WORK_IN_PROCESS = "get_work_in_process"
+
+#: The most unit ids one result lists. A line that holds more reports its
+#: total and says the list is cut, so a wide plant cannot make a result
+#: unbounded.
+WORK_IN_PROCESS_LIST_CAP = 500
+
+
+class WorkInProcessQuery(BaseModel):
+    """The args model of `get_work_in_process`.
+
+    The units are the ones in the system at the end of `window`. The start of
+    the window does not narrow them: a unit created before it and still
+    unfinished at its end is in process.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+
+
+class WorkInProcessResult(BaseModel):
+    """The result model of `get_work_in_process`.
+
+    `unit_ids` holds the units in the system at `as_of_sim_ticks`, the one
+    created first at the head and a tie broken by id. `total` counts all of
+    them. When there are more than the result lists, `truncated` is true and
+    the list holds the oldest. A line that holds nothing reports a total of
+    zero and an empty list, which is a measurement and not a missing result.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    as_of_sim_ticks: int = Field(ge=0)
+    total: int = Field(ge=0)
+    unit_ids: tuple[str, ...] = Field(max_length=WORK_IN_PROCESS_LIST_CAP)
+    truncated: bool
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_list_and_the_total_agree(self) -> Self:
+        if self.as_of_sim_ticks != self.window.end_sim_ticks:
+            raise ValueError("the units are read at the end of the window")
+        if len(set(self.unit_ids)) != len(self.unit_ids):
+            raise ValueError("a unit is listed once")
+        if any(not unit for unit in self.unit_ids):
+            raise ValueError("a unit id is not empty")
+        if self.truncated != (self.total > len(self.unit_ids)) or self.total < len(self.unit_ids):
+            raise ValueError(
+                f"the result lists {len(self.unit_ids)} of {self.total} units and says "
+                f"truncated is {self.truncated}"
+            )
+        return self
+
+
+@runtime_checkable
+class WorkInProcessSource(Protocol):
+    """Where `get_work_in_process` reads the units in the system.
+
+    The producer is whatever holds the run's tape. It returns the id of every
+    unit created at or before `at_sim_ticks` that the last station had not
+    completed by then, oldest first, and raises `ToolError` for an instant the
+    run does not cover.
+    """
+
+    def units_in_system(self, at_sim_ticks: int) -> Iterable[str]:
+        """The ids of the units in the system at `at_sim_ticks`, oldest first."""
+
+
+def get_work_in_process(
+    query: WorkInProcessQuery, *, source: WorkInProcessSource
+) -> WorkInProcessResult:
+    """The units in the system at the end of a window, by id.
+
+    The tool counts and cuts, and keeps the source's order. It refuses a source
+    that names a unit twice, since the total would then count one unit as two.
+    """
+    at = query.window.end_sim_ticks
+    units = [str(unit) for unit in source.units_in_system(at)]
+    if len(set(units)) != len(units):
+        repeated = sorted(unit for unit, count in Counter(units).items() if count > 1)
+        raise ToolError(f"the work in process source named {repeated} more than once")
+    return WorkInProcessResult(
+        window=query.window,
+        as_of_sim_ticks=at,
+        total=len(units),
+        unit_ids=tuple(units[:WORK_IN_PROCESS_LIST_CAP]),
+        truncated=len(units) > WORK_IN_PROCESS_LIST_CAP,
+    )
+
+
+GET_WORK_IN_PROCESS_SPEC = ToolSpec(
+    name=GET_WORK_IN_PROCESS,
+    args_model=WorkInProcessQuery,
+    result_model=WorkInProcessResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "List by id the units, such as pallets, that are in the system at the end of a "
+        "sim-time window: created, and not yet finished at the last station. Returns "
+        "the ids, oldest first, and how many there are. For how much work is in "
+        "process as a figure, use a metric."
+    ),
+    since_version="0.4.0",
+)
+
+
 def _metric_line(metric: Mapping[str, Any]) -> str:
     """One metric as a planner reads it, from the governed definition alone."""
     grain = ", ".join(str(g) for g in metric.get("grain") or ())
@@ -2036,6 +2158,7 @@ def build_default_registry(
     whatif: WhatIfRunner | None = None,
     metric_values: MetricValueSource | None = None,
     bottleneck: BottleneckSource | None = None,
+    work_in_process: WorkInProcessSource | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
@@ -2052,7 +2175,8 @@ def build_default_registry(
     `incident_memory` fills `explain_finding`'s similar cases and is optional,
     because its absence is a declared status rather than a failure;
     `capability` brings `run_capability_report` and needs `artifacts` to write
-    to; `whatif` brings `run_whatif`; `bottleneck` brings `get_bottleneck`.
+    to; `whatif` brings `run_whatif`; `bottleneck` brings `get_bottleneck`;
+    `work_in_process` brings `get_work_in_process`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     declared = [m for m in document.get("metrics") or () if m.get("id")]
@@ -2089,6 +2213,11 @@ def build_default_registry(
     if bottleneck is not None:
         detectors = bottleneck
         registry.register(GET_BOTTLENECK_SPEC, lambda args: get_bottleneck(args, source=detectors))
+    if work_in_process is not None:
+        tape = work_in_process
+        registry.register(
+            GET_WORK_IN_PROCESS_SPEC, lambda args: get_work_in_process(args, source=tape)
+        )
     return registry
 
 

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add get_work_in_process and carry a long list on the answer
 - add get_bottleneck over the twin's three detectors
 - pick up a record run that stopped partway
 - sort a question into a context route before planning it

@@ -182,7 +182,10 @@ passed.
 | `Listing`                | model    | A list one tool result returned, carried by an answer in full                 |
 | `INLINE_LIST_LIMIT`      | constant | The most names of one list the composer is asked to write out                 |
 | `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins               |
-| `SingleSample`           | class    | The shipped policy: one sample, selected                                      |
+| `SingleSample`           | class    | The default policy: one sample, selected                                      |
+| `SelfConsistency`        | class    | The policy that draws several plans and votes on what they executed           |
+| `MajorityRule`           | enum     | `strict` or `plurality`: which largest cluster wins                           |
+| `ConsensusResult`        | class    | One vote: the clusters, the winner, and the agreement                         |
 | `Sample`                 | class    | One planned and executed sample, as a consensus policy sees it                |
 | `AbstentionRule`         | protocol | The abstention seam: ship or abstain from the signals                         |
 | `ConservativeAbstention` | class    | The shipped rule: abstain on any failed signal, no threshold                  |

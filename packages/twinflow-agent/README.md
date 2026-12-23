@@ -279,11 +279,52 @@ answer records every tool call and each try it took, the trace and its digest,
 and the grounding verdict. It also records the repair retries and the cost. `pipeline` is a plain callable from question to `Answer`, which is the
 shape an eval harness calls.
 
-Two parts of the design are seams rather than implementations here.
-Self-consistency samples one plan (`SingleSample`), and abstention is a rule
-that abstains on any failed signal (`ConservativeAbstention`) rather than a
-calibrated threshold, because no threshold has been calibrated. The design's
-model-tier router, its cache, and its budget step are not run.
+One part of the design is a seam rather than an implementation here.
+Abstention is a rule that abstains on any failed signal
+(`ConservativeAbstention`) rather than a calibrated threshold, because no
+threshold has been calibrated. The design's model-tier router, its cache, and
+its budget step are not run.
+
+### Voting over several plans
+
+A pipeline draws one plan unless it is given a consensus policy.
+`SelfConsistency` draws several, executes every one, and votes on what the
+tools returned:
+
+```python
+from twinflow.agent import AnswerPipeline, SelfConsistency
+
+pipeline = AnswerPipeline(registry=registry, adapter=adapter, consensus=SelfConsistency(n=5))
+```
+
+The vote is over executed results and never over sentences. Two samples agree
+when they called the same tools in the same order and each pair of results
+agrees. A number agrees within a relative tolerance, 0.005 by default. An
+identifier agrees only with itself. Two rankings agree when they hold the same
+members with the same values and their orders reach a Kendall tau of 0.8, so
+two rows tied inside the tolerance may come back in either order.
+
+The winner is the first sample of the largest cluster, so an answer is written
+from a result that a sample executed. Under the default strict rule the largest
+cluster wins only when it holds more than half of the samples drawn. A sample
+that failed to execute is drawn and votes for nothing. With no winner the
+question abstains with `no_majority`. `MajorityRule.PLURALITY` exists for a
+sensitivity study and is not for a release.
+
+The answer records the draw in `confidence.samples` and
+`confidence.agreeing_samples`, and in a note such as `samples: 5 drawn, 5
+executed, 4 agree`. The trace holds what every sample executed. The composer is
+shown the winner's results, and the grounding check reads the winner's results
+alone, so a number only a losing sample returned cannot ground an answer.
+
+The model path runs at a fixed temperature and seed, so one request returns one
+plan. Each sample after the first carries a nonce in its plan request, derived
+by hash from the policy's seed, the question, and the sample's index. The first
+sample carries none, so it is the plan a single-sample pipeline draws. The
+route and the choices a route makes are settled once per question, before any
+plan is drawn. Every sample is a model call and its tool calls, so `n = 5` costs
+five plans where one sample costs one. No accuracy gain is claimed here: the
+design's MEAS-AI-9 measures the yield at each `n`, and it has not run.
 
 ## Every number an answer states has a result id
 

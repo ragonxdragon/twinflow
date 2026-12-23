@@ -37,7 +37,8 @@ E26g, WP-P3-13) are separate work packages. Each has a protocol here, and the
 pipeline calls through it:
 
     ConsensusPolicy     how many plans to sample and which executed sample wins.
-                        `SingleSample` draws one and selects it.
+                        `SingleSample` draws one and selects it, and
+                        `self_consistency.SelfConsistency` votes over several.
     AbstentionRule      ship or abstain from the confidence signals.
                         `ConservativeAbstention` abstains on any failed signal:
                         a grounding refusal, a verification failure, or no tool
@@ -605,14 +606,35 @@ class Sample:
     outcomes: tuple[VerificationOutcome, ...]
 
 
+class _SampleLedger:
+    """The trace as the grounding check reads it, held to one sample's results."""
+
+    def __init__(self, trace: ExecutionTrace, sample: Sample) -> None:
+        self._trace = trace
+        self._held = frozenset(r.result_id for r in sample.steps if r.result_id is not None)
+
+    def numerals(self) -> Iterable[Any]:
+        return (n for n in self._trace.numerals() if n.result_id in self._held)
+
+    def identifiers(self) -> Iterable[tuple[str, str]]:
+        return ((rid, text) for rid, text in self._trace.identifiers() if rid in self._held)
+
+    def windows(self) -> Iterable[Any]:
+        return (w for w in self._trace.windows() if w.result_id in self._held)
+
+
 @runtime_checkable
 class ConsensusPolicy(Protocol):
     """Step 6, E26e. How many samples to draw and which one wins.
 
     `select` receives the samples that executed without failure and returns
     the index into that sequence of the winner, or None when no cluster holds a
-    majority, which abstains with `no_majority`. WP-P3-12 supplies the policy
-    that clusters executed results.
+    majority, which abstains with `no_majority`. `agreeing` is how many of them
+    stand with the winner, or with the largest cluster when none won, and it is
+    what the answer reports as its agreement. `nonce` is what tells one
+    sample's plan request from another's: None sends the request a single
+    sample sends. `twinflow.agent.self_consistency.SelfConsistency` is the
+    policy that clusters executed results.
     """
 
     @property
@@ -621,6 +643,12 @@ class ConsensusPolicy(Protocol):
 
     def select(self, candidates: Sequence[Sample]) -> int | None:
         """Return the index of the winning sample, or None when none wins."""
+
+    def agreeing(self, candidates: Sequence[Sample]) -> int:
+        """Return how many candidates share the largest cluster."""
+
+    def nonce(self, question_id: str, index: int) -> str | None:
+        """Return the nonce of one sample's plan request, or None for none."""
 
 
 class SingleSample:
@@ -634,6 +662,12 @@ class SingleSample:
         if len(candidates) != 1:
             raise ValueError(f"SingleSample draws one sample and was given {len(candidates)}")
         return 0
+
+    def agreeing(self, candidates: Sequence[Sample]) -> int:
+        return len(candidates)
+
+    def nonce(self, question_id: str, index: int) -> str | None:
+        return None
 
 
 @runtime_checkable
@@ -968,6 +1002,7 @@ class _Turn:
         self.grounding: GroundingReport | None = None
         self.verification: VerificationReport | None = None
         self.signals: AnswerSignals | None = None
+        self.agreeing = 0
         self.routed: _Routed | None = None
         self.route_notes: list[str] = []
         self.offered: dict[str, Listing] = {}
@@ -996,11 +1031,18 @@ class _Turn:
         if not samples:
             assert first_stop is not None
             raise first_stop
+        drawn = self.p._consensus.samples
         chosen = self.p._consensus.select(samples)
+        agreeing = self.agreeing = self.p._consensus.agreeing(samples)
+        if drawn > 1:
+            self.route_notes.append(
+                f"samples: {drawn} drawn, {len(samples)} executed, {agreeing} agree"
+            )
         if chosen is None:
             raise _Abstain(
                 AbstainReason.NO_MAJORITY,
-                f"no executed result held a majority of {len(samples)} samples",
+                f"no executed result held a majority: the largest group of agreeing samples "
+                f"held {agreeing} of the {drawn} drawn",
             )
         sample = samples[chosen]
         self._awaiting_check(sample)
@@ -1022,14 +1064,17 @@ class _Turn:
             )
         problems = self._verify(sample, draft)
         self.verification = VerificationReport(passed=not problems, problems=problems)
-        verdict = GroundingChecker(self.trace, self.p._grounding).check(
+        # The trace holds what every sample executed. An answer is written
+        # from the winner, so only the winner's results ground it.
+        ledger: Any = self.trace if len(samples) == 1 else _SampleLedger(self.trace, sample)
+        verdict = GroundingChecker(ledger, self.p._grounding).check(
             draft.text, question=self.question
         )
         self.grounding = _grounding_report(verdict)
         results = sum(1 for r in sample.steps if r.result_id is not None)
         self.signals = AnswerSignals(
-            samples=self.p._consensus.samples,
-            agreeing_samples=1,
+            samples=drawn,
+            agreeing_samples=agreeing,
             tool_results=results,
             repair_retries=self._retries(),
             verification_passed=self.verification.passed,
@@ -1055,7 +1100,7 @@ class _Turn:
     # -- plan and execute ----------------------------------------------------
 
     def _sample(self, index: int) -> Sample:
-        plan = self._plan_once()
+        plan = self._plan_once(self.p._consensus.nonce(self.question_id, index))
         missing = tuple(getattr(plan, "unavailable_tools", ()))
         if missing:
             raise _Abstain(
@@ -1217,11 +1262,16 @@ class _Turn:
         self.route_notes.append(f"route: {choice.route}")
         return str(choice.route)
 
-    def _plan_once(self) -> Any:
+    def _plan_once(self, nonce: str | None = None) -> Any:
         routed = self._route()
         prompt = _plan_prompt(
             self.question, self.p._registry, self.p._tier, self.p._run_facts, routed
         )
+        if nonce is not None:
+            # One of several plans drawn for a vote. The model path is
+            # deterministic, so the nonce is what makes this request differ
+            # from the one before it.
+            prompt += f"\n\nSample nonce: {nonce}"
         try:
             plan, retries = self._structured(
                 self.p._plan if routed is None else routed.plan, prompt
@@ -1302,6 +1352,7 @@ class _Turn:
     def _verify(self, sample: Sample, draft: Draft) -> tuple[str, ...]:
         """Execution-based verification of the draft against what ran."""
         problems: list[str] = []
+        held = {record.result_id for record in sample.steps}
         for record in sample.steps:
             if record.result_id is None:
                 problems.append(f"step {record.step} ({record.tool}) shipped no result")
@@ -1310,6 +1361,11 @@ class _Turn:
                 self.trace.cite([rid])
             except UnknownResult as error:
                 problems.append(f"the draft cites {rid}: {error.args[0]}")
+                continue
+            if rid not in held:
+                problems.append(
+                    f"the draft cites {rid}, a result of a sample the answer is not written from"
+                )
         return tuple(problems)
 
     # -- the model ------------------------------------------------------------
@@ -1362,7 +1418,7 @@ class _Turn:
     ) -> Answer:
         signals = self.signals or AnswerSignals(
             samples=self.p._consensus.samples,
-            agreeing_samples=0,
+            agreeing_samples=self.agreeing,
             tool_results=sum(1 for r in self.records if r.result_id is not None),
             repair_retries=self._retries(),
             verification_passed=None if self.verification is None else self.verification.passed,

@@ -22,6 +22,8 @@ Two modules, one each for the two halves:
                      the same structured-output seam, on the standard library
     answer.py        the answer pipeline: plan, execute with repair, compose,
                      verify, ground, and ship or abstain, as one `Answer`
+    self_consistency.py  the vote over several executed plans, and the rule
+                     that names its winner
     guard.py         the data boundary on the pipeline's seams: the question,
                      every prompt and emission, every tool call and result,
                      report files, the reply, and the stored record
@@ -132,6 +134,11 @@ from twinflow.agent.local_model import (
     UrllibJsonTransport,
 )
 from twinflow.agent.routing import AgentContext, ContextError, Route, routing_table
+from twinflow.agent.self_consistency import (
+    ConsensusResult,
+    MajorityRule,
+    SelfConsistency,
+)
 from twinflow.agent.tools import (
     BOTTLENECK_PARTS_AWAITED,
     DETECTOR_SCORES,
@@ -267,6 +274,7 @@ __all__ = [
     "ChangeAttribution",
     "ChartState",
     "ConsensusPolicy",
+    "ConsensusResult",
     "ConservativeAbstention",
     "ConstraintNotHonored",
     "ContextError",
@@ -332,6 +340,7 @@ __all__ = [
     "KpiDelta",
     "Listing",
     "MAX_PLAN_STEPS",
+    "MajorityRule",
     "MetricDefinitionEcho",
     "MetricFilter",
     "MetricQueryResult",
@@ -370,6 +379,7 @@ __all__ = [
     "SURROGATE_REQUIREMENT",
     "Sample",
     "SchemaNotExpressible",
+    "SelfConsistency",
     "SideEffect",
     "SimClockPort",
     "SimilarCase",

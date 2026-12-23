@@ -1301,7 +1301,7 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
-    status: planned
+    status: done
   - id: WP-P3-13
     title: "Abstain on a calibrated threshold"
     phase: P3

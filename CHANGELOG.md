@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- vote over several executed plans before answering
 - answer the bottleneck question from the twin's detectors
 - add get_work_in_process and carry a long list on the answer
 - add get_bottleneck over the twin's three detectors

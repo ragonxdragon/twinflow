@@ -35,6 +35,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- admit a figure echoed from the question only beside something a result holds
 - never read an answer that states a count above zero as an empty set
 - route by what a question picks out, ground ids, and redraft a refused draft
 - hold an answer's ids to the ledger and stop at a refusal no retry repairs

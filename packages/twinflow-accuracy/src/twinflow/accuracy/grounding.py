@@ -62,6 +62,17 @@ off by default because a caller's ledger has to carry identifiers for it to pass
 anything. A model that was asked which pallets were open wrote twenty ids no
 result held, and every numeral beside them matched.
 
+An echo beside nothing
+----------------------
+`echo_needs_a_result` narrows the question echo. With the flag on, a numeral the
+question wrote is admitted only in an answer that also states a number that
+matched the ledger or an id a result carried. An id the question wrote and the
+id of a result are neither. An answer whose every figure is copied from the
+question rests on no result, and the echo in it is refused. The flag is not an
+allowance and is off by default. A model that read an empty list of open pallets
+wrote the arrival rate from the question as their count, and the echo allowance
+admitted it.
+
 What is never checked
 ---------------------
 A name with no digit in it, a dotted number such as `0.3.0`, and a URL are set
@@ -137,6 +148,9 @@ class GroundingPolicy(BaseModel):
     #: Hold each id the answer writes to a string a result carried. Not an
     #: allowance: it admits nothing, so `allowances()` does not list it.
     require_logged_names: bool = False
+    #: Admit an echo of the question only in an answer that also states a
+    #: number or an id a result holds. Not an allowance: it narrows one.
+    echo_needs_a_result: bool = False
     on_violation: Literal["refuse", "strip_sentence", "annotate"] = "refuse"
     policy_version: int = Field(default=1, ge=1)
 
@@ -254,17 +268,24 @@ class GroundingChecker:
         ledger = tuple(self._ledger.numerals())
         extraction = extract(answer)
         echoes = _echo_texts(question) if question and policy.allow_question_echo else frozenset()
+        matches = [
+            _ledger_matches(numeral, ledger, policy.match_rel_tol)
+            for numeral in extraction.numerals
+        ]
+        names_a_result, unlogged = self._names(extraction, question)
+        if policy.echo_needs_a_result and not names_a_result and not any(matches):
+            echoes = frozenset()
 
         hits = dict.fromkeys(ALLOWANCE_FLAGS, 0)
         checked: list[CheckedNumeral] = []
-        for numeral in extraction.numerals:
-            matched = _ledger_matches(numeral, ledger, policy.match_rel_tol)
+        for numeral, matched in zip(extraction.numerals, matches, strict=True):
             allowance = None if matched else self._allowance(numeral, echoes)
             if allowance is not None:
                 hits[allowance] += 1
             checked.append(CheckedNumeral(numeral, matched, allowance))
 
-        unlogged = self._unlogged_names(extraction, question) if policy.require_logged_names else ()
+        if not policy.require_logged_names:
+            unlogged = ()
         grounded = all(c.grounded for c in checked) and not unlogged
         return GroundingVerdict(
             status=GroundingStatus.PASS if grounded else GroundingStatus.REFUSE,
@@ -275,26 +296,32 @@ class GroundingChecker:
             unlogged_names=unlogged,
         )
 
-    def _unlogged_names(
+    def _names(
         self, extraction: Extraction, question: str | None
-    ) -> tuple[UnloggedName, ...]:
-        """Each id of the answer that no logged string, no logged result id,
-        and no echo of the question accounts for."""
-        logged: set[str] = set()
+    ) -> tuple[bool, tuple[UnloggedName, ...]]:
+        """Whether the answer writes an id a result carried, and each id it
+        writes that no logged string, no logged result id, and no echo of the
+        question accounts for."""
+        carried: set[str] = set()
         result_ids = {str(n.result_id).lower() for n in self._ledger.numerals()}
         if isinstance(self._ledger, IdentifierLedger):
             for rid, text in self._ledger.identifiers():
                 result_ids.add(str(rid).lower())
-                logged.add(text.strip().lower())
-                logged.update(identifier_tokens(text))
+                carried.add(text.strip().lower())
+                carried.update(identifier_tokens(text))
+        asked: frozenset[str] = frozenset()
         if question and self._policy.allow_question_echo:
-            logged.update(identifier_tokens(question))
+            asked = identifier_tokens(question)
+        names_a_result = False
         found: list[UnloggedName] = []
         for token in extraction.skipped:
             if token.reason != "identifier_token":
                 continue
             name = token.text.lower()
-            if name in logged or name in result_ids:
+            if name in carried:
+                names_a_result = True
+                continue
+            if name in asked or name in result_ids:
                 continue
             if any(name.startswith(f"{rid}.") for rid in result_ids):
                 continue
@@ -302,7 +329,7 @@ class GroundingChecker:
                 (s.index for s in extraction.sentences if s.start <= token.start < s.end), 0
             )
             found.append(UnloggedName(token.text, token.start, token.end, sentence))
-        return tuple(found)
+        return names_a_result, tuple(found)
 
     def enforce(self, answer: str, *, question: str | None = None) -> str:
         """Apply `on_violation` to a checked answer and return what may ship.

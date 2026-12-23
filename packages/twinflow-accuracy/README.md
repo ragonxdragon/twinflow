@@ -60,6 +60,13 @@ logged result, or be written in the question. Any other id is listed in
 `GroundingVerdict.unlogged_names` and the answer is refused. The flag is off by
 default, because a ledger has to carry identifiers before an id can pass.
 
+`GroundingPolicy(echo_needs_a_result=True)` narrows the question echo. A numeral
+the question wrote is admitted only in an answer that also states a number that
+matched the ledger or an id a result carried. An id the question wrote and the
+id of a result are neither. An answer whose every figure is copied from the
+question rests on no result, and the check refuses the echo in it. The flag is
+off by default and is not an allowance.
+
 The checker is a pure function of the answer, the ledger, and the policy. It
 reads no clock and calls no model.
 

@@ -337,6 +337,55 @@ def test_holding_names_is_a_requirement_and_not_a_fifth_allowance():
     assert check("sku-a led. See 0.3.0 at https://example.org/a1.", ledger(), names).passed
 
 
+def test_an_echo_of_the_question_passes_only_beside_something_a_result_holds():
+    """A model asked which pallets were open read an empty list and wrote the
+    arrival rate from the question as their count. Its one figure was an echo,
+    so the default policy admitted it. With `echo_needs_a_result` an echo is
+    admitted only in an answer that also states a number or an id a result
+    holds."""
+    book = StaticLedger.of(
+        [LedgerNumeral("r0000-ab12", "total", Decimal(0))],
+        identifiers=[("r0000-ab12", "plt-0007")],
+    )
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    question = "At 20 pallets an hour, which pallets were open when the shift ended?"
+
+    copied = "20 pallets were open when the shift ended."
+    assert check(copied, book, question=question).passed
+    verdict = check(copied, book, rests, question=question)
+    assert not verdict.passed
+    assert [numeral.text for numeral in verdict.unmatched] == ["20"]
+    assert verdict.allowance_hits["allow_question_echo"] == 0
+
+    for grounded in (
+        "At 20 pallets an hour, 0 pallets were open.",
+        "At 20 pallets an hour, plt-0007 was open.",
+        "No pallet was open when the shift ended.",
+    ):
+        assert check(grounded, book, rests, question=question).passed, grounded
+
+
+def test_an_id_from_the_question_or_a_result_id_is_nothing_a_result_holds():
+    book = StaticLedger.of(
+        [LedgerNumeral("r0000-ab12", "total", Decimal(0))],
+        identifiers=[("r0000-ab12", "plt-0007")],
+    )
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    question = "At 20 pallets an hour, what was open at putaway-01?"
+
+    for copied in ("20 pallets sat at putaway-01.", "20 pallets were open [r0000-ab12]."):
+        assert check(copied, book, question=question).passed, copied
+        assert not check(copied, book, rests, question=question).passed, copied
+
+
+def test_narrowing_the_echo_is_a_requirement_and_not_a_fifth_allowance():
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    assert tuple(rests.allowances()) == ALLOWANCE_FLAGS
+    assert GroundingPolicy().echo_needs_a_result is False
+    # The other allowances stand alone: a list index needs nothing beside it.
+    assert check("1. Dock A", ledger(), rests).passed
+
+
 def test_a_sentence_with_an_unlogged_id_is_the_one_refused_or_stripped():
     book = StaticLedger.of(
         [LedgerNumeral("r0", "total", Decimal(1))], identifiers=[("r0", "plt-0007")]

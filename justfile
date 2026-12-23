@@ -115,6 +115,17 @@ dashboard port="8080":
 demo-site out="site/replay":
     uv run python scripts/demo/build_replay.py --out {{ out }} --moved-from site/demo
 
+# Build the shift desk, an open agentic website that answers questions about the
+# recorded shift, at site/agents beside the replay. Fetches the pinned Open
+# Agentic Web runtime, writes the network and bridge files, and runs the page's
+# Node tests. Needs Node 22 or newer. `agents-check` then reads the replay
+# bundle through the page's own reads, so run `just demo-site` first.
+agents-site out="site/agents":
+    sh scripts/demo/build_agents_site.sh {{ out }}
+
+agents-check site="site":
+    node scripts/demo/check_agents_site.mjs {{ site }}
+
 # NFR-5 of the E1 PRD: the replay bundle, rebuilt from a clone with no model
 # and no key. The same build as demo-site.
 demo-bundle out="site/replay":

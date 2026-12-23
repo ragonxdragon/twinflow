@@ -949,6 +949,7 @@ class AnswerPipeline:
         self._narrowed: dict[tuple[str, str | None, TimeWindow | None], _Routed] = {}
         self._fallback = ""
         self._route_choice: type[BaseModel] | None = None
+        self._route_choices: dict[tuple[str, ...], type[BaseModel]] = {}
         self._metric_choice: type[BaseModel] | None = None
         if context is not None and registry.metric_ids:
             self._metric_choice = create_model(
@@ -972,15 +973,23 @@ class AnswerPipeline:
                 route.id: _routed(route, registry) for route in context.offered(registry.names())
             }
             self._fallback = context.fallback.id
+            self._route_choice = self._choice_among(tuple(self._routes))
+
+    def _choice_among(self, route_ids: tuple[str, ...]) -> type[BaseModel]:
+        """The route choice over `route_ids`, built once per set. A question
+        that says none of a route's words is sorted over the routes left, and
+        the schema holds those alone."""
+        if route_ids not in self._route_choices:
             # `asks_for` comes first for the reason `facts` does in a Draft:
             # the model says what the question asks for before it names a
             # route, and names the route with that in view.
-            self._route_choice = create_model(
+            self._route_choices[route_ids] = create_model(
                 "RouteChoice",
                 __config__=ConfigDict(extra="forbid", frozen=True),
                 asks_for=(str, Field(max_length=160)),
-                route=(Literal[tuple(self._routes)], ...),  # ty: ignore[invalid-type-form]
+                route=(Literal[route_ids], ...),  # ty: ignore[invalid-type-form]
             )
+        return self._route_choices[route_ids]
 
     def _narrow(
         self, held: _Routed, *, metric: str | None = None, window: TimeWindow | None = None
@@ -1294,11 +1303,14 @@ class _Turn:
         takes the fallback route, which plans over every tool, so a router
         that fails costs the narrowing and never the answer."""
         fallback = self.p._fallback
-        if len(self.p._routes) == 1 or self.p._route_choice is None:
+        fitting = [h.route for h in self.p._routes.values() if h.route.fits(self.question)]
+        if len(fitting) <= 1 or self.p._route_choice is None:
             return fallback
-        prompt = _route_prompt(self.question, [held.route for held in self.p._routes.values()])
+        prompt = _route_prompt(self.question, fitting)
         try:
-            choice, retries = self._structured(self.p._route_choice, prompt)
+            choice, retries = self._structured(
+                self.p._choice_among(tuple(route.id for route in fitting)), prompt
+            )
         except _Rejected as rejected:
             self.plan_retries += rejected.retries
             self.route_notes.append(

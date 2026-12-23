@@ -170,6 +170,36 @@ def test_a_playbook_may_give_an_example_and_ask_for_the_metric_first(tmp_path):
     ]
 
 
+def test_a_playbook_may_name_the_words_a_question_has_to_say(tmp_path):
+    """A route for the bottleneck took questions for one station's
+    utilization, and the wording of its description could not hold them off.
+    `says` is a rule a program applies: the route fits a question that says
+    one of its words, and no other."""
+    named = page("limits").replace("max_steps: 2", "max_steps: 2\nsays: bottleneck, constraint")
+    context = AgentContext.load(folder(tmp_path, limits=named, rest=page("rest", "all")))
+    limits, rest = context.get("limits"), context.get("rest")
+
+    assert limits.says == ("bottleneck", "constraint")
+    for question in (
+        "Where is the bottleneck?",
+        "Which stations are BOTTLENECKS today?",
+        "What is the constraint on the line?",
+    ):
+        assert limits.fits(question), question
+    for question in (
+        "What was the utilization of station putaway-01?",
+        "Is the line unconstrained?",
+    ):
+        assert not limits.fits(question), question
+    assert rest.says == () and rest.fits("What was the utilization of station putaway-01?")
+
+
+def test_the_shipped_bottleneck_route_fits_a_question_that_says_the_word():
+    route = AgentContext.load().get("bottleneck")
+    assert route.fits("Where is the bottleneck, and how sure are the detectors?")
+    assert not route.fits("What was the utilization of station putaway-01 over the shift?")
+
+
 def test_every_row_of_the_routing_table_is_one_width():
     """The Markdown lint holds a table to aligned columns, and the table is
     generated, so the generator pads it."""

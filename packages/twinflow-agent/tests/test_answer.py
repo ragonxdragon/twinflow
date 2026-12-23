@@ -1170,6 +1170,31 @@ def test_a_bottleneck_answer_that_invents_a_confidence_is_not_grounded(bottlenec
     assert ask(BOTTLENECK).abstain_reason is AbstainReason.GROUNDING_FAILED
 
 
+def test_the_bottleneck_route_is_not_offered_to_a_question_that_never_says_the_word(
+    bottleneck_registry,
+):
+    """A small model sent a question for one station's utilization to the
+    bottleneck route, and one answer in six gave the mean active period as the
+    utilization. The route is left out of the list and out of the schema of a
+    question that says neither of its words."""
+    utilization = "What was the utilization of station putaway-01 over the shift?"
+    refused = [chose("bottleneck")] * 3
+    adapter = ScriptedAdapter([*refused, plan()])
+    answer = AnswerPipeline(registry=bottleneck_registry, adapter=adapter, context=CONTEXT)(
+        utilization
+    )
+
+    choose = adapter.prompts[0]
+    assert "- bottleneck:" not in choose and "- single_value:" in choose
+    assert answer.notes[0].startswith("route: general, because the route choice did not validate")
+
+    step = {"tool": "get_bottleneck", "args": {"window": WHOLE_RUN}}
+    script: Script = [chose("bottleneck"), hours(0, 8, whole=True), plan(step), draft("It is.")]
+    ask, said = timed(bottleneck_registry, script)
+    assert ask(BOTTLENECK).notes[0] == "route: bottleneck"
+    assert "- bottleneck:" in said.prompts[0]
+
+
 def test_the_bottleneck_route_is_offered_only_when_its_tool_is_registered(bare_registry):
     adapter = ScriptedAdapter([chose("general"), plan(unavailable_tools=["get_bottleneck"])])
     answer = AnswerPipeline(registry=bare_registry, adapter=adapter, context=CONTEXT)(BOTTLENECK)

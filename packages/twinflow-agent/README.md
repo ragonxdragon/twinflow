@@ -284,6 +284,12 @@ a question about hours past the end of the run without planning a call. The
 window call needs `run`, since the hours are counted against the run's own
 window.
 
+A route that declares `says: bottleneck, constraint` is offered only for a
+question that says one of those words. The router's list and its schema leave
+the route out for any other question. A small model sent a question for one
+station's utilization to the bottleneck route, and a word is a rule a program
+can apply.
+
 ```python
 from twinflow.agent import AgentContext
 

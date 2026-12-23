@@ -46,8 +46,9 @@ The table is generated from the front matter of each playbook. To change a row, 
 
 1. Add `playbooks/<route>.md` with the front matter keys `route`, `description`, `tools`, and `max_steps`.
 2. Add `choose: metric` when every question on the route asks about one metric. Add `window` to that list when a question on the route can name its own hours, as in `choose: metric, window`.
-3. Write `## Plan` for the planner and `## Answer` for the composer.
-4. Run `python -m twinflow.agent routes --write`.
+3. Add `says: word, word` when a question for the route is known by a word, as in `says: bottleneck, constraint`. The route is then offered only for a question that says one of the words.
+4. Write `## Plan` for the planner and `## Answer` for the composer.
+5. Run `python -m twinflow.agent routes --write`.
 
 The router reads `description` and `example` and nothing else, so write both for the model that sorts the question. Say what the question asks for, in the words a question would use.
 

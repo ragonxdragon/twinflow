@@ -42,6 +42,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- pass the spelling gate and stop sharing a name with sensors
 - give the answer pipeline's protocols docstring bodies
 - name the answer pipeline's abstention inputs AnswerSignals
 - give the answerer protocols docstring bodies

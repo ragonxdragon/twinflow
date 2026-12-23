@@ -128,7 +128,7 @@ DESIGNED_TOOLS: dict[str, str] = {
     "apply_change": "the L3 apply path, which is disabled by default (open question 1)",
     "compare_scenarios": "the scenario comparison runner, which has not landed",
     EXPLAIN_FINDING: "a FindingsSource over the LSS findings stream",
-    GET_BOTTLENECK: "the bottleneck analysis producer, which has not landed",
+    GET_BOTTLENECK: "a BottleneckSource over the station states of a run",
     GET_FINDINGS: "a FindingsSource over the LSS findings stream",
     "get_fleet_health": "the fleet health producer, which has not landed",
     GET_WORK_IN_PROCESS: "a WorkInProcessSource over the tape of a run",

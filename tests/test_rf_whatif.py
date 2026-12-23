@@ -72,7 +72,8 @@ def test_each_candidate_returns_its_deltas_and_a_verdict(demo, results):
 
 def test_only_the_slower_conveyor_gives_up_speed(results):
     costs = {label: result.throughput_cost.delta for label, result in results.items()}
-    assert costs.pop("slow the conveyor") == Decimal("0.5")
+    slowed = costs.pop("slow the conveyor")
+    assert slowed == Decimal("0.5")
     assert set(costs.values()) == {Decimal(0)}
 
 

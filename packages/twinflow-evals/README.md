@@ -217,9 +217,13 @@ an answer that says none were open is scored as one. The form offers the empty
 set only for an answer that cites no figure other than zero, so an answer that
 states a figure is never read as naming nothing. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
-listing and states the count in its text. One call reads from the question
-alone whether it asks for names or for a number. When it asks for names, the
-set scored is the listing's members, and no model copies one of them.
+listing and states the count in its text.
+
+One call reads from the question alone whether it asks for names or for a
+number. A question for names is offered no scalar form, so a count stated
+beside the names is not scored as the answer. When the answer carries a
+listing, the set scored is the listing's members, and no model copies one of
+them. A read that fails leaves both forms open.
 
 `rank-skus` reads the flow time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
 after the change. `bottleneck-processing-time` reads two metrics sliced by

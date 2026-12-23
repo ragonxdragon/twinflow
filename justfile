@@ -47,6 +47,13 @@ test-property:
 eval *ARGS:
     uv run twinflow-evals run {{ARGS}}
 
+# The data leakage bench: configs/leakbench/cases.yaml through the agent with and
+# without the privacy boundary. Exits 1 if the guarded arm leaks, fails a
+# benign question, or drops a flow the user asked for. `just leakbench --write`
+# records artifacts/measured/leakbench_*.json.
+leakbench *ARGS:
+    uv run python -m twinflow.evals.leakbench {{ARGS}}
+
 # The committed eval case file equals a fresh generation from its spec.
 eval-cases-check:
     uv run twinflow-evals generate --check

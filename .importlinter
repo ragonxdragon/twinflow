@@ -15,7 +15,7 @@ type = layers
 layers =
     twinflow.api | twinflow.dashboard | twinflow.evals | twinflow.replay
     twinflow.twin | twinflow.lss | twinflow.sensors | twinflow.agent
-    twinflow.accuracy
+    twinflow.accuracy | twinflow.privacy
     twinflow.storage
     twinflow.config
     twinflow.kernel
@@ -42,6 +42,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -64,6 +65,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -86,6 +88,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -108,6 +111,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -130,6 +134,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -152,6 +157,7 @@ source_modules =
     twinflow.dashboard
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -174,6 +180,7 @@ source_modules =
     twinflow.dashboard
     twinflow.evals
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -196,6 +203,7 @@ source_modules =
     twinflow.dashboard
     twinflow.evals
     twinflow.kernel
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -205,6 +213,29 @@ source_modules =
 forbidden_modules =
     twinflow.lss._impl
     twinflow.lss._internal
+allow_indirect_imports = True
+
+[importlinter:contract:private-privacy]
+name = A1.1 twinflow.privacy private modules stay private
+type = forbidden
+source_modules =
+    twinflow.accuracy
+    twinflow.agent
+    twinflow.api
+    twinflow.config
+    twinflow.dashboard
+    twinflow.evals
+    twinflow.kernel
+    twinflow.lss
+    twinflow.replay
+    twinflow.rng
+    twinflow.schemas
+    twinflow.sensors
+    twinflow.storage
+    twinflow.twin
+forbidden_modules =
+    twinflow.privacy._impl
+    twinflow.privacy._internal
 allow_indirect_imports = True
 
 [importlinter:contract:private-replay]
@@ -219,6 +250,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.rng
     twinflow.schemas
     twinflow.sensors
@@ -241,6 +273,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.schemas
     twinflow.sensors
@@ -263,6 +296,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.sensors
@@ -285,6 +319,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -307,6 +342,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas
@@ -329,6 +365,7 @@ source_modules =
     twinflow.evals
     twinflow.kernel
     twinflow.lss
+    twinflow.privacy
     twinflow.replay
     twinflow.rng
     twinflow.schemas

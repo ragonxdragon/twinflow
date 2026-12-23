@@ -19,6 +19,9 @@ requires-python = ">=3.12"
 # hypothesis engines into them, and that is recorded.py and agent_answerer.py.
 # The agent reaches a model over the standard library alone, so neither adds a
 # model provider to this install.
+#
+# twinflow-privacy is here for leakbench.py, which runs the agent with and
+# without the data boundary and reads every sink for a planted value.
 dependencies = [
     "pydantic>=2.9",
     "pyyaml>=6.0",
@@ -26,6 +29,7 @@ dependencies = [
     "twinflow-accuracy",
     "twinflow-agent",
     "twinflow-lss",
+    "twinflow-privacy",
     "twinflow-twin",
 ]
 

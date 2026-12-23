@@ -12,6 +12,7 @@ members = [
     "twinflow-evals",
     "twinflow-kernel",
     "twinflow-lss",
+    "twinflow-privacy",
     "twinflow-replay",
     "twinflow-rng",
     "twinflow-roadmap",
@@ -1023,6 +1024,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "twinflow-accuracy" },
     { name = "twinflow-config" },
+    { name = "twinflow-privacy" },
     { name = "twinflow-schemas" },
 ]
 
@@ -1031,6 +1033,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
     { name = "twinflow-config", editable = "packages/twinflow-config" },
+    { name = "twinflow-privacy", editable = "packages/twinflow-privacy" },
     { name = "twinflow-schemas", editable = "packages/twinflow-schemas" },
 ]
 
@@ -1100,6 +1103,7 @@ dependencies = [
     { name = "twinflow-accuracy" },
     { name = "twinflow-agent" },
     { name = "twinflow-lss" },
+    { name = "twinflow-privacy" },
     { name = "twinflow-twin" },
 ]
 
@@ -1111,6 +1115,7 @@ requires-dist = [
     { name = "twinflow-accuracy", editable = "packages/twinflow-accuracy" },
     { name = "twinflow-agent", editable = "packages/twinflow-agent" },
     { name = "twinflow-lss", editable = "packages/twinflow-lss" },
+    { name = "twinflow-privacy", editable = "packages/twinflow-privacy" },
     { name = "twinflow-twin", editable = "packages/twinflow-twin" },
 ]
 
@@ -1160,6 +1165,10 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.14" },
     { name = "twinflow-rng", editable = "packages/twinflow-rng" },
 ]
+
+[[package]]
+name = "twinflow-privacy"
+source = { editable = "packages/twinflow-privacy" }
 
 [[package]]
 name = "twinflow-replay"
@@ -1297,6 +1306,7 @@ dev = [
     { name = "twinflow-evals" },
     { name = "twinflow-kernel", extra = ["mqtt"] },
     { name = "twinflow-lss" },
+    { name = "twinflow-privacy" },
     { name = "twinflow-replay" },
     { name = "twinflow-rng" },
     { name = "twinflow-roadmap" },
@@ -1325,6 +1335,7 @@ dev = [
     { name = "twinflow-evals", editable = "packages/twinflow-evals" },
     { name = "twinflow-kernel", extras = ["mqtt"], editable = "packages/twinflow-kernel" },
     { name = "twinflow-lss", editable = "packages/twinflow-lss" },
+    { name = "twinflow-privacy", editable = "packages/twinflow-privacy" },
     { name = "twinflow-replay", editable = "packages/twinflow-replay" },
     { name = "twinflow-rng", editable = "packages/twinflow-rng" },
     { name = "twinflow-roadmap", editable = "tools/roadmap" },

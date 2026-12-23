@@ -19,10 +19,14 @@ requires-python = ">=3.12"
 # twinflow-accuracy is here because the execution trace is the ledger the
 # grounding checker reads, and LedgerNumeral has one owner (D-09). That brick
 # depends on pydantic alone, so it adds no distribution to this install.
+#
+# twinflow-privacy is here because guard.py puts the data boundary on the
+# pipeline's seams. That brick depends on the standard library alone.
 dependencies = [
     "pydantic>=2.9",
     "twinflow-accuracy",
     "twinflow-config",
+    "twinflow-privacy",
     "twinflow-schemas",
 ]
 

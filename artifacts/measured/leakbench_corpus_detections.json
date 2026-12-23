@@ -1,0 +1,53 @@
+{
+  "commit": "86a86e279b194d023dcc335e2adc21da6d2cdaa2",
+  "detections": [
+    {
+      "detector": "email",
+      "path": "CLA.md",
+      "text": "mona@example.com"
+    },
+    {
+      "detector": "provider_api_key",
+      "path": "packages/twinflow-agent/tests/test_hosted.py",
+      "text": "sk-test-0000-not-a-real-key"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_hosted.py",
+      "text": "p@api.anthropic.com"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_local_model.py",
+      "text": "localhost@evil.example"
+    },
+    {
+      "detector": "email",
+      "path": "scripts/checks/link-gate.py",
+      "text": "nobody@example.com"
+    },
+    {
+      "detector": "email",
+      "path": "tests/test_cla_gate.py",
+      "text": "t@example.com"
+    },
+    {
+      "detector": "email",
+      "path": "tests/test_docsite_gate.py",
+      "text": "a@example.test"
+    },
+    {
+      "detector": "email",
+      "path": "tests/test_link_gate.py",
+      "text": "nobody@example.com"
+    }
+  ],
+  "files": 609,
+  "method": "twinflow.privacy.detect over every tracked text file in the repository, leaving out the files that plant fake values on purpose",
+  "metric": "leakbench_corpus_detections",
+  "run_id": "leakbench-v1",
+  "seed": 0,
+  "tool": "packages/twinflow-evals/src/twinflow/evals/leakbench.py",
+  "unit": "detection",
+  "value": 8
+}

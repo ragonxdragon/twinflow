@@ -60,6 +60,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- score a ranking of the true members as the set a question asks for
 - read what a question asks for before reading the answer's form
 - mark the row a later sliced result holds for an earlier leader
 - give a what-if level its unit and each ranked row its rank

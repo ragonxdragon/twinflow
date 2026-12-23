@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from twinflow.sensors.gen2 import DEFAULT_Q, GEN2_CONSTANTS, MAX_Q
 from twinflow.sensors.rf import (
     LINK_CONSTANTS,
     MODELING_ASSUMPTION,
@@ -87,18 +88,6 @@ DEFAULT_K_FACTOR_DB = PhysicalConstant(
     name="rician_k_factor", value=6.0, unit="dB", source=MODELING_ASSUMPTION
 )
 
-#: The Q a reader opens an inventory at. The air interface allows 0 to 15.
-DEFAULT_Q = PhysicalConstant(
-    name="initial_q",
-    value=4.0,
-    unit="1",
-    source=(
-        "GS1 EPC Radio-Frequency Identity Generation-2 UHF RFID Standard, Release 3.0.1, "
-        "Annex D, Figure D-1, as docs/design/iot-fleet.md 5.22 records it"
-    ),
-)
-MAX_Q = 15
-
 #: Every constant the RF model ships, for INV-RF-6 to read.
 RF_CONSTANTS: tuple[PhysicalConstant, ...] = (
     *LINK_CONSTANTS,
@@ -109,7 +98,7 @@ RF_CONSTANTS: tuple[PhysicalConstant, ...] = (
     TAG_BACKSCATTER_LOSS_DB,
     TAG_PEAK_GAIN_DBI,
     DEFAULT_K_FACTOR_DB,
-    DEFAULT_Q,
+    *GEN2_CONSTANTS,
 )
 
 #: Guards a count of rounds against a product that lands a rounding error

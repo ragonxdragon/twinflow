@@ -8,8 +8,9 @@ this surface stays small as the device count rises.
 The modules are split by what each one is responsible for being right about.
 `sparkplug` owns the session, the alias table, the sequence, and the Sparkplug
 addressing of an ISA-95 point. `portal` and `temperature` own the two P1
-devices. `rf` owns the link budget of a UHF RFID read, and `read_zone` owns the
-geometry that fills it in and the chance a passing tag is read. Nothing here
+devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
+geometry that fills it in and the chance a passing tag is read, and `gen2` owns
+the inventory round a reader singulates tags in. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -39,6 +40,24 @@ from twinflow.sensors.conformance import (
     format_report,
     in_scope_assertions,
     run_edge_node_conformance,
+)
+from twinflow.sensors.gen2 import (
+    ANNEX_D_LOOP,
+    DEFAULT_Q,
+    MAX_Q,
+    MIN_Q,
+    Q_STEP,
+    SLOT_COUNTER_BITS,
+    FrameOutcome,
+    InventoryRun,
+    QLoop,
+    best_q,
+    default_slot_budget,
+    expected_frame_throughput,
+    frame_outcome,
+    load_slot,
+    load_slots,
+    run_inventory,
 )
 from twinflow.sensors.portal import (
     EPC,
@@ -147,6 +166,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ABSOLUTE_ZERO_C",
+    "ANNEX_D_LOOP",
     "ASSERTIONS",
     "Antenna",
     "Assertion",
@@ -155,6 +175,7 @@ __all__ = [
     "Band",
     "ConformanceReport",
     "Coverage",
+    "DEFAULT_Q",
     "DERIVED_PARAMETER",
     "DataType",
     "DipolePattern",
@@ -163,11 +184,15 @@ __all__ = [
     "EdgeNodeSession",
     "EpcPrefixFilter",
     "Exclusion",
+    "FrameOutcome",
     "GROUP_DELIMITER",
     "InventoryAccumulator",
+    "InventoryRun",
     "Level",
     "LinkTerms",
     "MAX_K_FACTOR_DB",
+    "MAX_Q",
+    "MIN_Q",
     "MIRROR_QOS",
     "MIRROR_RETAIN",
     "MODELING_ASSUMPTION",
@@ -193,7 +218,9 @@ __all__ = [
     "PortalTelemetry",
     "Profile",
     "Propagation",
+    "QLoop",
     "QOS_BY_TOPIC_CLASS",
+    "Q_STEP",
     "QosRow",
     "Quality",
     "RAW_PARAMETER",
@@ -205,6 +232,7 @@ __all__ = [
     "RfError",
     "RoundSupply",
     "SEQUENCE_MODULUS",
+    "SLOT_COUNTER_BITS",
     "SPEC_ASSERTION_COUNT",
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
@@ -221,11 +249,13 @@ __all__ = [
     "WireError",
     "__version__",
     "assertions_for",
+    "best_q",
     "beta_scaled",
     "center_frequency_hz",
     "circular_to_linear_loss_db",
     "decode_metric",
     "decode_payload",
+    "default_slot_budget",
     "diagnose_portal",
     "dipole_pattern_db",
     "draw_passes",
@@ -234,11 +264,15 @@ __all__ = [
     "encode_metric",
     "encode_payload",
     "exclusions_by_reason",
+    "expected_frame_throughput",
     "format_report",
+    "frame_outcome",
     "free_space_path_loss_db",
     "in_scope_assertions",
     "linear_polarization_loss_db",
     "link_terms",
+    "load_slot",
+    "load_slots",
     "mirror_topic_for",
     "occlusion_loss_db",
     "patch_pattern_db",
@@ -248,6 +282,7 @@ __all__ = [
     "rician_survival",
     "round_supply",
     "run_edge_node_conformance",
+    "run_inventory",
     "singulation_probability",
     "state_topic_for",
     "topic_for",

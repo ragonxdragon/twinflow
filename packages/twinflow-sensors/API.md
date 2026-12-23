@@ -258,6 +258,43 @@ removes one family of loss, which is how a miss is charged to its cause.
 Tabulated gain grids are not supported as an antenna pattern. The regulatory
 ceilings on radiated power are not checked.
 
+## Inventory round (`gen2`)
+
+| Symbol                               | What it is                                                       |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `QLoop`                              | The reader's adaptation loop: opening Qfp, step, and bounds on Q |
+| `ANNEX_D_LOOP`                       | `QLoop()` with the defaults of Annex D, Figure D-1               |
+| `DEFAULT_Q`, `Q_STEP`                | The opening Q and the step, each a `PhysicalConstant`            |
+| `MIN_Q`, `MAX_Q`                     | The range of Q on the air interface, 0 and 15                    |
+| `SLOT_COUNTER_BITS`                  | The width of a tag's slot counter, 15                            |
+| `load_slots(rng, q, count)`          | The slots a count of tags load, as the generator's own array     |
+| `load_slot(rng, q)`                  | The slot one tag loads, as an `int`                              |
+| `frame_outcome(rng, tags, q)`        | One drawn frame, counted into empty, single, and collided slots  |
+| `expected_frame_throughput(tags, q)` | The expected share of a frame's slots that read a tag            |
+| `best_q(tags)`                       | The Q whose frame has the highest expected throughput            |
+| `run_inventory(rng, tags, loop)`     | One inventory of a population under a loop, slot by slot         |
+| `default_slot_budget(tags)`          | The slots an inventory may spend before it stops                 |
+| `FrameOutcome`, `InventoryRun`       | What `frame_outcome` and `run_inventory` return                  |
+
+`QLoop.q(qfp)` is the nearest integer to `qfp` inside the loop's bounds. A tie
+rounds up. `QLoop.step(qfp, replies)` is the fractional Q after one slot.
+
+`QLoop` refuses a bound on Q outside 0 to 15, a step that is not above zero,
+and an opening Qfp outside its own bounds. The refusal is an `RfError`.
+
+`run_inventory` stops when every tag is read or when the slot budget is spent.
+`InventoryRun.complete` is `False` in the second case. The budget is a count of
+slots and never a duration.
+
+`InventoryRun.q_trajectory` holds the Q in force at each slot.
+`InventoryRun.queries` counts the Query and QueryAdjust commands. Each command
+makes every unread tag load a new slot.
+
+A reply that the reader hears alone is always a read. A round lost to the radio
+link belongs to `read_zone`, and `gen2` does not model it.
+
+`load_slots` uses the injected generator through its `integers` method.
+
 ## Temperature sensor (`temperature`)
 
 | Symbol                               | What it is                                              |

@@ -1207,16 +1207,19 @@ work_packages:
     deliverables:
       - "packages/twinflow-sensors/src/twinflow/sensors/rf.py"
       - "packages/twinflow-sensors/src/twinflow/sensors/read_zone.py"
+      - "packages/twinflow-sensors/src/twinflow/sensors/gen2.py"
       - "metric:read_rate_chart_max_deviation_sd"
+      - "metric:gen2_frame_max_throughput"
     gates:
       - VAL-GATE-RF-001
       - VAL-GATE-RF-002
     brick: twinflow-sensors
     release: v0.4.0
-    # The link budget, the read probability, the miss cause, and the read-rate
-    # charts are in the tree, and both gates run. The package stays planned on
-    # what E46 still asks for: the regulatory ceilings, cross-reads, and antenna
-    # placement as a search the agent can call.
+    # The link budget, the read probability, the miss cause, the read-rate
+    # charts, and the Gen2 inventory round are in the tree, and both gates run.
+    # The package stays planned on what E46 still asks for: the regulatory
+    # ceilings, cross-reads, and antenna placement as a search the agent can
+    # call.
     status: planned
   - id: WP-P3-08
     title: "Register models with versions and lineage"

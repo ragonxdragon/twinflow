@@ -1,0 +1,152 @@
+{
+  "at": {
+    "q": 9,
+    "tags": 512
+  },
+  "best_frames": {
+    "lowest": {
+      "q": 7,
+      "standard_error": 0.002847,
+      "tags": 174,
+      "throughput": 0.345195,
+      "within_one_q_step": true
+    },
+    "populations": 512,
+    "within_one_q_step": 512
+  },
+  "closed_form": {
+    "allowed_slots": 5,
+    "allowed_standard_errors": 5.0,
+    "expression": "T / L * (1 - 1 / L) ** (T - 1)",
+    "outside": [],
+    "points": 5120
+  },
+  "matched_frames": [
+    {
+      "expected": 1.0,
+      "q": 0,
+      "standard_error": 0.0,
+      "tags": 1,
+      "throughput": 1.0
+    },
+    {
+      "expected": 0.5,
+      "q": 1,
+      "standard_error": 0.035229,
+      "tags": 2,
+      "throughput": 0.555
+    },
+    {
+      "expected": 0.421875,
+      "q": 2,
+      "standard_error": 0.017947,
+      "tags": 4,
+      "throughput": 0.405
+    },
+    {
+      "expected": 0.392696,
+      "q": 3,
+      "standard_error": 0.012159,
+      "tags": 8,
+      "throughput": 0.369375
+    },
+    {
+      "expected": 0.379812,
+      "q": 4,
+      "standard_error": 0.008295,
+      "tags": 16,
+      "throughput": 0.3825
+    },
+    {
+      "expected": 0.373734,
+      "q": 5,
+      "standard_error": 0.006447,
+      "tags": 32,
+      "throughput": 0.379375
+    },
+    {
+      "expected": 0.37078,
+      "q": 6,
+      "standard_error": 0.004177,
+      "tags": 64,
+      "throughput": 0.370156
+    },
+    {
+      "expected": 0.369323,
+      "q": 7,
+      "standard_error": 0.003061,
+      "tags": 128,
+      "throughput": 0.366289
+    },
+    {
+      "expected": 0.3686,
+      "q": 8,
+      "standard_error": 0.002139,
+      "tags": 256,
+      "throughput": 0.369297
+    },
+    {
+      "expected": 0.368239,
+      "q": 9,
+      "standard_error": 0.001436,
+      "tags": 512,
+      "throughput": 0.369512
+    }
+  ],
+  "max_tags": 512,
+  "method": "200 frames at every Q from 0 to 9 and every population from 1 to 512 tags, each tag loading a slot at random; the value is the best mean share of a frame's slots that read exactly one tag, at 512 tags",
+  "metric": "gen2_frame_max_throughput",
+  "q_loop": {
+    "initial_qfp": 4.0,
+    "rows": [
+      {
+        "complete": 100,
+        "mean_slots": 15.52,
+        "mean_slots_per_tag": 3.104,
+        "mean_throughput": 0.3443,
+        "tags": 5
+      },
+      {
+        "complete": 100,
+        "mean_slots": 116.87,
+        "mean_slots_per_tag": 2.922,
+        "mean_throughput": 0.3477,
+        "tags": 40
+      },
+      {
+        "complete": 100,
+        "mean_slots": 586.15,
+        "mean_slots_per_tag": 2.931,
+        "mean_throughput": 0.3424,
+        "tags": 200
+      }
+    ],
+    "runs": 100,
+    "step_size": 0.2
+  },
+  "q_values": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "reference": {
+    "attribution": "Schoute, Dynamic Frame Length ALOHA, IEEE Transactions on Communications 31(4), 1983, as docs/design/iot-fleet.md 5.22 attributes it; not retrieved",
+    "limit": 0.367879,
+    "tolerance": 0.01
+  },
+  "replications": 200,
+  "run_id": "gen2-frame-05166168d96f",
+  "scenario": "SCN-GEN2-FRAME-1",
+  "seed": 20260813,
+  "standard_error": 0.001436,
+  "tool": "tools/measure_gen2_throughput.py",
+  "unit": "slots that read a tag, per slot of the frame",
+  "value": 0.37
+}

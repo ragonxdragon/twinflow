@@ -203,6 +203,42 @@ seed-to-seed standard deviations of its read count away, and the gate allows
 one. Each antenna is then turned away from its tag and back onto it, and the
 chart moves the way the geometry predicts on every turn.
 
+### The inventory round
+
+A reader does not hear every tag in every round. It opens a frame of `2 ** Q`
+slots and each tag loads a slot at random. A tag is read only in a slot it has
+to itself. `gen2` models that round. `load_slots` is the draw, `frame_outcome`
+counts one frame, and `expected_frame_throughput` is the share of slots that
+counting predicts will read a tag.
+
+The reader is not told how many tags are in the zone. `QLoop` is the adaptation
+loop of Annex D of the Gen2 standard, as section 5.22 of
+`docs/design/iot-fleet.md` records it. A fractional Q falls after an empty
+slot, holds after a read, and rises after a collision. `run_inventory` walks a
+population through the loop slot by slot and reports the slots it cost.
+
+`tools/measure_gen2_throughput.py` draws two hundred frames at every Q from
+zero to nine and at every population up to 512 tags. At 512 tags the best
+frame reads
+<!--METRIC:gen2_frame_max_throughput@v0.4.0-->0.37<!--/METRIC-->
+of its slots. A frame matched to a large population tends to `1 / e` of its
+slots, and the design document attributes that maximum to Schoute. At every
+population the best frame lies within one Q step of the tag count. Every point
+of the sweep also agrees with the expression that counting gives, which needs
+no citation.
+
+`1 / e` is a limit and not a ceiling. One tag in one slot is read every time. A
+frame is also a power of two, so a population between two frame sizes reads
+below the limit at either. The artifact carries both effects.
+
+Three rules in `gen2` are the model's own and are not quoted from the standard.
+A tie in `round(Qfp)` rounds up. A tag that collided sits out until the next
+Query or QueryAdjust. A reader whose frame has run out of slots opens the next
+frame at the Q it holds.
+
+`read_probability` does not call the loop. It thins a reader's rounds at one
+fixed Q, which is the opening Q unless the caller names another.
+
 Three parts of the design are not here yet: the regulatory ceilings on radiated
 power, cross-reads between neighboring portals, and antenna placement as a
 search over candidate positions. An `Antenna` can be configured to a power no regulation allows, and

@@ -34,6 +34,13 @@ each move, and the chart has to move the same way. A re-aim that changes the
 geometric read probability by less than a hundredth is too small to chart and
 is reported as such, not counted as agreement.
 
+EVERY PORTAL IS ONE A SITE MAY SWITCH ON
+----------------------------------------
+A drawn transmit power above the limit of 47 CFR 15.247 for the antenna's gain
+is turned down to that limit, through `twinflow.sensors.max_tx_power_dbm`.
+Re-aiming an antenna changes neither its power nor its gain, so the what-ifs
+stay inside the limit too.
+
 WHY THE FLEET LEAVES OUT PORTALS THAT READ EVERYTHING
 -----------------------------------------------------
 A portal that reads every pass, or none, has no seed-to-seed spread, so "within
@@ -73,6 +80,7 @@ from twinflow.sensors import (
     TagPose,
     Vec3,
     draw_passes,
+    max_tx_power_dbm,
     read_probability,
 )
 
@@ -84,7 +92,7 @@ TOOL = "tools/measure_read_rate.py"
 
 #: The measurement scenario. A fixed identifier, so two runs of this tool are
 #: comparable and a run under a changed scenario is visibly not.
-SCENARIO = "SCN-READRATE-1"
+SCENARIO = "SCN-READRATE-2"
 
 #: Arbitrary, and fixed. Which value it is does not matter. That it never moves
 #: without the artifact and the marker moving with it is the whole contract.
@@ -166,6 +174,11 @@ def _draw_portal(rng: Any, portal_id: str) -> FleetPortal:
         peak_gain_dbi=float(rng.uniform(5.0, 8.0)),
         tx_power_dbm=float(rng.uniform(27.0, 30.0)),
         cable_loss_db=float(rng.uniform(0.5, 2.0)),
+    )
+    # A site may not switch on a reader above its band's limit, so a drawn
+    # power above it is turned down to it.
+    antenna = dataclasses.replace(
+        antenna, tx_power_dbm=min(antenna.tx_power_dbm, max_tx_power_dbm(antenna))
     )
     zone = ReadZone(
         portal_id=portal_id,

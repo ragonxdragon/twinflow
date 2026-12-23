@@ -198,7 +198,7 @@ builds fifty portals from one seed, each with its own geometry. It draws a
 shift of passes for each portal at thirty seeds and puts the read rate on a
 p-chart. The charted read count is then compared with the count the geometry
 implies. The worst portal sits
-<!--METRIC:read_rate_chart_max_deviation_sd@v0.4.0-->0.49<!--/METRIC-->
+<!--METRIC:read_rate_chart_max_deviation_sd@v0.4.0-->0.5<!--/METRIC-->
 seed-to-seed standard deviations of its read count away, and the gate allows
 one. Each antenna is then turned away from its tag and back onto it, and the
 chart moves the way the geometry predicts on every turn.
@@ -273,9 +273,49 @@ takes the gate to be open or shut for a whole pass.
 The tests hold each mitigation to the same two results. The neighbor's chance
 of an accepted read falls. The tag's own portal reads it as often as before.
 
-Two parts of the design are not here yet: the regulatory ceilings on radiated
-power, and antenna placement as a search over candidate positions. An `Antenna`
-can be configured to a power no regulation allows, and nothing refuses it.
+### Regulatory ceilings
+
+The link budget computes a read for an antenna at any power. `regulatory` says
+whether a site may switch that antenna on. Each regulation states its ceiling
+in its own quantity, and a `RegulatoryLimit` carries the quantity beside the
+number.
+
+| Band         | Ceiling                              | Quantity                    |
+| ------------ | ------------------------------------ | --------------------------- |
+| `us_902_928` | 1 W, with antenna gain at most 6 dBi | Peak conducted output power |
+| `eu_865_868` | 33 dBm                               | Effective radiated power    |
+| `eu_915_921` | 36 dBm                               | Effective radiated power    |
+
+The first row is 47 CFR 15.247(b)(2) and (b)(4), read in the eCFR on
+2026-12-23. Above 6 dBi of antenna gain the conducted power comes down decibel
+for decibel. The model takes a reader to hop over at least 50 channels, which
+is the case the 1 W limit covers.
+
+The other two rows are ETSI EN 302 208 V3.3.1 as section 3.7 of
+`docs/design/iot-fleet.md` records it. The standard also couples beam-width to
+radiated power, so an antenna can meet the ceiling and still be refused. The
+standard was not read again for this module.
+
+Effective radiated power is the power supplied to the antenna times its gain
+relative to a half-wave dipole, the definition in 47 CFR 2.1. The dipole's gain
+over an isotropic antenna is derived and not quoted. The test suite integrates
+the dipole's pattern to get it.
+
+`check_antenna` returns a `Compliance` that names each breach.
+`require_compliant` refuses a portal with any breach. `max_tx_power_dbm` is the
+most conducted power a reader may feed an antenna as it is configured.
+
+Gate VG-IOT-04 of the design document holds the module to a second copy of the
+clauses. The test transcribes them again and works out legality in watts and
+milliwatts. It then compares that verdict with the module's for each antenna
+configuration of a grid over the three bands.
+
+A dipole counts as a beam of 360 degrees however it is mounted. A horizontally
+mounted dipole at high power can be refused here where the clause allows it.
+
+One part of the design is not here yet: antenna placement as a search over
+candidate positions. Nothing in `read_zone` calls `regulatory`, so an `Antenna`
+can still be built at a power no regulation allows.
 Reads are not yet events on the wire with their ground truth beside them.
 Nothing connects a `ReadZone` to `PortalReader` either. The demo's portal
 draws its read rate from a scaled beta distribution, through

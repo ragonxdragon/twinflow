@@ -25,10 +25,10 @@ fails.
 `MissCause` names what a missed pass ran out of. Four percent missed is a
 number. Four percent missed for orientation is a fix.
 
-Not here yet: the regulatory ceilings on radiated power, and antenna placement
-as a search. An `Antenna` in this module can be configured to a power no
-regulation allows, and nothing refuses it. Cross-reads between neighboring
-portals are in `cross_read`.
+Not here yet: antenna placement as a search. An `Antenna` in this module can
+be configured to a power no regulation allows, and nothing here refuses it:
+the ceilings are in `regulatory`, which a caller runs. Cross-reads between
+neighboring portals are in `cross_read`.
 """
 
 from __future__ import annotations
@@ -184,6 +184,13 @@ class PatchPattern:
     def gain_db(self, boresight: Vec3, toward: Vec3) -> float:
         return patch_pattern_db(_angle(boresight, toward), exponent=self.exponent)
 
+    @property
+    def half_power_beamwidth_deg(self) -> float:
+        """The full angle between the two directions at half the peak power."""
+        if self.exponent <= 0:
+            raise RfError(f"a patch pattern exponent is positive and {self.exponent} is not")
+        return 2.0 * math.degrees(math.acos(0.5 ** (1.0 / self.exponent)))
+
 
 @dataclass(frozen=True, slots=True)
 class DipolePattern:
@@ -191,6 +198,11 @@ class DipolePattern:
 
     def gain_db(self, boresight: Vec3, toward: Vec3) -> float:
         return dipole_pattern_db(_angle(boresight, toward))
+
+    @property
+    def half_power_beamwidth_deg(self) -> float:
+        """A dipole radiates equally all the way around its axis, so its widest cut is a circle."""
+        return 360.0
 
 
 AntennaPattern = PatchPattern | DipolePattern

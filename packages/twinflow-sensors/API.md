@@ -255,8 +255,47 @@ imports no array library.
 `link_terms` takes three flags, `aligned`, `unoccluded`, and `quiet`. Each
 removes one family of loss, which is how a miss is charged to its cause.
 
-Tabulated gain grids are not supported as an antenna pattern. The regulatory
-ceilings on radiated power are not checked.
+Tabulated gain grids are not supported as an antenna pattern. `read_zone` does
+not check the regulatory ceilings on radiated power. `regulatory` does.
+
+`PatchPattern.half_power_beamwidth_deg` and
+`DipolePattern.half_power_beamwidth_deg` give the widest half-power cut of the
+pattern. A dipole gives 360.
+
+## Regulatory limits (`regulatory`)
+
+| Symbol                            | What it is                                                          |
+| --------------------------------- | ------------------------------------------------------------------- |
+| `REGULATORY_LIMITS`               | One `RegulatoryLimit` for each `Band`                               |
+| `RegulatoryLimit`                 | Region, band, quantity, ceiling in dBm, source, and beam rules      |
+| `BeamwidthRule`                   | Above a radiated power in milliwatts, the widest beam allowed       |
+| `Region`                          | `FCC`, `ETSI`                                                       |
+| `PowerQuantity`                   | `PEAK_CONDUCTED`, `EFFECTIVE_RADIATED`                              |
+| `region_of(band)`                 | The regulation a band is operated under                             |
+| `eirp_dbm(antenna)`               | Power radiated on boresight, relative to an isotropic antenna       |
+| `effective_radiated_power_dbm(a)` | Power radiated on boresight, relative to a half-wave dipole         |
+| `check_antenna(antenna)`          | One antenna against the limit of its band, as a `Compliance`        |
+| `check_zone(zone)`                | Every antenna of a portal, in the portal's order                    |
+| `require_compliant(zone)`         | Raises `RegulatoryError` when an antenna of the portal is over      |
+| `max_tx_power_dbm(antenna)`       | The most conducted power the reader may feed the antenna            |
+| `Compliance`                      | The value, the allowed value, the beam-width, and the violations    |
+| `RegulatoryError`                 | An `RfError` that names the portal and every breach                 |
+| `HALF_WAVE_DIPOLE_GAIN_DBI`       | The gain of a half-wave dipole over isotropic, a `PhysicalConstant` |
+
+`Compliance.value_dbm` is in the quantity of the limit. It is conducted power in
+the United States band and effective radiated power in the two European bands.
+
+`Compliance.allowed_dbm` is the most of that quantity the antenna may carry.
+It accounts for the antenna's gain in the United States band and for its
+beam-width in the European bands.
+
+`Compliance.headroom_db` is `allowed_dbm` minus `value_dbm`. It is negative when
+the antenna is over its limit.
+
+Cable loss does not raise the conducted power the United States limit allows.
+
+The beam-width rules apply above their power and not at it. An antenna at
+exactly 1000 mW is held to the rule for 1000 mW and below.
 
 ## Cross-reads (`cross_read`)
 

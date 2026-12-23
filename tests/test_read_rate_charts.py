@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from twinflow.sensors import check_zone
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOL = REPO_ROOT / "tools" / "measure_read_rate.py"
 ARTIFACT = REPO_ROOT / "artifacts" / "measured" / "read_rate_chart_max_deviation_sd.json"
@@ -79,6 +81,18 @@ def test_the_fleet_spans_portals_that_read_badly_and_portals_that_read_well(reco
     assert chances[0] < 0.2
     assert chances[-1] > 0.9
     assert len(set(chances)) == 50
+
+
+def test_every_portal_of_the_fleet_is_one_a_site_may_switch_on():
+    """A read rate measured on readers above the regulatory limit would describe no real dock."""
+    fleet = tool.build_fleet(seed=tool.DEFAULT_SEED)
+    assert len(fleet) == 50
+    for portal in fleet:
+        turned = portal.aimed(portal.azimuth_deg + tool.REAIM_DEG)
+        for zone in (portal.zone, turned.zone):
+            assert all(verdict.compliant for verdict in check_zone(zone)), portal.portal_id
+    at_the_limit = [portal for portal in fleet if check_zone(portal.zone)[0].headroom_db < 1e-9]
+    assert at_the_limit, "no portal was turned down, so the cap was never exercised"
 
 
 def test_the_charted_rate_is_the_read_count_over_the_passes(record):

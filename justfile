@@ -294,6 +294,14 @@ kat-check:
 measure-row-bytes seed="20260813" readings="20000":
     uv run python tools/measure_row_bytes.py --seed {{seed}} --readings {{readings}}
 
+# Chart the read rate of a seeded fleet of portals over 30 seeds and compare
+# each chart with the read probability the portal's geometry implies. Writes
+# the artifact gate VAL-GATE-RF-002 and its metric marker read.
+#
+#   just measure-read-rate
+measure-read-rate seed="20260813":
+    uv run python tools/measure_read_rate.py --seed {{seed}}
+
 # The E1 replay metrics of docs/prd/e1-hosted-replay-demo.md section 5. Exit 3
 # means a precondition is absent and nothing is written.
 #

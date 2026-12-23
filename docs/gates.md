@@ -136,7 +136,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-RELBUD-001`      | P1          | budget       | yes      | implemented | docs/design/roadmap.md 7.5                |
 | `VAL-GATE-RET-001`         | P3f         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-RF-001`          | P3          | validation   | no       | implemented | docs/design/sensor-catalog.md             |
-| `VAL-GATE-RF-002`          | P3          | validation   | no       | specified   | docs/design/sensor-catalog.md             |
+| `VAL-GATE-RF-002`          | P3          | validation   | no       | implemented | docs/design/sensor-catalog.md             |
 | `VAL-GATE-RL-001`          | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-RMAP-001`        | P0          | invariant    | yes      | implemented | docs/design/roadmap.md 7.4                |
 | `VAL-GATE-RNG-001`         | P0          | invariant    | yes      | implemented | docs/design/variability-and-faults.md A.7 |
@@ -797,6 +797,8 @@ Declared at P3f, owned by docs/design/planning-supply.md. Its assertion is speci
 **Falsified by.** A portal whose charted rate departs from its geometric read probability by more than the measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves against the geometry.
 
 **Reference.** Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946, applied per portal to give each portal's read probability from its geometry. <https://doi.org/10.1109/JRPROC.1946.234568>
+
+**Runs.** `uv run pytest tests/test_read_rate_charts.py -q`, tested by `tests/test_read_rate_charts.py`.
 
 ### `VAL-GATE-RL-001`
 

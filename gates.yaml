@@ -1161,7 +1161,7 @@ gates:
     command: "uv run pytest packages/twinflow-sensors/tests/test_rf_gate.py -q"
   VAL-GATE-RF-002:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
@@ -1178,6 +1178,8 @@ gates:
       A portal whose charted rate departs from its geometric read probability by more than the
       measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves
       against the geometry.
+    test_path: tests/test_read_rate_charts.py
+    command: "uv run pytest tests/test_read_rate_charts.py -q"
   VAL-GATE-RL-001:
     kind: invariant
     status: declared

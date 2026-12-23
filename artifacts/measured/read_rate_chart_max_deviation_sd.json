@@ -1,0 +1,1561 @@
+{
+  "fleet": [
+    {
+      "charted_read_rate": 0.853727,
+      "deviation_sd": 0.1046,
+      "geometric_read_probability": 0.854239,
+      "implied_read_count": 4271.194,
+      "mean_read_count": 4268.633,
+      "portal_id": "portal-01",
+      "sd_read_count": 24.477,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.206053,
+      "deviation_sd": 0.0031,
+      "geometric_read_probability": 0.206073,
+      "implied_read_count": 1030.365,
+      "mean_read_count": 1030.267,
+      "portal_id": "portal-02",
+      "sd_read_count": 31.492,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.992187,
+      "deviation_sd": 0.1595,
+      "geometric_read_probability": 0.992391,
+      "implied_read_count": 4961.953,
+      "mean_read_count": 4960.933,
+      "portal_id": "portal-03",
+      "sd_read_count": 6.395,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.790193,
+      "deviation_sd": 0.1721,
+      "geometric_read_probability": 0.791103,
+      "implied_read_count": 3955.517,
+      "mean_read_count": 3950.967,
+      "portal_id": "portal-04",
+      "sd_read_count": 26.44,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.13038,
+      "deviation_sd": 0.2968,
+      "geometric_read_probability": 0.128875,
+      "implied_read_count": 644.374,
+      "mean_read_count": 651.9,
+      "portal_id": "portal-05",
+      "sd_read_count": 25.36,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.056773,
+      "deviation_sd": 0.0881,
+      "geometric_read_probability": 0.056511,
+      "implied_read_count": 282.556,
+      "mean_read_count": 283.867,
+      "portal_id": "portal-06",
+      "sd_read_count": 14.881,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.96666,
+      "deviation_sd": 0.1636,
+      "geometric_read_probability": 0.966198,
+      "implied_read_count": 4830.992,
+      "mean_read_count": 4833.3,
+      "portal_id": "portal-07",
+      "sd_read_count": 14.111,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.621007,
+      "deviation_sd": 0.2856,
+      "geometric_read_probability": 0.61918,
+      "implied_read_count": 3095.9,
+      "mean_read_count": 3105.033,
+      "portal_id": "portal-08",
+      "sd_read_count": 31.981,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.98888,
+      "deviation_sd": 0.1327,
+      "geometric_read_probability": 0.988638,
+      "implied_read_count": 4943.19,
+      "mean_read_count": 4944.4,
+      "portal_id": "portal-09",
+      "sd_read_count": 9.115,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.503953,
+      "deviation_sd": 0.4946,
+      "geometric_read_probability": 0.501324,
+      "implied_read_count": 2506.622,
+      "mean_read_count": 2519.767,
+      "portal_id": "portal-10",
+      "sd_read_count": 26.575,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.98646,
+      "deviation_sd": 0.0312,
+      "geometric_read_probability": 0.986413,
+      "implied_read_count": 4932.067,
+      "mean_read_count": 4932.3,
+      "portal_id": "portal-11",
+      "sd_read_count": 7.489,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.8525,
+      "deviation_sd": 0.3033,
+      "geometric_read_probability": 0.853836,
+      "implied_read_count": 4269.178,
+      "mean_read_count": 4262.5,
+      "portal_id": "portal-12",
+      "sd_read_count": 22.014,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.14704,
+      "deviation_sd": 0.0019,
+      "geometric_read_probability": 0.147031,
+      "implied_read_count": 735.157,
+      "mean_read_count": 735.2,
+      "portal_id": "portal-13",
+      "sd_read_count": 23.386,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.188207,
+      "deviation_sd": 0.0462,
+      "geometric_read_probability": 0.18788,
+      "implied_read_count": 939.4,
+      "mean_read_count": 941.033,
+      "portal_id": "portal-14",
+      "sd_read_count": 35.375,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.06864,
+      "deviation_sd": 0.1035,
+      "geometric_read_probability": 0.069025,
+      "implied_read_count": 345.124,
+      "mean_read_count": 343.2,
+      "portal_id": "portal-15",
+      "sd_read_count": 18.596,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.92596,
+      "deviation_sd": 0.1502,
+      "geometric_read_probability": 0.926501,
+      "implied_read_count": 4632.503,
+      "mean_read_count": 4629.8,
+      "portal_id": "portal-16",
+      "sd_read_count": 17.999,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.127907,
+      "deviation_sd": 0.1777,
+      "geometric_read_probability": 0.12883,
+      "implied_read_count": 644.149,
+      "mean_read_count": 639.533,
+      "portal_id": "portal-17",
+      "sd_read_count": 25.97,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.826153,
+      "deviation_sd": 0.0111,
+      "geometric_read_probability": 0.826084,
+      "implied_read_count": 4130.421,
+      "mean_read_count": 4130.767,
+      "portal_id": "portal-18",
+      "sd_read_count": 31.127,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.3222,
+      "deviation_sd": 0.151,
+      "geometric_read_probability": 0.32309,
+      "implied_read_count": 1615.451,
+      "mean_read_count": 1611.0,
+      "portal_id": "portal-19",
+      "sd_read_count": 29.472,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.41578,
+      "deviation_sd": 0.0105,
+      "geometric_read_probability": 0.415703,
+      "implied_read_count": 2078.517,
+      "mean_read_count": 2078.9,
+      "portal_id": "portal-20",
+      "sd_read_count": 36.652,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.604147,
+      "deviation_sd": 0.1048,
+      "geometric_read_probability": 0.603481,
+      "implied_read_count": 3017.404,
+      "mean_read_count": 3020.733,
+      "portal_id": "portal-21",
+      "sd_read_count": 31.783,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.062293,
+      "deviation_sd": 0.0501,
+      "geometric_read_probability": 0.062454,
+      "implied_read_count": 312.272,
+      "mean_read_count": 311.467,
+      "portal_id": "portal-22",
+      "sd_read_count": 16.092,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.243167,
+      "deviation_sd": 0.0884,
+      "geometric_read_probability": 0.242644,
+      "implied_read_count": 1213.219,
+      "mean_read_count": 1215.833,
+      "portal_id": "portal-23",
+      "sd_read_count": 29.565,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.970653,
+      "deviation_sd": 0.0747,
+      "geometric_read_probability": 0.970831,
+      "implied_read_count": 4854.155,
+      "mean_read_count": 4853.267,
+      "portal_id": "portal-24",
+      "sd_read_count": 11.89,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.069133,
+      "deviation_sd": 0.0531,
+      "geometric_read_probability": 0.069342,
+      "implied_read_count": 346.708,
+      "mean_read_count": 345.667,
+      "portal_id": "portal-25",
+      "sd_read_count": 19.628,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.988847,
+      "deviation_sd": 0.2202,
+      "geometric_read_probability": 0.988507,
+      "implied_read_count": 4942.534,
+      "mean_read_count": 4944.233,
+      "portal_id": "portal-26",
+      "sd_read_count": 7.718,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.090953,
+      "deviation_sd": 0.0665,
+      "geometric_read_probability": 0.090681,
+      "implied_read_count": 453.403,
+      "mean_read_count": 454.767,
+      "portal_id": "portal-27",
+      "sd_read_count": 20.505,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.75554,
+      "deviation_sd": 0.0048,
+      "geometric_read_probability": 0.75557,
+      "implied_read_count": 3777.852,
+      "mean_read_count": 3777.7,
+      "portal_id": "portal-28",
+      "sd_read_count": 31.676,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.991033,
+      "deviation_sd": 0.3897,
+      "geometric_read_probability": 0.990573,
+      "implied_read_count": 4952.866,
+      "mean_read_count": 4955.167,
+      "portal_id": "portal-29",
+      "sd_read_count": 5.902,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.146087,
+      "deviation_sd": 0.216,
+      "geometric_read_probability": 0.144585,
+      "implied_read_count": 722.924,
+      "mean_read_count": 730.433,
+      "portal_id": "portal-30",
+      "sd_read_count": 34.761,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.895947,
+      "deviation_sd": 0.2213,
+      "geometric_read_probability": 0.896821,
+      "implied_read_count": 4484.103,
+      "mean_read_count": 4479.733,
+      "portal_id": "portal-31",
+      "sd_read_count": 19.75,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.95784,
+      "deviation_sd": 0.3286,
+      "geometric_read_probability": 0.958672,
+      "implied_read_count": 4793.359,
+      "mean_read_count": 4789.2,
+      "portal_id": "portal-32",
+      "sd_read_count": 12.656,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.09878,
+      "deviation_sd": 0.0969,
+      "geometric_read_probability": 0.098402,
+      "implied_read_count": 492.012,
+      "mean_read_count": 493.9,
+      "portal_id": "portal-33",
+      "sd_read_count": 19.489,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.833953,
+      "deviation_sd": 0.0914,
+      "geometric_read_probability": 0.833475,
+      "implied_read_count": 4167.377,
+      "mean_read_count": 4169.767,
+      "portal_id": "portal-34",
+      "sd_read_count": 26.148,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.44472,
+      "deviation_sd": 0.0026,
+      "geometric_read_probability": 0.444701,
+      "implied_read_count": 2223.503,
+      "mean_read_count": 2223.6,
+      "portal_id": "portal-35",
+      "sd_read_count": 37.509,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.907687,
+      "deviation_sd": 0.1677,
+      "geometric_read_probability": 0.908431,
+      "implied_read_count": 4542.153,
+      "mean_read_count": 4538.433,
+      "portal_id": "portal-36",
+      "sd_read_count": 22.182,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.36382,
+      "deviation_sd": 0.2402,
+      "geometric_read_probability": 0.362484,
+      "implied_read_count": 1812.421,
+      "mean_read_count": 1819.1,
+      "portal_id": "portal-37",
+      "sd_read_count": 27.813,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.735667,
+      "deviation_sd": 0.0901,
+      "geometric_read_probability": 0.735198,
+      "implied_read_count": 3675.989,
+      "mean_read_count": 3678.333,
+      "portal_id": "portal-38",
+      "sd_read_count": 26.024,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.060493,
+      "deviation_sd": 0.0999,
+      "geometric_read_probability": 0.060711,
+      "implied_read_count": 303.555,
+      "mean_read_count": 302.467,
+      "portal_id": "portal-39",
+      "sd_read_count": 10.897,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.991193,
+      "deviation_sd": 0.236,
+      "geometric_read_probability": 0.99089,
+      "implied_read_count": 4954.449,
+      "mean_read_count": 4955.967,
+      "portal_id": "portal-40",
+      "sd_read_count": 6.43,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.358067,
+      "deviation_sd": 0.1858,
+      "geometric_read_probability": 0.359416,
+      "implied_read_count": 1797.079,
+      "mean_read_count": 1790.333,
+      "portal_id": "portal-41",
+      "sd_read_count": 36.312,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.186113,
+      "deviation_sd": 0.0381,
+      "geometric_read_probability": 0.186347,
+      "implied_read_count": 931.733,
+      "mean_read_count": 930.567,
+      "portal_id": "portal-42",
+      "sd_read_count": 30.606,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.449507,
+      "deviation_sd": 0.1427,
+      "geometric_read_probability": 0.4486,
+      "implied_read_count": 2243.001,
+      "mean_read_count": 2247.533,
+      "portal_id": "portal-43",
+      "sd_read_count": 31.761,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.964,
+      "deviation_sd": 0.03,
+      "geometric_read_probability": 0.964073,
+      "implied_read_count": 4820.367,
+      "mean_read_count": 4820.0,
+      "portal_id": "portal-44",
+      "sd_read_count": 12.245,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.940653,
+      "deviation_sd": 0.3331,
+      "geometric_read_probability": 0.941814,
+      "implied_read_count": 4709.069,
+      "mean_read_count": 4703.267,
+      "portal_id": "portal-45",
+      "sd_read_count": 17.418,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.163627,
+      "deviation_sd": 0.071,
+      "geometric_read_probability": 0.163315,
+      "implied_read_count": 816.576,
+      "mean_read_count": 818.133,
+      "portal_id": "portal-46",
+      "sd_read_count": 21.924,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.799893,
+      "deviation_sd": 0.1127,
+      "geometric_read_probability": 0.799386,
+      "implied_read_count": 3996.928,
+      "mean_read_count": 3999.467,
+      "portal_id": "portal-47",
+      "sd_read_count": 22.517,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.687147,
+      "deviation_sd": 0.0379,
+      "geometric_read_probability": 0.687373,
+      "implied_read_count": 3436.866,
+      "mean_read_count": 3435.733,
+      "portal_id": "portal-48",
+      "sd_read_count": 29.867,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.511227,
+      "deviation_sd": 0.1182,
+      "geometric_read_probability": 0.510385,
+      "implied_read_count": 2551.926,
+      "mean_read_count": 2556.133,
+      "portal_id": "portal-49",
+      "sd_read_count": 35.594,
+      "shifts_charted": 30
+    },
+    {
+      "charted_read_rate": 0.498153,
+      "deviation_sd": 0.3838,
+      "geometric_read_probability": 0.500469,
+      "implied_read_count": 2502.344,
+      "mean_read_count": 2490.767,
+      "portal_id": "portal-50",
+      "sd_read_count": 30.166,
+      "shifts_charted": 30
+    }
+  ],
+  "method": "per portal, the gap between the mean read count charted on a p-chart over the seeds and the count the portal's geometry implies, divided by the seed-to-seed standard deviation of that count; the value is the largest gap in the fleet",
+  "metric": "read_rate_chart_max_deviation_sd",
+  "portals": 50,
+  "read_probability_band": [
+    0.05,
+    0.995
+  ],
+  "reaim": {
+    "agree": 100,
+    "decisive": 100,
+    "decisive_delta": 0.01,
+    "rows": [
+      {
+        "agrees": true,
+        "charted_delta": -0.704373,
+        "decisive": true,
+        "from_azimuth_deg": -1.125,
+        "geometric_delta": -0.703655,
+        "portal_id": "portal-01",
+        "to_azimuth_deg": 38.875,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.709313,
+        "decisive": true,
+        "from_azimuth_deg": 38.875,
+        "geometric_delta": 0.708645,
+        "portal_id": "portal-01",
+        "to_azimuth_deg": -6.115,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.198693,
+        "decisive": true,
+        "from_azimuth_deg": 9.534,
+        "geometric_delta": -0.198683,
+        "portal_id": "portal-02",
+        "to_azimuth_deg": -30.466,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.202813,
+        "decisive": true,
+        "from_azimuth_deg": -30.466,
+        "geometric_delta": 0.202476,
+        "portal_id": "portal-02",
+        "to_azimuth_deg": 14.045,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.176393,
+        "decisive": true,
+        "from_azimuth_deg": 20.177,
+        "geometric_delta": -0.17476,
+        "portal_id": "portal-03",
+        "to_azimuth_deg": 60.177,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.177727,
+        "decisive": true,
+        "from_azimuth_deg": 60.177,
+        "geometric_delta": 0.17595,
+        "portal_id": "portal-03",
+        "to_azimuth_deg": 7.797,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.790193,
+        "decisive": true,
+        "from_azimuth_deg": -14.986,
+        "geometric_delta": -0.791103,
+        "portal_id": "portal-04",
+        "to_azimuth_deg": -54.986,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.981553,
+        "decisive": true,
+        "from_azimuth_deg": -54.986,
+        "geometric_delta": 0.981772,
+        "portal_id": "portal-04",
+        "to_azimuth_deg": 21.349,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.130373,
+        "decisive": true,
+        "from_azimuth_deg": -13.716,
+        "geometric_delta": -0.128866,
+        "portal_id": "portal-05",
+        "to_azimuth_deg": -53.716,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.148993,
+        "decisive": true,
+        "from_azimuth_deg": -53.716,
+        "geometric_delta": 0.147685,
+        "portal_id": "portal-05",
+        "to_azimuth_deg": -5.025,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.056773,
+        "decisive": true,
+        "from_azimuth_deg": -14.9,
+        "geometric_delta": -0.056511,
+        "portal_id": "portal-06",
+        "to_azimuth_deg": -54.9,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.510553,
+        "decisive": true,
+        "from_azimuth_deg": -54.9,
+        "geometric_delta": 0.510797,
+        "portal_id": "portal-06",
+        "to_azimuth_deg": 15.188,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.407627,
+        "decisive": true,
+        "from_azimuth_deg": 16.598,
+        "geometric_delta": -0.408729,
+        "portal_id": "portal-07",
+        "to_azimuth_deg": 56.598,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.40878,
+        "decisive": true,
+        "from_azimuth_deg": 56.598,
+        "geometric_delta": 0.409956,
+        "portal_id": "portal-07",
+        "to_azimuth_deg": 11.652,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.62086,
+        "decisive": true,
+        "from_azimuth_deg": 18.434,
+        "geometric_delta": -0.619004,
+        "portal_id": "portal-08",
+        "to_azimuth_deg": 58.434,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.71716,
+        "decisive": true,
+        "from_azimuth_deg": 58.434,
+        "geometric_delta": 0.716305,
+        "portal_id": "portal-08",
+        "to_azimuth_deg": 3.269,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.648053,
+        "decisive": true,
+        "from_azimuth_deg": -7.603,
+        "geometric_delta": -0.646518,
+        "portal_id": "portal-09",
+        "to_azimuth_deg": 32.397,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.648467,
+        "decisive": true,
+        "from_azimuth_deg": 32.397,
+        "geometric_delta": 0.646877,
+        "portal_id": "portal-09",
+        "to_azimuth_deg": -10.719,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.503627,
+        "decisive": true,
+        "from_azimuth_deg": 16.897,
+        "geometric_delta": -0.500963,
+        "portal_id": "portal-10",
+        "to_azimuth_deg": 56.897,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.55194,
+        "decisive": true,
+        "from_azimuth_deg": 56.897,
+        "geometric_delta": 0.549096,
+        "portal_id": "portal-10",
+        "to_azimuth_deg": 6.97,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.95836,
+        "decisive": true,
+        "from_azimuth_deg": -6.334,
+        "geometric_delta": -0.958037,
+        "portal_id": "portal-11",
+        "to_azimuth_deg": -46.334,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.963587,
+        "decisive": true,
+        "from_azimuth_deg": -46.334,
+        "geometric_delta": 0.963383,
+        "portal_id": "portal-11",
+        "to_azimuth_deg": 4.694,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.766607,
+        "decisive": true,
+        "from_azimuth_deg": -0.642,
+        "geometric_delta": -0.768443,
+        "portal_id": "portal-12",
+        "to_azimuth_deg": 39.358,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.766793,
+        "decisive": true,
+        "from_azimuth_deg": 39.358,
+        "geometric_delta": 0.768604,
+        "portal_id": "portal-12",
+        "to_azimuth_deg": -1.338,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.14704,
+        "decisive": true,
+        "from_azimuth_deg": -18.542,
+        "geometric_delta": -0.147031,
+        "portal_id": "portal-13",
+        "to_azimuth_deg": -58.542,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.332833,
+        "decisive": true,
+        "from_azimuth_deg": -58.542,
+        "geometric_delta": 0.333521,
+        "portal_id": "portal-13",
+        "to_azimuth_deg": 8.691,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.188207,
+        "decisive": true,
+        "from_azimuth_deg": 23.403,
+        "geometric_delta": -0.18788,
+        "portal_id": "portal-14",
+        "to_azimuth_deg": 63.403,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.454293,
+        "decisive": true,
+        "from_azimuth_deg": 63.403,
+        "geometric_delta": 0.452557,
+        "portal_id": "portal-14",
+        "to_azimuth_deg": -3.359,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.0685,
+        "decisive": true,
+        "from_azimuth_deg": 9.548,
+        "geometric_delta": -0.068951,
+        "portal_id": "portal-15",
+        "to_azimuth_deg": 49.548,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.074587,
+        "decisive": true,
+        "from_azimuth_deg": 49.548,
+        "geometric_delta": 0.074786,
+        "portal_id": "portal-15",
+        "to_azimuth_deg": 2.031,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.865193,
+        "decisive": true,
+        "from_azimuth_deg": 3.059,
+        "geometric_delta": -0.865587,
+        "portal_id": "portal-16",
+        "to_azimuth_deg": -36.941,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.869427,
+        "decisive": true,
+        "from_azimuth_deg": -36.941,
+        "geometric_delta": 0.869639,
+        "portal_id": "portal-16",
+        "to_azimuth_deg": 7.673,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.127887,
+        "decisive": true,
+        "from_azimuth_deg": 11.602,
+        "geometric_delta": -0.128807,
+        "portal_id": "portal-17",
+        "to_azimuth_deg": -28.398,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.13174,
+        "decisive": true,
+        "from_azimuth_deg": -28.398,
+        "geometric_delta": 0.132738,
+        "portal_id": "portal-17",
+        "to_azimuth_deg": 15.195,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.81108,
+        "decisive": true,
+        "from_azimuth_deg": -5.277,
+        "geometric_delta": -0.811182,
+        "portal_id": "portal-18",
+        "to_azimuth_deg": -45.277,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.82964,
+        "decisive": true,
+        "from_azimuth_deg": -45.277,
+        "geometric_delta": 0.830042,
+        "portal_id": "portal-18",
+        "to_azimuth_deg": 2.816,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.321473,
+        "decisive": true,
+        "from_azimuth_deg": 6.135,
+        "geometric_delta": -0.322346,
+        "portal_id": "portal-19",
+        "to_azimuth_deg": 46.135,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.340687,
+        "decisive": true,
+        "from_azimuth_deg": 46.135,
+        "geometric_delta": 0.341007,
+        "portal_id": "portal-19",
+        "to_azimuth_deg": -0.687,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.4144,
+        "decisive": true,
+        "from_azimuth_deg": 11.211,
+        "geometric_delta": -0.414296,
+        "portal_id": "portal-20",
+        "to_azimuth_deg": 51.211,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.471367,
+        "decisive": true,
+        "from_azimuth_deg": 51.211,
+        "geometric_delta": 0.471366,
+        "portal_id": "portal-20",
+        "to_azimuth_deg": -3.333,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.60154,
+        "decisive": true,
+        "from_azimuth_deg": -3.161,
+        "geometric_delta": -0.600921,
+        "portal_id": "portal-21",
+        "to_azimuth_deg": 36.839,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.67466,
+        "decisive": true,
+        "from_azimuth_deg": 36.839,
+        "geometric_delta": 0.673981,
+        "portal_id": "portal-21",
+        "to_azimuth_deg": -20.287,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.062273,
+        "decisive": true,
+        "from_azimuth_deg": -15.005,
+        "geometric_delta": -0.06241,
+        "portal_id": "portal-22",
+        "to_azimuth_deg": -55.005,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.067193,
+        "decisive": true,
+        "from_azimuth_deg": -55.005,
+        "geometric_delta": 0.067177,
+        "portal_id": "portal-22",
+        "to_azimuth_deg": -8.58,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.243167,
+        "decisive": true,
+        "from_azimuth_deg": -5.85,
+        "geometric_delta": -0.242636,
+        "portal_id": "portal-23",
+        "to_azimuth_deg": -45.85,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.32524,
+        "decisive": true,
+        "from_azimuth_deg": -45.85,
+        "geometric_delta": 0.324749,
+        "portal_id": "portal-23",
+        "to_azimuth_deg": 10.301,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.958907,
+        "decisive": true,
+        "from_azimuth_deg": -3.711,
+        "geometric_delta": -0.959383,
+        "portal_id": "portal-24",
+        "to_azimuth_deg": -43.711,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.967813,
+        "decisive": true,
+        "from_azimuth_deg": -43.711,
+        "geometric_delta": 0.967942,
+        "portal_id": "portal-24",
+        "to_azimuth_deg": 5.54,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.069093,
+        "decisive": true,
+        "from_azimuth_deg": 5.806,
+        "geometric_delta": -0.069306,
+        "portal_id": "portal-25",
+        "to_azimuth_deg": 45.806,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.072107,
+        "decisive": true,
+        "from_azimuth_deg": 45.806,
+        "geometric_delta": 0.072215,
+        "portal_id": "portal-25",
+        "to_azimuth_deg": 1.415,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.988847,
+        "decisive": true,
+        "from_azimuth_deg": 19.163,
+        "geometric_delta": -0.988507,
+        "portal_id": "portal-26",
+        "to_azimuth_deg": 59.163,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.99998,
+        "decisive": true,
+        "from_azimuth_deg": 59.163,
+        "geometric_delta": 0.999965,
+        "portal_id": "portal-26",
+        "to_azimuth_deg": -11.895,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.090953,
+        "decisive": true,
+        "from_azimuth_deg": -14.288,
+        "geometric_delta": -0.090681,
+        "portal_id": "portal-27",
+        "to_azimuth_deg": -54.288,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.161967,
+        "decisive": true,
+        "from_azimuth_deg": -54.288,
+        "geometric_delta": 0.161707,
+        "portal_id": "portal-27",
+        "to_azimuth_deg": 5.119,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.73878,
+        "decisive": true,
+        "from_azimuth_deg": -20.283,
+        "geometric_delta": -0.738746,
+        "portal_id": "portal-28",
+        "to_azimuth_deg": -60.283,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.757093,
+        "decisive": true,
+        "from_azimuth_deg": -60.283,
+        "geometric_delta": 0.756844,
+        "portal_id": "portal-28",
+        "to_azimuth_deg": -12.972,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.1062,
+        "decisive": true,
+        "from_azimuth_deg": 18.084,
+        "geometric_delta": -0.105781,
+        "portal_id": "portal-29",
+        "to_azimuth_deg": -21.916,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.10644,
+        "decisive": true,
+        "from_azimuth_deg": -21.916,
+        "geometric_delta": 0.106055,
+        "portal_id": "portal-29",
+        "to_azimuth_deg": 23.09,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.14374,
+        "decisive": true,
+        "from_azimuth_deg": -3.407,
+        "geometric_delta": -0.14212,
+        "portal_id": "portal-30",
+        "to_azimuth_deg": 36.593,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.144473,
+        "decisive": true,
+        "from_azimuth_deg": 36.593,
+        "geometric_delta": 0.142962,
+        "portal_id": "portal-30",
+        "to_azimuth_deg": -5.524,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.864553,
+        "decisive": true,
+        "from_azimuth_deg": 3.966,
+        "geometric_delta": -0.864786,
+        "portal_id": "portal-31",
+        "to_azimuth_deg": 43.966,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.890607,
+        "decisive": true,
+        "from_azimuth_deg": 43.966,
+        "geometric_delta": 0.89095,
+        "portal_id": "portal-31",
+        "to_azimuth_deg": -9.277,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.923613,
+        "decisive": true,
+        "from_azimuth_deg": 23.816,
+        "geometric_delta": -0.925189,
+        "portal_id": "portal-32",
+        "to_azimuth_deg": 63.816,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.94716,
+        "decisive": true,
+        "from_azimuth_deg": 63.816,
+        "geometric_delta": 0.94834,
+        "portal_id": "portal-32",
+        "to_azimuth_deg": -3.381,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.09878,
+        "decisive": true,
+        "from_azimuth_deg": -22.79,
+        "geometric_delta": -0.098402,
+        "portal_id": "portal-33",
+        "to_azimuth_deg": -62.79,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.18608,
+        "decisive": true,
+        "from_azimuth_deg": -62.79,
+        "geometric_delta": 0.186342,
+        "portal_id": "portal-33",
+        "to_azimuth_deg": -0.858,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.833953,
+        "decisive": true,
+        "from_azimuth_deg": 23.182,
+        "geometric_delta": -0.833475,
+        "portal_id": "portal-34",
+        "to_azimuth_deg": 63.182,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.987987,
+        "decisive": true,
+        "from_azimuth_deg": 63.182,
+        "geometric_delta": 0.987901,
+        "portal_id": "portal-34",
+        "to_azimuth_deg": -5.301,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.44472,
+        "decisive": true,
+        "from_azimuth_deg": -21.69,
+        "geometric_delta": -0.444699,
+        "portal_id": "portal-35",
+        "to_azimuth_deg": -61.69,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.61028,
+        "decisive": true,
+        "from_azimuth_deg": -61.69,
+        "geometric_delta": 0.611072,
+        "portal_id": "portal-35",
+        "to_azimuth_deg": 1.33,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.90766,
+        "decisive": true,
+        "from_azimuth_deg": -20.071,
+        "geometric_delta": -0.908399,
+        "portal_id": "portal-36",
+        "to_azimuth_deg": -60.071,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.97456,
+        "decisive": true,
+        "from_azimuth_deg": -60.071,
+        "geometric_delta": 0.974341,
+        "portal_id": "portal-36",
+        "to_azimuth_deg": 11.705,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.363607,
+        "decisive": true,
+        "from_azimuth_deg": 22.266,
+        "geometric_delta": -0.362285,
+        "portal_id": "portal-37",
+        "to_azimuth_deg": 62.266,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.466073,
+        "decisive": true,
+        "from_azimuth_deg": 62.266,
+        "geometric_delta": 0.464455,
+        "portal_id": "portal-37",
+        "to_azimuth_deg": -2.239,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.709673,
+        "decisive": true,
+        "from_azimuth_deg": 2.113,
+        "geometric_delta": -0.709206,
+        "portal_id": "portal-38",
+        "to_azimuth_deg": 42.113,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.714033,
+        "decisive": true,
+        "from_azimuth_deg": 42.113,
+        "geometric_delta": 0.713634,
+        "portal_id": "portal-38",
+        "to_azimuth_deg": -1.107,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.060493,
+        "decisive": true,
+        "from_azimuth_deg": -2.923,
+        "geometric_delta": -0.060711,
+        "portal_id": "portal-39",
+        "to_azimuth_deg": -42.923,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.083807,
+        "decisive": true,
+        "from_azimuth_deg": -42.923,
+        "geometric_delta": 0.084786,
+        "portal_id": "portal-39",
+        "to_azimuth_deg": 8.821,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.854587,
+        "decisive": true,
+        "from_azimuth_deg": 1.538,
+        "geometric_delta": -0.85211,
+        "portal_id": "portal-40",
+        "to_azimuth_deg": 41.538,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.856687,
+        "decisive": true,
+        "from_azimuth_deg": 41.538,
+        "geometric_delta": 0.854475,
+        "portal_id": "portal-40",
+        "to_azimuth_deg": -7.511,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.358033,
+        "decisive": true,
+        "from_azimuth_deg": -22.368,
+        "geometric_delta": -0.359383,
+        "portal_id": "portal-41",
+        "to_azimuth_deg": -62.368,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.4747,
+        "decisive": true,
+        "from_azimuth_deg": -62.368,
+        "geometric_delta": 0.475462,
+        "portal_id": "portal-41",
+        "to_azimuth_deg": -0.653,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.18468,
+        "decisive": true,
+        "from_azimuth_deg": 2.408,
+        "geometric_delta": -0.184934,
+        "portal_id": "portal-42",
+        "to_azimuth_deg": 42.408,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.203613,
+        "decisive": true,
+        "from_azimuth_deg": 42.408,
+        "geometric_delta": 0.204054,
+        "portal_id": "portal-42",
+        "to_azimuth_deg": -8.587,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.448033,
+        "decisive": true,
+        "from_azimuth_deg": 14.66,
+        "geometric_delta": -0.447089,
+        "portal_id": "portal-43",
+        "to_azimuth_deg": 54.66,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.4664,
+        "decisive": true,
+        "from_azimuth_deg": 54.66,
+        "geometric_delta": 0.465468,
+        "portal_id": "portal-43",
+        "to_azimuth_deg": 8.325,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.964,
+        "decisive": true,
+        "from_azimuth_deg": 23.914,
+        "geometric_delta": -0.964073,
+        "portal_id": "portal-44",
+        "to_azimuth_deg": 63.914,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.995633,
+        "decisive": true,
+        "from_azimuth_deg": 63.914,
+        "geometric_delta": 0.995916,
+        "portal_id": "portal-44",
+        "to_azimuth_deg": -8.435,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.6784,
+        "decisive": true,
+        "from_azimuth_deg": -10.026,
+        "geometric_delta": -0.679921,
+        "portal_id": "portal-45",
+        "to_azimuth_deg": -50.026,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.681553,
+        "decisive": true,
+        "from_azimuth_deg": -50.026,
+        "geometric_delta": 0.683094,
+        "portal_id": "portal-45",
+        "to_azimuth_deg": -4.466,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.163613,
+        "decisive": true,
+        "from_azimuth_deg": -15.232,
+        "geometric_delta": -0.163279,
+        "portal_id": "portal-46",
+        "to_azimuth_deg": -55.232,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.18416,
+        "decisive": true,
+        "from_azimuth_deg": -55.232,
+        "geometric_delta": 0.183717,
+        "portal_id": "portal-46",
+        "to_azimuth_deg": -6.905,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.428267,
+        "decisive": true,
+        "from_azimuth_deg": 14.352,
+        "geometric_delta": -0.427967,
+        "portal_id": "portal-47",
+        "to_azimuth_deg": 54.352,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.431053,
+        "decisive": true,
+        "from_azimuth_deg": 54.352,
+        "geometric_delta": 0.430713,
+        "portal_id": "portal-47",
+        "to_azimuth_deg": 9.733,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.687147,
+        "decisive": true,
+        "from_azimuth_deg": -3.088,
+        "geometric_delta": -0.687373,
+        "portal_id": "portal-48",
+        "to_azimuth_deg": -43.088,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.9222,
+        "decisive": true,
+        "from_azimuth_deg": -43.088,
+        "geometric_delta": 0.920801,
+        "portal_id": "portal-48",
+        "to_azimuth_deg": 20.038,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.46712,
+        "decisive": true,
+        "from_azimuth_deg": 22.099,
+        "geometric_delta": -0.466275,
+        "portal_id": "portal-49",
+        "to_azimuth_deg": 62.099,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.475973,
+        "decisive": true,
+        "from_azimuth_deg": 62.099,
+        "geometric_delta": 0.475026,
+        "portal_id": "portal-49",
+        "to_azimuth_deg": 16.115,
+        "whatif": "turn_onto_tag"
+      },
+      {
+        "agrees": true,
+        "charted_delta": -0.377133,
+        "decisive": true,
+        "from_azimuth_deg": 14.027,
+        "geometric_delta": -0.379815,
+        "portal_id": "portal-50",
+        "to_azimuth_deg": 54.027,
+        "whatif": "turn_away"
+      },
+      {
+        "agrees": true,
+        "charted_delta": 0.378107,
+        "decisive": true,
+        "from_azimuth_deg": 54.027,
+        "geometric_delta": 0.38074,
+        "portal_id": "portal-50",
+        "to_azimuth_deg": 11.947,
+        "whatif": "turn_onto_tag"
+      }
+    ],
+    "too_small_to_chart": 0,
+    "turn_deg": 40.0,
+    "whatifs": 100
+  },
+  "run_id": "read-rate-e401fa8e8de6",
+  "scenario": "SCN-READRATE-1",
+  "seed": 20260813,
+  "seeds": [
+    20260813,
+    20260814,
+    20260815,
+    20260816,
+    20260817,
+    20260818,
+    20260819,
+    20260820,
+    20260821,
+    20260822,
+    20260823,
+    20260824,
+    20260825,
+    20260826,
+    20260827,
+    20260828,
+    20260829,
+    20260830,
+    20260831,
+    20260832,
+    20260833,
+    20260834,
+    20260835,
+    20260836,
+    20260837,
+    20260838,
+    20260839,
+    20260840,
+    20260841,
+    20260842
+  ],
+  "tool": "tools/measure_read_rate.py",
+  "unit": "seed-to-seed standard deviation of the read count",
+  "value": 0.49,
+  "window_passes": 200,
+  "windows": 25
+}

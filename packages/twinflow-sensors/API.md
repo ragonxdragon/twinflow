@@ -248,6 +248,10 @@ names. It does not move the tag through the zone during the pass.
 `draw_reads` uses the injected generator through its `binomial` method. Zero
 is a miss, and the miss carries `PassRead.miss_cause`.
 
+`draw_passes(rng, model, passes)` draws many passes in one call an antenna. It
+returns the generator's own array, one entry a pass, because this package
+imports no array library.
+
 `link_terms` takes three flags, `aligned`, `unoccluded`, and `quiet`. Each
 removes one family of loss, which is how a miss is charged to its cause.
 

@@ -193,9 +193,19 @@ test computes received power a second way, in watts, at twenty geometries, and
 allows a relative error of 1e-9. It also sweeps distance and tag tilt and
 refuses a read probability that rises with either.
 
+Gate VAL-GATE-RF-002 takes the model to a fleet. `tools/measure_read_rate.py`
+builds fifty portals from one seed, each with its own geometry. It draws a
+shift of passes for each portal at thirty seeds and puts the read rate on a
+p-chart. The charted read count is then compared with the count the geometry
+implies. The worst portal sits
+<!--METRIC:read_rate_chart_max_deviation_sd@v0.4.0-->0.49<!--/METRIC-->
+seed-to-seed standard deviations of its read count away, and the gate allows
+one. Each antenna is then turned away from its tag and back onto it, and the
+chart moves the way the geometry predicts on every turn.
+
 Three parts of the design are not here yet: the regulatory ceilings on radiated
 power, cross-reads between neighboring portals, and antenna placement as a
-search. An `Antenna` can be configured to a power no regulation allows, and
+search over candidate positions. An `Antenna` can be configured to a power no regulation allows, and
 nothing refuses it. Nothing connects a `ReadZone` to `PortalReader` either, so
 the demo's portal still draws its read rate the way it did.
 

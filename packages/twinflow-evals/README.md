@@ -95,6 +95,8 @@ then answers or abstains with a named reason.
 | `explain_finding`       | The same findings                                                                        |
 | `run_capability_report` | `twinflow.lss.capability` over each pallet's flow time in the window                     |
 | `run_whatif`            | The line rerun with the patched profile, both arms judged by `twinflow.lss.compare`      |
+| `get_work_in_process`   | The twin's `units_in_system` at the end of the window                                    |
+| `get_bottleneck`        | The three bottleneck detectors of `twinflow.twin.window_metrics` over the window         |
 
 `run_whatif` runs replication r of both arms at the request's seed with
 replication index r, so replication 0 of each arm is the same-seed rerun the
@@ -196,7 +198,8 @@ record behind it. After a full record run, for each of `agent_eval_accuracy`,
 `retry_resolution_rate`:
 
 1. Write `artifacts/measured/<name>.json` with `value` (the metric's `value`
-   from `docs/eval/latest.json`), `unit` (`ratio`), `seed` (its `seed`),
+   from `docs/eval/latest.json`, rounded to four decimals, with its numerator
+   and denominator beside it), `unit` (`ratio`), `seed` (its `seed`),
    `run_id` (its `commit` and the cassette name), and `tool`
    (`packages/twinflow-evals/src/twinflow/evals/cli.py`).
 2. Put the same value between the marker's two comments.
@@ -205,19 +208,24 @@ record behind it. After a full record run, for each of `agent_eval_accuracy`,
 
 A metric whose value is null in `latest.json` stays `TBD`.
 
-### What the tools cannot answer yet
+### The tool behind each case
 
-One case has no tool that reads its truth, so a correct agent abstains or
-answers wrong on it, and the scores say so:
+Every case has a tool that reads its truth. `open-pallets` reads the units
+`get_work_in_process` lists at the end of the shift. Its truth is an empty set
+on a run that stored every pallet, and the answer form holds an empty set, so
+an answer that says none were open is scored as one. The form offers the empty
+set only for an answer that cites no figure other than zero, so an answer that
+states a figure is never read as naming nothing. An overloaded run leaves
+over a hundred pallets open. The agent's answer carries a list that long as a
+listing and states the count in its text. One call reads from the question
+alone whether it asks for names or for a number. When it asks for names, the
+set scored is the listing's members, and no model copies one of them.
 
-| Case           | Why                                                        |
-| -------------- | ---------------------------------------------------------- |
-| `open-pallets` | No tool lists the pallets still open at the end of the run |
-
-Every other case has a tool that reads its truth. `rank-skus` reads the flow
-time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
+`rank-skus` reads the flow time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
 after the change. `bottleneck-processing-time` reads two metrics sliced by
-station.
+station. On an overloaded run the busiest station is the last row of the
+second result, and the composer is shown that row marked as the highest of the
+first.
 
 ## The metrics
 

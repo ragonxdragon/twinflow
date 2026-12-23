@@ -85,6 +85,42 @@ with two definitions is a disagreement waiting for the first tightening.
 `UnsPath.subscription` is the only place a wildcard is produced. A published
 topic cannot get one by accident.
 
+## Starting a file, and reading one back
+
+```bash
+python -m twinflow.config facility init --template micro --out facility.yaml
+python -m twinflow.config validate facility.yaml
+python -m twinflow.config facility doctor facility.yaml
+```
+
+The first command writes a template. A template is a shipped profile that the
+twin already runs. The command leaves a file that is already there alone. The
+second command is `load_facility` with the diagnostics printed. The third
+reads a file that loads against the template it started from. It reports three
+things the loader never would, because none is an error:
+
+- `TF-C401`: a measured value that still equals the template's. A run of that
+  file describes the template's building.
+- `TF-C411`: a template station or flow that the file removed or changed. A
+  run refuses the file.
+- `TF-C412`: a station or flow the template lacks. It loads, and no model
+  runs it.
+
+It closes with `SCHEMA_GAPS`: what a building has that facility schema v1 has
+no key for, and the constant a run reads instead. The doctor exits 0 whenever
+the file loads. A value left at its default is the author's decision.
+
+This package sits below the twin and cannot ask it what it models. It reasons
+from one fact held as data: a template is a file the twin runs. The tests in
+`tests/test_configuring.py` hold that fact to the demo.
+[docs/CONFIGURING.md](../../docs/CONFIGURING.md) walks a reader through the
+three commands, and gate `VAL-GATE-CONFTUT-001` runs that page from its own
+text.
+
+The design names these `tf config validate` and `tf facility init|doctor`.
+The `tf` command belongs to a package that is not built yet, and it will call
+the functions here.
+
 ## Warnings are not errors
 
 A station with zero capacity is legal and almost certainly a mistake, so it

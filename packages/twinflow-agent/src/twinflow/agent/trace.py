@@ -51,7 +51,13 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from twinflow.accuracy import ExecutorLike, LedgerNumeral, ResultId, SimTickWindow
-from twinflow.agent.tools import MetricQueryResult, ToolCall, ToolResult, WhatIfResult
+from twinflow.agent.tools import (
+    BottleneckResult,
+    MetricQueryResult,
+    ToolCall,
+    ToolResult,
+    WhatIfResult,
+)
 from twinflow.schemas import canonical_json
 
 if TYPE_CHECKING:
@@ -411,6 +417,10 @@ def _declared_units(value: Any) -> Iterator[tuple[str, str]]:
                 continue
             for part in _KPI_QUANTITIES:
                 yield f"kpi_deltas[{index}].{part}", delta.unit
+    if isinstance(value, BottleneckResult):
+        for index in range(len(value.stations)):
+            for part, unit in _STATION_LOAD_UNITS:
+                yield f"stations[{index}].{part}", unit
 
 
 #: The parts of one what-if KPI that are quantities in the KPI's unit: the
@@ -423,6 +433,16 @@ _KPI_QUANTITIES = (
     "variant_mean",
     "baseline_at_seed",
     "variant_at_seed",
+)
+
+
+#: The scores of one station in a bottleneck result, each with its unit. The
+#: share of a window is spelled `ratio`, as the governed utilization metric
+#: spells it.
+_STATION_LOAD_UNITS = (
+    ("utilization", "ratio"),
+    ("mean_active_period_s", "s"),
+    ("caused_idle_s", "s"),
 )
 
 

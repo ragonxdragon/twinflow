@@ -48,6 +48,38 @@ owns.
 | `STORED_BYTES_PER_READING` | constant | `None` until measured, never an estimate                   |
 | `STORED_BYTES_MEASURED_ON` | constant | The run the number above was measured on                   |
 
+## Counterfactual replay
+
+| Symbol                | Kind     | What it is                                                      |
+| --------------------- | -------- | --------------------------------------------------------------- |
+| `replay_patch`        | function | The recorded inputs, replayed through a patched config          |
+| `null_patch_identity` | function | Invariant INV-SCN-01: no patch reproduces the recorded hash     |
+| `check_boundary`      | function | Refuses a patch to the config a replayed stream is made from    |
+| `exogenous_events`    | function | The recorded events on the replayed side of the boundary        |
+| `ExogenousStream`     | class    | One input stream: its event types and the config behind it      |
+| `CounterfactualRun`   | class    | The patch, the replayed inputs, the new log, and both hashes    |
+| `Resimulate`          | alias    | The port the model arrives through: patch and inputs to a log   |
+| `PatchOp`             | alias    | One RFC 6902 operation, as the JSON object it is                |
+| `Mode`                | alias    | The two sides of the boundary a stream can be declared on       |
+| `VERBATIM`            | constant | The side replayed from the record, and the default              |
+| `RESIMULATED`         | constant | The side the model produces again                               |
+| `CounterfactualError` | class    | The base of the three refusals below                            |
+| `BoundaryConflict`    | class    | The patch touches a replayed stream's config, named by `stream` |
+| `BoundaryBroken`      | class    | The returned log changed an event it was handed to replay       |
+| `ReplayDiverged`      | class    | An empty patch produced a log hash other than the recorded one  |
+
+## Time travel
+
+| Symbol            | Kind     | What it is                                                   |
+| ----------------- | -------- | ------------------------------------------------------------ |
+| `moment`          | function | The state on both sides of one event, and what led up to it  |
+| `state_at`        | function | The state after one event                                    |
+| `take_snapshots`  | function | States kept at a tick cadence, and at chosen event types     |
+| `Projection`      | protocol | A fold over the log: `initial()` and `apply(state, event)`   |
+| `StateSnapshot`   | class    | One kept state, with the event it was taken after            |
+| `Moment`          | class    | What `moment` returns, with how many events it had to replay |
+| `TimeTravelError` | class    | An event id not in the log, or a snapshot from another log   |
+
 ## Packaging
 
 | Symbol        | Kind     | What it is                                                             |

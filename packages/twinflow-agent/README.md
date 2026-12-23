@@ -77,6 +77,64 @@ A verdict from a test that reports no interval or no effect size names that
 part in `not_reported`. No scenario runner exists in the workspace yet, so
 `run_whatif` is built against the `WhatIfRunner` port alone.
 
+## The bottleneck tool
+
+`get_bottleneck` names the station that limits the line over a window. The twin
+scores every station with three detectors: utilization, mean active period, and
+the idle time a station caused its neighbors. The tool reads them through the
+`BottleneckSource` port and is registered when one is passed:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    bottleneck=my_detectors,  # get_bottleneck
+)
+```
+
+The bottleneck is the station the active period detector names, and it is the
+first row of `stations`. The result also names the station each detector scored
+highest and counts the detectors that name the bottleneck, as in 2 of 3.
+Detectors that disagree describe a bottleneck that shifts between stations.
+The result holds no confidence figure, because no detector produces one. The
+tool refuses a reading that contradicts itself, such as a leader another
+station outscored. The design lists a queue length and a sensitivity
+coefficient among the result's parts. No detector produces either yet, and
+`not_reported` names both.
+
+## The work in process tool
+
+`get_work_in_process` lists by id the units that are in the system at the end
+of a window: created, and not yet finished at the last station. A metric
+answers how much work is in process. This tool answers which units they are.
+It reads them through the `WorkInProcessSource` port:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    work_in_process=my_tape,  # get_work_in_process
+)
+```
+
+The ids come oldest first with their total. A line that holds nothing returns
+a total of zero and an empty list, which is a measurement. A line that holds
+more than `WORK_IN_PROCESS_LIST_CAP` units lists the oldest and sets
+`truncated`.
+
+A model does not retype a long list. When a result holds more than
+`INLINE_LIST_LIMIT` names in one list, the composer is shown how long the list
+is and not its members. An answer that cites the result carries the list in
+`listings`, as the tool returned it, and its text states the count. No model
+chooses to attach the list, so none can leave it off. A small model asked to write 112 pallet ids reached its
+output limit before the draft closed, and a copied id is one a model can get
+wrong.
+
+A model does not join two results either. A question for a figure about the
+busiest station reads two metrics sliced by station, and each result comes
+highest value first, in its own order. The composer is shown each row with its
+member and its rank. A row of the later result also says when its member is the
+highest or the lowest of the earlier one, so the figure asked for sits on a
+marked row. A small model without that mark read the first row of both results.
+
 ## A malformed tool call is not a thing you can build
 
 The structured-output layer of the accuracy stack asks that a bad call be

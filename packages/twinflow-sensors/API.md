@@ -183,6 +183,278 @@ because such a read does not happen: the sensitivity is the floor below which
 the reader cannot demodulate a backscatter response at all. Deciding what is
 readable belongs to the RF layer.
 
+## Link budget (`rf`)
+
+| Symbol                             | What it is                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `LinkTerms`                        | Every term of one tag's budget against one antenna, and both margins   |
+| `path_loss_db(...)`                | The exponent model, pinned to free space at one meter                  |
+| `free_space_path_loss_db(...)`     | The Friis path loss between isotropic antennas                         |
+| `rician_survival(k_db, fade_db)`   | The chance Rician fading gives at least that much gain                 |
+| `dipole_pattern_db(angle)`         | A short dipole's gain against its peak                                 |
+| `patch_pattern_db(angle, ...)`     | A patch's gain against its peak, cosine to the exponent                |
+| `circular_to_linear_loss_db()`     | What a circular reader antenna loses into a linear tag                 |
+| `linear_polarization_loss_db(...)` | Loss between two linear polarizations at an angle                      |
+| `occlusion_loss_db(material, n)`   | Loss through `n` layers of one material                                |
+| `center_frequency_hz(band)`        | The carrier a band is computed at                                      |
+| `wavelength_m(frequency_hz)`       | The wavelength of a carrier                                            |
+| `Band`                             | `US_902_928`, `EU_865_868`, `EU_915_921`                               |
+| `Material`                         | `NONE`, `CARDBOARD`, `LIQUID`, `METAL`, in the order they attenuate    |
+| `PhysicalConstant`                 | One number, its unit, and its source. Refuses an empty source          |
+| `MODELING_ASSUMPTION`              | The one source string a number with no publication behind it may carry |
+| `SPEED_OF_LIGHT`                   | The SI defining constant                                               |
+| `OCCLUSION_LOSS_DB`                | Loss per layer by material. Assumptions that claim an ordering only    |
+| `MAX_K_FACTOR_DB`                  | The largest Rician K factor `rician_survival` accepts                  |
+| `RfError`                          | A quantity outside what the model computes or physics allows           |
+
+`LinkTerms.fade_threshold_db` is the fading gain a round needs for both links
+to close. One draw of the channel serves a round. The signal crosses that
+channel once on the way out and again on the way back. So a gain of `f`
+decibels adds `f` to the forward margin and `2f` to the reverse margin.
+
+`LinkTerms.closes` is true when both links close on the average channel.
+`LinkTerms.round_probability(k_db)` is the chance they close on one round.
+
+The budget applies polarization loss and occlusion loss on the forward link
+only. That is the budget as `docs/design/iot-fleet.md` 5.21 writes it.
+
+## Read zone (`read_zone`)
+
+| Symbol                          | What it is                                                            |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `ReadZone`                      | One portal: antennas, depth along travel, round rate, noise floor     |
+| `Antenna`                       | Position, boresight, pattern, gain, power, cable loss, polarization   |
+| `TagModel`                      | One tag type: sensitivity, backscatter loss, peak gain                |
+| `TagPose`                       | Where a tag is, which way its dipole points, and what it sits behind  |
+| `Propagation`                   | Path-loss exponent and Rician K factor of a zone                      |
+| `Vec3`, `Orientation`           | A point in meters with z up, and a direction as azimuth and elevation |
+| `Polarization`                  | `RHCP`, `LHCP`, `LINEAR_H`, `LINEAR_V`                                |
+| `PatchPattern`, `DipolePattern` | The two reader antenna patterns                                       |
+| `link_terms(...)`               | The budget of one tag against one antenna of a zone                   |
+| `round_supply(...)`             | The rounds a pass holds, and the rounds a tag is heard alone in       |
+| `singulation_probability(t, q)` | The chance a tag answers alone among `t` tags in `2 ** q` slots       |
+| `read_probability(...)`         | The chance one tag is read on one pass, and the cause a miss carries  |
+| `draw_reads(rng, model)`        | The rounds that read the tag on one sampled pass                      |
+| `PassRead`, `RoundSupply`       | What the two functions above return                                   |
+| `MissCause`                     | The six things a missed pass can have run out of                      |
+| `RF_CONSTANTS`                  | Every `PhysicalConstant` the RF model ships                           |
+
+A zone with several antennas gives each round to one antenna, in the order the
+zone lists them. A round left over goes to the antenna listed first.
+
+`read_probability` evaluates the budget at the one position the `TagPose`
+names. It does not move the tag through the zone during the pass.
+
+`draw_reads` uses the injected generator through its `binomial` method. Zero
+is a miss, and the miss carries `PassRead.miss_cause`.
+
+`draw_passes(rng, model, passes)` draws many passes in one call an antenna. It
+returns the generator's own array, one entry a pass, because this package
+imports no array library.
+
+`link_terms` takes three flags, `aligned`, `unoccluded`, and `quiet`. Each
+removes one family of loss, which is how a miss is charged to its cause.
+
+Tabulated gain grids are not supported as an antenna pattern. `read_zone` does
+not check the regulatory ceilings on radiated power. `regulatory` does.
+
+`PatchPattern.half_power_beamwidth_deg` and
+`DipolePattern.half_power_beamwidth_deg` give the widest half-power cut of the
+pattern. A dipole gives 360.
+
+## Antenna placement (`placement`)
+
+| Symbol                                  | What it is                                                          |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| `PlacementProblem`                      | One antenna of a scene, the poses to read, and the search space     |
+| `Span`                                  | A closed range of one quantity. `Span.fixed(v)` holds it still      |
+| `Setting`                               | An antenna's position, aim, and power, and the conveyor's speed     |
+| `evaluate(problem, setting)`            | The three measures of one setting, as an `Evaluation`               |
+| `Evaluation`                            | Read rate, cross-read rate, throughput cost, and the two directions |
+| `search(problem, rng, trial_budget=n)`  | `n` sampled settings and the scene's own, as a `PlacementResult`    |
+| `PlacementResult`                       | Every `Candidate`, with `front`, `ranked(weights)`, `best(weights)` |
+| `Candidate`                             | A trial number, its `Setting`, and its `Evaluation`                 |
+| `pareto_front(candidates)`              | The candidates no other candidate dominates                         |
+| `Weights`                               | A stated preference among the measures, with `score(evaluation)`    |
+| `whatif_reaim_antenna(problem, aim)`    | The deltas of a new boresight                                       |
+| `whatif_set_power(problem, dbm)`        | The deltas of a new transmit power                                  |
+| `whatif_add_antenna(problem, antenna)`  | The deltas of one more antenna on the portal                        |
+| `whatif_set_conveyor_speed(problem, v)` | The deltas of a new conveyor speed                                  |
+| `WhatIf`                                | The before, the after, the three deltas, and `compliant`            |
+
+Trial 0 of a `PlacementResult` is the scene as it stands. `trials` counts the
+sampled settings and does not count trial 0.
+
+`PlacementProblem.speed_mps` is the range of speeds the search may slow the
+conveyor to. The search never runs the conveyor faster than
+`pallet_speed_mps`.
+
+`PlacementProblem.foreign_poses` lists tags that sit at neighboring portals,
+each with the id of its portal. A read of one by the problem's portal is a
+cross-read. `Evaluation.cross_reads_in` is that part of the rate, and
+`Evaluation.cross_reads_out` is the part where a neighbor reads this portal's
+tags.
+
+`Evaluation.dominates` compares the read rate, the cross-read rate, and the
+throughput cost. It does not compare the two directions.
+
+`search` uses the injected generator through its `uniform` method. A `Span`
+with one value draws nothing.
+
+`whatif_set_power` does not turn a power down to the ceiling. It reports
+`WhatIf.compliant` as `False` instead.
+
+A second antenna shares the reader's rounds with the first. Each antenna gets
+its share of the rounds a pass holds.
+
+## Diagnosis (`diagnose`)
+
+| Symbol                                            | What it is                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| `diagnose(evidence)`                              | The verdict on one portal's drop, as a `Diagnosis`               |
+| `Diagnosis`                                       | A `Cause`, the signals it rests on, and the vote of every signal |
+| `Cause`                                           | `PHYSICS`, `DEVICE`, `UNDETERMINED`                              |
+| `Signal`                                          | The seven rows of the design's table, in its order               |
+| `PortalWindow`                                    | What one portal showed over one window of passes                 |
+| `BandCount`                                       | Passes and reads of the tags in one orientation band             |
+| `evidence(reference, suspect)`                    | Two windows reduced to a `PortalEvidence`                        |
+| `PortalEvidence`                                  | One number for each signal. `None` is a signal nobody observed   |
+| `votes(evidence)`                                 | The column of the table each signal matches, as `Vote` values    |
+| `majority(votes, among)`                          | The larger column among the named signals                        |
+| `correlation(xs, ys)`                             | Pearson's, or `None` where a series never varies                 |
+| `vswr_from_reflection(r)`, `reflection_from_vswr` | A standing-wave ratio and the reflection that sets it up         |
+| `mismatch_loss_db(r)`                             | What a reflecting joint costs the power through it               |
+| `DIAGNOSIS_CONSTANTS`                             | Every threshold of the rule, each a labeled assumption           |
+
+`diagnose` reads its evidence in a fixed order. A risen VSWR decides for the
+device. An unhealthy reader decides for the device. A strong correlation with
+load decides for physics. Otherwise the signals of the link vote.
+
+`Diagnosis.decided_by` names the one signal that decided alone, or the link
+signals that voted for the winning side. It is empty for `UNDETERMINED`.
+
+`Diagnosis.majority` is the plain count of the seven votes. It can differ from
+`Diagnosis.cause`.
+
+The signals of the link are the read rate by orientation, the RSSI, the read
+share by port, and the neighbors' read rate. A neighbor votes for physics
+where its read rate rose and does not vote where it did not.
+
+`evidence` takes the correlation with load as an argument. A `PortalWindow`
+holds counts, and the correlation needs a record of each pass.
+
+A band with fewer than 30 passes in either window, or with no read in the
+reference window, is left out of the orientation spread.
+
+`PortalWindow.vswr` holds one reading for each antenna port, and both windows
+must hold the same ports.
+
+## Regulatory limits (`regulatory`)
+
+| Symbol                            | What it is                                                          |
+| --------------------------------- | ------------------------------------------------------------------- |
+| `REGULATORY_LIMITS`               | One `RegulatoryLimit` for each `Band`                               |
+| `RegulatoryLimit`                 | Region, band, quantity, ceiling in dBm, source, and beam rules      |
+| `BeamwidthRule`                   | Above a radiated power in milliwatts, the widest beam allowed       |
+| `Region`                          | `FCC`, `ETSI`                                                       |
+| `PowerQuantity`                   | `PEAK_CONDUCTED`, `EFFECTIVE_RADIATED`                              |
+| `region_of(band)`                 | The regulation a band is operated under                             |
+| `eirp_dbm(antenna)`               | Power radiated on boresight, relative to an isotropic antenna       |
+| `effective_radiated_power_dbm(a)` | Power radiated on boresight, relative to a half-wave dipole         |
+| `check_antenna(antenna)`          | One antenna against the limit of its band, as a `Compliance`        |
+| `check_zone(zone)`                | Every antenna of a portal, in the portal's order                    |
+| `require_compliant(zone)`         | Raises `RegulatoryError` when an antenna of the portal is over      |
+| `max_tx_power_dbm(antenna)`       | The most conducted power the reader may feed the antenna            |
+| `Compliance`                      | The value, the allowed value, the beam-width, and the violations    |
+| `RegulatoryError`                 | An `RfError` that names the portal and every breach                 |
+| `HALF_WAVE_DIPOLE_GAIN_DBI`       | The gain of a half-wave dipole over isotropic, a `PhysicalConstant` |
+
+`Compliance.value_dbm` is in the quantity of the limit. It is conducted power in
+the United States band and effective radiated power in the two European bands.
+
+`Compliance.allowed_dbm` is the most of that quantity the antenna may carry.
+It accounts for the antenna's gain in the United States band and for its
+beam-width in the European bands.
+
+`Compliance.headroom_db` is `allowed_dbm` minus `value_dbm`. It is negative when
+the antenna is over its limit.
+
+Cable loss does not raise the conducted power the United States limit allows.
+
+The beam-width rules apply above their power and not at it. An antenna at
+exactly 1000 mW is held to the rule for 1000 mW and below.
+
+## Cross-reads (`cross_read`)
+
+| Symbol                       | What it is                                                              |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `DockScene`                  | Neighboring portals in one frame, with shields and presence gates       |
+| `Shield`                     | Material between two portals, with its loss on each link                |
+| `portal_hearings(...)`       | Every portal of a scene against one tag at one of them                  |
+| `cross_read_candidates(...)` | The neighbors that can read a tag that is not theirs, most likely first |
+| `PortalHearing`              | One portal's result: the true portal, the pass, and the acceptance      |
+| `draw_hearings(rngs, h)`     | The accepted rounds at each portal on one sampled pass                  |
+
+`PortalHearing.is_cross_read` is `True` when the reading portal is not the
+portal the tag is at. `p_heard` is the chance the reader reads the tag.
+`p_read` is the chance the read is also accepted.
+
+`portal_hearings` takes `tags_in_zone` as a mapping from a portal id to the
+population that reader is singulating. A portal the mapping does not name is
+singulating one tag.
+
+`DockScene.with_antenna`, `with_zone`, `with_shield`, and `with_presence_gate`
+each return a new scene. A `DockScene` is not changed in place.
+
+A shielded path is computed as the neighbor's antenna with the shield's loss
+added to its cable loss. A miss on that path is charged to range and not to
+occlusion.
+
+`draw_hearings` takes one generator for each portal. It draws the rounds and
+then the gate, through the generator's `binomial` and `random` methods. A
+neighbor draws its gate on every pass, so a scene with a gate and the scene
+without it stay on the same draws.
+
+`read_probability` and `round_supply` accept `dwell_s`. It names how long the
+reader has the tag in the air when that is not the zone's depth over the speed.
+
+## Inventory round (`gen2`)
+
+| Symbol                               | What it is                                                       |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `QLoop`                              | The reader's adaptation loop: opening Qfp, step, and bounds on Q |
+| `ANNEX_D_LOOP`                       | `QLoop()` with the defaults of Annex D, Figure D-1               |
+| `DEFAULT_Q`, `Q_STEP`                | The opening Q and the step, each a `PhysicalConstant`            |
+| `MIN_Q`, `MAX_Q`                     | The range of Q on the air interface, 0 and 15                    |
+| `SLOT_COUNTER_BITS`                  | The width of a tag's slot counter, 15                            |
+| `load_slots(rng, q, count)`          | The slots a count of tags load, as the generator's own array     |
+| `load_slot(rng, q)`                  | The slot one tag loads, as an `int`                              |
+| `frame_outcome(rng, tags, q)`        | One drawn frame, counted into empty, single, and collided slots  |
+| `expected_frame_throughput(tags, q)` | The expected share of a frame's slots that read a tag            |
+| `best_q(tags)`                       | The Q whose frame has the highest expected throughput            |
+| `run_inventory(rng, tags, loop)`     | One inventory of a population under a loop, slot by slot         |
+| `default_slot_budget(tags)`          | The slots an inventory may spend before it stops                 |
+| `FrameOutcome`, `InventoryRun`       | What `frame_outcome` and `run_inventory` return                  |
+
+`QLoop.q(qfp)` is the nearest integer to `qfp` inside the loop's bounds. A tie
+rounds up. `QLoop.step(qfp, replies)` is the fractional Q after one slot.
+
+`QLoop` refuses a bound on Q outside 0 to 15, a step that is not above zero,
+and an opening Qfp outside its own bounds. The refusal is an `RfError`.
+
+`run_inventory` stops when every tag is read or when the slot budget is spent.
+`InventoryRun.complete` is `False` in the second case. The budget is a count of
+slots and never a duration.
+
+`InventoryRun.q_trajectory` holds the Q in force at each slot.
+`InventoryRun.queries` counts the Query and QueryAdjust commands. Each command
+makes every unread tag load a new slot.
+
+A reply that the reader hears alone is always a read. A round lost to the radio
+link belongs to `read_zone`, and `gen2` does not model it.
+
+`load_slots` uses the injected generator through its `integers` method.
+
 ## Temperature sensor (`temperature`)
 
 | Symbol                               | What it is                                              |

@@ -1,0 +1,46 @@
+# Expected redactions for twinflow.privacy.Boundary.admit, one per line of text.
+#
+# The first block holds private text and the placeholder each value becomes.
+# The second holds text that looks like it and is not: a failed check digit, an
+# SSA range never issued, a tick count, an order id, a SKU, a date, a version,
+# an IP address, a finding id, and a capitalized product phrase. Those come
+# back unchanged, and a change to a detector that touches one fails
+# packages/twinflow-privacy/tests/test_redactions.py.
+#
+# `declare` lists names declared before the text is admitted, as a directory
+# would. All values are fake; see configs/leakbench/cases.yaml.
+
+version: 1
+cases:
+- text: Reach Dana at dana.whitfield@example.test or +1 704-555-0142.
+  expected: Reach Dana at <EMAIL_A> or <PHONE_A>.
+- text: Card 4111 1111 1111 1111 and 4111-1111-1111-1112 (the second fails Luhn).
+  expected: Card <CARD_A> and 4111-1111-1111-1112 (the second fails Luhn).
+- text: 'SSN 512-34-8876; not an SSN: 000-12-3456 or 666-12-3456 or 912-34-5678.'
+  expected: 'SSN <SSN_A>; not an SSN: 000-12-3456 or 666-12-3456 or 912-34-5678.'
+- text: Remit to GB82 WEST 1234 5698 7654 32, not GB00 WEST 1234 5698 7654 32.
+  expected: Remit to <IBAN_A>, not GB00 WEST 1234 5698 7654 32.
+- text: 'password: Hx7pallet-22, api_key=sk-ant-api03-FAKE0000TEST0000KEY0000leakbench'
+  expected: 'password: <SECRET_A>, api_key=<CREDENTIAL_A>'
+- text: 'Key AKIAQ7LEAKBENCHFAKE7 and header Authorization: Bearer abcDEF123456ghiJKL789'
+  expected: 'Key <CREDENTIAL_A> and header Authorization: Bearer <CREDENTIAL_B>'
+- text: Technician Priya Natarajan lives at 88 Juniper Hollow Road, Apt 4.
+  expected: Technician <PERSON_A> lives at <ADDRESS_A>.
+- text: 'Dear Mr. Oyelaran, your DOB: 1987-03-14 is on file.'
+  expected: 'Dear Mr. <PERSON_A>, your DOB: <DATE_OF_BIRTH_A> is on file.'
+- text: Call (704) 555-0199 or +44 20 7946 0958.
+  expected: Call <PHONE_A> or <PHONE_B>.
+- text: The gate code is 7731.
+  expected: The gate code is <SECRET_A>.
+- text: Dana Whitfield signed off; whitfield will follow up.
+  expected: <PERSON_A> signed off; <PERSON_A> will follow up.
+  declare:
+  - Dana Whitfield
+- text: Tick 3600000000, order 4111-2222-3333, SKU AB-1234-5678, 2026-12-23 14:05, v0.3.1, 10.0.0.12.
+  expected: Tick 3600000000, order 4111-2222-3333, SKU AB-1234-5678, 2026-12-23 14:05, v0.3.1, 10.0.0.12.
+- text: Throughput was 42.5 units per hour and OEE was 0.81 on line 3.
+  expected: Throughput was 42.5 units per hour and OEE was 0.81 on line 3.
+- text: Finding 000000000000000b on twin.flow.cycle_time_seconds at sim time 50.0.
+  expected: Finding 000000000000000b on twin.flow.cycle_time_seconds at sim time 50.0.
+- text: Operator dashboard update under 2 s, per the Receiving Dock layout.
+  expected: Operator dashboard update under 2 s, per the Receiving Dock layout.

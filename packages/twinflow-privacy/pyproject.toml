@@ -1,0 +1,27 @@
+[project]
+name = "twinflow-privacy"
+description = "The data boundary: private text is replaced with placeholders before a model sees it and checked at every exit."
+requires-python = ">=3.12"
+# Nothing. The boundary is the standard library and this package, so a team
+# with any agent, in any framework, installs it without taking a model SDK or
+# a second copy of pydantic. The agent seam lives in twinflow-agent.
+dependencies = []
+
+dynamic = ["version"]
+
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/twinflow/privacy/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinflow"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]

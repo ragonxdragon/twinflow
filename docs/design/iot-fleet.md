@@ -2255,7 +2255,11 @@ count. The noise floor is measured, not assumed: the same sweep runs at 200 repl
 standard error of the maximum is written to the artifact, and the gate fails its own
 preconditions if that standard error exceeds 0.010. What falsifies the gate is a measured maximum
 outside 0.358 to 0.378, or a maximum attained more than one Q step from the tag count, either of
-which means the slot-selection model is wrong. INV-RF-4 (monotone in tag count) remains, and it
+which means the slot-selection model is wrong. The 0.010 bound is applied at 512 tags, the
+largest population of the sweep, because `1/e` is the limit of a matched frame and not a ceiling
+on it. One tag in one slot is read every time, and `T` tags in `L` slots are expected to read
+`T / L * (1 - 1 / L) ** (T - 1)` of the slots. Every smaller population is held to that
+expression, which follows from counting and needs no citation. INV-RF-4 (monotone in tag count) remains, and it
 is a sanity property rather than the evidence for this claim.
 
 Interference reduces `p_round` two ways. A raised noise floor from local drives lifts the

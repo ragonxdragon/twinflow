@@ -264,7 +264,8 @@ def test_the_agreement_of_a_vote_reaches_the_threshold(repo_root):
 
 
 def test_a_grounding_refusal_keeps_its_own_reason_under_the_rule(repo_root):
-    refused = ask(repo_root, 0.0, [PLAN, draft("The run raised 7 findings.")])
+    seven = draft("The run raised 7 findings.")
+    refused = ask(repo_root, 0.0, [PLAN, seven, seven])
 
     assert refused.abstain_reason is AbstainReason.GROUNDING_FAILED
     assert "'7'" in str(refused.abstain_detail)

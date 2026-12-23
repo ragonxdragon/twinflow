@@ -33,6 +33,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- route by what a question picks out, ground ids, and redraft a refused draft
 - hold an answer's ids to the ledger and stop at a refusal no retry repairs
 - let the question decide whether an answer is a ranking, a set, or a number
 - score a ranking of the true members as the set a question asks for

@@ -320,6 +320,22 @@ answer records every tool call and each try it took, the trace and its digest,
 and the grounding verdict. It also records the repair retries and the cost. `pipeline` is a plain callable from question to `Answer`, which is the
 shape an eval harness calls.
 
+The pipeline checks its draft under `ANSWER_GROUNDING`, which is the default
+grounding policy with `require_logged_names` on. A pallet, station, or hour id
+the draft writes has to come from a result or from the question. A draft that
+lists an id no result held abstains on grounding, the same as a draft with an
+unlogged number. Pass `grounding=` to check under another policy.
+
+A refused draft is not the end of the question. The composer is asked once more,
+with what the check refused named in the prompt, and the new draft meets the
+same check. `max_redrafts` sets how many times, from 0 to 2, and is 1 by
+default. A redraft counts in `repair.draft_retries` and leaves a note on the
+answer.
+
+A tool that knows its source does not hold the value raises `ToolUnanswerable`.
+The repair loop does not ask the model for a corrected call after that refusal,
+and the abstention carries the tool's own reason.
+
 By default a pipeline draws one plan and abstains on any failed signal
 (`ConservativeAbstention`). The two sections below are the policies that
 replace those defaults. The design's model-tier router, its cache, and its

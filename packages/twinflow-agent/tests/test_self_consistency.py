@@ -371,7 +371,8 @@ def test_the_answer_is_written_from_the_majority_and_grounded_on_it_alone(repo_r
     assert answer.result_ids == (winner.result_id,)
     assert RESULT_ID.findall(adapter.prompts[-1]) == [winner.result_id]
 
-    loser, _ = ask(repo_root, 3, [*plans, draft("The run raised 4 findings.")])
+    four = draft("The run raised 4 findings.")
+    loser, _ = ask(repo_root, 3, [*plans, four, four])
     assert loser.abstain_reason is AbstainReason.GROUNDING_FAILED
 
     def citing_the_minority(prompt: str) -> dict[str, Any]:

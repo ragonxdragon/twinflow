@@ -197,6 +197,42 @@ def test_a_window_past_the_shift_abstains_with_the_runs_reason(suite, answerer):
     assert score_case(target, scored).outcome is Outcome.ABSTAINED_CORRECTLY
 
 
+@pytest.mark.parametrize(
+    ("slug", "step", "reason"),
+    [
+        (
+            "putaway-oee",
+            {"metric": "twin.station.oee", "time_window": SHIFT, "filters": PUTAWAY},
+            "does not compute this OEE",
+        ),
+        (
+            "shift-takt",
+            {"metric": "twin.flow.takt_seconds", "time_window": SHIFT},
+            "does not compute this takt",
+        ),
+    ],
+)
+def test_a_figure_the_run_never_computed_abstains_without_a_repair(
+    suite, repo_root, tmp_path, slug, step, reason
+):
+    """No rewritten call returns a figure the run does not hold, so the model
+    is not asked for one, and the abstention gives the run's own reason."""
+    model = ScriptedModel({"Plan": lambda _: {"steps": [{"tool": "query_metric", "args": step}]}})
+    answerer = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    target = case(suite, slug)
+    answer = answerer.ask(target.run, target.question)
+
+    assert answer.status == "abstained" and str(answer.abstain_reason) == "tool_failure"
+    assert reason in (answer.abstain_detail or "")
+    assert "no rewritten call can answer it" in (answer.abstain_detail or "")
+    assert "CorrectedStep" not in model.calls
+    [call] = answer.tool_calls
+    assert call.retries == 0 and call.needed_retry
+    scored = to_eval_answer(answer, None)
+    assert (scored.needed_retry, scored.resolved_after_retry) == (True, False)
+    assert score_case(target, scored).outcome is Outcome.ABSTAINED_CORRECTLY
+
+
 def test_a_findings_question_counts_what_the_recorded_run_pipeline_finds(suite, answerer):
     target = case(suite, "units-put-away")
     recorded = RecordedRun.for_ref(answerer._root, target.run)
@@ -526,13 +562,12 @@ def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, r
         forms.append(prompt)
         return {"form": {"kind": "set", "items": ["plt-0359"]}}
 
-    def draft(prompt: str) -> dict[str, Any]:
-        written = draft_for(prompt)
-        return {**written, "text": f"{written['text']} It is plt-0359."}
-
-    model = ScriptedModel({"QuestionRead": asks, "AnswerForm": form, "Draft": draft})
+    model = ScriptedModel({"QuestionRead": asks, "AnswerForm": form})
     names = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
-    answer = names.ask(target.run, target.question)
+    counted = names.ask(target.run, target.question)
+    # The reader is the subject here, so the id is written onto an answer the
+    # pipeline already checked. No result of this question holds a pallet id.
+    answer = counted.model_copy(update={"text": f"{counted.text} It is plt-0359."})
     [grounded] = answer.numbers
     scalar = {"form": {"kind": "scalar", "number": grounded.text}}
 

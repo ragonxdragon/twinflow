@@ -102,6 +102,14 @@ class ToolError(Exception):
     """A tool refused to run. Contributes nothing to the ledger, per section 5.2."""
 
 
+class ToolUnanswerable(ToolError):
+    """The source a tool reads does not hold what the call asks for.
+
+    No change to the call's arguments returns it, so the repair loop stops at
+    this refusal and does not ask the model for a corrected call.
+    """
+
+
 class ToolSpecError(Exception):
     """A tool was declared in a way the registry cannot make safe."""
 
@@ -2392,13 +2400,29 @@ RUN_RF_WHATIF_SPEC = ToolSpec(
 )
 
 
+#: Grain entries that are spans of time. A value belongs to a member of any
+#: other entry: a station, a zone, a SKU.
+_TIME_GRAINS = ("hour", "shift")
+
+
 def _metric_line(metric: Mapping[str, Any]) -> str:
-    """One metric as a planner reads it, from the governed definition alone."""
-    grain = ", ".join(str(g) for g in metric.get("grain") or ())
-    return (
+    """One metric as a planner reads it, from the governed definition alone.
+
+    A grain with no `facility` entry declares no value for the facility as a
+    whole. The line says so, and names what to filter or slice by: a planner
+    shown `By station, hour` alone sent a per-station metric no station on its
+    first call every time.
+    """
+    grain = tuple(str(g) for g in metric.get("grain") or ())
+    line = (
         f"{metric['id']}: {metric.get('title') or 'untitled'}. Unit {metric.get('unit')}. "
-        f"By {grain or 'nothing'}."
+        f"By {', '.join(grain) or 'nothing'}."
     )
+    members = [g for g in grain if g != "facility" and g not in _TIME_GRAINS]
+    if "facility" not in grain and members:
+        one = " or ".join(members)
+        line += f" No facility-wide value: filter it to one {one}, or slice it by {one}."
+    return line
 
 
 def build_default_registry(

@@ -13,29 +13,25 @@
       "content": "{\"steps\":[{\"tool\":\"get_findings\",\"args\":{\"window\":{\"start_sim_ticks\":0,\"end_sim_ticks\":28800000000},\"type\":null,\"severity_min\":null,\"subsystem\":null}}],\"data_needed\":[]}",
       "question": "Which pallets were behind the putaway finding?"
     },
-    "6100c037db5289e2e42adab2308757e3d6005b02650882f3bff1dd00a170bd17": {
-      "content": "{\"asks_for\": \"findings count and severity by station\", \"route\": \"findings\"}",
-      "question": "How many findings did this run raise at each severity, and which station has the most?"
-    },
     "72c8bdc8360aa87aba4a2c237ccc178d34b9141a0b8528aee3b434e12c58ba56": {
       "content": "{\"time_words\": \"none\", \"whole_run\": true, \"start_hour\": 0, \"end_hour\": 8}",
       "question": "What is the current bottleneck and how confident are you?"
+    },
+    "787b8cb29f4112697c0282bfcc2692c6045887870dc9184f95fec418da9e9131": {
+      "content": "{\"asks_for\": \"pallets behind putaway finding\", \"route\": \"findings\"}",
+      "question": "Which pallets were behind the putaway finding?"
     },
     "7c51436469e0fb0b4ffd1e8b84954354ec6d363ef8e664be8612bbc467abaa53": {
       "content": "{\"answerable\":true,\"facts\":[],\"text\":\"The putaway station was flagged because two of three consecutive points were beyond 2 sigma on the same side.\",\"cited_result_ids\":[\"r0000-2bd89d904b52\"]}",
       "question": "Why was the putaway station flagged?"
     },
-    "872e293b6e67075cba575fe2dcd4156b1d05b45bcb92d3d21fb04ada0352454d": {
-      "content": "{\"steps\":[{\"tool\":\"get_findings\",\"args\":{\"window\":{\"start_sim_ticks\":0,\"end_sim_ticks\":288000000000},\"type\":\"SPC_RULE_VIOLATION\",\"severity_min\":null,\"subsystem\":\"lss\"}}],\"data_needed\":[]}",
-      "question": "How many findings did this run raise at each severity, and which station has the most?"
-    },
-    "93d3314164e48e786f057e899d2bb8f7e43218370ad637b13f9a80ba15bd5b0b": {
+    "80ad46e4bda7e82264606cce97b627a679172fffc4040e9f6d887fc2a0abe4ed": {
       "content": "{\"asks_for\":\"bottleneck\",\"route\":\"bottleneck\"}",
       "question": "What is the current bottleneck and how confident are you?"
     },
-    "982966395b06eca1ba4fe042499d839a599f0614763733df92b954ee28f4c78c": {
-      "content": "{\"asks_for\": \"reason for flag\", \"route\": \"findings\"}",
-      "question": "Why was the putaway station flagged?"
+    "872e293b6e67075cba575fe2dcd4156b1d05b45bcb92d3d21fb04ada0352454d": {
+      "content": "{\"steps\":[{\"tool\":\"get_findings\",\"args\":{\"window\":{\"start_sim_ticks\":0,\"end_sim_ticks\":288000000000},\"type\":\"SPC_RULE_VIOLATION\",\"severity_min\":null,\"subsystem\":\"lss\"}}],\"data_needed\":[]}",
+      "question": "How many findings did this run raise at each severity, and which station has the most?"
     },
     "9d2ddf87d520043e87fd572bce0eed809d05ca15e3f3936b71a58d8fc70d0215": {
       "content": "{\"answerable\":true,\"facts\":[\"counts_by_severity.LOW = 1\",\"counts_by_severity.MEDIUM = 2\",\"top_subjects[0].findings = 2\",\"top_subjects[1].findings = 1\",\"top_subjects[0].subject.value = inbound-line-01\",\"top_subjects[1].subject.value = putaway-01\"],\"text\":\"This run raised 1 LOW and 2 MEDIUM findings. The station with the most findings is inbound-line-01 with 2 findings.\",\"cited_result_ids\":[\"r0000-2bd89d904b52\"]}",
@@ -45,9 +41,13 @@
       "content": "{\"answerable\":true,\"facts\":[],\"text\":\"The pallets behind the putaway finding are plt-0012, plt-0013, plt-0014, and plt-0015.\",\"cited_result_ids\":[\"r0000-9e8f15422d5b\"]}",
       "question": "Which pallets were behind the putaway finding?"
     },
-    "d9e8839d9612476488657abb1e6e2f147ff83cf32d8a8eeb877a37537e5b6833": {
-      "content": "{\"asks_for\": \"pallets behind putaway finding\", \"route\": \"findings\"}",
-      "question": "Which pallets were behind the putaway finding?"
+    "d5fd25edf602d6dc8fbec52abcd32916b151bbf2a5f80a51e559b6f4baf314af": {
+      "content": "{\"asks_for\":\"findings count and station with most\",\"route\":\"findings\"}",
+      "question": "How many findings did this run raise at each severity, and which station has the most?"
+    },
+    "dd971e245851d28661a2621692b541e9f358c1f9962205a29a80866ef408ffa6": {
+      "content": "{\"asks_for\": \"reason for flag\", \"route\": \"findings\"}",
+      "question": "Why was the putaway station flagged?"
     },
     "fc3d968e39c0f38319e8deddc52e5521a5b9722d10ad25ad13ab06fd3ac8365f": {
       "content": "{\"answerable\":true,\"facts\":[\"putaway-01\",\"69.7 s\",\"2 of 3 detectors name it\",\"inbound-line-01\",\"blocking_starving\",\"utilization\"],\"text\":\"The current bottleneck is putaway-01 with a mean active period of 69.7 s. 2 of 3 detectors name it. The other detectors name inbound-line-01 (blocking_starving) and putaway-01 (utilization).\",\"cited_result_ids\":[\"r0000-08b155afc6b9\"]}",

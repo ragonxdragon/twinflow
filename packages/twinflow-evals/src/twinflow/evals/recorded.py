@@ -56,6 +56,7 @@ from twinflow.agent import (
     TimeWindow,
     ToolError,
     ToolRegistry,
+    ToolUnanswerable,
     WhatIfRequest,
     build_default_registry,
 )
@@ -356,11 +357,11 @@ class RunMetrics:
         elif metric == "twin.station.oee":
             name = _need_station(metric, station)
             if name not in m.oee:
-                raise ToolError(_note_for(m, name, "OEE"))
+                raise ToolUnanswerable(_note_for(m, name, "OEE"))
             value = m.oee[name].oee
         elif metric == "twin.flow.takt_seconds":
             if m.takt_s is None:
-                raise ToolError(_note_for(m, "takt", "takt"))
+                raise ToolUnanswerable(_note_for(m, "takt", "takt"))
             value = m.takt_s
         elif metric == "twin.staging.max_pallets":
             if window != (0, recorded.run.end_tick):
@@ -370,7 +371,9 @@ class RunMetrics:
                 )
             value = recorded.run.max_staged_pallets
         else:
-            raise ToolError(f"this run does not produce {metric}, which the registry declares")
+            raise ToolUnanswerable(
+                f"this run does not produce {metric}, which the registry declares"
+            )
         return value
 
 

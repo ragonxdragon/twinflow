@@ -192,6 +192,12 @@ every answer that reached the checker does. `retry_resolution_rate` counts the
 answers where a tool step's first attempt failed. Both come off the agent's own
 `Answer`, so they are measured rather than None whenever such answers exist.
 
+A figure the run never computed, such as an OEE with no ideal cycle time or a
+takt time with no demand, is refused as `ToolUnanswerable`. The agent does not
+retry that call, since no rewritten call returns the figure, and it abstains
+with the run's reason. The first attempt failed, so the answer counts in the
+denominator of `retry_resolution_rate` and cannot count in the numerator.
+
 ### Filling the README markers
 
 No script fills the METRIC markers in the repository README, and

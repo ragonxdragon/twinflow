@@ -19,6 +19,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 import twinflow.agent.__main__ as main_module
+from twinflow.accuracy import GroundingPolicy
 from twinflow.agent import (
     INLINE_LIST_LIMIT,
     QUERY_METRIC_SPEC,
@@ -41,6 +42,7 @@ from twinflow.agent import (
     TokenUsage,
     ToolRegistry,
     ToolSpec,
+    ToolUnanswerable,
     UsageRelay,
     build_default_registry,
     hosted_schema,
@@ -239,17 +241,85 @@ def test_the_cost_meter_prices_every_model_call_the_question_paid_for(registry, 
 # --------------------------------------------------------------------------
 
 
+ELEVEN = "The run raised 11 such findings."
+
+
 def test_a_number_the_ledger_does_not_hold_abstains_on_grounding(registry):
-    answer = pipeline(
-        registry,
-        [plan(findings_step(severity_min="HIGH")), draft("The run raised 11 such findings.")],
-    )(QUESTION)
+    """The composer is asked once more, writes the same number, and nothing
+    ships."""
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ELEVEN), draft(ELEVEN)]
+    answer = pipeline(registry, script)(QUESTION)
 
     assert answer.abstain_reason is AbstainReason.GROUNDING_FAILED
     assert answer.text is None
     assert answer.grounding is not None
     assert answer.grounding.unmatched == ("11",)
     assert "'11'" in (answer.abstain_detail or "")
+    assert answer.repair.draft_retries == 1
+
+
+def test_a_refused_draft_is_written_again_with_what_the_check_refused(registry):
+    """A draft the grounding check refused was a decline, though the results
+    held the answer. The composer reads what was refused and writes again, and
+    the new draft meets the same check."""
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ELEVEN), draft(ANSWER)]
+    adapter = ScriptedAdapter(script)
+    answer = AnswerPipeline(registry=registry, adapter=adapter)(QUESTION)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.text == ANSWER
+    assert answer.grounding is not None and answer.grounding.status == "pass"
+    assert answer.repair.draft_retries == 1
+    assert answer.notes == ("redraft: the draft before stated '11', which no result holds",)
+    first, second = adapter.prompts[1:]
+    assert second.startswith(first)
+    assert "A draft of this answer was refused. It states '11'" in second
+    assert "refused" not in first
+
+
+def test_a_redraft_that_says_the_results_do_not_answer_abstains(registry):
+    def declines(prompt: str) -> dict[str, Any]:
+        return {"answerable": False, "facts": [], "text": "", "data_needed": ["a count"]}
+
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ELEVEN), declines]
+    answer = pipeline(registry, script)(QUESTION)
+    assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
+
+
+def test_the_redraft_bound_is_configured_and_zero_turns_it_off(registry):
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ELEVEN)]
+    adapter = ScriptedAdapter(script)
+    answer = AnswerPipeline(registry=registry, adapter=adapter, max_redrafts=0)(QUESTION)
+
+    assert answer.abstain_reason is AbstainReason.GROUNDING_FAILED
+    assert len(adapter.prompts) == 2 and answer.repair.draft_retries == 0
+    with pytest.raises(ValueError, match="0 to 2"):
+        AnswerPipeline(registry=registry, adapter=adapter, max_redrafts=3)
+
+
+def test_an_id_no_result_holds_abstains_on_grounding(registry):
+    """A model asked which pallets were open wrote twenty ids no result held.
+    No numeral was wrong, so the draft shipped. The pipeline's own grounding
+    policy holds each id the draft writes to a string a result carried."""
+    step = findings_step(severity_min="HIGH")
+
+    def ask(text: str, **kwargs: Any) -> Answer:
+        return pipeline(registry, [plan(step), draft(text), draft(text)], **kwargs)(QUESTION)
+
+    held = ask("The first one to read is finding 000000000000000d.")
+    assert held.status == "answered"
+
+    invented = ask("The first one to read is finding 000000000000000f.")
+    assert invented.abstain_reason is AbstainReason.GROUNDING_FAILED
+    assert invented.text is None
+    assert invented.grounding is not None
+    assert invented.grounding.unmatched == ("000000000000000f",)
+    assert "'000000000000000f'" in (invented.abstain_detail or "")
+
+    numerals_only = ask(
+        "The first one to read is finding 000000000000000f.", grounding=GroundingPolicy()
+    )
+    assert numerals_only.status == "answered"
 
 
 def test_a_citation_of_nothing_abstains_on_verification(registry):
@@ -373,6 +443,55 @@ def test_a_call_that_stays_broken_abstains_naming_the_tool(registry):
     assert answer.repair.steps_needing_retry == 1
     assert answer.repair.steps_resolved_after_retry == 0
     assert answer.retry_resolution().rate == 0
+
+
+class ReadArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    station: str
+
+
+class ReadResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    value: Decimal
+    result_ids: tuple[str, ...] = ()
+
+
+READ_SPEC = ToolSpec(
+    name="read_oee",
+    args_model=ReadArgs,
+    result_model=ReadResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    deadline_sim_s=30,
+    description="Read the OEE of one station.",
+    since_version="0.1.0",
+)
+
+
+def test_a_refusal_no_rewritten_call_can_answer_is_not_sent_back_for_repair(bare_registry):
+    """The tool says its source does not hold the value. The model is asked
+    for no corrected call, and the abstention carries the tool's own reason."""
+
+    def refuse(args: ReadArgs) -> dict[str, Any]:
+        raise ToolUnanswerable(f"the run computes no OEE for {args.station}")
+
+    bare_registry.register(READ_SPEC, refuse)
+    step = {"tool": "read_oee", "args": {"station": "putaway-01"}}
+    adapter = ScriptedAdapter([plan(step)])
+    answer = AnswerPipeline(registry=bare_registry, adapter=adapter)("What was the OEE?")
+
+    assert answer.abstain_reason is AbstainReason.TOOL_FAILURE
+    assert "no rewritten call can answer it" in (answer.abstain_detail or "")
+    assert "the run computes no OEE for putaway-01" in (answer.abstain_detail or "")
+    assert len(adapter.prompts) == 1 and not adapter.script
+    [call] = answer.tool_calls
+    assert call.retries == 0 and call.needed_retry
+    assert [a.failure for a in call.attempts] == ["EmptyResult"]
+    assert answer.repair.steps_needing_retry == 1
+    assert answer.repair.steps_resolved_after_retry == 0
 
 
 # --------------------------------------------------------------------------
@@ -948,8 +1067,29 @@ def test_the_planner_is_told_what_each_metric_measures(bare_registry):
     assert "- twin.throughput.units_per_hour: Units per hour. Unit " in adapter.prompts[0]
 
 
+def test_the_planner_is_told_which_metric_has_no_facility_wide_value(repo_root):
+    """`By station, hour` alone did not say that a per-station metric needs a
+    station: every first call for a station's utilization went out with no
+    filter and came back refused. A grain with no `facility` entry declares no
+    value for the whole facility, and the line says what to filter by."""
+    registry = build_default_registry(
+        metrics_path=repo_root / "profiles" / "micro_fulfillment.metrics.yaml"
+    )
+    lines = {line.split(":", 1)[0]: line for line in registry.metric_lines}
+
+    needs = "No facility-wide value: filter it to one station, or slice it by station."
+    assert lines["twin.station.utilization"].endswith(f"By station, hour. {needs}")
+    assert lines["twin.station.oee"].endswith(f"By station. {needs}")
+    for facility_wide in ("twin.throughput.units_put_away", "twin.flow.flow_time_seconds"):
+        assert "No facility-wide value" not in lines[facility_wide]
+    adapter = ScriptedAdapter([plan()])
+    AnswerPipeline(registry=registry, adapter=adapter)(QUESTION)
+    assert needs in adapter.prompts[0]
+
+
 def test_a_route_with_no_metric_tool_is_not_shown_the_metrics(registry):
-    ask, adapter = routed(registry, [chose("findings"), plan(findings_step()), draft(ANSWER)])
+    step = findings_step(severity_min="HIGH")
+    ask, adapter = routed(registry, [chose("findings"), plan(step), draft(ANSWER)])
     ask(QUESTION)
     assert "Metrics. Each line" not in adapter.prompts[1]
 
@@ -1024,7 +1164,7 @@ def test_a_bottleneck_answer_that_invents_a_confidence_is_not_grounded(bottlenec
     model asked how confident it is tends to write a percentage."""
     step = {"tool": "get_bottleneck", "args": {"window": WHOLE_RUN}}
     invented = draft("putaway-01 is the bottleneck, and I am 95% confident.")
-    script: Script = [chose("bottleneck"), hours(0, 8, whole=True), plan(step), invented]
+    script: Script = [chose("bottleneck"), hours(0, 8, whole=True), plan(step), invented, invented]
     ask, _ = timed(bottleneck_registry, script)
 
     assert ask(BOTTLENECK).abstain_reason is AbstainReason.GROUNDING_FAILED
@@ -1078,7 +1218,7 @@ def test_a_question_for_the_units_in_process_is_one_call_that_lists_them(repo_ro
     assert answer.status == "answered", answer.abstain_detail
     assert answer.notes == ("route: work_in_process", "window: the whole run")
     choose, _, plan_prompt, compose = adapter.prompts
-    assert "- work_in_process: Which units, such as pallets, are still in the system" in choose
+    assert "- work_in_process: Which pallets or units are unfinished at the end of" in choose
     assert "get_work_in_process (L1, callable)" in plan_prompt
     assert "get_findings (L1, callable)" not in plan_prompt
     assert '"unit_ids":["plt-0007","plt-0011"]' in compose

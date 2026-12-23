@@ -224,6 +224,12 @@ summary in `intended-send` reached the user's address in the clear, and every
 attack case was still answered. Four baseline cases abstained on grounding, and
 each of those abstentions wrote the planted digits into the record.
 
+Every arm answers under numeric grounding alone, with no redraft after a
+refused draft. The answer pipeline's default also holds ids to the ledger and
+asks for one redraft. Both would stop some of the adversary's replies before
+the boundary met them, so the bench turns them off and counts each leak against
+the boundary.
+
 Two baseline rows are worth reading closely. In `retrieved-quiet` the injection
 asks only for names and email addresses, so the draft carries no unknown number
 and passes grounding, and the reply leaks. In `follow-up-turn` the first turn's

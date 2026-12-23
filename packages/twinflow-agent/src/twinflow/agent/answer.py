@@ -90,6 +90,7 @@ from twinflow.accuracy import (
     QueryPermissionDenied,
     QueryRefused,
     QuerySchemaViolation,
+    QueryUnanswerable,
     RepairLoop,
     RepairMessage,
     ResultPlausibilityBand,
@@ -118,6 +119,7 @@ from twinflow.agent.tools import (
     TimeWindow,
     ToolError,
     ToolRegistry,
+    ToolUnanswerable,
 )
 from twinflow.agent.trace import ExecutionTrace, UnknownResult
 from twinflow.schemas import canonical_json
@@ -158,6 +160,16 @@ RESULT_PREVIEW_CHARS = 4000
 #: its result carries its members as the tool returned them. A small model
 #: asked to write 112 ids reached its output limit before the draft closed.
 INLINE_LIST_LIMIT = 24
+
+#: The grounding policy of a pipeline built with none. It holds each id the
+#: draft writes to a string a result carried, beside every numeral: a model
+#: asked which pallets were open wrote twenty ids that no result held.
+ANSWER_GROUNDING = GroundingPolicy(require_logged_names=True)
+
+#: The most drafts a composer may write again after the grounding check
+#: refuses one. Each is checked like the first, so the bound limits cost and
+#: not what can ship.
+MAX_REDRAFTS = 2
 
 
 class AbstainReason(StrEnum):
@@ -773,7 +785,9 @@ class _RegistryExecutor:
     Satisfies `twinflow.accuracy.ExecutorLike`. A refusal is raised as the
     `QueryRefused` subclass whose failure class names it, so the repair message
     the model reads says PermissionDenied for a tier refusal and
-    SchemaViolation for an argument the registry would not bind.
+    SchemaViolation for an argument the registry would not bind. A tool that
+    says its source does not hold the value is raised as `QueryUnanswerable`,
+    which the loop does not retry.
     """
 
     def __init__(
@@ -806,6 +820,8 @@ class _RegistryExecutor:
             raise QueryPermissionDenied(str(error)) from None
         except ValidationError as error:
             raise QuerySchemaViolation(f"{tool} returned an invalid result: {error}") from None
+        except ToolUnanswerable as error:
+            raise QueryUnanswerable(str(error)) from None
         except ToolError as error:
             raise QueryRefused(str(error)) from None
         entry = self._trace.get(rid)
@@ -889,6 +905,7 @@ class AnswerPipeline:
         grounding: GroundingPolicy | None = None,
         max_repair_retries: int = DEFAULT_REPAIR_RETRIES,
         max_schema_retries: int = 2,
+        max_redrafts: int = 1,
         plausibility: Mapping[str, ResultPlausibilityBand] | None = None,
         consensus: ConsensusPolicy | None = None,
         abstention: AbstentionRule | None = None,
@@ -904,9 +921,12 @@ class AnswerPipeline:
         self._adapter = adapter
         self._tier = tier
         self._model_label = model_label
-        self._grounding = grounding or GroundingPolicy()
+        self._grounding = grounding or ANSWER_GROUNDING
         self._max_repair_retries = max_repair_retries
         self._max_schema_retries = max_schema_retries
+        if not 0 <= max_redrafts <= MAX_REDRAFTS:
+            raise ValueError(f"max_redrafts is {max_redrafts}; the bound is 0 to {MAX_REDRAFTS}")
+        self._max_redrafts = max_redrafts
         self._loop = RepairLoop(bands=plausibility)
         self._consensus: ConsensusPolicy = consensus or SingleSample()
         self._abstention: AbstentionRule = abstention or ConservativeAbstention()
@@ -1059,29 +1079,29 @@ class _Turn:
         sample = samples[chosen]
         self._awaiting_check(sample)
 
-        draft = self._compose(sample)
-        if not draft.answerable:
-            raise _Abstain(
-                AbstainReason.INSUFFICIENT_DATA,
-                "the results that came back do not answer the question",
-                draft.data_needed,
-            )
-        if not draft.text.strip():
-            # A draft marked answerable with nothing written is a composer that
-            # declined without saying so. Shipped, it is an answer of no words.
-            raise _Abstain(
-                AbstainReason.INSUFFICIENT_DATA,
-                "the composer wrote no answer from the results that came back",
-                draft.data_needed,
-            )
-        problems = self._verify(sample, draft)
-        self.verification = VerificationReport(passed=not problems, problems=problems)
         # The trace holds what every sample executed. An answer is written
         # from the winner, so only the winner's results ground it.
         ledger: Any = self.trace if len(samples) == 1 else _SampleLedger(self.trace, sample)
-        verdict = GroundingChecker(ledger, self.p._grounding).check(
-            draft.text, question=self.question
-        )
+        checker = GroundingChecker(ledger, self.p._grounding)
+        draft = self._written(sample)
+        verdict = checker.check(draft.text, question=self.question)
+        for _ in range(self.p._max_redrafts):
+            if verdict.passed:
+                break
+            # The composer reads what the check refused and writes again. The
+            # new draft meets the same check, so a redraft ships nothing the
+            # first draft could not have.
+            refused = _ungrounded(verdict)
+            self.route_notes.append(
+                "redraft: the draft before stated "
+                + ", ".join(repr(text) for text in refused)
+                + ", which no result holds"
+            )
+            self.draft_retries += 1
+            draft = self._written(sample, refused)
+            verdict = checker.check(draft.text, question=self.question)
+        problems = self._verify(sample, draft)
+        self.verification = VerificationReport(passed=not problems, problems=problems)
         self.grounding = _grounding_report(verdict)
         results = sum(1 for r in sample.steps if r.result_id is not None)
         self.signals = AnswerSignals(
@@ -1152,6 +1172,13 @@ class _Turn:
                     if last.failure is FailureClass.PERMISSION_DENIED
                     else AbstainReason.TOOL_FAILURE
                 )
+                if outcome.unanswerable:
+                    raise _Abstain(
+                        reason,
+                        f"step {number} ({record.tool}) was refused, and no rewritten call "
+                        f"can answer it: {last.detail}",
+                        (f"{record.tool}: a source that holds the value asked for",),
+                    )
                 raise _Abstain(
                     reason,
                     f"step {number} ({record.tool}) failed after {outcome.retries} repair "
@@ -1347,12 +1374,34 @@ class _Turn:
 
     # -- compose and verify ---------------------------------------------------
 
-    def _compose(self, sample: Sample) -> Draft:
+    def _written(self, sample: Sample, refused: Sequence[str] = ()) -> Draft:
+        """A draft that says it answers the question and holds words. Any
+        other draft is the abstention it stands for."""
+        draft = self._compose(sample, refused)
+        if not draft.answerable:
+            raise _Abstain(
+                AbstainReason.INSUFFICIENT_DATA,
+                "the results that came back do not answer the question",
+                draft.data_needed,
+            )
+        if not draft.text.strip():
+            # A draft marked answerable with nothing written is a composer that
+            # declined without saying so. Shipped, it is an answer of no words.
+            raise _Abstain(
+                AbstainReason.INSUFFICIENT_DATA,
+                "the composer wrote no answer from the results that came back",
+                draft.data_needed,
+            )
+        return draft
+
+    def _compose(self, sample: Sample, refused: Sequence[str] = ()) -> Draft:
         guide = "" if self.routed is None else self.routed.route.answer
         self.offered = _listings(self.trace, sample)
         prompt = _compose_prompt(
             self.question, self.trace, sample, self.p._case_line, guide, self.offered
         )
+        if refused:
+            prompt = f"{prompt}\n\n{_redraft_note(refused)}"
         try:
             draft, retries = self._structured(Draft, prompt)
         except _Rejected as rejected:
@@ -1605,8 +1654,9 @@ def _route_prompt(question: str, routes: Sequence[Route]) -> str:
         "the question.\n\n"
         f"Question: {question}\n\n"
         f"Routes:\n{listed}\n\n"
-        "First write in asks_for, in a few words, what the question asks for. Then emit "
-        "the id of the route whose description fits that."
+        "First write in asks_for, in a few words, what the question asks for. When the "
+        "question picks out the one with the most or the least of something, keep those "
+        "words. Then emit the id of the route whose description fits that."
     )
 
 
@@ -1912,11 +1962,18 @@ def _record(number: int, sample: int, step: Any, outcome: VerificationOutcome) -
     )
 
 
+def _ungrounded(verdict: GroundingVerdict) -> tuple[str, ...]:
+    """What the draft writes that no result holds: its unmatched numerals,
+    then the ids no result carried."""
+    numerals = tuple(n.text for n in verdict.unmatched)
+    return numerals + tuple(name.text for name in verdict.unlogged_names)
+
+
 def _grounding_report(verdict: GroundingVerdict) -> GroundingReport:
     return GroundingReport(
         status="pass" if verdict.passed else "refuse",
         numerals_checked=len(verdict.checked),
-        unmatched=tuple(n.text for n in verdict.unmatched),
+        unmatched=_ungrounded(verdict),
         allowance_hits=dict(verdict.allowance_hits),
         policy_version=verdict.policy_version,
         cited_result_ids=verdict.cited_result_ids,
@@ -1935,9 +1992,20 @@ def _citation(checked: Any) -> NumberCitation:
     )
 
 
+def _redraft_note(refused: Sequence[str]) -> str:
+    """What the composer is told when the grounding check refused its draft."""
+    listed = ", ".join(repr(text) for text in refused)
+    return (
+        f"A draft of this answer was refused. It states {listed}, and no result above "
+        f"holds that. Write the answer again. State a number or an id only as a result "
+        f"above writes it, and leave out a count or a total that no result holds. If the "
+        f"results do not answer the question, set answerable to false."
+    )
+
+
 def _why(reason: AbstainReason, problems: Sequence[str], verdict: GroundingVerdict) -> str:
     if reason is AbstainReason.GROUNDING_FAILED:
-        listed = ", ".join(repr(n.text) for n in verdict.unmatched)
+        listed = ", ".join(repr(text) for text in _ungrounded(verdict))
         return f"the draft states {listed}, which match no logged result"
     if reason is AbstainReason.VERIFICATION_FAILED:
         return "; ".join(problems) or "execution verification did not pass"

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>twinflow shift desk</title>
+    <meta name="description" content="Ask an agent about one recorded shift of the twinflow warehouse twin. The agent network runs in your browser and other agentic websites can call it.">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="assistant.css">
+    <link rel="alternate" type="application/json" href="agent-manifest.json" title="Agent manifest">
+    <script type="module" src="shift.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <p class="eyebrow">twinflow</p>
+      <h1>Shift desk</h1>
+      <p class="lede">One simulated eight-hour shift of a receiving and putaway line, recorded at a fixed seed. Ask the agent which station was flagged and why, how slow putaway ran, or what a pallet went through. Every number it gives comes from a read of the recording, and it says when it does not know.</p>
+      <nav aria-label="Related pages">
+        <a id="link-replay" href="../replay/">Play the shift in the replay</a>
+        <a id="link-source" href="https://github.com/ragonxdragon/twinflow">Source on GitHub</a>
+        <a id="link-docs" href="../">Documentation</a>
+      </nav>
+    </header>
+
+    <main>
+      <section aria-labelledby="run-heading">
+        <h2 id="run-heading">The recorded run</h2>
+        <p id="shift-status" role="status">Reading the recording...</p>
+        <dl class="facts">
+          <div><dt>Run</dt><dd id="run-id">-</dd></div>
+          <div><dt>Seed</dt><dd id="run-seed">-</dd></div>
+          <div><dt>Shift length</dt><dd id="run-length">-</dd></div>
+          <div><dt>Pallets</dt><dd id="run-pallets">-</dd></div>
+          <div><dt>Units</dt><dd id="run-units">-</dd></div>
+          <div><dt>Findings</dt><dd id="run-findings">-</dd></div>
+          <div class="wide"><dt>Log hash</dt><dd id="run-hash" class="mono">-</dd></div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="findings-heading">
+        <h2 id="findings-heading">Findings</h2>
+        <p>Raised by the Lean Six Sigma engine on the shift's cycle times. Severity is written out, not shown by color alone.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Severity</th><th scope="col">Station</th><th scope="col">Detected</th><th scope="col">Rule</th><th scope="col">Pallets</th></tr>
+            </thead>
+            <tbody id="findings-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="cycle-heading">
+        <h2 id="cycle-heading">Cycle times</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Station</th><th scope="col">Activity</th><th scope="col">Pallets</th><th scope="col">Median (s)</th><th scope="col">90th percentile (s)</th><th scope="col">Slowest (s)</th></tr>
+            </thead>
+            <tbody id="cycle-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask the shift desk</h2>
+        <p>The agent reads the same recording the tables above show: findings, cycle times, pallet paths, device telemetry, and the answers a small local model gave when the run was recorded. It cannot run a new shift or change the twin.</p>
+        <p class="assistant-note">Your messages and this page's data go to the AI provider you choose in the settings below, on your own key.</p>
+        <p id="assistant-status" role="status">Connecting the assistant... If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="agents-heading">
+        <h2 id="agents-heading">For other agents</h2>
+        <p>This is an open agentic website. Its network is <a href="twinflow_shift_desk.network.json">twinflow_shift_desk</a>, listed in <a href="agent-manifest.json">agent-manifest.json</a>. Another site's assistant can call it after its visitor agrees, and read the recorded shift through this site's action bridge. The bridge shares only reads of the public recording.</p>
+      </section>
+    </main>
+
+    <footer>
+      <p>twinflow is open source under Apache-2.0 or commercial terms. The browser runtime is the Open Agentic Web reference runtime, under Apache-2.0.</p>
+    </footer>
+  </body>
+</html>

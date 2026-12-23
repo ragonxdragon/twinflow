@@ -1,0 +1,84 @@
+{
+  "brand": "twinflow shift desk",
+  "networks": [
+    {
+      "name": "twinflow_shift_desk",
+      "front_man": "shift_desk",
+      "hocon": "./twinflow_shift_desk.network.json",
+      "description": "Ask about one recorded eight-hour shift of a simulated warehouse twin: its findings, cycle times, pallets and device telemetry, answered from the recording.",
+      "tags": [
+        "agentified-website",
+        "digital-twin",
+        "manufacturing",
+        "lean-six-sigma"
+      ],
+      "sample_queries": [
+        "Which station was flagged, and which pallets were behind it?",
+        "How slow was putaway at the 90th percentile, and which pallets were slowest?",
+        "Walk me through one of the flagged pallets from arrival to putaway.",
+        "What did the motor temperature sensor read over the shift?",
+        "Change the putaway staffing and rerun the shift for me."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. Other sites may call this network and read the recorded shift through its action bridge."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "twinflow_shift_desk",
+    "front_man": "shift_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4f6e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "twinflow_shift_desk",
+        "front_man": "shift_desk",
+        "aliases": [
+          "twinflow_shift_desk",
+          "shift_desk"
+        ],
+        "url": "twinflow_shift_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_shift_summary",
+      "get_findings",
+      "get_cycle_times",
+      "get_pallet",
+      "get_device_readings",
+      "get_recorded_answers"
+    ]
+  }
+}

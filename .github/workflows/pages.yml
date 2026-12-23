@@ -30,6 +30,7 @@ on:
       - "packages/**"
       - "profiles/**"
       - "scripts/demo/**"
+      - "web/**"
       - "uv.lock"
       - ".github/workflows/pages.yml"
   schedule:
@@ -76,6 +77,23 @@ jobs:
         run: |
           uv sync --frozen --all-packages
           just demo-site
+
+      # The shift desk at /agents/, an open agentic website over the same
+      # recording. The build fetches the reference runtime at the commit pinned
+      # in the script and runs the page's tests, and the check reads the bundle
+      # just written through the page's own reads. The reference build script
+      # and the page's tests need Node 22 or newer.
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          # No cache, for the reason the uv step gives: this job publishes.
+          package-manager-cache: false
+
+      - name: Build the shift desk
+        run: |
+          sh scripts/demo/build_agents_site.sh site/agents
+          node scripts/demo/check_agents_site.mjs site
 
       # BG-BUNDLE-1 and the chunk hashes, read back from the files about to
       # be uploaded rather than from the recorder's own account of them.

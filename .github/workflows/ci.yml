@@ -63,6 +63,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       agent: ${{ steps.filter.outputs.agent }}
       roadmap: ${{ steps.filter.outputs.roadmap }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,6 +107,13 @@ jobs:
               - '.roadmap-sync.yaml'
               - 'ROADMAP.md'
               - 'tools/roadmap/**'
+              - '.github/workflows/ci.yml'
+            # The browser and phone surfaces over the recorded shift. Their
+            # tests are Node's, so the Python legs neither run nor need them.
+            web:
+              - 'web/**'
+              - 'scripts/demo/build_agents_site.sh'
+              - 'scripts/demo/check_agents_site.mjs'
               - '.github/workflows/ci.yml'
 
   python:
@@ -354,13 +362,41 @@ jobs:
         if: steps.agent.outputs.present == 'true'
         run: cd agent && cargo test
 
+  web:
+    name: Shift desk and voice desk
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The checkout token is not needed past this step, and a
+          # workspace that still holds it leaks it into any artifact
+          # uploaded later.
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      # The build fetches the pinned reference runtime, writes the network and
+      # bridge files, and runs the shift desk's tests over them.
+      - name: Shift desk
+        run: sh scripts/demo/build_agents_site.sh "$RUNNER_TEMP/agents"
+
+      - name: Voice desk
+        run: node --test "web/voice/tests/*.test.mjs"
+
   # Stable status check for branch protection and the README badge. It succeeds
   # when every job that ran succeeded, and when a path filter skipped a job it
   # treats that as success rather than failure.
   ci:
     name: CI
     if: always()
-    needs: [changes, python, divergence, roadmap, agent]
+    needs: [changes, python, divergence, roadmap, agent, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -375,6 +411,7 @@ jobs:
             divergence=${{ needs.divergence.result }}
             roadmap=${{ needs.roadmap.result }}
             agent=${{ needs.agent.result }}
+            web=${{ needs.web.result }}
         run: |
           for result in $RESULTS
           do

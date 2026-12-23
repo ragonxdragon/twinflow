@@ -10,8 +10,9 @@ The modules are split by what each one is responsible for being right about.
 addressing of an ISA-95 point. `portal` and `temperature` own the two P1
 devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
 geometry that fills it in and the chance a passing tag is read, `gen2` owns
-the inventory round a reader singulates tags in, and `cross_read` owns the
-read a neighboring portal makes of a tag that is not its own. Nothing here
+the inventory round a reader singulates tags in, `cross_read` owns the
+read a neighboring portal makes of a tag that is not its own, and `regulatory`
+owns the ceiling on what an antenna may radiate. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -105,7 +106,24 @@ from twinflow.sensors.read_zone import (
     round_supply,
     singulation_probability,
 )
+from twinflow.sensors.regulatory import (
+    REGULATORY_LIMITS,
+    BeamwidthRule,
+    Compliance,
+    PowerQuantity,
+    Region,
+    RegulatoryError,
+    RegulatoryLimit,
+    check_antenna,
+    check_zone,
+    effective_radiated_power_dbm,
+    eirp_dbm,
+    max_tx_power_dbm,
+    region_of,
+    require_compliant,
+)
 from twinflow.sensors.rf import (
+    HALF_WAVE_DIPOLE_GAIN_DBI,
     MAX_K_FACTOR_DB,
     MODELING_ASSUMPTION,
     OCCLUSION_LOSS_DB,
@@ -182,6 +200,8 @@ __all__ = [
     "AssertionResult",
     "BDSEQ_METRIC",
     "Band",
+    "BeamwidthRule",
+    "Compliance",
     "ConformanceReport",
     "Coverage",
     "DEFAULT_Q",
@@ -196,6 +216,7 @@ __all__ = [
     "Exclusion",
     "FrameOutcome",
     "GROUP_DELIMITER",
+    "HALF_WAVE_DIPOLE_GAIN_DBI",
     "InventoryAccumulator",
     "InventoryRun",
     "Level",
@@ -227,6 +248,7 @@ __all__ = [
     "PortalHearing",
     "PortalReader",
     "PortalTelemetry",
+    "PowerQuantity",
     "Profile",
     "Propagation",
     "QLoop",
@@ -236,10 +258,14 @@ __all__ = [
     "Quality",
     "RAW_PARAMETER",
     "REBIRTH_METRIC",
+    "REGULATORY_LIMITS",
     "RF_CONSTANTS",
     "ReadAggregate",
     "ReadZone",
     "ReaderConfig",
+    "Region",
+    "RegulatoryError",
+    "RegulatoryLimit",
     "RfError",
     "RoundSupply",
     "SEQUENCE_MODULUS",
@@ -264,6 +290,8 @@ __all__ = [
     "best_q",
     "beta_scaled",
     "center_frequency_hz",
+    "check_antenna",
+    "check_zone",
     "circular_to_linear_loss_db",
     "cross_read_candidates",
     "decode_metric",
@@ -275,6 +303,8 @@ __all__ = [
     "draw_passes",
     "draw_reads",
     "edge_node_coverage",
+    "effective_radiated_power_dbm",
+    "eirp_dbm",
     "encode_metric",
     "encode_payload",
     "exclusions_by_reason",
@@ -287,6 +317,7 @@ __all__ = [
     "link_terms",
     "load_slot",
     "load_slots",
+    "max_tx_power_dbm",
     "mirror_topic_for",
     "occlusion_loss_db",
     "patch_pattern_db",
@@ -294,6 +325,8 @@ __all__ = [
     "portal_hearings",
     "qos_and_retain_for",
     "read_probability",
+    "region_of",
+    "require_compliant",
     "rician_survival",
     "round_supply",
     "run_edge_node_conformance",

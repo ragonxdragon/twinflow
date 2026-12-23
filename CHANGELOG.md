@@ -19,6 +19,7 @@ here freely: the hook only ever adds.
 ### Added
 
 - keep private text inside the boundary the user drew
+- hold an antenna to the regulatory ceiling of its band
 - model cross-reads between neighboring portals
 - model the Gen2 inventory round and its Q loop
 - chart a fleet's read rate against each portal's geometry

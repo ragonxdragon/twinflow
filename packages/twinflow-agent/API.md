@@ -123,6 +123,44 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `INCIDENT_MEMORY_REQUIREMENT` | constant | `"E27"`                                                                         |
 | `SURROGATE_REQUIREMENT`       | constant | `"E28"`                                                                         |
 
+## get_bottleneck
+
+It reads the twin's three bottleneck detectors through a port, as the Phase 2
+tools read theirs. `build_default_registry` registers it when a
+`BottleneckSource` is passed.
+
+| Symbol                     | Kind     | What it is                                                                      |
+| -------------------------- | -------- | ------------------------------------------------------------------------------- |
+| `get_bottleneck`           | function | The station that limits the line over a window, with each detector's leader     |
+| `BottleneckQuery`          | model    | Its args: the window the detectors read                                         |
+| `BottleneckResult`         | model    | Its result: the bottleneck, the stations in order, and how many detectors agree |
+| `StationLoad`              | model    | One station's utilization, mean active period, and the idle time it caused      |
+| `DetectorLeader`           | model    | The station one detector scored highest                                         |
+| `BottleneckReading`        | model    | What a source returns: the scores, the leaders, the headline, and its sentence  |
+| `BottleneckSource`         | protocol | Where `get_bottleneck` reads the detectors                                      |
+| `GET_BOTTLENECK`           | constant | `"get_bottleneck"`                                                              |
+| `GET_BOTTLENECK_SPEC`      | constant | The `ToolSpec` of `get_bottleneck`                                              |
+| `DETECTOR_SCORES`          | constant | Each detector and the `StationLoad` field that holds its score                  |
+| `HEADLINE_DETECTOR`        | constant | `"active_period"`, the detector whose leader is the bottleneck                  |
+| `BOTTLENECK_PARTS_AWAITED` | constant | The designed parts no detector produces yet                                     |
+
+## get_work_in_process
+
+It lists by id the units in the system at the end of a window. A governed
+metric says how much work is in process, and this tool says which units they
+are. `build_default_registry` registers it when a `WorkInProcessSource` is
+passed.
+
+| Symbol                     | Kind     | What it is                                                              |
+| -------------------------- | -------- | ----------------------------------------------------------------------- |
+| `get_work_in_process`      | function | The ids of the units in the system at the end of a window, oldest first |
+| `WorkInProcessQuery`       | model    | Its args: the window whose end the units are read at                    |
+| `WorkInProcessResult`      | model    | Its result: the ids, their total, and whether the list is cut           |
+| `WorkInProcessSource`      | protocol | Where `get_work_in_process` reads the units                             |
+| `GET_WORK_IN_PROCESS`      | constant | `"get_work_in_process"`                                                 |
+| `GET_WORK_IN_PROCESS_SPEC` | constant | The `ToolSpec` of `get_work_in_process`                                 |
+| `WORK_IN_PROCESS_LIST_CAP` | constant | The most unit ids one result lists                                      |
+
 ## The answer pipeline
 
 | Symbol                   | Kind     | What it is                                                                    |
@@ -141,6 +179,8 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `AnswerSignals`          | model    | What the abstention rule reads                                                |
 | `AnswerCost`             | model    | What the question spent, from `CostMeter`                                     |
 | `Draft`                  | model    | The composer's emission: the text and the results it cites                    |
+| `Listing`                | model    | A list one tool result returned, carried by an answer in full                 |
+| `INLINE_LIST_LIMIT`      | constant | The most names of one list the composer is asked to write out                 |
 | `ConsensusPolicy`        | protocol | The self-consistency seam: how many samples, and which one wins               |
 | `SingleSample`           | class    | The default policy: one sample, selected                                      |
 | `SelfConsistency`        | class    | The policy that draws several plans and votes on what they executed           |
@@ -152,7 +192,7 @@ statistics behind them live in twinflow-lss, which this package does not import.
 | `UsageRelay`             | class    | Carries a hosted adapter's token usage to the meter of the question in flight |
 | `plan_model`             | function | The plan schema for a registry, built from the registry's args models         |
 | `step_model`             | function | One plan step's schema: a union with one member per registered tool           |
-| `DESIGNED_TOOLS`         | constant | The nine designed tools and what each needs before the registry can offer it  |
+| `DESIGNED_TOOLS`         | constant | The ten designed tools and what each needs before the registry can offer it   |
 | `MAX_PLAN_STEPS`         | constant | The most steps one plan may hold                                              |
 
 ## The context folder

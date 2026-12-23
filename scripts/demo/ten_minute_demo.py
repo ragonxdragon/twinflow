@@ -73,7 +73,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from twinflow.api import API_PREFIX, create_api
-from twinflow.config import UnsPath, load_facility
+from twinflow.config import ConfigError, UnsPath, load_facility
 from twinflow.dashboard import DEMO_PATH, DashboardConfig, create_app
 from twinflow.kernel import SimClock, SimInstant
 from twinflow.rng import StreamRegistry
@@ -107,6 +107,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: The profile the walking skeleton runs against. One file, so the demo and the
 #: quickstart cannot drift into describing two different facilities.
 PROFILE = REPO_ROOT / "profiles" / "micro_fulfillment.yaml"
+
+#: The line this script runs: the two stations of that profile, by the ids it
+#: gives them. `twinflow.twin` models a receiving station feeding a putaway
+#: station and nothing else yet, so a facility file runs here when it carries
+#: both under these ids, whatever else it describes.
+RECEIVING_STATION = "inbound-line-01"
+PUTAWAY_STATION = "putaway-01"
+MODELED_STATIONS = (RECEIVING_STATION, PUTAWAY_STATION)
 
 #: The facility contract the profile is validated against, hashed into the run
 #: snapshot so a schema revision is visible in the manifest.
@@ -261,6 +269,9 @@ class Stage:
     never passes it in.
     """
 
+    #: The facility file this pass runs. The shipped profile unless a caller
+    #: names another, which is how CONFIGURING.md runs a reader's own file.
+    profile_path: Path = PROFILE
     profile: Any = None
     topics: tuple[UnsPath, ...] = ()
     clock: SimClock | None = None
@@ -527,7 +538,7 @@ def index_of(markup: str) -> _IdIndex:
 
 
 def arrival_trace(
-    *, rate_per_hour: int, horizon_seconds: int, tick_hz: int
+    *, rate_per_hour: float, horizon_seconds: int, tick_hz: int
 ) -> tuple[PalletArrival, ...]:
     """The exogenous inbound trace, derived from the profile's declared rate.
 
@@ -536,18 +547,45 @@ def arrival_trace(
     a full facility is a later work package. Inventing a stream here to stand in
     for it would be randomness the stream table of twin-core 5.2 never declared,
     which is exactly the drift the stream registry exists to prevent.
+
+    The cadence is held in ticks, so a measured rate that does not divide the
+    hour, 7.5 an hour say, is spaced at its own interval and not at the
+    interval of the whole number below it.
     """
-    cadence = 3600 // rate_per_hour
-    count = horizon_seconds // cadence
+    cadence_ticks = round(3600 * tick_hz / rate_per_hour)
+    count = horizon_seconds * tick_hz // cadence_ticks
     return tuple(
         PalletArrival(
             pallet_id=f"plt-{index:04d}",
             sku_id=f"sku-{'abc'[index % 3]}",
             qty_units=20 + (index % 5) * 4,
-            release_tick=index * cadence * tick_hz,
+            release_tick=index * cadence_ticks,
         )
         for index in range(count)
     )
+
+
+def inbound_rate(profile: Mapping[str, Any]) -> float:
+    """Arrivals an hour on the one flow that feeds the receiving station.
+
+    Read by the station it feeds and not by its place in the list, so a file
+    that describes more of a building than this line still names its dock. A
+    file with no such flow, or two, or one with no arrivals, is refused here
+    by name: the alternative is a division by zero three calls further on.
+    """
+    feeding = [flow for flow in profile["flows"] if flow["station_id"] == RECEIVING_STATION]
+    require(
+        len(feeding) == 1,
+        expected=f"one flow into {RECEIVING_STATION}",
+        observed=[flow["id"] for flow in feeding],
+    )
+    rate = float(feeding[0].get("arrival_rate_per_hour") or 0)
+    require(
+        rate > 0,
+        expected=f"an arrival rate above zero on flow {feeding[0]['id']}",
+        observed=rate,
+    )
+    return rate
 
 
 def line_spec(profile: Mapping[str, Any]) -> StationLineSpec:
@@ -555,11 +593,11 @@ def line_spec(profile: Mapping[str, Any]) -> StationLineSpec:
     run = profile["run"]
     tick_hz = int(run["tick_hz"])
     stations = {station["id"]: station for station in profile["layout"]["stations"]}
-    receiving = stations["inbound-line-01"]
-    putaway = stations["putaway-01"]
-    rate = int(profile["flows"][0]["arrival_rate_per_hour"])
+    receiving = stations[RECEIVING_STATION]
+    putaway = stations[PUTAWAY_STATION]
+    rate = inbound_rate(profile)
     return StationLineSpec(
-        line_id="inbound-line-01",
+        line_id=RECEIVING_STATION,
         tick_hz=tick_hz,
         epoch=EPOCH,
         receiving=StationSpec(
@@ -589,8 +627,26 @@ def _blake(payload: bytes, person: bytes) -> str:
     return hashlib.blake2b(payload, digest_size=32, person=person).hexdigest()
 
 
+def profile_label(path: Path) -> str:
+    """How a snapshot names its profile: by repository path, or by file name.
+
+    A file outside the repository is named by its file name alone. Its
+    directory is a fact about the machine the run happened on, and the hashed
+    core of doctrine D-01 holds the inputs and none of the machine.
+    """
+    resolved = path.resolve()
+    if resolved.is_relative_to(REPO_ROOT):
+        return resolved.relative_to(REPO_ROOT).as_posix()
+    return resolved.name
+
+
 def snapshot_for(
-    spec: StationLineSpec, *, run_id: str, seed: int, horizon_ticks: int
+    spec: StationLineSpec,
+    *,
+    run_id: str,
+    seed: int,
+    horizon_ticks: int,
+    profile_path: Path = PROFILE,
 ) -> ConfigSnapshot:
     """The hashed core of doctrine D-01: the inputs and none of the machine."""
     return ConfigSnapshot(
@@ -598,12 +654,12 @@ def snapshot_for(
         seed=seed,
         replication_index=0,
         mode="simulation",
-        config_hash=_blake(PROFILE.read_bytes(), b"twinflow-conf"),
+        config_hash=_blake(profile_path.read_bytes(), b"twinflow-conf"),
         schema_snapshot_hash=_blake(FACILITY_SCHEMA_FILE.read_bytes(), b"twinflow-schm"),
         # No fault is injected on this pass, and an empty catalog is hashed as
         # the empty catalog rather than left as a plausible-looking constant.
         faults_hash=_blake(b"[]", b"twinflow-flts"),
-        profile=PROFILE.relative_to(REPO_ROOT).as_posix(),
+        profile=profile_label(profile_path),
         scenario=None,
         tick_hz=spec.tick_hz,
         horizon_ticks=horizon_ticks,
@@ -673,18 +729,29 @@ def sensor_envelope(
 
 def beat_config(stage: Stage) -> tuple[Observation, ...]:
     """`twinflow.config` loads the profile and reports no error diagnostic."""
-    document, diagnostics = load_facility(PROFILE, strict=True)
+    try:
+        document, diagnostics = load_facility(stage.profile_path, strict=True)
+    except ConfigError as error:
+        # Strict, so a warning stops the run too: a station with no capacity
+        # loads and then runs a shift in which nothing moves.
+        raise DemoFailure(
+            f"{stage.profile_path.name} does not load cleanly\n{error.rendered}"
+        ) from error
     stage.profile = document
     errors = [str(item) for item in diagnostics]
-    require(errors == [], expected="no diagnostic from the shipped profile", observed=errors)
+    require(errors == [], expected="no diagnostic from the profile", observed=errors)
     seed = int(document["run"]["seed"])
     require(seed > 0, expected="a declared run seed", observed=seed)
     stations = [station["id"] for station in document["layout"]["stations"]]
+    # The line this script runs, in order. A file may describe more of a
+    # building than that, and `tf facility doctor` is what tells its author
+    # which stations no run carries, so the rest of the list is not refused.
     require(
-        stations == ["inbound-line-01", "putaway-01"],
+        [name for name in stations if name in MODELED_STATIONS] == list(MODELED_STATIONS),
         expected="the two stations the walking skeleton models",
         observed=stations,
     )
+    inbound_rate(document)
     return (
         Observation("config_document", "run.seed", seed),
         Observation("config_document", "run.tick_hz", int(document["run"]["tick_hz"])),
@@ -981,7 +1048,13 @@ def beat_storage(stage: Stage) -> tuple[Observation, ...]:
     horizon_ticks = int(profile["run"]["horizon_seconds"]) * spec.tick_hz
     historian = Historian(
         clock=clock,
-        snapshot=snapshot_for(spec, run_id=run.run_id, seed=run.seed, horizon_ticks=horizon_ticks),
+        snapshot=snapshot_for(
+            spec,
+            run_id=run.run_id,
+            seed=run.seed,
+            horizon_ticks=horizon_ticks,
+            profile_path=stage.profile_path,
+        ),
     )
     for event in run.events:
         historian.append(event)
@@ -1403,9 +1476,9 @@ class DemoReport:
         }
 
 
-def run_beats() -> tuple[BeatResult, ...]:
+def run_beats(profile: Path = PROFILE) -> tuple[BeatResult, ...]:
     """One pass through the script, refusing anything that is not an observable."""
-    stage = Stage()
+    stage = Stage(profile_path=profile)
     results: list[BeatResult] = []
     for beat in BEATS:
         try:
@@ -1421,8 +1494,8 @@ def run_beats() -> tuple[BeatResult, ...]:
     return tuple(results)
 
 
-def measure(runs: int = 1) -> DemoReport:
-    """Run the script `runs` times and report what the wall clock said.
+def measure(runs: int = 1, profile: Path = PROFILE) -> DemoReport:
+    """Run the script `runs` times over `profile` and report what the wall clock said.
 
     This is the only wall-clock read in the file. It is the operator-facing one
     doctrine D-02 permits, the value never reaches an event or a beat, and the
@@ -1443,7 +1516,7 @@ def measure(runs: int = 1) -> DemoReport:
     beats: tuple[BeatResult, ...] = ()
     for _ in range(runs):
         started = time.perf_counter()
-        beats = run_beats()
+        beats = run_beats(profile)
         durations.append(time.perf_counter() - started)
     return DemoReport(durations_s=tuple(durations), beats=beats)
 
@@ -1487,10 +1560,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--json", type=Path, default=None, help="also write the report as JSON here"
     )
+    parser.add_argument(
+        "--profile",
+        type=Path,
+        default=PROFILE,
+        help="the facility file to run. The shipped profile unless named, and "
+        "docs/CONFIGURING.md is how a reader writes their own",
+    )
     args = parser.parse_args(argv)
 
+    if not args.profile.is_file():
+        print(f"demo failed: there is no facility file at {args.profile}", file=sys.stderr)
+        return 1
     try:
-        report = measure(runs=args.runs)
+        report = measure(runs=args.runs, profile=args.profile)
     except DemoFailure as failure:
         print(f"demo failed: {failure}", file=sys.stderr)
         return 1

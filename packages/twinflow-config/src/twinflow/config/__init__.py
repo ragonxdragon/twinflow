@@ -13,6 +13,20 @@ and twinflow.storage stores under it. Neither owns a second spelling of it.
 
 from __future__ import annotations
 
+from twinflow.config._impl.doctor import (
+    DECLARED_IN,
+    DEFAULT_TEMPLATE,
+    NO_MODEL,
+    OFF_TEMPLATE,
+    SCHEMA_GAPS,
+    STILL_DEFAULT,
+    TEMPLATES,
+    DoctorReport,
+    Gap,
+    doctor,
+    init_facility,
+    template_path,
+)
 from twinflow.config._impl.errors import Diagnostic, Severity, nearest
 from twinflow.config._impl.loader import (
     FACILITY_SCHEMA,
@@ -45,28 +59,40 @@ from twinflow.config._impl.uns import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "ConfigError",
+    "DECLARED_IN",
+    "DEFAULT_TEMPLATE",
+    "Diagnostic",
+    "DoctorReport",
     "FACILITY_SCHEMA",
+    "Gap",
     "IDENTIFIER",
     "LEVEL_NAMES",
     "METRICS_SCHEMA",
     "METRIC_ID",
+    "NO_MODEL",
+    "NamingError",
+    "OFF_TEMPLATE",
     "PARAMETER",
+    "SCHEMA_GAPS",
+    "STILL_DEFAULT",
+    "Severity",
+    "TEMPLATES",
     "TOPIC_LEVELS",
     "TOPIC_SEPARATOR",
-    "WILDCARDS",
-    "ConfigError",
-    "Diagnostic",
-    "NamingError",
-    "Severity",
     "UnsPath",
+    "WILDCARDS",
     "__version__",
     "check_metric_rules",
     "check_plausibility",
     "check_references",
+    "doctor",
+    "init_facility",
     "load_facility",
     "load_metrics",
     "nearest",
     "parse",
     "resolve_spec_limits",
+    "template_path",
     "validate_schema",
 ]

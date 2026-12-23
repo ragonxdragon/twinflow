@@ -19,6 +19,20 @@ here freely: the hook only ever adds.
 ### Added
 
 - vote over several executed plans before answering
+- answer the bottleneck question from the twin's detectors
+- add get_work_in_process and carry a long list on the answer
+- add get_bottleneck over the twin's three detectors
+- tell a physics problem from a device problem
+- keep private text inside the boundary the user drew
+- search antenna placement under the regulatory ceiling
+- hold an antenna to the regulatory ceiling of its band
+- model cross-reads between neighboring portals
+- model the Gen2 inventory round and its Q loop
+- chart a fleet's read rate against each portal's geometry
+- model the RF link budget and the read zone of a portal
+- replay a recorded run through a changed config and read it at one event
+- check the built documentation site and stop it loading remote fonts
+- add the facility doctor and the tutorial it serves
 - pick up a record run that stopped partway
 - sort a question into a context route before planning it
 - rank a sliced metric and report the level a what-if reaches
@@ -33,6 +47,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- pass the spelling gate and stop sharing a name with sensors
 - give the answer pipeline's protocols docstring bodies
 - name the answer pipeline's abstention inputs AnswerSignals
 - give the answerer protocols docstring bodies
@@ -44,6 +59,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- mark the row a later sliced result holds for an earlier leader
 - give a what-if level its unit and each ranked row its rank
 - keep the schema constraint on a plan that holds a what-if patch
 - key the recorded answers by the token limit the model was given

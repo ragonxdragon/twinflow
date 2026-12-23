@@ -41,8 +41,8 @@ Every quantitative result in this file sits inside a pair of HTML comment marker
 an opening marker naming the metric, the value, then a closing marker. TBD means
 the number has not been measured.
 
-Nothing here has been measured, so every marker reads TBD. That is the intended
-state, not an oversight.
+The four rates of the agent eval suite are measured. Every other marker reads
+TBD, and that is the intended state, not an oversight.
 
   1. A marker value is only ever replaced by a number from a recorded run, with
      the seed and the commit that produced it.
@@ -107,6 +107,7 @@ Each row is its own installable package, so taking one brick does not drag in th
 | Lean Six Sigma engine | SPC charts with typed Western Electric and Nelson violations, process capability, Gage R and R, and hypothesis tests with an assumption checker                                  | `twinflow-lss`       | P2                     |
 | Process mining        | Discovery, conformance, variant analysis, and rework-loop detection, scored against the twin as the known reference model                                                        | `twinflow-procmine`  | P3c                    |
 | AI agent              | Tools for fleet health, findings, what-if runs, and capability reports, on the accuracy stack below                                                                              | `twinflow-agent`     | P1, core at P2         |
+| Data boundary         | Private text replaced with placeholders before the model sees it, and every exit checked against a flow policy                                                                   | `twinflow-privacy`   | P2                     |
 | Dashboard             | One HTML file, no build step and no package manager. Severity is encoded by shape and text, not by color alone, because color-only alarm severity is a control-room failure mode | `twinflow-dashboard` | P1                     |
 
 `compare_scenarios`, which ranks candidate changes by throughput gained per dollar of assumed cost, lands at P3b.
@@ -149,7 +150,13 @@ The target: the agent never states a number it did not get from an execution. Se
 6. **Grounding checker.** A sentence carrying a number that matches no logged query result ID does not ship.
 7. **Calibrated abstention.** Below the calibrated agreement threshold the agent says the twin lacks the data to answer reliably.
 
-Rates, unfilled until the eval harness runs: eval-suite accuracy <!--METRIC:agent_eval_accuracy@v0.3.0-->TBD<!--/METRIC-->, abstention <!--METRIC:calibrated_abstention_rate@v0.3.0-->TBD<!--/METRIC-->, grounding pass <!--METRIC:grounding_pass_rate@v0.3.0-->TBD<!--/METRIC-->, retry resolution <!--METRIC:retry_resolution_rate@v0.3.0-->TBD<!--/METRIC-->. Layers 3 to 7 ship as `twinflow-accuracy`, which installs with no LLM SDK, so a team that already has an agent can take the grounding checker alone.
+Rates on the full eval suite, 720 questions answered by a local `llama3.1` model: eval-suite accuracy <!--METRIC:agent_eval_accuracy@v0.3.0-->0.9125<!--/METRIC-->, grounding pass <!--METRIC:grounding_pass_rate@v0.3.0-->0.9983<!--/METRIC-->, retry resolution <!--METRIC:retry_resolution_rate@v0.3.0-->0.3333<!--/METRIC-->, abstention under the calibrated policy <!--METRIC:calibrated_abstention_rate@v0.3.0-->1.0<!--/METRIC-->. The abstention figure is the policy failing closed. No confidence threshold reaches the 0.98 accuracy target on the calibration split, so the policy answers nothing, and gate VAL-GATE-AGT-001 is not met. Of the 120 answers that needed a retry, 80 are on questions the twin cannot answer, where the right outcome is an abstention. [docs/eval/latest.json](docs/eval/latest.json) holds the run. The run is of commit `1a903b7`. Since then the agent has gained `get_work_in_process`, `get_bottleneck`, and a marked row for a figure about the busiest station. 60 of the run's 63 wrong answers are in the two question templates those changes serve, and no full run has measured the agent with them. Layers 3 to 7 ship as `twinflow-accuracy`, which installs with no LLM SDK, so a team that already has an agent can take the grounding checker alone.
+
+## Private data stays inside the boundary
+
+A pasted note, a retrieved finding, or a tool result can carry a name, an email address, or a card number into places the user never chose: the model provider, the next tool call, the trace, the log, and the next turn. `twinflow-privacy` replaces each private value with a typed placeholder such as `<EMAIL_A>` before the model sees it, so a model cannot leak what it never held. At every exit a flow policy decides what may leave. The user's own words can come back to the user, a flow the user asked for can reach the one tool a rule names, and the trace and the logs hold placeholders only.
+
+`twinflow.agent.PrivateAnswerer` puts that boundary on all four seams of the answer pipeline: the question, every model call, every tool call and result, and every report file. The bench `just leakbench` runs eleven fake-data cases twice against one adversarial model that obeys whatever its prompt asks. Without the boundary it counts <!--METRIC:leakbench_baseline_leaks@v0.4.0-->101<!--/METRIC--> leaks across the model, tool, reply, record, and log sinks. With it the count is <!--METRIC:leakbench_guarded_leaks@v0.4.0-->0<!--/METRIC-->, and every benign question is still answered. [docs/design/data-boundary.md](docs/design/data-boundary.md) records the threat model, the cases, the ablation of each seam, and what the boundary does not cover.
 
 ## Determinism, and what it does not mean
 
@@ -201,6 +208,7 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | Document                                                   | Contents                                                                                        |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [docs/reading-guide.md](docs/reading-guide.md)             | Where to start, what is built today, and the commands that check each claim on this page        |
+| [docs/CONFIGURING.md](docs/CONFIGURING.md)                 | How to start a facility file from the template, measure your building, and run the twin on it   |
 | [docs/glossary.md](docs/glossary.md)                       | Every domain term, marked as defined here or owned by a named external standard                 |
 | [ARCHITECTURE.md](ARCHITECTURE.md)                         | Layer map, ISA-95 and Purdue assignments, real-world counterparts, and decisions with rationale |
 | [ENGINEERING.md](ENGINEERING.md)                           | The rules the work is done under, what each costs, and where the build enforces it              |
@@ -219,7 +227,7 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | [docs/compatibility.md](docs/compatibility.md)             | What a release promises below 1.0.0, what it does not, and the check behind each promise        |
 | [docs/migration.md](docs/migration.md)                     | How a recorded run, a facility config, and an event schema move to a newer release              |
 
-ADOPTION.md lands with milestone A5 and CONFIGURING.md with A2.
+ADOPTION.md lands with milestone A5.
 
 ## Provenance and license
 

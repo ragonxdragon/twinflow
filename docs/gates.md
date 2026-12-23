@@ -50,7 +50,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-CLA-001`         | P1          | invariant    | yes      | implemented | CLA.md section 7                          |
 | `VAL-GATE-COLD-001`        | P3h         | invariant    | no       | declared    | docs/design/sensor-catalog.md             |
 | `VAL-GATE-CONF-001`        | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
-| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | specified   | docs/design/repo-craft.md                 |
+| `VAL-GATE-CONFTUT-001`     | P3          | budget       | no       | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-COVER-001`       | P6-W6       | invariant    | no       | declared    | docs/design/roadmap.md                    |
 | `VAL-GATE-CV-001`          | P4          | invariant    | no       | declared    | docs/design/twin-core.md                  |
 | `VAL-GATE-DATA-001`        | P6-W6       | invariant    | no       | declared    | docs/design/foundations.md                |
@@ -58,7 +58,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-DET-001`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DET-002`         | P0          | invariant    | yes      | implemented | docs/design/foundations.md 5.2            |
 | `VAL-GATE-DOC-001`         | P1          | invariant    | yes      | implemented | docs/DOCUMENTATION-STANDARD.md            |
-| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | specified   | docs/design/repo-craft.md                 |
+| `VAL-GATE-DOCSITE-001`     | P3          | policy       | no       | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-DORA-001`        | 6a15        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-DRIFT-001`       | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-E1-001`          | P3          | invariant    | yes      | specified   | docs/design/dashboard-replay.md           |
@@ -135,8 +135,8 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-REL-001`         | P0          | validation   | yes      | implemented | docs/design/foundations.md 5.8            |
 | `VAL-GATE-RELBUD-001`      | P1          | budget       | yes      | implemented | docs/design/roadmap.md 7.5                |
 | `VAL-GATE-RET-001`         | P3f         | invariant    | no       | declared    | docs/design/planning-supply.md            |
-| `VAL-GATE-RF-001`          | P3          | validation   | no       | specified   | docs/design/sensor-catalog.md             |
-| `VAL-GATE-RF-002`          | P3          | validation   | no       | specified   | docs/design/sensor-catalog.md             |
+| `VAL-GATE-RF-001`          | P3          | validation   | no       | implemented | docs/design/sensor-catalog.md             |
+| `VAL-GATE-RF-002`          | P3          | validation   | no       | implemented | docs/design/sensor-catalog.md             |
 | `VAL-GATE-RL-001`          | P6-W2       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-RMAP-001`        | P0          | invariant    | yes      | implemented | docs/design/roadmap.md 7.4                |
 | `VAL-GATE-RNG-001`         | P0          | invariant    | yes      | implemented | docs/design/variability-and-faults.md A.7 |
@@ -294,6 +294,8 @@ Declared at P6-W2, owned by docs/design/ai-layer.md. Its assertion is specified 
 
 **Noise floor.** The run-to-run standard deviation of the demo wall time over five runs of the scripted tutorial on the pinned reference runner, measured at the first tag that ships CONFIGURING.md and published beside the measured value.
 
+**Runs.** `just configuring`, tested by `tests/test_configuring.py`.
+
 ### `VAL-GATE-COVER-001`
 
 Declared at P6-W6, owned by docs/design/roadmap.md. Its assertion is specified one phase before it is implemented, which is what stops a gate being written to fit the code that was going to be written anyway.
@@ -347,6 +349,8 @@ Declared at P6-W6, owned by docs/design/foundations.md. Its assertion is specifi
 **Asserts.** The mkdocs-material site builds with mkdocs build --strict and zero warnings, every specification section is reachable from the site navigation, and the link check passes over the built site.
 
 **Falsified by.** One strict-mode build warning, a specification section absent from the navigation, or one broken link in the built site.
+
+**Runs.** `just docs-build`, tested by `tests/test_docsite_gate.py`.
 
 ### `VAL-GATE-DORA-001`
 
@@ -784,6 +788,8 @@ Declared at P3f, owned by docs/design/planning-supply.md. Its assertion is speci
 
 **Reference.** Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946, and the free-space path loss it gives. <https://doi.org/10.1109/JRPROC.1946.234568>
 
+**Runs.** `uv run pytest packages/twinflow-sensors/tests/test_rf_gate.py -q`, tested by `packages/twinflow-sensors/tests/test_rf_gate.py`.
+
 ### `VAL-GATE-RF-002`
 
 **Asserts.** Read-rate-by-portal control charts computed at fleet scale reproduce the per-portal read probability implied by each portal's geometry to within the seed-to-seed standard deviation of the read count, measured over 30 seeds and published, and a portal whose antenna is re-aimed in a what-if moves its charted rate in the direction the geometry predicts.
@@ -791,6 +797,8 @@ Declared at P3f, owned by docs/design/planning-supply.md. Its assertion is speci
 **Falsified by.** A portal whose charted rate departs from its geometric read probability by more than the measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves against the geometry.
 
 **Reference.** Friis, H. T., A Note on a Simple Transmission Formula, Proceedings of the IRE 34(5), 1946, applied per portal to give each portal's read probability from its geometry. <https://doi.org/10.1109/JRPROC.1946.234568>
+
+**Runs.** `uv run pytest tests/test_read_rate_charts.py -q`, tested by `tests/test_read_rate_charts.py`.
 
 ### `VAL-GATE-RL-001`
 

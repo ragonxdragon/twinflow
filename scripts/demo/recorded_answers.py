@@ -35,13 +35,16 @@ from twinflow.agent import (
     AgentContext,
     Answer,
     AnswerPipeline,
+    BottleneckReading,
     OllamaStructuredOutput,
     RunContext,
     TimeWindow,
+    ToolError,
     build_default_registry,
 )
 from twinflow.schemas import canonical_json
 from twinflow.schemas.log_invariants import pretty_json
+from twinflow.twin import window_metrics
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CASSETTE_PATH = REPO_ROOT / "replay" / "cassette.json"
@@ -170,6 +173,36 @@ class StageFindings:
         ]
 
 
+class StageBottleneck:
+    """The twin's three bottleneck detectors over the run, behind `BottleneckSource`."""
+
+    def __init__(self, stage: Stage) -> None:
+        if stage.run is None or stage.spec is None:
+            raise RuntimeError("the recording beats finished without a station run")
+        self._run = stage.run
+        self._upstream = stage.spec.receiving.station_id
+        self._downstream = stage.spec.putaway.station_id
+
+    def bottleneck(self, window: TimeWindow) -> BottleneckReading:
+        start, end = window.start_sim_ticks, window.end_sim_ticks
+        if end > self._run.end_tick:
+            raise ToolError(
+                f"the window [{start}, {end}) ends after the run does, at tick {self._run.end_tick}"
+            )
+        report = window_metrics(
+            self._run, upstream=self._upstream, downstream=self._downstream, window=(start, end)
+        ).bottleneck
+        return BottleneckReading.from_rankings(
+            active_period=[(resource[1], score) for resource, score in report.by_active_period],
+            blocking_starving=[
+                (resource[1], score) for resource, score in report.by_blocking_starving
+            ],
+            utilization=[(resource[1], score) for resource, score in report.by_utilization],
+            bottleneck=report.headline_resource[1],
+            rationale=report.headline_rationale,
+        )
+
+
 def _turn(question_id: str, sim_time: float, answer: Answer) -> dict[str, Any]:
     """What the page shows of one answer, and what a reader needs to check it."""
     return {
@@ -201,7 +234,9 @@ def answer_all(
     found = report["findings"]
     pipeline = AnswerPipeline(
         registry=build_default_registry(
-            metrics_path=METRICS_PATH, findings=StageFindings(report, snapshot.tick_hz)
+            metrics_path=METRICS_PATH,
+            findings=StageFindings(report, snapshot.tick_hz),
+            bottleneck=StageBottleneck(stage),
         ),
         adapter=OllamaStructuredOutput(
             model_name=MODEL, transport=transport, num_predict=MAX_TOKENS

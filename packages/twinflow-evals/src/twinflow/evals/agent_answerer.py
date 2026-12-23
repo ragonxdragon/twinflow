@@ -20,7 +20,10 @@ pipeline the case's question, with the run's facts in the planner's prompt. The 
 back is free text with every numeral cited; the scorer needs a typed answer, so
 one more structured call reads the text into a form, and the scalar it may pick
 is restricted to the numerals the grounding checker already matched. The value
-and the unit then come from the cited ledger entry, not from the model.
+and the unit then come from the cited ledger entry, not from the model. A list
+the answer carries as a listing is read the same way. One call reads from the
+question alone whether it asks for names, and the members then come from the
+listing the answer carries.
 
 What the harness measures comes off the `Answer` itself:
 
@@ -41,9 +44,16 @@ import tempfile
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    create_model,
+    model_validator,
+)
 
 from twinflow.accuracy import ConfidenceSignals
 from twinflow.agent import (
@@ -114,13 +124,94 @@ def model_adapter(
     return local, f"local:{name}"
 
 
+#: The most names one listed form holds. An answer writes out no list longer
+#: than the agent's `INLINE_LIST_LIMIT`, and a longer one rides as a listing,
+#: so this holds two written-out lists with room to spare.
+LISTED_FORM_CAP = 64
+
+
 class _ListedForm(BaseModel):
     """A ranking or a set: the names the answer lists, and at least one."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: Literal["ranking", "set"]
-    items: tuple[str, ...] = Field(min_length=1, max_length=64)
+    items: tuple[str, ...] = Field(min_length=1, max_length=LISTED_FORM_CAP)
+
+
+class _OpenListedForm(BaseModel):
+    """A ranking or a set whose set may be empty.
+
+    An answer that says nothing matched is an answer, and a form that could
+    not hold it would be read as a number or not at all. This shape is
+    offered only for an answer that `may_name_nothing`.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["ranking", "set"]
+    items: tuple[str, ...] = Field(max_length=LISTED_FORM_CAP)
+
+    @model_validator(mode="after")
+    def _a_ranking_ranks_something(self) -> Self:
+        if self.kind == "ranking" and not self.items:
+            raise ValueError("a ranking lists at least one name")
+        return self
+
+
+#: What a question asks for, as the reader of an answer that carries a listing
+#: says it.
+ASKS_FOR_NUMBER = "a number"
+ASKS_FOR_NAMES = "names or ids"
+
+
+class _AttachedForm(BaseModel):
+    """The answer is the members of a listing it carries. Scored as a set: no
+    case ranks more names than an answer writes out."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["listing"] = "listing"
+    listing: str
+
+
+def listing_read_model(answer: AgentAnswer) -> type[BaseModel]:
+    """What the question asks for, and the listing that holds it.
+
+    `listing` is a literal over the listings the answer carries, so the read
+    points at one and copies none of its members.
+    """
+    names = tuple(listing.name for listing in answer.listings)
+    return create_model(
+        "ListingRead",
+        __config__=ConfigDict(extra="forbid", frozen=True),
+        asks_for=(Literal["a number", "names or ids"], ...),
+        listing=(Literal[names], ...),  # ty: ignore[invalid-type-form]
+    )
+
+
+def listing_read_prompt(answer: AgentAnswer) -> str:
+    """The question and the listings, and not the answer's text.
+
+    The text of an answer that carries a listing states the count, whether the
+    question asked how many or which ones. A reader shown that text called
+    every such answer a number, so this read is of the question alone.
+    """
+    lines = "\n".join(
+        f"  {listing.name}: {len(listing.items)} items, first {listing.items[0]}, "
+        f"last {listing.items[-1]}"
+        for listing in answer.listings
+    )
+    return (
+        "Below is a question about a warehouse digital twin. Its answer came with a list "
+        "attached, too long to write out. Say what the question asks for, and name the "
+        "attached listing that holds it. Do not answer the question.\n\n"
+        f"Question: {answer.question}\n\n"
+        f"Listings attached to the answer:\n{lines}\n\n"
+        f"asks_for {ASKS_FOR_NUMBER}: the question asks how many, how much, or for another "
+        f"single figure. asks_for {ASKS_FOR_NAMES}: the question asks which ones, or for a "
+        "list of names or ids."
+    )
 
 
 def cited_numerals(answer: AgentAnswer) -> tuple[str, ...]:
@@ -132,20 +223,35 @@ def cited_numerals(answer: AgentAnswer) -> tuple[str, ...]:
     )
 
 
+def may_name_nothing(answer: AgentAnswer) -> bool:
+    """Whether the answer can be read as an empty set.
+
+    An answer that says nothing matched cites no figure, or cites a zero. An
+    answer that cites a figure other than zero states that figure, and a
+    reader offered the empty set for one called a processing time no names
+    at all.
+    """
+    return not any(
+        Decimal(str(n.value)) != 0 for n in answer.numbers if n.value is not None and n.result_ids
+    )
+
+
 def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     """The schema of the form read off one answer.
 
     The form is one of two shapes, and the schema holds the two as a union. A
     scalar form holds `number`, a literal over the numerals the answer cites,
     so the model points at a grounded numeral and cannot write a new one or
-    leave it out. A listed form holds its items. With no numeral cited, the
-    scalar shape does not exist.
+    leave it out. A listed form holds its items, and holds none only for an
+    answer that `may_name_nothing`. With no numeral cited, the scalar shape
+    does not exist.
 
     The shapes sit under one `form` key because every adapter wants an object
     at the top of the schema.
     """
     texts = cited_numerals(answer)
-    shape: Any = _ListedForm
+    listed: Any = _OpenListedForm if may_name_nothing(answer) else _ListedForm
+    shape: Any = listed
     if texts:
         scalar = create_model(
             "_ScalarForm",
@@ -153,16 +259,22 @@ def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
             kind=(Literal["scalar"], ...),
             number=(Literal[texts], ...),  # ty: ignore[invalid-type-form]
         )
-        shape = scalar | _ListedForm
+        shape = scalar | listed
     return create_model(
         "AnswerForm",
         __config__=ConfigDict(extra="forbid", frozen=True),
-        form=(shape, ...),  # ty: ignore[invalid-type-form]
+        form=(shape, ...),
     )
 
 
 def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
     numerals = ", ".join(repr(text) for text in cited_numerals(answer)) or "none"
+    nothing = (
+        "When the question asks which ones and the answer says there are none, kind is "
+        "set and items is empty. "
+        if may_name_nothing(answer)
+        else ""
+    )
     return (
         "Below is a question about a warehouse digital twin and the answer an agent gave "
         "from its tool results. Say which form the answer takes and copy it out. Do not "
@@ -173,7 +285,7 @@ def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
         "kind scalar: the answer is one number; put in number the numeral, as written in "
         "the answer, that answers the question. kind ranking: put the ranked names in "
         "items, first to last, in the answer's order. kind set: put the members in items. "
-        "Copy names and ids exactly as the answer writes them."
+        f"{nothing}Copy names and ids exactly as the answer writes them."
     )
 
 
@@ -239,6 +351,9 @@ def to_eval_answer(answer: AgentAnswer, form: Any) -> EvalAnswer:
             unit=_ledger_unit(answer, citation, value) or citation.unit,
             **common,
         )
+    if kind == "listing":
+        held = next(listing for listing in answer.listings if listing.name == form.listing)
+        return EvalAnswer(kind="set", items=held.items, **common)
     items = tuple(str(i) for i in form.items)
     if kind == "ranking":
         return EvalAnswer(kind="ranking", items=items, **common)
@@ -337,6 +452,10 @@ class AgentAnswerer:
         return to_eval_answer(answer, None if answer.abstained else self._form(answer))
 
     def _form(self, answer: AgentAnswer) -> BaseModel | None:
+        if answer.listings:
+            attached = self._listing(answer)
+            if attached is not None:
+                return attached
         model = answer_form_model(answer)
         prompt = answer_form_prompt(answer.question, answer)
 
@@ -351,8 +470,30 @@ class AgentAnswerer:
             return None
         return getattr(read, "form", None)
 
+    def _listing(self, answer: AgentAnswer) -> BaseModel | None:
+        """The listing that answers the question, when the question asks for
+        names or ids. None when it asks for a number, or the read fails: the
+        answer's text is then read as any other."""
+        prompt = listing_read_prompt(answer)
+
+        def emit(feedback: str | None) -> str:
+            if feedback is None:
+                return prompt
+            return f"{prompt}\n\nYour previous emission was rejected. {feedback}"
+
+        try:
+            read = self._adapter.structured(
+                listing_read_model(answer), emit, max_retries=self._max_schema_retries
+            )
+        except (ValidationError, ConstraintNotHonored, HostedConstraintNotHonored):
+            return None
+        if getattr(read, "asks_for", None) != ASKS_FOR_NAMES:
+            return None
+        return _AttachedForm(listing=str(getattr(read, "listing", "")))
+
 
 def _timeout_from(env: Mapping[str, str]) -> float:
+
     raw = env.get(OLLAMA_TIMEOUT_ENV)
     if not raw:
         return EVAL_OLLAMA_TIMEOUT_S

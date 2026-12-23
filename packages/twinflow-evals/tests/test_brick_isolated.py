@@ -75,7 +75,9 @@ def test_every_import_is_stdlib_an_allowed_library_or_a_declared_sibling():
 
 #: The modules that compose the agent into an answerer. Nothing else here may
 #: import it: the cases, the scorer, the runner, and the metrics stay agnostic.
-AGENT_COMPOSITION = frozenset({"recorded.py", "agent_answerer.py"})
+#: leakbench.py composes it twice, with and without the privacy boundary, and
+#: scores sinks rather than answers, so it shares nothing with the scorer.
+AGENT_COMPOSITION = frozenset({"recorded.py", "agent_answerer.py", "leakbench.py"})
 
 
 def test_only_the_agent_composition_imports_the_agent():

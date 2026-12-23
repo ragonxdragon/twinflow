@@ -108,6 +108,328 @@ receiving door that sees four trailers a shift is quiet for hours with nothing
 wrong, and a sortation induct quiet for thirty seconds has already stopped the
 line. A default here would be a number pretending to be a fact.
 
+## The read zone and its link budget
+
+`PortalReader` aggregates the reads a portal produced. Whether a tag is read at
+all is settled before that, by two radio links. A passive tag has no battery,
+so the reader's carrier has to deliver enough power to wake its chip. The tag's
+reflection then has to reach the reader above the reader's noise floor.
+
+`rf` is that budget, term for term from `docs/design/iot-fleet.md` 5.21.
+`read_zone` fills it in from a portal's geometry and turns it into the chance
+that a passing tag is read.
+
+```python
+from twinflow.sensors import (
+    Antenna,
+    Orientation,
+    ReadZone,
+    TagModel,
+    TagPose,
+    Vec3,
+    read_probability,
+)
+
+portal = ReadZone(
+    portal_id="dock-3",
+    antennas=(
+        Antenna(
+            antenna_id="a1",
+            position_m=Vec3(0.0, 0.0, 1.5),
+            boresight=Orientation(azimuth_deg=0.0),
+            peak_gain_dbi=6.0,
+            tx_power_dbm=30.0,
+            cable_loss_db=1.0,
+        ),
+    ),
+    zone_length_m=1.2,
+    inventory_round_rate_hz=20.0,
+)
+tag = TagModel(tag_type_id="inlay-a")
+far_and_upright = TagPose(
+    position_m=Vec3(14.0, 0.0, 1.5),
+    orientation=Orientation(azimuth_deg=0.0, elevation_deg=90.0),
+)
+
+fast = read_probability(portal, tag, far_and_upright, pallet_speed_mps=6.0)
+slow = read_probability(portal, tag, far_and_upright, pallet_speed_mps=1.5)
+assert slow.p_read > fast.p_read  # more dwell is more rounds
+fast.miss_cause                   # MissCause.OUT_OF_RANGE
+```
+
+Three decisions shape the model.
+
+Fading is a probability and not a draw. The channel is redrawn every inventory
+round, which is why more rounds help. The chance that one round closes both
+links is computed in closed form, so `read_probability` returns the same number
+on every machine with no seed. A caller that needs individual reads samples a
+pass with `draw_reads`, through an injected generator.
+
+Other tags cost rounds. A round is one frame of `2 ** Q` slots, and a tag is
+heard only in a slot no other tag picked. A forty-case pallet reads worse than
+a five-case pallet at the same speed for that reason, with the same antennas
+and the same power.
+
+A miss carries its cause. `MissCause` names the first thing the pass ran out
+of, in the order the terms enter the budget.
+
+| Cause              | What failed                                                         |
+| ------------------ | ------------------------------------------------------------------- |
+| `SPEED`            | The dwell held no round, or too few on a link that closes           |
+| `COLLISION`        | Other tags took the rounds the dwell held                           |
+| `OUT_OF_RANGE`     | The link is open with the tag turned ideally and nothing in the way |
+| `ORIENTATION_NULL` | The link closes only with the tag turned toward the antenna         |
+| `OCCLUSION`        | The link closes only with the material taken away                   |
+| `INTERFERENCE`     | The link closes only at a quiet reader's noise floor                |
+
+Every physical number is a `PhysicalConstant` that names its source, and
+`RF_CONSTANTS` lists them all. A number with no publication behind it carries
+the sentence `repo-defined modeling assumption, not a measurement`. The
+occlusion losses are the plain case. They claim an ordering, air below
+cardboard below liquid below metal, and they do not claim a magnitude.
+
+Gate VAL-GATE-RF-001 holds the model to the Friis transmission formula. Its
+test computes received power a second way, in watts, at twenty geometries, and
+allows a relative error of 1e-9. It also sweeps distance and tag tilt and
+refuses a read probability that rises with either.
+
+Gate VAL-GATE-RF-002 takes the model to a fleet. `tools/measure_read_rate.py`
+builds fifty portals from one seed, each with its own geometry. It draws a
+shift of passes for each portal at thirty seeds and puts the read rate on a
+p-chart. The charted read count is then compared with the count the geometry
+implies. The worst portal sits
+<!--METRIC:read_rate_chart_max_deviation_sd@v0.4.0-->0.5<!--/METRIC-->
+seed-to-seed standard deviations of its read count away, and the gate allows
+one. Each antenna is then turned away from its tag and back onto it, and the
+chart moves the way the geometry predicts on every turn.
+
+### The inventory round
+
+A reader does not hear every tag in every round. It opens a frame of `2 ** Q`
+slots and each tag loads a slot at random. A tag is read only in a slot it has
+to itself. `gen2` models that round. `load_slots` is the draw, `frame_outcome`
+counts one frame, and `expected_frame_throughput` is the share of slots that
+counting predicts will read a tag.
+
+The reader is not told how many tags are in the zone. `QLoop` is the adaptation
+loop of Annex D of the Gen2 standard, as section 5.22 of
+`docs/design/iot-fleet.md` records it. A fractional Q falls after an empty
+slot, holds after a read, and rises after a collision. `run_inventory` walks a
+population through the loop slot by slot and reports the slots it cost.
+
+`tools/measure_gen2_throughput.py` draws two hundred frames at every Q from
+zero to nine and at every population up to 512 tags. At 512 tags the best
+frame reads
+<!--METRIC:gen2_frame_max_throughput@v0.4.0-->0.37<!--/METRIC-->
+of its slots. A frame matched to a large population tends to `1 / e` of its
+slots, and the design document attributes that maximum to Schoute. At every
+population the best frame lies within one Q step of the tag count. Every point
+of the sweep also agrees with the expression that counting gives, which needs
+no citation.
+
+`1 / e` is a limit and not a ceiling. One tag in one slot is read every time. A
+frame is also a power of two, so a population between two frame sizes reads
+below the limit at either. The artifact carries both effects.
+
+Three rules in `gen2` are the model's own and are not quoted from the standard.
+A tie in `round(Qfp)` rounds up. A tag that collided sits out until the next
+Query or QueryAdjust. A reader whose frame has run out of slots opens the next
+frame at the Q it holds.
+
+`read_probability` does not call the loop. It thins a reader's rounds at one
+fixed Q, which is the opening Q unless the caller names another.
+
+### Cross-reads
+
+A cross-read is a tag at one portal that the next portal reads. The read is
+genuine. The tag answered and the reader heard it, so deduplication cannot
+remove it. The pallet is at the wrong door.
+
+`cross_read` gets it from the geometry. A `DockScene` holds neighboring portals
+in one frame of coordinates. `portal_hearings` computes the same link budget
+from every portal's antennas to one tag, and marks each result with the portal
+the tag is at. A neighbor has the tag in the air for as long as the tag dwells
+in its own zone. `cross_read_candidates` lists the neighbors that can read it.
+
+Four mitigations are changes to the scene, and the tag stays where it is.
+
+| Mitigation                | How the scene changes                                   |
+| ------------------------- | ------------------------------------------------------- |
+| Lower the transmit power  | `with_antenna(portal_id, antenna_id, tx_power_dbm=...)` |
+| Re-aim the antenna        | `with_antenna(portal_id, antenna_id, boresight=...)`    |
+| Shield between two doors  | `with_shield(Shield(between=...))`                      |
+| Gate on a presence signal | `with_presence_gate(portal_id, share_on)`               |
+
+A shield attenuates both links between a portal's antennas and a tag at the
+other portal. Its loss is the occlusion loss of its material, which is a
+modeling assumption.
+
+A presence gate accepts a portal's reads only while that portal's own presence
+signal is on. A pallet holds its own portal's signal on, so the gate costs a
+true read nothing. A neighbor's reader hears the tag as often as before, and
+the read is accepted with the chance the neighbor's gate is open. The model
+takes the gate to be open or shut for a whole pass.
+
+The tests hold each mitigation to the same two results. The neighbor's chance
+of an accepted read falls. The tag's own portal reads it as often as before.
+
+### Regulatory ceilings
+
+The link budget computes a read for an antenna at any power. `regulatory` says
+whether a site may switch that antenna on. Each regulation states its ceiling
+in its own quantity, and a `RegulatoryLimit` carries the quantity beside the
+number.
+
+| Band         | Ceiling                              | Quantity                    |
+| ------------ | ------------------------------------ | --------------------------- |
+| `us_902_928` | 1 W, with antenna gain at most 6 dBi | Peak conducted output power |
+| `eu_865_868` | 33 dBm                               | Effective radiated power    |
+| `eu_915_921` | 36 dBm                               | Effective radiated power    |
+
+The first row is 47 CFR 15.247(b)(2) and (b)(4), read in the eCFR on
+2026-12-23. Above 6 dBi of antenna gain the conducted power comes down decibel
+for decibel. The model takes a reader to hop over at least 50 channels, which
+is the case the 1 W limit covers.
+
+The other two rows are ETSI EN 302 208 V3.3.1 as section 3.7 of
+`docs/design/iot-fleet.md` records it. The standard also couples beam-width to
+radiated power, so an antenna can meet the ceiling and still be refused. The
+standard was not read again for this module.
+
+Effective radiated power is the power supplied to the antenna times its gain
+relative to a half-wave dipole, the definition in 47 CFR 2.1. The dipole's gain
+over an isotropic antenna is derived and not quoted. The test suite integrates
+the dipole's pattern to get it.
+
+`check_antenna` returns a `Compliance` that names each breach.
+`require_compliant` refuses a portal with any breach. `max_tx_power_dbm` is the
+most conducted power a reader may feed an antenna as it is configured.
+
+Gate VG-IOT-04 of the design document holds the module to a second copy of the
+clauses. The test transcribes them again and works out legality in watts and
+milliwatts. It then compares that verdict with the module's for each antenna
+configuration of a grid over the three bands.
+
+A dipole counts as a beam of 360 degrees however it is mounted. A horizontally
+mounted dipole at high power can be refused here where the clause allows it.
+
+### Antenna placement
+
+A portal that misses reads has three fixes: move or re-aim the antenna, drive
+it harder, or slow the conveyor. Each fix costs something different.
+`placement` puts a number on each.
+
+A `PlacementProblem` names one antenna of one portal in a `DockScene` and the
+tag poses the portal must read. It also names the space a search may move in:
+the antenna's position, its aim, its transmit power, and the conveyor's speed.
+`evaluate` measures a setting three ways.
+
+| Measure         | What it is                                                  |
+| --------------- | ----------------------------------------------------------- |
+| Read rate       | The mean chance a pose is read at its own portal            |
+| Cross-read rate | The mean chance a tag is read at a portal it is not at      |
+| Throughput cost | The share of the conveyor's speed that the setting gives up |
+
+A cross-read runs both ways, and the rate counts both. A neighbor can read one
+of this portal's tags. This portal can read a tag that sits at a neighbor,
+which is what the antenna's aim and power decide.
+
+`search` draws settings from the space with one injected generator and
+evaluates each. It stops at a count of trials and never at a time, so one seed
+returns the same candidates in the same order on any machine. The regulatory
+ceiling is a hard constraint. A sampled power above the ceiling is turned down
+to it.
+
+`PlacementResult.front` holds the candidates that no other candidate beats on
+all three measures. A choice among them is a preference, and `Weights` states
+one outright.
+
+The four what-ifs of the design are functions: `whatif_reaim_antenna`,
+`whatif_set_power`, `whatif_add_antenna`, and `whatif_set_conveyor_speed`. Each
+returns a read-rate delta, a cross-read delta, and a throughput-cost delta.
+
+The sampler is uniform over the space. The design names a different sampler
+from an optional dependency, and that sampler is not here. The what-ifs carry
+no hypothesis test, no downstream throughput from the twin, and no hardware
+cost. The agent cannot call them yet.
+
+### A physics problem or a device problem
+
+A portal's read rate has fallen under the lower limit of its chart. Either the
+air between the antenna and the tags changed, or a part of the reader is
+failing. A moved antenna or a new pallet build fixes the first. A new part
+fixes the second. `diagnose` says which.
+
+The design gives seven signals, and each reads differently under the two
+causes.
+
+| Signal                         | Physics problem        | Device problem  |
+| ------------------------------ | ---------------------- | --------------- |
+| Read rate by tag orientation   | Drops in some bands    | Drops uniformly |
+| RSSI of successful reads       | Shifts                 | Unchanged       |
+| Read share by antenna port     | Shifts toward one port | Uniform decline |
+| Antenna VSWR                   | Unchanged              | Rising          |
+| Pallet build or conveyor speed | Strong correlation     | None            |
+| Reader temperature, reboots    | Unchanged              | Elevated        |
+| Neighbors' read rate           | May rise               | Unchanged       |
+
+`evidence` reduces a window from before the drop and a window from after it to
+one number for each signal. `diagnose` reads the numbers as a list, from the
+top.
+
+1. A VSWR that has risen on any port is a device problem.
+2. A reader that runs hot or has rebooted is a device problem.
+3. A read rate that moves with pallet build or conveyor speed is a physics
+   problem.
+4. Otherwise the signals of the link vote, and a tie is `undetermined`.
+
+The list is ordered because a failing part changes the link too. A connector
+that reflects power costs every tag the same decibels. The marginal tags are
+the ones lost, and the orientation bands and the RSSI then look the way a
+moved antenna makes them look. The VSWR is the one reading that differs.
+
+`tools/measure_rf_diagnosis.py` scores the rule. It draws a working dock door
+and injects one of ten faults with the cause recorded. It asks the rule about
+every door whose chart flags the drop. The share of flagged doors put down to
+the injected cause is
+<!--METRIC:rf_diagnosis_accuracy@v0.4.0-->0.81<!--/METRIC-->.
+
+| Fault injected         | Cause   | Flagged | Right |
+| ---------------------- | ------- | ------- | ----- |
+| `antenna_knocked`      | Physics | 42      | 29    |
+| `pallet_build_changed` | Physics | 60      | 57    |
+| `conveyor_sped_up`     | Physics | 43      | 42    |
+| `rf_noise_raised`      | Physics | 60      | 51    |
+| `tag_stock_changed`    | Physics | 59      | 47    |
+| `connector_degraded`   | Device  | 34      | 34    |
+| `cable_lossy`          | Device  | 49      | 7     |
+| `reader_overheating`   | Device  | 36      | 36    |
+| `reboot_loop`          | Device  | 60      | 60    |
+| `reader_degraded`      | Device  | 39      | 29    |
+
+The rule is right on 392 of 482 flagged doors. A plain count of the seven rows
+is right on 367.
+
+The rule's miss is `cable_lossy`, a cable that loses power and reflects none.
+It costs every tag the same decibels and moves no hardware reading. The model
+gives the rule nothing that tells it from a tag stock that needs more power.
+
+The score is a score on this repository's model. The faults and their ranges
+are assumptions, no reader was measured, and the injection sets the
+temperature and reboot readings of the two reader faults. Every threshold of
+the rule is an assumption too, and `DIAGNOSIS_CONSTANTS` lists them. The order
+of the list was settled on seed 20260814. The score is from seed 20260813.
+
+The rule does not decide whether a portal has dropped. A caller runs it on a
+portal its chart has flagged.
+
+Nothing in `read_zone` calls `regulatory`, so an `Antenna` can still be built
+at a power no regulation allows.
+Reads are not yet events on the wire with their ground truth beside them.
+Nothing connects a `ReadZone` to `PortalReader` either. The demo's portal
+draws its read rate from a scaled beta distribution, through
+`PortalReader.draw_read_rate`.
+
 ## Absent is not zero
 
 A value that could not be read is omitted from the published payload. It is

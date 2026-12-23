@@ -23,5 +23,5 @@ max_steps: 2
 
 - The rows are in order, highest value first. The highest member is the first row of the first result. The lowest member is its last row.
 - With one result, state that member and its value.
-- With two results, find the row of the second result that names the same member. State the member and the value of that row, with its unit.
+- With two results, the second result marks that member's row: the row says it is the highest of the first result, or the lowest. It is often not the first row. State the member and the value of that row, with its unit.
 - The answer always holds the figure. The name of the member alone is not an answer.

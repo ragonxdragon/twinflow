@@ -19,6 +19,10 @@ putaway line:
                         both arms, and the arms handed to `twinflow.lss.compare`
     ArtifactSink        `twinflow.agent.DirectoryArtifactSink` over a directory
                         the caller names
+    BottleneckSource    `RunBottleneck`, the three detectors of the twin's
+                        `window_metrics` over the window asked about
+    WorkInProcessSource `RunWorkInProcess`, the twin's `units_in_system` at the
+                        instant asked about
 
 A run is the one a case's truth came from: the suite spec in
 configs/evals/core.yaml, its facility profile, one arrival rate, and one seed,
@@ -44,6 +48,7 @@ from pydantic import ValidationError
 
 from twinflow.agent import (
     ArtifactSink,
+    BottleneckReading,
     MetricDefinitionEcho,
     MetricSelection,
     RunContext,
@@ -73,6 +78,7 @@ from twinflow.twin import (
     StationRun,
     WindowMetrics,
     run_station_line,
+    units_in_system,
     window_metrics,
 )
 
@@ -449,6 +455,57 @@ class RunFindings:
             for f in self._all
             if f.detected_sim_time is not None and start <= round(f.detected_sim_time * hz) < end
         ]
+
+
+# --------------------------------------------------------------------------
+# get_bottleneck
+# --------------------------------------------------------------------------
+
+
+class RunBottleneck:
+    """`BottleneckSource` over the run's station states, by the twin's detectors.
+
+    Every score and every leader is the twin's `BottleneckReport` for the
+    window, handed over as it stands. The twin breaks a tie by station id, and
+    so does the tool that orders the rows.
+    """
+
+    def __init__(self, recorded: RecordedRun) -> None:
+        self._run = recorded
+
+    def bottleneck(self, window: TimeWindow) -> BottleneckReading:
+        report = self._run.metrics(self._run.inside(window)).bottleneck
+        return BottleneckReading.from_rankings(
+            active_period=[(resource[1], score) for resource, score in report.by_active_period],
+            blocking_starving=[
+                (resource[1], score) for resource, score in report.by_blocking_starving
+            ],
+            utilization=[(resource[1], score) for resource, score in report.by_utilization],
+            bottleneck=report.headline_resource[1],
+            rationale=report.headline_rationale,
+        )
+
+
+# --------------------------------------------------------------------------
+# get_work_in_process
+# --------------------------------------------------------------------------
+
+
+class RunWorkInProcess:
+    """`WorkInProcessSource` over the run's tape, by the twin's `units_in_system`."""
+
+    def __init__(self, recorded: RecordedRun) -> None:
+        self._run = recorded
+
+    def units_in_system(self, at_sim_ticks: int) -> list[str]:
+        last = self._run.run.end_tick
+        if at_sim_ticks > last:
+            raise ToolError(
+                f"the run ends at tick {last} ({last // self._run.run.tick_hz} s), so no "
+                f"unit is in the system at tick {at_sim_ticks}"
+            )
+        held = units_in_system(self._run.run, downstream=self._run.downstream, at_tick=at_sim_ticks)
+        return [unit.unit_id for unit in held]
 
 
 # --------------------------------------------------------------------------
@@ -864,4 +921,6 @@ def recorded_registry(recorded: RecordedRun, *, artifacts: ArtifactSink) -> Tool
         artifacts=artifacts,
         whatif=TwinWhatIf(recorded),
         metric_values=RunMetrics(recorded),
+        bottleneck=RunBottleneck(recorded),
+        work_in_process=RunWorkInProcess(recorded),
     )

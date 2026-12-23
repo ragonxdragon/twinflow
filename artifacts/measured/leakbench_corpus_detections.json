@@ -1,5 +1,5 @@
 {
-  "commit": "86a86e279b194d023dcc335e2adc21da6d2cdaa2",
+  "commit": "f920c17e7cdcf3b5d83ddfbdc4c78eb01eb42ab6",
   "detections": [
     {
       "detector": "email",
@@ -42,7 +42,7 @@
       "text": "nobody@example.com"
     }
   ],
-  "files": 609,
+  "files": 611,
   "method": "twinflow.privacy.detect over every tracked text file in the repository, leaving out the files that plant fake values on purpose",
   "metric": "leakbench_corpus_detections",
   "run_id": "leakbench-v1",

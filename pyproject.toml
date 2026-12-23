@@ -30,6 +30,7 @@ twinflow-rng = { workspace = true }
 twinflow-kernel = { workspace = true }
 twinflow-config = { workspace = true }
 twinflow-accuracy = { workspace = true }
+twinflow-privacy = { workspace = true }
 twinflow-twin = { workspace = true }
 twinflow-lss = { workspace = true }
 twinflow-sensors = { workspace = true }
@@ -79,6 +80,7 @@ dev = [
     "twinflow-kernel[mqtt]",
     "twinflow-config",
     "twinflow-accuracy",
+    "twinflow-privacy",
     "twinflow-twin",
     "twinflow-lss",
     "twinflow-sensors",
@@ -123,7 +125,9 @@ domain = [
 # The accuracy stack sits under the domain layer because the agent imports it,
 # and it is not a domain package: it depends on no twinflow package at all, so a
 # team with its own agent installs it alone (docs/design/ai-layer.md section 2).
-accuracy = ["accuracy"]
+# The privacy boundary sits beside it for the same reason: the agent imports
+# it, and it depends on no twinflow package and no third-party one either.
+accuracy = ["accuracy", "privacy"]
 storage = ["storage"]
 config = ["config"]
 kernel = ["kernel"]

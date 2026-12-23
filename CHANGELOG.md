@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- keep private text inside the boundary the user drew
 - search antenna placement under the regulatory ceiling
 - hold an antenna to the regulatory ceiling of its band
 - model cross-reads between neighboring portals
@@ -41,6 +42,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- pass the spelling gate and stop sharing a name with sensors
 - give the answer pipeline's protocols docstring bodies
 - name the answer pipeline's abstention inputs AnswerSignals
 - give the answerer protocols docstring bodies

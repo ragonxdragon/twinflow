@@ -18,6 +18,7 @@ from twinflow.lss import CycleTimeStandard, cycle_time_findings
 from twinflow.replay import POLICY_META, STATIC_POLICY, check
 from twinflow.schemas.envelope import Envelope
 from twinflow.schemas.log_invariants import log_hash
+from twinflow.twin import window_metrics
 
 DEMO_DIRECTORY = Path(__file__).resolve().parents[1] / "scripts" / "demo"
 
@@ -110,7 +111,37 @@ def test_the_published_answers_agree_with_the_published_findings(site: Path):
     named = set(re.findall(r"plt-\d+", turns["pallets"]["text"]))
     assert named == set(putaway["evidence"]["case_ids"])
 
-    assert turns["bottleneck"]["status"] == "abstained"
+
+def test_the_published_bottleneck_answer_names_the_station_the_twin_names(site: Path, build_replay):
+    """The answer is the twin's three detectors over the window the tool call
+    names, recomputed here from the run and not read from the transcript."""
+    answers = importlib.import_module("recorded_answers")
+    stage = answers.record()
+    turn = {t["id"]: t for t in _transcript(site)["turns"]}["bottleneck"]
+
+    assert turn["status"] == "answered"
+    [call] = turn["tool_calls"]
+    assert call["tool"] == "get_bottleneck"
+    assert call["verification"] == "verified"
+
+    window = call["args"]["window"]
+    report = window_metrics(
+        stage.run,
+        upstream=stage.spec.receiving.station_id,
+        downstream=stage.spec.putaway.station_id,
+        window=(window["start_sim_ticks"], window["end_sim_ticks"]),
+    ).bottleneck
+    headline = report.headline_resource[1]
+    leaders = [
+        ranking[0][0][1]
+        for ranking in (
+            report.by_active_period,
+            report.by_blocking_starving,
+            report.by_utilization,
+        )
+    ]
+    assert f"The current bottleneck is {headline}" in turn["text"]
+    assert f"{leaders.count(headline)} of 3 detectors name it" in turn["text"]
 
 
 def test_the_page_says_the_answers_are_recorded_and_measure_nothing(site: Path):

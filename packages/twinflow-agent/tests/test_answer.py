@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 import twinflow.agent.__main__ as main_module
 from twinflow.agent import (
+    INLINE_LIST_LIMIT,
     QUERY_METRIC_SPEC,
     AbstainReason,
     AgentContext,
@@ -951,3 +952,302 @@ def test_a_route_with_no_metric_tool_is_not_shown_the_metrics(registry):
     ask, adapter = routed(registry, [chose("findings"), plan(findings_step()), draft(ANSWER)])
     ask(QUESTION)
     assert "Metrics. Each line" not in adapter.prompts[1]
+
+
+# --------------------------------------------------------------------------
+# The bottleneck route
+# --------------------------------------------------------------------------
+
+BOTTLENECK = "Where is the bottleneck, and how sure are the detectors?"
+
+
+class FakeDetectors:
+    """A bottleneck source two of three detectors agree on."""
+
+    def bottleneck(self, window: TimeWindow) -> dict[str, Any]:
+        return {
+            "stations": [
+                {
+                    "station": "dock-01",
+                    "utilization": "0.61",
+                    "mean_active_period_s": "48.4",
+                    "caused_idle_s": "310.0",
+                },
+                {
+                    "station": "putaway-01",
+                    "utilization": "0.88",
+                    "mean_active_period_s": "164.1",
+                    "caused_idle_s": "0.0",
+                },
+            ],
+            "leaders": [
+                {"detector": "active_period", "station": "putaway-01"},
+                {"detector": "blocking_starving", "station": "dock-01"},
+                {"detector": "utilization", "station": "putaway-01"},
+            ],
+            "bottleneck": "putaway-01",
+            "rationale": "putaway-01 has the longest mean active period, 164.1 s",
+        }
+
+
+@pytest.fixture
+def bottleneck_registry(repo_root):
+    return build_default_registry(metrics_path=repo_root / METRICS, bottleneck=FakeDetectors())
+
+
+def test_a_bottleneck_question_is_one_call_over_the_window_read_for_it(bottleneck_registry):
+    """The window is read first and the args hold nothing else, so the schema
+    leaves the planner one call it can write."""
+    text = (
+        "putaway-01 is the bottleneck, with a mean active period of 164.1 s. "
+        "2 of 3 detectors name it."
+    )
+    step = {"tool": "get_bottleneck", "args": {"window": WHOLE_RUN}}
+    script: Script = [chose("bottleneck"), hours(0, 8, whole=True), plan(step), draft(text)]
+    ask, adapter = timed(bottleneck_registry, script)
+    answer = ask(BOTTLENECK)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.notes == ("route: bottleneck", "window: the whole run")
+    assert [call.tool for call in answer.tool_calls] == ["get_bottleneck"]
+    choose, _, plan_prompt, compose = adapter.prompts
+    assert "- bottleneck: The question asks for the bottleneck or the constraint" in choose
+    assert "get_bottleneck (L1, callable)" in plan_prompt
+    assert "query_metric (L1, callable)" not in plan_prompt
+    assert "stations[0].mean_active_period_s (putaway-01, the bottleneck) = 164.1 s" in compose
+    assert "stations[1].utilization (dock-01) = 0.61 ratio" in compose
+    assert CONTEXT.get("bottleneck").answer in compose
+
+
+def test_a_bottleneck_answer_that_invents_a_confidence_is_not_grounded(bottleneck_registry):
+    """The result holds a count of detectors and no probability, and a small
+    model asked how confident it is tends to write a percentage."""
+    step = {"tool": "get_bottleneck", "args": {"window": WHOLE_RUN}}
+    invented = draft("putaway-01 is the bottleneck, and I am 95% confident.")
+    script: Script = [chose("bottleneck"), hours(0, 8, whole=True), plan(step), invented]
+    ask, _ = timed(bottleneck_registry, script)
+
+    assert ask(BOTTLENECK).abstain_reason is AbstainReason.GROUNDING_FAILED
+
+
+def test_the_bottleneck_route_is_offered_only_when_its_tool_is_registered(bare_registry):
+    adapter = ScriptedAdapter([chose("general"), plan(unavailable_tools=["get_bottleneck"])])
+    answer = AnswerPipeline(registry=bare_registry, adapter=adapter, context=CONTEXT)(BOTTLENECK)
+
+    choose, plan_prompt = adapter.prompts
+    assert "- bottleneck:" not in choose
+    assert "- get_bottleneck: needs " in plan_prompt
+    assert answer.status == "abstained"
+
+
+# --------------------------------------------------------------------------
+# The work in process route
+# --------------------------------------------------------------------------
+
+OPEN_UNITS = "Which pallets were still in the line when the run ended? Give their ids."
+WIP_CALL = {"tool": "get_work_in_process", "args": {"window": WHOLE_RUN}}
+
+
+class FakeTape:
+    def __init__(self, *units: str) -> None:
+        self.units = list(units)
+
+    def units_in_system(self, at_sim_ticks: int) -> list[str]:
+        return self.units
+
+
+def wip_registry(repo_root, *units: str) -> ToolRegistry:
+    return build_default_registry(
+        metrics_path=repo_root / METRICS, findings=FakeFindings(), work_in_process=FakeTape(*units)
+    )
+
+
+def test_a_question_for_the_units_in_process_is_one_call_that_lists_them(repo_root):
+    """With no such tool, a small model named the pallets another result
+    happened to hold. The route offers the one tool that holds the answer."""
+    text = "2 pallets were still in the line: plt-0007 and plt-0011."
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft(text),
+    ]
+    ask, adapter = timed(wip_registry(repo_root, "plt-0007", "plt-0011"), script)
+    answer = ask(OPEN_UNITS)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.notes == ("route: work_in_process", "window: the whole run")
+    choose, _, plan_prompt, compose = adapter.prompts
+    assert "- work_in_process: Which units, such as pallets, are still in the system" in choose
+    assert "get_work_in_process (L1, callable)" in plan_prompt
+    assert "get_findings (L1, callable)" not in plan_prompt
+    assert '"unit_ids":["plt-0007","plt-0011"]' in compose
+    assert "  total = 2" in compose
+    assert CONTEXT.get("work_in_process").answer in compose
+
+
+def test_an_empty_line_is_answered_and_not_abstained(repo_root):
+    script: Script = [
+        chose("work_in_process"),
+        hours(0, 8, whole=True),
+        plan(WIP_CALL),
+        draft("No pallet was still in the line when the run ended."),
+    ]
+    ask, adapter = timed(wip_registry(repo_root), script)
+    answer = ask(OPEN_UNITS)
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert '"unit_ids":[]' in adapter.prompts[-1]
+
+
+def test_the_work_in_process_route_is_offered_only_when_its_tool_is_registered(registry):
+    adapter = ScriptedAdapter([chose("general"), plan()])
+    AnswerPipeline(registry=registry, adapter=adapter, context=CONTEXT)(OPEN_UNITS)
+
+    assert "- work_in_process:" not in adapter.prompts[0]
+
+
+# --------------------------------------------------------------------------
+# A list too long to write out
+# --------------------------------------------------------------------------
+
+MANY = tuple(f"plt-{n:04d}" for n in range(1, 113))
+COUNTED = "112 pallets were still in the line when the run ended."
+
+
+def asked_for_units(repo_root, units: tuple[str, ...], *drafts: object):  # noqa: ANN201
+    script: Script = [chose("work_in_process"), hours(0, 8, whole=True), plan(WIP_CALL), *drafts]
+    ask, adapter = timed(wip_registry(repo_root, *units), script)
+    return ask(OPEN_UNITS), adapter
+
+
+def test_a_list_too_long_to_write_out_rides_on_the_answer_and_is_not_retyped(repo_root):
+    """A small model asked to write 112 ids ran into its output limit, and the
+    question went unanswered. The composer is shown how long the list is, and
+    the answer carries the members as the tool returned them."""
+    answer, adapter = asked_for_units(repo_root, MANY, draft(COUNTED))
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.text == COUNTED
+    (listing,) = answer.listings
+    assert (listing.path, listing.items) == ("unit_ids", MANY)
+    assert listing.name == f"{listing.result_id}.unit_ids"
+    assert listing.result_id in answer.result_ids
+    compose = adapter.prompts[-1]
+    assert f"  [{listing.name}] 112 items, first plt-0001, last plt-0112" in compose
+    assert f'"unit_ids":"112 items, in listing [{listing.name}]"' in compose
+    assert "plt-0050" not in compose
+    assert "  total = 112" in compose
+
+
+def test_a_list_short_enough_to_write_out_is_no_listing(repo_root):
+    """The prompt of a question that never meets a long list does not change."""
+    short = MANY[:INLINE_LIST_LIMIT]
+    text = f"24 pallets were still in the line: {', '.join(short)}."
+    answer, adapter = asked_for_units(repo_root, short, draft(text))
+
+    assert answer.status == "answered", answer.abstain_detail
+    assert answer.listings == ()
+    assert "isting" not in adapter.prompts[-1].split("How to answer this kind of question")[0]
+    assert "isting" not in adapter.prompts[-1].split("Rules: ")[1]
+    assert all(unit in adapter.prompts[-1] for unit in short)
+
+
+def test_an_answer_carries_a_listing_only_of_a_result_it_cites(repo_root):
+    answer, _ = asked_for_units(repo_root, MANY, draft(COUNTED))
+
+    with pytest.raises(ValidationError, match="a result the answer does not cite"):
+        Answer.model_validate({**answer.model_dump(), "result_ids": ()})
+    with pytest.raises(ValidationError, match="carries a listing once"):
+        Answer.model_validate({**answer.model_dump(), "listings": answer.listings * 2})
+
+
+def test_an_abstained_question_carries_no_listing(repo_root):
+    declined = {"answerable": False, "facts": [], "text": "", "data_needed": ["the units"]}
+    answer, _ = asked_for_units(repo_root, MANY, declined)
+
+    assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
+    assert answer.listings == ()
+
+
+# --------------------------------------------------------------------------
+# Two results over the same members
+# --------------------------------------------------------------------------
+
+
+class SlicedReadings:
+    """A MetricValueSource that answers each metric with one row a member."""
+
+    def __init__(self, rows: dict[str, dict[str, str]]) -> None:
+        self.rows = rows
+
+    def metric_value(self, selection, definition) -> object:  # noqa: ANN001
+        held = self.rows[selection.metric]
+        rows = [{"members": (member,), "value": Decimal(held[member])} for member in sorted(held)]
+        return {"rows": rows, "rows_scanned": 40}
+
+
+def sliced_step(metric: str) -> dict[str, Any]:
+    args = {"metric": metric, "time_window": WINDOW, "dimensions": ["station"]}
+    return {"tool": "query_metric", "args": args}
+
+
+def test_a_row_says_where_its_member_stands_in_an_earlier_result(repo_root):
+    """A question for a figure about the busiest member reads two metrics over
+    the same members, and each result comes in its own order. A small model
+    read the first row of both. So a row of the later result says where its
+    member stands in the earlier one."""
+    source = SlicedReadings(
+        {
+            "twin.throughput.units_per_hour": {"dock-a": "90", "dock-b": "70", "dock-c": "40"},
+            "twin.flow.cycle_time_seconds": {"dock-a": "31", "dock-b": "12", "dock-c": "55"},
+        }
+    )
+    registry = build_default_registry(metrics_path=repo_root / METRICS, metric_values=source)
+    adapter = ScriptedAdapter(
+        [
+            plan(
+                sliced_step("twin.throughput.units_per_hour"),
+                sliced_step("twin.flow.cycle_time_seconds"),
+            ),
+            draft("The busiest dock is named in the results."),
+        ]
+    )
+
+    AnswerPipeline(registry=registry, adapter=adapter)(
+        "Which dock moved the most units an hour, and what was its cycle time?"
+    )
+
+    prompt = adapter.prompts[-1]
+    first = RESULT_ID.findall(prompt)[0]
+    assert re.findall(r"rows\[\d\]\.value \(([^)]+)\) = ", prompt) == [
+        "dock-a, rank 1 of 3, highest",
+        "dock-b, rank 2 of 3",
+        "dock-c, rank 3 of 3, lowest",
+        f"dock-c, the lowest of [{first}], here rank 1 of 3, highest",
+        f"dock-a, the highest of [{first}], here rank 2 of 3",
+        "dock-b, rank 3 of 3, lowest",
+    ]
+
+
+def test_a_result_over_other_members_says_nothing_of_an_earlier_one(repo_root):
+    source = SlicedReadings(
+        {
+            "twin.throughput.units_per_hour": {"dock-a": "90", "dock-b": "70"},
+            "twin.flow.cycle_time_seconds": {"putaway-01": "31", "putaway-02": "12"},
+        }
+    )
+    registry = build_default_registry(metrics_path=repo_root / METRICS, metric_values=source)
+    adapter = ScriptedAdapter(
+        [
+            plan(
+                sliced_step("twin.throughput.units_per_hour"),
+                sliced_step("twin.flow.cycle_time_seconds"),
+            ),
+            draft("The results name the members."),
+        ]
+    )
+
+    AnswerPipeline(registry=registry, adapter=adapter)("Which dock moved the most units an hour?")
+
+    assert " of [" not in adapter.prompts[-1].split("Results:", 1)[1].split("Rules:", 1)[0]

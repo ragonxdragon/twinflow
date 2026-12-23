@@ -3,13 +3,14 @@
 docs/design/ai-layer.md sections 3.3 and 5.2 own the shape here: a `ToolSpec`
 carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
-module ships that registry and five of the nine tools: `query_metric`, and the
+module ships that registry and seven of the ten tools: `query_metric`, the
 four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
-and `run_whatif`. Each reads its producer through a port declared here
-(`MetricValueSource`, `FindingsSource`, `IncidentMemory`, `CapabilityEngine`,
-`ArtifactSink`, `WhatIfRunner`), because the run and the statistics that
-produce their numbers live in sibling domain packages this one may not import
-(A1.3). An apps-layer package composes the real producers.
+and `run_whatif`, then `get_bottleneck` and `get_work_in_process`. Each reads
+its producer through a port declared here (`MetricValueSource`,
+`FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
+`WhatIfRunner`, `BottleneckSource`, `WorkInProcessSource`), because the run
+and the statistics that produce their numbers live in sibling domain packages
+this one may not import (A1.3). An apps-layer package composes the real producers.
 
 What E26d actually requires
 ---------------------------
@@ -66,7 +67,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -1706,6 +1707,437 @@ RUN_WHATIF_SPEC = ToolSpec(
 )
 
 
+# --------------------------------------------------------------------------
+# get_bottleneck
+# --------------------------------------------------------------------------
+#
+# The twin scores every station with three bottleneck detectors over a window
+# and publishes all three. Boundary rule A1.3 keeps twinflow.twin out of reach,
+# so the tool reads them through `BottleneckSource`. The tool orders the
+# stations, counts the detectors that name the same one, and refuses a reading
+# that contradicts itself. It scores nothing.
+
+GET_BOTTLENECK = "get_bottleneck"
+
+BottleneckDetector = Literal["active_period", "blocking_starving", "utilization"]
+
+#: Each detector and the field of `StationLoad` that holds its score, in the
+#: order a result lists the detectors' leaders.
+DETECTOR_SCORES: dict[BottleneckDetector, str] = {
+    "active_period": "mean_active_period_s",
+    "blocking_starving": "caused_idle_s",
+    "utilization": "utilization",
+}
+
+#: The detector whose leader a result names as the bottleneck. The twin takes
+#: its headline from the active period method, and the tool follows it.
+HEADLINE_DETECTOR: BottleneckDetector = "active_period"
+
+BottleneckPart = Literal["queue_length", "sensitivity"]
+
+#: The parts of section 5.2's result that no detector produces yet. A result
+#: names them in `not_reported`, so each is absent by name and not in silence.
+BOTTLENECK_PARTS_AWAITED: tuple[BottleneckPart, ...] = ("queue_length", "sensitivity")
+
+
+class BottleneckQuery(BaseModel):
+    """The args model of `get_bottleneck`: the window the detectors read."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+
+
+class StationLoad(BaseModel):
+    """One station as the three detectors scored it over the window.
+
+    `utilization` is the share of the window the station spent running.
+    `mean_active_period_s` is the mean length of its unbroken active periods.
+    `caused_idle_s` is the time its neighbors stood blocked or starved because
+    of it: the blocking and starving detector charges each loss to the neighbor
+    that caused it and not to the station that stood idle.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    station: str = Field(min_length=1)
+    utilization: Decimal = Field(ge=0, le=1)
+    mean_active_period_s: Decimal = Field(ge=0)
+    caused_idle_s: Decimal = Field(ge=0)
+
+
+class DetectorLeader(BaseModel):
+    """The station one detector scored highest."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    detector: BottleneckDetector
+    station: str = Field(min_length=1)
+
+
+class BottleneckReading(BaseModel):
+    """What a `BottleneckSource` hands back for one window.
+
+    `stations` holds every station of the line, in any order: the tool orders
+    them. `leaders` holds the station each detector scored highest, and
+    `bottleneck` is the one the producer's headline names. `rationale` is the
+    producer's sentence for that headline.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    stations: tuple[StationLoad, ...] = Field(min_length=1)
+    leaders: tuple[DetectorLeader, ...] = Field(min_length=1)
+    bottleneck: str = Field(min_length=1)
+    rationale: str = Field(min_length=1)
+
+    @classmethod
+    def from_rankings(
+        cls,
+        *,
+        active_period: Sequence[tuple[str, float | Decimal]],
+        blocking_starving: Sequence[tuple[str, float | Decimal]],
+        utilization: Sequence[tuple[str, float | Decimal]],
+        bottleneck: str,
+        rationale: str,
+    ) -> Self:
+        """A reading from a producer that publishes each detector as a ranking.
+
+        Each ranking pairs a station with that detector's score, highest first,
+        which is how the twin publishes its detectors. The leader of a detector
+        is the first station of its ranking, and every ranking scores every
+        station once.
+        """
+        rankings: dict[BottleneckDetector, Sequence[tuple[str, float | Decimal]]] = {
+            "active_period": active_period,
+            "blocking_starving": blocking_starving,
+            "utilization": utilization,
+        }
+        scores = {detector: dict(ranking) for detector, ranking in rankings.items()}
+        stations = sorted(scores[HEADLINE_DETECTOR])
+        if not stations:
+            raise ValueError("a ranking with no station names no bottleneck")
+        for detector, ranking in rankings.items():
+            if sorted(station for station, _ in ranking) != stations:
+                raise ValueError(
+                    f"the {detector} ranking scores {[station for station, _ in ranking]}, and "
+                    f"every detector scores each of {stations} once"
+                )
+        return cls(
+            stations=tuple(
+                StationLoad(
+                    station=station,
+                    utilization=_score(scores["utilization"][station]),
+                    mean_active_period_s=_score(scores["active_period"][station]),
+                    caused_idle_s=_score(scores["blocking_starving"][station]),
+                )
+                for station in stations
+            ),
+            leaders=tuple(
+                DetectorLeader(detector=detector, station=rankings[detector][0][0])
+                for detector in DETECTOR_SCORES
+            ),
+            bottleneck=bottleneck,
+            rationale=rationale,
+        )
+
+
+def _score(value: float | Decimal) -> Decimal:
+    """Through repr for a float, so 0.1 arrives as 0.1 and not as the binary
+    approximation Decimal(0.1) would expose."""
+    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+
+
+class BottleneckResult(BaseModel):
+    """The result model of `get_bottleneck`.
+
+    `stations` is ordered by the headline detector's score, highest first with
+    a tie broken by the station's name, so the bottleneck is the first row and
+    nobody who reads the result ranks anything. `leaders` names each detector's
+    highest station, one row per detector. `detectors_naming_bottleneck` of
+    `detectors` named the bottleneck, and `detectors_agree` is true when all of
+    them did. Detectors that disagree describe a bottleneck that shifts between
+    stations, which is a property of the line and not an error.
+
+    Section 5.2 names a queue length and a sensitivity coefficient among this
+    result's parts. No detector produces either yet, and `not_reported` says so.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    bottleneck: str = Field(min_length=1)
+    headline_detector: BottleneckDetector
+    detectors: int = Field(ge=1)
+    detectors_naming_bottleneck: int = Field(ge=1)
+    detectors_agree: bool
+    leaders: tuple[DetectorLeader, ...] = Field(min_length=1)
+    stations: tuple[StationLoad, ...] = Field(min_length=1)
+    rationale: str = Field(min_length=1)
+    not_reported: tuple[BottleneckPart, ...] = ()
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_rows_are_one_ranking(self) -> Self:
+        names = [row.station for row in self.stations]
+        if len(set(names)) != len(names):
+            raise ValueError(f"a station is listed once, and {names} repeats one")
+        if list(self.stations) != _by_headline(self.stations):
+            raise ValueError(
+                f"the stations are ordered by {DETECTOR_SCORES[self.headline_detector]}, "
+                f"highest first, and {names} is not"
+            )
+        if self.bottleneck != names[0]:
+            raise ValueError(
+                f"the bottleneck is the first station, {names[0]!r}, and the result "
+                f"names {self.bottleneck!r}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _the_leaders_and_the_counts_agree(self) -> Self:
+        if tuple(leader.detector for leader in self.leaders) != tuple(DETECTOR_SCORES):
+            raise ValueError(f"leaders holds one row for each of {tuple(DETECTOR_SCORES)}")
+        named = sum(leader.station == self.bottleneck for leader in self.leaders)
+        if (self.detectors, self.detectors_naming_bottleneck) != (len(self.leaders), named):
+            raise ValueError(
+                f"{named} of {len(self.leaders)} detectors name {self.bottleneck!r}, and the "
+                f"result says {self.detectors_naming_bottleneck} of {self.detectors}"
+            )
+        if self.detectors_agree != (named == len(self.leaders)):
+            raise ValueError("detectors_agree is true when every detector names the bottleneck")
+        if len(set(self.not_reported)) != len(self.not_reported):
+            raise ValueError(f"not_reported names a part twice in {self.not_reported}")
+        return self
+
+
+@runtime_checkable
+class BottleneckSource(Protocol):
+    """Where `get_bottleneck` reads the twin's detectors.
+
+    The twin computes the three detectors from the station state spells of one
+    run, so the producer is whatever holds that run. It returns a
+    `BottleneckReading` payload for the window, and raises `ToolError` for a
+    window it holds no states for.
+    """
+
+    def bottleneck(self, window: TimeWindow) -> object:
+        """The three detectors' scores and leaders over `window`."""
+
+
+def get_bottleneck(query: BottleneckQuery, *, source: BottleneckSource) -> BottleneckResult:
+    """The station that limits the line over a window, from the twin's detectors.
+
+    The tool's own work is ordering, counting, and refusal. It refuses a
+    reading that leaves a detector out or names one twice, one whose leader is
+    not a station it lists, one whose leader another station outscored, and
+    one whose headline is not the headline detector's leader. Any of those is
+    a reading that contradicts itself, and an answer built on it would state
+    whichever half the composer happened to read.
+    """
+    reading = BottleneckReading.model_validate(_plain_item(source.bottleneck(query.window)))
+    listed = {row.station: row for row in reading.stations}
+    if len(listed) != len(reading.stations):
+        raise ToolError(
+            f"the bottleneck source listed a station twice in "
+            f"{[row.station for row in reading.stations]}"
+        )
+    leaders = {leader.detector: leader.station for leader in reading.leaders}
+    if len(leaders) != len(reading.leaders) or set(leaders) != set(DETECTOR_SCORES):
+        raise ToolError(
+            f"the bottleneck source reported detectors "
+            f"{[leader.detector for leader in reading.leaders]}, and the result holds "
+            f"one leader for each of {list(DETECTOR_SCORES)}"
+        )
+    for detector, score in DETECTOR_SCORES.items():
+        station = leaders[detector]
+        if station not in listed:
+            raise ToolError(
+                f"the {detector} detector names {station!r}, which is not among the "
+                f"stations {sorted(listed)}"
+            )
+        best = max(getattr(row, score) for row in reading.stations)
+        if getattr(listed[station], score) != best:
+            raise ToolError(
+                f"the {detector} detector names {station!r} with {score} "
+                f"{getattr(listed[station], score)}, and another station scored {best}"
+            )
+    if reading.bottleneck != leaders[HEADLINE_DETECTOR]:
+        raise ToolError(
+            f"the source names {reading.bottleneck!r} as the bottleneck, and its "
+            f"{HEADLINE_DETECTOR} detector names {leaders[HEADLINE_DETECTOR]!r}"
+        )
+    ordered = _by_headline(reading.stations)
+    if ordered[0].station != reading.bottleneck:
+        raise ToolError(
+            f"{ordered[0].station!r} and {reading.bottleneck!r} tie on "
+            f"{DETECTOR_SCORES[HEADLINE_DETECTOR]}. A tie goes to the first name in order, "
+            f"and the source names the other"
+        )
+    named = sum(station == reading.bottleneck for station in leaders.values())
+    return BottleneckResult(
+        window=query.window,
+        bottleneck=reading.bottleneck,
+        headline_detector=HEADLINE_DETECTOR,
+        detectors=len(leaders),
+        detectors_naming_bottleneck=named,
+        detectors_agree=named == len(leaders),
+        leaders=tuple(
+            DetectorLeader(detector=detector, station=leaders[detector])
+            for detector in DETECTOR_SCORES
+        ),
+        stations=tuple(ordered),
+        rationale=reading.rationale,
+        not_reported=BOTTLENECK_PARTS_AWAITED,
+    )
+
+
+def _by_headline(stations: Iterable[StationLoad]) -> list[StationLoad]:
+    """Highest headline score first, a tie broken by the station's name."""
+    score = DETECTOR_SCORES[HEADLINE_DETECTOR]
+    return sorted(stations, key=lambda row: (-getattr(row, score), row.station))
+
+
+GET_BOTTLENECK_SPEC = ToolSpec(
+    name=GET_BOTTLENECK,
+    args_model=BottleneckQuery,
+    result_model=BottleneckResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "Name the bottleneck, the station that limits the line, over a sim-time window. "
+        "Returns each station's utilization, mean active period, and the idle time it "
+        "caused its neighbors, the station each of the three detectors names, and how "
+        "many of them agree."
+    ),
+    since_version="0.4.0",
+)
+
+
+# --------------------------------------------------------------------------
+# get_work_in_process
+# --------------------------------------------------------------------------
+#
+# A governed metric says how much work is in process. This tool says which
+# units they are. Section 5.2 adds it to the tools requirement 7 names, because
+# a question that asks for the units by id has no other tool to read them from,
+# and a planner with no such tool answered from whatever ids another result
+# happened to hold.
+
+GET_WORK_IN_PROCESS = "get_work_in_process"
+
+#: The most unit ids one result lists. A line that holds more reports its
+#: total and says the list is cut, so a wide plant cannot make a result
+#: unbounded.
+WORK_IN_PROCESS_LIST_CAP = 500
+
+
+class WorkInProcessQuery(BaseModel):
+    """The args model of `get_work_in_process`.
+
+    The units are the ones in the system at the end of `window`. The start of
+    the window does not narrow them: a unit created before it and still
+    unfinished at its end is in process.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+
+
+class WorkInProcessResult(BaseModel):
+    """The result model of `get_work_in_process`.
+
+    `unit_ids` holds the units in the system at `as_of_sim_ticks`, the one
+    created first at the head and a tie broken by id. `total` counts all of
+    them. When there are more than the result lists, `truncated` is true and
+    the list holds the oldest. A line that holds nothing reports a total of
+    zero and an empty list, which is a measurement and not a missing result.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    as_of_sim_ticks: int = Field(ge=0)
+    total: int = Field(ge=0)
+    unit_ids: tuple[str, ...] = Field(max_length=WORK_IN_PROCESS_LIST_CAP)
+    truncated: bool
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_list_and_the_total_agree(self) -> Self:
+        if self.as_of_sim_ticks != self.window.end_sim_ticks:
+            raise ValueError("the units are read at the end of the window")
+        if len(set(self.unit_ids)) != len(self.unit_ids):
+            raise ValueError("a unit is listed once")
+        if any(not unit for unit in self.unit_ids):
+            raise ValueError("a unit id is not empty")
+        if self.truncated != (self.total > len(self.unit_ids)) or self.total < len(self.unit_ids):
+            raise ValueError(
+                f"the result lists {len(self.unit_ids)} of {self.total} units and says "
+                f"truncated is {self.truncated}"
+            )
+        return self
+
+
+@runtime_checkable
+class WorkInProcessSource(Protocol):
+    """Where `get_work_in_process` reads the units in the system.
+
+    The producer is whatever holds the run's tape. It returns the id of every
+    unit created at or before `at_sim_ticks` that the last station had not
+    completed by then, oldest first, and raises `ToolError` for an instant the
+    run does not cover.
+    """
+
+    def units_in_system(self, at_sim_ticks: int) -> Iterable[str]:
+        """The ids of the units in the system at `at_sim_ticks`, oldest first."""
+
+
+def get_work_in_process(
+    query: WorkInProcessQuery, *, source: WorkInProcessSource
+) -> WorkInProcessResult:
+    """The units in the system at the end of a window, by id.
+
+    The tool counts and cuts, and keeps the source's order. It refuses a source
+    that names a unit twice, since the total would then count one unit as two.
+    """
+    at = query.window.end_sim_ticks
+    units = [str(unit) for unit in source.units_in_system(at)]
+    if len(set(units)) != len(units):
+        repeated = sorted(unit for unit, count in Counter(units).items() if count > 1)
+        raise ToolError(f"the work in process source named {repeated} more than once")
+    return WorkInProcessResult(
+        window=query.window,
+        as_of_sim_ticks=at,
+        total=len(units),
+        unit_ids=tuple(units[:WORK_IN_PROCESS_LIST_CAP]),
+        truncated=len(units) > WORK_IN_PROCESS_LIST_CAP,
+    )
+
+
+GET_WORK_IN_PROCESS_SPEC = ToolSpec(
+    name=GET_WORK_IN_PROCESS,
+    args_model=WorkInProcessQuery,
+    result_model=WorkInProcessResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "List by id the units, such as pallets, that are in the system at the end of a "
+        "sim-time window: created, and not yet finished at the last station. Returns "
+        "the ids, oldest first, and how many there are. For how much work is in "
+        "process as a figure, use a metric."
+    ),
+    since_version="0.4.0",
+)
+
+
 def _metric_line(metric: Mapping[str, Any]) -> str:
     """One metric as a planner reads it, from the governed definition alone."""
     grain = ", ".join(str(g) for g in metric.get("grain") or ())
@@ -1725,6 +2157,8 @@ def build_default_registry(
     artifacts: ArtifactSink | None = None,
     whatif: WhatIfRunner | None = None,
     metric_values: MetricValueSource | None = None,
+    bottleneck: BottleneckSource | None = None,
+    work_in_process: WorkInProcessSource | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
@@ -1741,7 +2175,8 @@ def build_default_registry(
     `incident_memory` fills `explain_finding`'s similar cases and is optional,
     because its absence is a declared status rather than a failure;
     `capability` brings `run_capability_report` and needs `artifacts` to write
-    to; `whatif` brings `run_whatif`.
+    to; `whatif` brings `run_whatif`; `bottleneck` brings `get_bottleneck`;
+    `work_in_process` brings `get_work_in_process`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     declared = [m for m in document.get("metrics") or () if m.get("id")]
@@ -1774,6 +2209,14 @@ def build_default_registry(
         units = {str(m["id"]): str(m["unit"]) for m in declared if m.get("unit")}
         registry.register(
             RUN_WHATIF_SPEC, lambda args: run_whatif(args, runner=runner, units=units)
+        )
+    if bottleneck is not None:
+        detectors = bottleneck
+        registry.register(GET_BOTTLENECK_SPEC, lambda args: get_bottleneck(args, source=detectors))
+    if work_in_process is not None:
+        tape = work_in_process
+        registry.register(
+            GET_WORK_IN_PROCESS_SPEC, lambda args: get_work_in_process(args, source=tape)
         )
     return registry
 

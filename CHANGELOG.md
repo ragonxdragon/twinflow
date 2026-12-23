@@ -18,6 +18,10 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- answer the bottleneck question from the twin's detectors
+- add get_work_in_process and carry a long list on the answer
+- add get_bottleneck over the twin's three detectors
+
 ### Changed
 
 ### Deprecated
@@ -25,6 +29,10 @@ here freely: the hook only ever adds.
 ### Removed
 
 ### Fixed
+
+- score a ranking of the true members as the set a question asks for
+- read what a question asks for before reading the answer's form
+- mark the row a later sliced result holds for an earlier leader
 
 ### Security
 

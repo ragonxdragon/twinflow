@@ -18,9 +18,11 @@ from twinflow.twin.flow_metrics import (
     MetricError,
     OeeBreakdown,
     StationCycleTime,
+    UnitInSystem,
     WindowMetrics,
     bottleneck_report,
     oee_breakdown,
+    units_in_system,
     window_metrics,
 )
 from twinflow.twin.reconcile import (
@@ -81,6 +83,7 @@ __all__ = [
     "StationSpec",
     "StationState",
     "SyncPolicy",
+    "UnitInSystem",
     "WindowMetrics",
     "__version__",
     "bottleneck_report",
@@ -88,5 +91,6 @@ __all__ = [
     "check_transition",
     "oee_breakdown",
     "run_station_line",
+    "units_in_system",
     "window_metrics",
 ]

@@ -281,6 +281,47 @@ def bottleneck_report(
     )
 
 
+@dataclass(frozen=True)
+class UnitInSystem:
+    """One unit that was created and that the last station has not completed."""
+
+    unit_id: str
+    sku_id: str
+    qty_units: int
+    created_tick: int
+
+
+def units_in_system(
+    run: StationRun, *, downstream: str, at_tick: int | None = None
+) -> tuple[UnitInSystem, ...]:
+    """The units in the system at one instant, oldest first.
+
+    A unit is in the system from its `pallet_created` event until `downstream`
+    completes it, which is the span `wip_sampled` counts its quantity for.
+    `at_tick` defaults to the end of the run, and an event at `at_tick` itself
+    has happened. Two units created on one tick come in id order.
+    """
+    at = run.end_tick if at_tick is None else at_tick
+    if not 0 <= at <= run.end_tick:
+        raise MetricError(f"tick {at} is outside the run, which covers [0, {run.end_tick}]")
+    held: dict[str, UnitInSystem] = {}
+    for event in run.events:
+        when = _ticks(event)
+        if when > at:
+            break
+        unit = event.subject or ""
+        if event.type == CREATED:
+            held[unit] = UnitInSystem(
+                unit_id=unit,
+                sku_id=str(event.data["sku_id"]),
+                qty_units=int(event.data["qty_units"]),
+                created_tick=when,
+            )
+        elif event.type == COMPLETED and event.data["station_id"] == downstream:
+            held.pop(unit, None)
+    return tuple(sorted(held.values(), key=lambda unit: (unit.created_tick, unit.unit_id)))
+
+
 def oee_breakdown(
     *,
     planned_ticks: int,

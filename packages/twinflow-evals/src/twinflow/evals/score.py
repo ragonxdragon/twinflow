@@ -184,7 +184,9 @@ def score_case(case: EvalCase, answer: EvalAnswer) -> CaseScore:
             return CaseScore(Outcome.INCORRECT, 0.0, f"expected a ranking, got {answer.kind}")
         return score_ranking(truth, answer.items)
     if isinstance(truth, SetTruth):
-        if answer.kind != "set" or answer.items is None:
+        # A ranking is a set with an order, and a question about a set asks for
+        # no order. So a ranking's names are scored as the set they are.
+        if answer.kind not in ("set", "ranking") or answer.items is None:
             return CaseScore(Outcome.INCORRECT, 0.0, f"expected a set, got {answer.kind}")
         return score_set(truth, answer.items)
     raise AssertionError(f"unhandled truth {type(truth).__name__}")

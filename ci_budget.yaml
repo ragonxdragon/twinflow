@@ -128,6 +128,18 @@ jobs:
       A workflow path here costs a cold Rust toolchain build on every
       Python-only change, against a directory that does not exist until P3.
 
+  - id: web
+    workflow: ci.yml
+    runs_on: ubuntu-24.04
+    filter: web
+    budget_s: 300
+    hard_fail_ratio: 1.25
+    measured_s: null
+    note: >-
+      The Node tests of the shift desk at web/agents and the voice desk at
+      web/voice. The shift desk's build fetches the pinned Open Agentic Web
+      runtime before its tests run over the files that build writes.
+
   - id: ci
     workflow: ci.yml
     runs_on: ubuntu-24.04

@@ -13,7 +13,7 @@ A digital twin of a warehouse operation. A discrete-event model of receiving and
   <img src="docs/assets/dashboard-light.png" alt="The twinflow dashboard part way through a recorded shift: receiving idle, putaway running, a run chart of cycle time per pallet with three slow putaways, the latest device readings, and the log hash of the run.">
 </picture>
 
-One simulated eight-hour shift, played back from its event log. [Play it in your browser](https://ragonxdragon.github.io/twinflow/replay/) with nothing to install, or run `just dashboard` from a clone. Press Play, and compare the log hash in the corner with the one `just demo` prints: the same seed and the same configuration always produce the same log. The hosted page also plays back four recorded answers from a small language model, labeled as recorded. Every other value on the page comes from the recorded run.
+One simulated eight-hour shift, played back from its event log. [Play it in your browser](https://ragonxdragon.github.io/twinflow/replay/) with nothing to install, or run `just dashboard` from a clone. Press Play, and compare the log hash in the corner with the one `just demo` prints: the same seed and the same configuration always produce the same log. The hosted page also plays back four recorded answers from a small language model, labeled as recorded. Every other value on the page comes from the recorded run. The [shift desk](web/agents/README.md) answers questions about the same shift through an agent network that runs in your browser, and other agentic websites can call it.
 
 ## What runs today
 

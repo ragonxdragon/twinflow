@@ -1,0 +1,84 @@
+/* The shift desk page. Plain CSS, no build step, like the replay page. */
+:root {
+    --fg: #1f2328;
+    --muted: #59636e;
+    --line: #d0d7de;
+    --panel: #f6f8fa;
+    --primary: #1d4f6e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: var(--fg);
+    background: #ffffff;
+}
+
+.masthead, main, footer {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+.masthead { padding-top: 40px; }
+
+.eyebrow {
+    margin: 0;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--primary);
+}
+
+h1 { margin: 4px 0 8px; font-size: 2.2rem; }
+
+.lede { max-width: 760px; color: var(--muted); }
+
+nav { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 8px; }
+
+a { color: var(--primary); }
+
+section { margin-top: 40px; }
+
+.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin: 16px 0 0;
+}
+
+.facts div {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+}
+
+.facts .wide { grid-column: 1 / -1; }
+
+.facts dt { font-size: 0.85rem; color: var(--muted); }
+
+.facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.mono { font-family: ui-monospace, monospace; font-weight: 400; }
+
+.table-wrap { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; }
+
+th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+th { font-size: 0.85rem; color: var(--muted); }
+
+footer { margin: 56px auto 40px; color: var(--muted); font-size: 0.9rem; }
+
+@media (max-width: 720px) {
+    .assistant-panels { grid-template-columns: minmax(0, 1fr); }
+}

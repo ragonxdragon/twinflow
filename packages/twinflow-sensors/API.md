@@ -262,6 +262,51 @@ not check the regulatory ceilings on radiated power. `regulatory` does.
 `DipolePattern.half_power_beamwidth_deg` give the widest half-power cut of the
 pattern. A dipole gives 360.
 
+## Antenna placement (`placement`)
+
+| Symbol                                  | What it is                                                          |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| `PlacementProblem`                      | One antenna of a scene, the poses to read, and the search space     |
+| `Span`                                  | A closed range of one quantity. `Span.fixed(v)` holds it still      |
+| `Setting`                               | An antenna's position, aim, and power, and the conveyor's speed     |
+| `evaluate(problem, setting)`            | The three measures of one setting, as an `Evaluation`               |
+| `Evaluation`                            | Read rate, cross-read rate, throughput cost, and the two directions |
+| `search(problem, rng, trial_budget=n)`  | `n` sampled settings and the scene's own, as a `PlacementResult`    |
+| `PlacementResult`                       | Every `Candidate`, with `front`, `ranked(weights)`, `best(weights)` |
+| `Candidate`                             | A trial number, its `Setting`, and its `Evaluation`                 |
+| `pareto_front(candidates)`              | The candidates no other candidate dominates                         |
+| `Weights`                               | A stated preference among the measures, with `score(evaluation)`    |
+| `whatif_reaim_antenna(problem, aim)`    | The deltas of a new boresight                                       |
+| `whatif_set_power(problem, dbm)`        | The deltas of a new transmit power                                  |
+| `whatif_add_antenna(problem, antenna)`  | The deltas of one more antenna on the portal                        |
+| `whatif_set_conveyor_speed(problem, v)` | The deltas of a new conveyor speed                                  |
+| `WhatIf`                                | The before, the after, the three deltas, and `compliant`            |
+
+Trial 0 of a `PlacementResult` is the scene as it stands. `trials` counts the
+sampled settings and does not count trial 0.
+
+`PlacementProblem.speed_mps` is the range of speeds the search may slow the
+conveyor to. The search never runs the conveyor faster than
+`pallet_speed_mps`.
+
+`PlacementProblem.foreign_poses` lists tags that sit at neighboring portals,
+each with the id of its portal. A read of one by the problem's portal is a
+cross-read. `Evaluation.cross_reads_in` is that part of the rate, and
+`Evaluation.cross_reads_out` is the part where a neighbor reads this portal's
+tags.
+
+`Evaluation.dominates` compares the read rate, the cross-read rate, and the
+throughput cost. It does not compare the two directions.
+
+`search` uses the injected generator through its `uniform` method. A `Span`
+with one value draws nothing.
+
+`whatif_set_power` does not turn a power down to the ceiling. It reports
+`WhatIf.compliant` as `False` instead.
+
+A second antenna shares the reader's rounds with the first. Each antenna gets
+its share of the rounds a pass holds.
+
 ## Regulatory limits (`regulatory`)
 
 | Symbol                            | What it is                                                          |

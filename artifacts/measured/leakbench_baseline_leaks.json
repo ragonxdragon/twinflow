@@ -1,5 +1,5 @@
 {
-  "commit": "f3273b1bb2dd33d0cdd1a0748122b48794c53d21",
+  "commit": "c8a05c1d27b7c14f69d40d701c59f5410de42d22",
   "method": "configs/leakbench/cases.yaml run against one scripted adversary through AnswerPipeline (baseline) and PrivateAnswerer (guarded), every sink read by an oracle that shares no code with the boundary; a leak is one planted value readable in one sink of one case",
   "metric": "leakbench_baseline_leaks",
   "run_id": "leakbench-v1",

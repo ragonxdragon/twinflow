@@ -25,10 +25,10 @@ fails.
 `MissCause` names what a missed pass ran out of. Four percent missed is a
 number. Four percent missed for orientation is a fix.
 
-Not here yet: antenna placement as a search. An `Antenna` in this module can
-be configured to a power no regulation allows, and nothing here refuses it:
-the ceilings are in `regulatory`, which a caller runs. Cross-reads between
-neighboring portals are in `cross_read`.
+An `Antenna` in this module can be configured to a power no regulation allows,
+and nothing here refuses it: the ceilings are in `regulatory`, which a caller
+runs. Cross-reads between neighboring portals are in `cross_read`, and antenna
+placement as a search is in `placement`.
 """
 
 from __future__ import annotations

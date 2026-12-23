@@ -198,7 +198,8 @@ record behind it. After a full record run, for each of `agent_eval_accuracy`,
 `retry_resolution_rate`:
 
 1. Write `artifacts/measured/<name>.json` with `value` (the metric's `value`
-   from `docs/eval/latest.json`), `unit` (`ratio`), `seed` (its `seed`),
+   from `docs/eval/latest.json`, rounded to four decimals, with its numerator
+   and denominator beside it), `unit` (`ratio`), `seed` (its `seed`),
    `run_id` (its `commit` and the cassette name), and `tool`
    (`packages/twinflow-evals/src/twinflow/evals/cli.py`).
 2. Put the same value between the marker's two comments.

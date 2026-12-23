@@ -1,0 +1,39 @@
+{
+  "combination_version": 1,
+  "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+  "min_support": 30,
+  "n_records": 359,
+  "risk_coverage": [
+    {
+      "answered": 297,
+      "correct": 270,
+      "coverage": 0.8272980501392758,
+      "risk": 0.09090909090909094,
+      "threshold": 0.6666666666666666,
+      "wilson_lower": 0.8709646210882697
+    },
+    {
+      "answered": 240,
+      "correct": 230,
+      "coverage": 0.6685236768802229,
+      "risk": 0.04166666666666663,
+      "threshold": 0.8333333333333334,
+      "wilson_lower": 0.9250129960961527
+    },
+    {
+      "answered": 214,
+      "correct": 204,
+      "coverage": 0.596100278551532,
+      "risk": 0.04672897196261683,
+      "threshold": 1.0,
+      "wilson_lower": 0.9161333016241345
+    }
+  ],
+  "risk_coverage_area": 0.013725772682701328,
+  "suite_version": "1.0.0",
+  "target_conditional_accuracy": 0.98,
+  "thresholds": {
+    "global": null,
+    "per_class": {}
+  }
+}

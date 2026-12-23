@@ -213,14 +213,19 @@ A metric whose value is null in `latest.json` stays `TBD`.
 Every case has a tool that reads its truth. `open-pallets` reads the units
 `get_work_in_process` lists at the end of the shift. Its truth is an empty set
 on a run that stored every pallet, and the answer form holds an empty set, so
-an answer that says none were open is scored as one. An overloaded run leaves
+an answer that says none were open is scored as one. The form offers the empty
+set only for an answer that cites no figure other than zero, so an answer that
+states a figure is never read as naming nothing. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
 listing and states the count in its text. One call reads from the question
 alone whether it asks for names or for a number. When it asks for names, the
-set scored is the listing's members, and no model copies one of them. `rank-skus` reads the flow
-time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
+set scored is the listing's members, and no model copies one of them.
+
+`rank-skus` reads the flow time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
 after the change. `bottleneck-processing-time` reads two metrics sliced by
-station.
+station. On an overloaded run the busiest station is the last row of the
+second result, and the composer is shown that row marked as the highest of the
+first.
 
 ## The metrics
 

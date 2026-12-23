@@ -44,6 +44,7 @@ from twinflow.evals.agent_answerer import (
     cited_numerals,
     factory,
     listing_read_model,
+    may_name_nothing,
     to_eval_answer,
 )
 from twinflow.evals.cli import main
@@ -388,6 +389,45 @@ def test_the_composer_reads_each_row_with_its_member_and_its_rank(suite, repo_ro
     assert {member for _, member, _ in ranks} == {"sku-a", "sku-b", "sku-c"}
 
 
+def test_the_composer_reads_where_a_member_stands_in_the_result_before(suite, repo_root, tmp_path):
+    """On an overloaded line the receiving station has the highest utilization
+    and the shorter processing time, so its row is the last of the second
+    result. A small model asked for the processing time of the busiest station
+    read the first row of both results."""
+    target = case(suite, "bottleneck-processing-time")
+    composed: list[str] = []
+
+    def sliced(metric: str) -> dict[str, Any]:
+        args = {"metric": metric, "time_window": SHIFT, "dimensions": ["station"]}
+        return {"tool": "query_metric", "args": args}
+
+    def draft(prompt: str) -> dict[str, Any]:
+        composed.append(prompt)
+        found = RESULT.search(prompt)
+        assert found is not None
+        return {
+            "answerable": True,
+            "facts": [],
+            "text": "the receiving station",
+            "cited_result_ids": [found.group(1)],
+        }
+
+    steps = [sliced("twin.station.utilization"), sliced("twin.station.processing_time_seconds")]
+    model = ScriptedModel({"Plan": lambda _: {"steps": steps}, "Draft": draft})
+    asked = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    asked.ask(target.run, target.question)
+
+    [prompt] = composed
+    first, _second = [rid for rid, _tool in RESULT.findall(prompt)]
+    rows = re.findall(r"rows\[(\d)\]\.value \(([a-z0-9-]+), ([^)]+)\) = ", prompt)
+    assert rows == [
+        ("0", "inbound-line-01", "rank 1 of 2, highest"),
+        ("1", "putaway-01", "rank 2 of 2, lowest"),
+        ("0", "putaway-01", f"the lowest of [{first}], here rank 1 of 2, highest"),
+        ("1", "inbound-line-01", f"the highest of [{first}], here rank 2 of 2, lowest"),
+    ]
+
+
 def test_the_composer_reads_a_rate_as_per_hour(suite, repo_root, tmp_path):
     """The governed unit of a rate is `1/hour`. A small model copied
     `560.0 1/hour` into its answer, and the grounding check refused the `1`."""
@@ -438,6 +478,30 @@ def test_the_form_offers_the_numerals_a_result_grounds_and_no_echo(suite, answer
     assert no_numeral.model_validate({"form": {"kind": "set", "items": ["sku-a"]}})
     with pytest.raises(ValidationError):
         no_numeral.model_validate({"form": {"kind": "scalar", "number": "one"}})
+
+
+def test_an_answer_that_states_a_figure_is_not_read_as_an_empty_set(suite, answerer):
+    """A reader offered the empty set called a processing time of 67.8 seconds
+    no names at all, and a right answer scored as a wrong set. The empty set is
+    offered only for an answer that cites no figure, or cites a zero."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    empty = {"form": {"kind": "set", "items": []}}
+
+    assert not may_name_nothing(answer)
+    with pytest.raises(ValidationError):
+        answer_form_model(answer).model_validate(empty)
+    assert "there are none" not in answer_form_prompt(answer.question, answer)
+
+    zero = grounded.model_copy(update={"text": "0", "value": "0"})
+    for nothing in (
+        answer.model_copy(update={"numbers": (zero,)}),
+        answer.model_copy(update={"numbers": ()}),
+    ):
+        assert may_name_nothing(nothing)
+        assert answer_form_model(nothing).model_validate(empty)
+        assert "there are none" in answer_form_prompt(nothing.question, nothing)
 
 
 def test_a_question_for_names_is_read_off_the_listing_the_answer_carries(

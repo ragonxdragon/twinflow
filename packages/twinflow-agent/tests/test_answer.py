@@ -1168,3 +1168,86 @@ def test_an_abstained_question_carries_no_listing(repo_root):
 
     assert answer.abstain_reason is AbstainReason.INSUFFICIENT_DATA
     assert answer.listings == ()
+
+
+# --------------------------------------------------------------------------
+# Two results over the same members
+# --------------------------------------------------------------------------
+
+
+class SlicedReadings:
+    """A MetricValueSource that answers each metric with one row a member."""
+
+    def __init__(self, rows: dict[str, dict[str, str]]) -> None:
+        self.rows = rows
+
+    def metric_value(self, selection, definition) -> object:  # noqa: ANN001
+        held = self.rows[selection.metric]
+        rows = [{"members": (member,), "value": Decimal(held[member])} for member in sorted(held)]
+        return {"rows": rows, "rows_scanned": 40}
+
+
+def sliced_step(metric: str) -> dict[str, Any]:
+    args = {"metric": metric, "time_window": WINDOW, "dimensions": ["station"]}
+    return {"tool": "query_metric", "args": args}
+
+
+def test_a_row_says_where_its_member_stands_in_an_earlier_result(repo_root):
+    """A question for a figure about the busiest member reads two metrics over
+    the same members, and each result comes in its own order. A small model
+    read the first row of both. So a row of the later result says where its
+    member stands in the earlier one."""
+    source = SlicedReadings(
+        {
+            "twin.throughput.units_per_hour": {"dock-a": "90", "dock-b": "70", "dock-c": "40"},
+            "twin.flow.cycle_time_seconds": {"dock-a": "31", "dock-b": "12", "dock-c": "55"},
+        }
+    )
+    registry = build_default_registry(metrics_path=repo_root / METRICS, metric_values=source)
+    adapter = ScriptedAdapter(
+        [
+            plan(
+                sliced_step("twin.throughput.units_per_hour"),
+                sliced_step("twin.flow.cycle_time_seconds"),
+            ),
+            draft("The busiest dock is named in the results."),
+        ]
+    )
+
+    AnswerPipeline(registry=registry, adapter=adapter)(
+        "Which dock moved the most units an hour, and what was its cycle time?"
+    )
+
+    prompt = adapter.prompts[-1]
+    first = RESULT_ID.findall(prompt)[0]
+    assert re.findall(r"rows\[\d\]\.value \(([^)]+)\) = ", prompt) == [
+        "dock-a, rank 1 of 3, highest",
+        "dock-b, rank 2 of 3",
+        "dock-c, rank 3 of 3, lowest",
+        f"dock-c, the lowest of [{first}], here rank 1 of 3, highest",
+        f"dock-a, the highest of [{first}], here rank 2 of 3",
+        "dock-b, rank 3 of 3, lowest",
+    ]
+
+
+def test_a_result_over_other_members_says_nothing_of_an_earlier_one(repo_root):
+    source = SlicedReadings(
+        {
+            "twin.throughput.units_per_hour": {"dock-a": "90", "dock-b": "70"},
+            "twin.flow.cycle_time_seconds": {"putaway-01": "31", "putaway-02": "12"},
+        }
+    )
+    registry = build_default_registry(metrics_path=repo_root / METRICS, metric_values=source)
+    adapter = ScriptedAdapter(
+        [
+            plan(
+                sliced_step("twin.throughput.units_per_hour"),
+                sliced_step("twin.flow.cycle_time_seconds"),
+            ),
+            draft("The results name the members."),
+        ]
+    )
+
+    AnswerPipeline(registry=registry, adapter=adapter)("Which dock moved the most units an hour?")
+
+    assert " of [" not in adapter.prompts[-1].split("Results:", 1)[1].split("Rules:", 1)[0]

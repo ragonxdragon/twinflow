@@ -128,6 +128,13 @@ chooses to attach the list, so none can leave it off. A small model asked to wri
 output limit before the draft closed, and a copied id is one a model can get
 wrong.
 
+A model does not join two results either. A question for a figure about the
+busiest station reads two metrics sliced by station, and each result comes
+highest value first, in its own order. The composer is shown each row with its
+member and its rank. A row of the later result also says when its member is the
+highest or the lowest of the earlier one, so the figure asked for sits on a
+marked row. A small model without that mark read the first row of both results.
+
 ## A malformed tool call is not a thing you can build
 
 The structured-output layer of the accuracy stack asks that a bad call be

@@ -1589,11 +1589,13 @@ def _compose_prompt(
     playbook = f"How to answer this kind of question:\n{guide}\n\n" if guide else ""
     offered = listings or {}
     blocks = []
+    earlier: list[tuple[str, Any]] = []
     for record in sample.steps:
         if record.result_id is None:
             continue
         entry = trace.get(record.result_id)
-        names = _row_names(entry.value)
+        names = _row_names(entry.value, earlier)
+        earlier.append((record.result_id, entry.value))
         values = "\n".join(
             f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}"
             for n in entry.numerals
@@ -1694,14 +1696,20 @@ def _listed_apart(
     return value
 
 
-def _row_names(value: Any) -> dict[str, str]:
+def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str, str]:
     """The member each row value belongs to and its rank, by the value's ledger
     path. A row's value and its member sit apart in the result, and a small
     model asked for the member with the highest value named one and dropped the
     other. The rows come highest value first, and the same model, asked to list
     them in that order, listed them backwards until each row said its rank. A
     bottleneck result's scores are named by their station, and the first
-    station is marked as the bottleneck."""
+    station is marked as the bottleneck.
+
+    `earlier` is the results that ran before this one, by id. A question
+    that asks for a figure about the highest member of another metric gets
+    two results over the same members, each in its own order. The same model
+    read the first row of both, so a row here also says where its member
+    stands in each earlier result that ranks the same members."""
     names: dict[str, str] = {}
     if isinstance(value, BottleneckResult):
         for index, load in enumerate(value.stations):
@@ -1709,6 +1717,7 @@ def _row_names(value: Any) -> dict[str, str]:
             names.update({f"stations[{index}].{score}": name for score in DETECTOR_SCORES.values()})
         return names
     rows = tuple(getattr(value, "rows", None) or ())
+    standings = _standings_elsewhere(rows, earlier)
     for index, row in enumerate(rows):
         members = getattr(row, "members", None)
         if not members:
@@ -1716,8 +1725,38 @@ def _row_names(value: Any) -> dict[str, str]:
         rank = f"rank {index + 1} of {len(rows)}"
         if len(rows) > 1 and index in (0, len(rows) - 1):
             rank += ", highest" if index == 0 else ", lowest"
-        names[f"rows[{index}].value"] = f" ({', '.join(str(m) for m in members)}, {rank})"
+        elsewhere = standings.get(tuple(str(m) for m in members), "")
+        if elsewhere:
+            rank = f"here {rank}"
+        names[f"rows[{index}].value"] = (
+            f" ({', '.join(str(m) for m in members)}, {elsewhere}{rank})"
+        )
     return names
+
+
+def _members_in_order(value: Any) -> tuple[tuple[str, ...], ...]:
+    """The member of each row of a sliced result, in the result's order."""
+    rows = tuple(getattr(value, "rows", None) or ())
+    return tuple(tuple(str(m) for m in (getattr(row, "members", None) or ())) for row in rows)
+
+
+def _standings_elsewhere(
+    rows: Sequence[Any], earlier: Sequence[tuple[str, Any]]
+) -> dict[tuple[str, ...], str]:
+    """What each earlier result that ranks the same members says of a member:
+    that it is that result's highest, or its lowest. Empty for a result with
+    one row, and for an earlier result over other members."""
+    here = tuple(tuple(str(m) for m in (getattr(row, "members", None) or ())) for row in rows)
+    if len(here) < 2 or not all(here):
+        return {}
+    notes: dict[tuple[str, ...], str] = {}
+    for result_id, value in earlier:
+        theirs = _members_in_order(value)
+        if sorted(theirs) != sorted(here):
+            continue
+        notes[theirs[0]] = notes.get(theirs[0], "") + f"the highest of [{result_id}], "
+        notes[theirs[-1]] = notes.get(theirs[-1], "") + f"the lowest of [{result_id}], "
+    return notes
 
 
 def _unit_suffix(unit: str | None) -> str:

@@ -131,10 +131,20 @@ LISTED_FORM_CAP = 64
 
 
 class _ListedForm(BaseModel):
-    """A ranking or a set: the names the answer lists.
+    """A ranking or a set: the names the answer lists, and at least one."""
 
-    A set may be empty. An answer that says nothing matched is an answer, and
-    a form that could not hold it would be read as a number or not at all.
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["ranking", "set"]
+    items: tuple[str, ...] = Field(min_length=1, max_length=LISTED_FORM_CAP)
+
+
+class _OpenListedForm(BaseModel):
+    """A ranking or a set whose set may be empty.
+
+    An answer that says nothing matched is an answer, and a form that could
+    not hold it would be read as a number or not at all. This shape is
+    offered only for an answer that `may_name_nothing`.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -213,20 +223,35 @@ def cited_numerals(answer: AgentAnswer) -> tuple[str, ...]:
     )
 
 
+def may_name_nothing(answer: AgentAnswer) -> bool:
+    """Whether the answer can be read as an empty set.
+
+    An answer that says nothing matched cites no figure, or cites a zero. An
+    answer that cites a figure other than zero states that figure, and a
+    reader offered the empty set for one called a processing time no names
+    at all.
+    """
+    return not any(
+        Decimal(str(n.value)) != 0 for n in answer.numbers if n.value is not None and n.result_ids
+    )
+
+
 def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
     """The schema of the form read off one answer.
 
     The form is one of two shapes, and the schema holds the two as a union. A
     scalar form holds `number`, a literal over the numerals the answer cites,
     so the model points at a grounded numeral and cannot write a new one or
-    leave it out. A listed form holds its items. With no numeral cited, the
-    scalar shape does not exist.
+    leave it out. A listed form holds its items, and holds none only for an
+    answer that `may_name_nothing`. With no numeral cited, the scalar shape
+    does not exist.
 
     The shapes sit under one `form` key because every adapter wants an object
     at the top of the schema.
     """
     texts = cited_numerals(answer)
-    shape: Any = _ListedForm
+    listed: Any = _OpenListedForm if may_name_nothing(answer) else _ListedForm
+    shape: Any = listed
     if texts:
         scalar = create_model(
             "_ScalarForm",
@@ -234,16 +259,22 @@ def answer_form_model(answer: AgentAnswer) -> type[BaseModel]:
             kind=(Literal["scalar"], ...),
             number=(Literal[texts], ...),  # ty: ignore[invalid-type-form]
         )
-        shape = scalar | _ListedForm
+        shape = scalar | listed
     return create_model(
         "AnswerForm",
         __config__=ConfigDict(extra="forbid", frozen=True),
-        form=(shape, ...),  # ty: ignore[invalid-type-form]
+        form=(shape, ...),
     )
 
 
 def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
     numerals = ", ".join(repr(text) for text in cited_numerals(answer)) or "none"
+    nothing = (
+        "When the question asks which ones and the answer says there are none, kind is "
+        "set and items is empty. "
+        if may_name_nothing(answer)
+        else ""
+    )
     return (
         "Below is a question about a warehouse digital twin and the answer an agent gave "
         "from its tool results. Say which form the answer takes and copy it out. Do not "
@@ -254,8 +285,7 @@ def answer_form_prompt(question: str, answer: AgentAnswer) -> str:
         "kind scalar: the answer is one number; put in number the numeral, as written in "
         "the answer, that answers the question. kind ranking: put the ranked names in "
         "items, first to last, in the answer's order. kind set: put the members in items. "
-        "When the question asks which ones and the answer says there are none, kind is "
-        "set and items is empty. Copy names and ids exactly as the answer writes them."
+        f"{nothing}Copy names and ids exactly as the answer writes them."
     )
 
 

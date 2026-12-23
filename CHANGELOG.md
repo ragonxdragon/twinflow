@@ -58,6 +58,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- mark the row a later sliced result holds for an earlier leader
 - give a what-if level its unit and each ranked row its rank
 - keep the schema constraint on a plan that holds a what-if patch
 - key the recorded answers by the token limit the model was given

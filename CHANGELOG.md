@@ -21,6 +21,58 @@ here freely: the hook only ever adds.
 - answer the bottleneck question from the twin's detectors
 - add get_work_in_process and carry a long list on the answer
 - add get_bottleneck over the twin's three detectors
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+- score a ranking of the true members as the set a question asks for
+- read what a question asks for before reading the answer's form
+- mark the row a later sliced result holds for an earlier leader
+
+### Security
+
+## [0.3.0] - 2026-12-23
+
+The judge: the Lean Six Sigma engine reads both the telemetry and the twin, and
+the agent answers a question about a recorded run from tool results alone.
+Control charts raise findings on the run. A capability study and a what-if
+reach the agent through ports. Each answer is planned, executed, and checked
+against the results it cites, and an answer that fails the check is withheld.
+The recorded shift is published at `/replay/` with the agent's recorded
+answers, and it needs no install.
+
+The agent eval suite ran in full for this tag: 720 questions, answered by a
+local `llama3.1` model at commit `1a903b7`.
+[docs/eval/latest.json](docs/eval/latest.json) holds the run.
+
+- Eval-suite accuracy is 0.9125, which is 657 of 720.
+- Grounding pass is 0.9983, which is 598 of 599.
+- Retry resolution is 0.3333, which is 40 of 120.
+- Abstention under the calibrated policy is 1.0, which is 361 of 361.
+
+The abstention figure is the policy failing closed. No confidence threshold
+reaches the 0.98 accuracy target on the calibration split, so the policy
+answers nothing. Gate VAL-GATE-AGT-001 is not met at this tag.
+
+Four statistical validation gates of this phase stay unverified at this tag:
+VAL-GATE-MSA-001, VAL-GATE-MSA-002, VAL-GATE-MTB-002, and VAL-GATE-MTB-003.
+Each stays at `specified` in `gates.yaml`, as decided on 2026-12-16. The AIAG
+manual behind the two gage study gates is sold, and its study data was not
+retrieved. The Minitab pages the other two gates cite were not reachable. No
+expected value is invented to fill a gap, and `gates.yaml` records the reason
+beside each gate.
+
+The tag also carries the first of phase P3: the RF model behind an RFID read,
+a privacy boundary around the agent, and the replay of a recorded run through
+a changed config.
+
+### Added
+
 - tell a physics problem from a device problem
 - keep private text inside the boundary the user drew
 - search antenna placement under the regulatory ceiling
@@ -52,15 +104,8 @@ here freely: the hook only ever adds.
 - give the answerer protocols docstring bodies
 - give each producer port method a docstring body
 
-### Deprecated
-
-### Removed
-
 ### Fixed
 
-- score a ranking of the true members as the set a question asks for
-- read what a question asks for before reading the answer's form
-- mark the row a later sliced result holds for an earlier leader
 - give a what-if level its unit and each ranked row its rank
 - keep the schema constraint on a plan that holds a what-if patch
 - key the recorded answers by the token limit the model was given
@@ -69,8 +114,6 @@ here freely: the hook only ever adds.
 - return the counts, rule, and cases a findings answer needs
 - tell the planner which run a question is about
 - expect only the dependencies this platform installs
-
-### Security
 
 ## [0.2.0] - 2026-12-16
 

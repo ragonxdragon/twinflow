@@ -54,6 +54,7 @@ from twinflow.accuracy import ExecutorLike, LedgerNumeral, ResultId, SimTickWind
 from twinflow.agent.tools import (
     BottleneckResult,
     MetricQueryResult,
+    RfWhatIfResult,
     ToolCall,
     ToolResult,
     WhatIfResult,
@@ -421,6 +422,10 @@ def _declared_units(value: Any) -> Iterator[tuple[str, str]]:
         for index in range(len(value.stations)):
             for part, unit in _STATION_LOAD_UNITS:
                 yield f"stations[{index}].{part}", unit
+    if isinstance(value, RfWhatIfResult):
+        for measure in _RF_SHARES:
+            for part in ("before", "after", "delta"):
+                yield f"{measure}.{part}", value.unit
 
 
 #: The parts of one what-if KPI that are quantities in the KPI's unit: the
@@ -444,6 +449,12 @@ _STATION_LOAD_UNITS = (
     ("mean_active_period_s", "s"),
     ("caused_idle_s", "s"),
 )
+
+
+#: The measures of an RF what-if, each a share: of the tag passes that were
+#: read, of the tags read at a portal they were not at, and of the conveyor's
+#: speed.
+_RF_SHARES = ("read_rate", "cross_read_rate", "throughput_cost")
 
 
 def _leaves(payload: Any, prefix: str = "") -> Iterator[tuple[str, Any]]:

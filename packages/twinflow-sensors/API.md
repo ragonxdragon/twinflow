@@ -281,6 +281,9 @@ pattern. A dipole gives 360.
 | `whatif_add_antenna(problem, antenna)`  | The deltas of one more antenna on the portal                        |
 | `whatif_set_conveyor_speed(problem, v)` | The deltas of a new conveyor speed                                  |
 | `WhatIf`                                | The before, the after, the three deltas, and `compliant`            |
+| `pose_read_probabilities(problem, s)`   | The chance each pose is read at its own portal under a setting      |
+| `sample_read_rates(rng, whatif, ...)`   | Read-rate samples of both arms of a what-if, as `ReadRateSamples`   |
+| `ReadRateSamples`                       | The samples `before` and `after`, and the count of `draws`          |
 
 Trial 0 of a `PlacementResult` is the scene as it stands. `trials` counts the
 sampled settings and does not count trial 0.
@@ -306,6 +309,13 @@ with one value draws nothing.
 
 A second antenna shares the reader's rounds with the first. Each antenna gets
 its share of the rounds a pass holds.
+
+`WhatIf.pose_read_before` and `WhatIf.pose_read_after` hold the chance each
+pose is read at its own portal, in the problem's pose order.
+`sample_read_rates(rng, whatif, replications=r, passes=n)` draws `r` samples
+of `n` passes for each arm. Pass `i` is at pose `i` modulo the count of poses.
+It uses the injected generator through its `random` method, and both arms read
+the same draws.
 
 ## Diagnosis (`diagnose`)
 

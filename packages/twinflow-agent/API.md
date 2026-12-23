@@ -161,6 +161,28 @@ passed.
 | `GET_WORK_IN_PROCESS_SPEC` | constant | The `ToolSpec` of `get_work_in_process`                                 |
 | `WORK_IN_PROCESS_LIST_CAP` | constant | The most unit ids one result lists                                      |
 
+## run_rf_whatif
+
+It prices one change to an RFID portal: one more antenna, a new aim, a new
+transmit power, or a new conveyor speed. `build_default_registry` registers it
+when an `RfWhatIfRunner` is passed.
+
+| Symbol                    | Kind     | What it is                                                             |
+| ------------------------- | -------- | ---------------------------------------------------------------------- |
+| `run_rf_whatif`           | function | One change through the runner, held to the call                        |
+| `RfWhatIfRequest`         | model    | Its args: the portal, the change and its settings, and the sample      |
+| `RfWhatIfResult`          | model    | Its result: three measures before and after, `compliant`, and the test |
+| `RfWhatIfOutcome`         | model    | What a runner hands back, before the tool names the call it answers    |
+| `RfLevels`                | model    | One measure before a change, after it, and the change                  |
+| `RfWhatIfRunner`          | protocol | The RF model and the hypothesis engine, as the tool reads them         |
+| `RfChange`                | type     | The four changes a call may name                                       |
+| `RfWhatIfPart`            | type     | A part of the designed result that may be named absent                 |
+| `RUN_RF_WHATIF`           | constant | `"run_rf_whatif"`                                                      |
+| `RUN_RF_WHATIF_SPEC`      | constant | The `ToolSpec` of `run_rf_whatif`                                      |
+| `RF_CHANGE_NEEDS`         | constant | The settings each change must carry                                    |
+| `RF_CHANGE_MAY`           | constant | The settings each change may carry and need not                        |
+| `RF_WHATIF_PARTS_AWAITED` | constant | The designed parts no producer reports yet                             |
+
 ## The answer pipeline
 
 | Symbol                      | Kind      | What it is                                                                    |
@@ -196,7 +218,7 @@ passed.
 | `UsageRelay`                | class     | Carries a hosted adapter's token usage to the meter of the question in flight |
 | `plan_model`                | function  | The plan schema for a registry, built from the registry's args models         |
 | `step_model`                | function  | One plan step's schema: a union with one member per registered tool           |
-| `DESIGNED_TOOLS`            | constant  | The ten designed tools and what each needs before the registry can offer it   |
+| `DESIGNED_TOOLS`            | constant  | The designed tools and what each needs before the registry can offer it       |
 | `MAX_PLAN_STEPS`            | constant  | The most steps one plan may hold                                              |
 
 ## The context folder

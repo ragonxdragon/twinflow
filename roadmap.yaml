@@ -1228,8 +1228,11 @@ work_packages:
     # charts, the Gen2 inventory round, cross-reads with their four
     # mitigations, the regulatory ceilings, antenna placement as a seeded
     # search, and the rule that tells a physics problem from a device problem
-    # are in the tree, and both gates run. The package stays planned on what
-    # E46 still asks for: the what-ifs as tools the agent can call.
+    # are in the tree, and both gates run. The agent calls the four what-ifs
+    # through run_rf_whatif, with a hypothesis test on the read-rate samples of
+    # the two arms. The package stays planned on what scenario S-IOT-06 still
+    # asks of a what-if: the downstream throughput from the twin, a hardware
+    # cost, and the test requested through the event round trip of section 5.30.
     status: planned
   - id: WP-P3-08
     title: "Register models with versions and lineage"

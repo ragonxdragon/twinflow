@@ -39,8 +39,14 @@ Parzen estimator from an optional dependency, and that is not here.
 three measures. Choosing among them is a preference, and `Weights` states one
 outright so the choice is not hidden in the search.
 
-Not here: the hypothesis test on a what-if's before and after samples, the
-downstream throughput the twin would compute, and a cost for added hardware.
+A what-if also carries the chance each pose is read before and after the
+change, and `sample_read_rates` turns those into read-rate samples of both
+arms on common random numbers. The samples are what a hypothesis test runs on.
+This package imports no statistics engine, so the test itself is run by
+whoever holds one.
+
+Not here: that hypothesis test, the downstream throughput the twin would
+compute, and a cost for added hardware.
 """
 
 from __future__ import annotations
@@ -310,6 +316,25 @@ def evaluate(problem: PlacementProblem, setting: Setting) -> Evaluation:
     )
 
 
+def pose_read_probabilities(problem: PlacementProblem, setting: Setting) -> tuple[float, ...]:
+    """The chance each of the problem's poses is read at its own portal, in pose order.
+
+    The mean of these is the read rate `evaluate` reports for the setting.
+    """
+    scene = problem.applied(setting)
+    chances = []
+    for pose in problem.poses:
+        hearings = portal_hearings(
+            scene,
+            problem.tag,
+            pose,
+            at_portal=problem.portal_id,
+            pallet_speed_mps=setting.pallet_speed_mps,
+        )
+        chances.append(sum(hearing.p_read for hearing in hearings if not hearing.is_cross_read))
+    return tuple(chances)
+
+
 def pareto_front(candidates: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
     """The candidates no other candidate dominates, in the order they were drawn."""
     return tuple(
@@ -379,6 +404,10 @@ class WhatIf:
     after: Evaluation
     #: True when every antenna of the changed portal is inside its band's limit.
     compliant: bool
+    #: The chance each pose is read at its own portal before the change, in the
+    #: problem's pose order, and after it.
+    pose_read_before: tuple[float, ...] = ()
+    pose_read_after: tuple[float, ...] = ()
 
     @property
     def read_rate_delta(self) -> float:
@@ -396,12 +425,19 @@ class WhatIf:
 def _whatif(
     name: str, problem: PlacementProblem, changed: PlacementProblem, speed: float
 ) -> WhatIf:
-    before = evaluate(problem, problem.baseline())
-    after = evaluate(changed, dataclasses.replace(changed.baseline(), pallet_speed_mps=speed))
+    was = problem.baseline()
+    now = dataclasses.replace(changed.baseline(), pallet_speed_mps=speed)
     compliant = all(
         verdict.compliant for verdict in check_zone(changed.scene.zone(changed.portal_id))
     )
-    return WhatIf(name=name, before=before, after=after, compliant=compliant)
+    return WhatIf(
+        name=name,
+        before=evaluate(problem, was),
+        after=evaluate(changed, now),
+        compliant=compliant,
+        pose_read_before=pose_read_probabilities(problem, was),
+        pose_read_after=pose_read_probabilities(changed, now),
+    )
 
 
 def whatif_reaim_antenna(problem: PlacementProblem, boresight: Orientation) -> WhatIf:
@@ -435,3 +471,55 @@ def whatif_set_conveyor_speed(problem: PlacementProblem, pallet_speed_mps: float
     if pallet_speed_mps <= 0:
         raise RfError(f"a line runs at a positive speed and {pallet_speed_mps} m/s is not one")
     return _whatif("set_conveyor_speed", problem, problem, pallet_speed_mps)
+
+
+@dataclass(frozen=True, slots=True)
+class ReadRateSamples:
+    """Read-rate samples of both arms of one what-if, replication by replication."""
+
+    before: tuple[float, ...]
+    after: tuple[float, ...]
+    #: How many uniforms the samples read from the generator. Both arms read
+    #: the same ones, so this is the draw count of each.
+    draws: int
+
+
+def sample_read_rates(
+    rng: Any, whatif: WhatIf, *, replications: int, passes: int
+) -> ReadRateSamples:
+    """Read-rate samples before and after a change, on common random numbers.
+
+    Each replication sends `passes` tags past the portal, pass `i` at pose `i`
+    modulo the count of poses, and draws one uniform a pass. The pass is read
+    before the change when the uniform is under the pose's chance before it,
+    and read after the change when the uniform is under the chance after it.
+    Both arms use the same uniform. A pass the change does not move reads the
+    same in both arms, so the difference between the two samples of a
+    replication is the change and not the draw.
+
+    The generator is one `twinflow.rng.generator_for` built for the caller's
+    stream, used through its `random` method. A sample is the share of the
+    replication's passes that were read.
+    """
+    if replications < 1 or passes < 1:
+        raise RfError(
+            f"a sample takes at least one replication of at least one pass, and "
+            f"{replications} of {passes} is not that"
+        )
+    poses = len(whatif.pose_read_before)
+    if poses == 0 or poses != len(whatif.pose_read_after):
+        raise RfError(
+            "a what-if is sampled from the chance each pose is read before and after, and "
+            "this one carries none"
+        )
+    before: list[float] = []
+    after: list[float] = []
+    for _ in range(replications):
+        read_before = read_after = 0
+        for index, uniform in enumerate(rng.random(size=passes)):
+            pose = index % poses
+            read_before += float(uniform) < whatif.pose_read_before[pose]
+            read_after += float(uniform) < whatif.pose_read_after[pose]
+        before.append(read_before / passes)
+        after.append(read_after / passes)
+    return ReadRateSamples(before=tuple(before), after=tuple(after), draws=replications * passes)

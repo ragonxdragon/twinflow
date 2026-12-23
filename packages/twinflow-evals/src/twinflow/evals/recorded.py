@@ -761,6 +761,37 @@ def _whatif_payload(
     change is the variant's mean level less the baseline's, which are both in
     the result.
     """
+    verdict = verdict_payload(result)
+    change = (
+        levels["variant_mean"] - levels["baseline_mean"]
+        if result.estimate is None
+        else _decimal(result.estimate)
+    )
+    return {
+        "kpi_deltas": [
+            {
+                "metric": WHATIF_THROUGHPUT,
+                "status": "measured",
+                "value": change,
+                "interval": verdict["estimate_ci"],
+                "required_by": None,
+                **levels,
+            }
+        ],
+        "test": verdict,
+        "replications": request.replications,
+        "seed": request.seed,
+        **_surrogate(request),
+    }
+
+
+def verdict_payload(result: TestResult) -> dict[str, Any]:
+    """The hypothesis engine's verdict, as the payload of a `WhatIfTest`.
+
+    Every figure is the engine's own. A part the selected test does not report
+    is None and is named in `not_reported`. A verdict that holds a figure that
+    is not finite is refused, since no answer can state it.
+    """
     ci, effect = result.estimate_ci, result.effect_size
     numbers = [result.statistic, result.p_value]
     numbers.extend(n for n in (result.estimate,) if n is not None)
@@ -775,44 +806,24 @@ def _whatif_payload(
             "upper": _decimal(ci.upper),
             "level": _decimal(ci.level),
         }
-    change = (
-        levels["variant_mean"] - levels["baseline_mean"]
-        if result.estimate is None
-        else _decimal(result.estimate)
-    )
     not_reported = [
         part for part, value in (("effect_size", effect), ("estimate_ci", ci)) if value is None
     ]
     report = result.why_selected
     trace = "; ".join(report.decision_trace) if report is not None else "no assumption report"
     return {
-        "kpi_deltas": [
-            {
-                "metric": WHATIF_THROUGHPUT,
-                "status": "measured",
-                "value": change,
-                "interval": interval,
-                "required_by": None,
-                **levels,
-            }
-        ],
-        "test": {
-            "test": result.test,
-            "paired": bool(report is not None and report.paired),
-            "test_choice_reason": f"{result.selection_rule}: {trace}",
-            "statistic": result.statistic,
-            "p_value": result.p_value,
-            "alpha": result.alpha,
-            "effect_size_name": None if effect is None else effect.name,
-            "effect_size": None if effect is None else effect.value,
-            "estimate_ci": interval,
-            "not_reported": not_reported,
-            "decision": result.decision,
-            "verdict_sentence": result.verdict_sentence,
-        },
-        "replications": request.replications,
-        "seed": request.seed,
-        **_surrogate(request),
+        "test": result.test,
+        "paired": bool(report is not None and report.paired),
+        "test_choice_reason": f"{result.selection_rule}: {trace}",
+        "statistic": result.statistic,
+        "p_value": result.p_value,
+        "alpha": result.alpha,
+        "effect_size_name": None if effect is None else effect.name,
+        "effect_size": None if effect is None else effect.value,
+        "estimate_ci": interval,
+        "not_reported": not_reported,
+        "decision": result.decision,
+        "verdict_sentence": result.verdict_sentence,
     }
 
 

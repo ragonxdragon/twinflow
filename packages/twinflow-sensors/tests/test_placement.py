@@ -40,6 +40,7 @@ from twinflow.sensors import (
     evaluate,
     max_tx_power_dbm,
     pareto_front,
+    sample_read_rates,
     search,
     whatif_add_antenna,
     whatif_reaim_antenna,
@@ -392,3 +393,59 @@ def test_a_setting_is_a_plain_value():
         tx_power_dbm=24.0,
         pallet_speed_mps=LINE_SPEED_MPS,
     )
+
+
+# ------------------------------------------------- samples a test can run on
+
+
+def passes(seed: int = 20260813):
+    return generator_for("whatif.rf.door-a.passes", base_seed=seed)
+
+
+def mean(values) -> float:
+    return sum(values) / len(values)
+
+
+def test_a_what_if_carries_the_chance_each_pose_is_read_in_both_arms():
+    whatif = whatif_reaim_antenna(problem(), Orientation(azimuth_deg=0.0))
+    assert len(whatif.pose_read_before) == len(whatif.pose_read_after) == len(problem().poses)
+    assert mean(whatif.pose_read_before) == pytest.approx(whatif.before.read_rate)
+    assert mean(whatif.pose_read_after) == pytest.approx(whatif.after.read_rate)
+
+
+def test_both_arms_of_a_sample_read_the_same_draws():
+    whatif = whatif_reaim_antenna(problem(), Orientation(azimuth_deg=0.0))
+    samples = sample_read_rates(passes(), whatif, replications=8, passes=200)
+    assert len(samples.before) == len(samples.after) == 8
+    assert samples.draws == 1600
+    # The new aim raises every pose's chance, so a pass read before it is read after it.
+    assert all(
+        now >= was for was, now in zip(whatif.pose_read_before, whatif.pose_read_after, strict=True)
+    )
+    assert all(now >= was for was, now in zip(samples.before, samples.after, strict=True))
+    assert sample_read_rates(passes(), whatif, replications=8, passes=200) == samples
+    assert sample_read_rates(passes(seed=1), whatif, replications=8, passes=200) != samples
+
+
+def test_the_samples_of_each_arm_gather_at_its_read_rate():
+    whatif = whatif_reaim_antenna(problem(), Orientation(azimuth_deg=0.0))
+    samples = sample_read_rates(passes(), whatif, replications=40, passes=500)
+    assert mean(samples.before) == pytest.approx(whatif.before.read_rate, abs=0.01)
+    assert mean(samples.after) == pytest.approx(whatif.after.read_rate, abs=0.01)
+
+
+def test_a_change_that_moves_nothing_samples_the_same_in_both_arms():
+    whatif = whatif_set_power(problem(), problem().antenna().tx_power_dbm)
+    samples = sample_read_rates(passes(), whatif, replications=4, passes=100)
+    assert samples.before == samples.after
+
+
+def test_a_sample_needs_a_replication_a_pass_and_the_pose_chances():
+    whatif = whatif_reaim_antenna(problem(), Orientation(azimuth_deg=0.0))
+    with pytest.raises(RfError, match="at least one"):
+        sample_read_rates(passes(), whatif, replications=0, passes=10)
+    with pytest.raises(RfError, match="at least one"):
+        sample_read_rates(passes(), whatif, replications=2, passes=0)
+    bare = dataclasses.replace(whatif, pose_read_before=())
+    with pytest.raises(RfError, match="carries none"):
+        sample_read_rates(passes(), bare, replications=2, passes=10)

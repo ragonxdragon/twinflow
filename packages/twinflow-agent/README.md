@@ -120,6 +120,47 @@ a total of zero and an empty list, which is a measurement. A line that holds
 more than `WORK_IN_PROCESS_LIST_CAP` units lists the oldest and sets
 `truncated`.
 
+## The RF what-if tool
+
+`run_rf_whatif` prices one change to an RFID portal: one more antenna, a new
+aim, a new transmit power, or a new conveyor speed. They are the four what-ifs
+of [docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 5.24. The
+design names four functions. The registry holds them as one tool whose `change`
+argument names the function, so the four share one result shape and one
+playbook. The tool reads the RF model and the hypothesis engine through the
+`RfWhatIfRunner` port:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    rf_whatif=my_dock_runner,  # run_rf_whatif
+)
+```
+
+Each change carries its own settings, and the args model refuses a call that
+leaves one out or carries one the change does not read. A new aim names the
+angle it changes, and an angle it leaves out stays where the antenna has it.
+
+The result holds the read rate, the cross-read rate, and the share of conveyor
+speed given up. Each comes before the change, after it, and as the change, so
+nobody who reads the result subtracts. `compliant` says whether the portal
+stays inside its regulatory limit. `test` is the hypothesis engine's verdict on
+the read-rate samples of the two arms. When no sample differed, `test` is
+absent and `test_note` says so.
+
+The tool computes nothing. It refuses an outcome that answers another seed,
+another count of replications, or another count of passes. The design lists a
+downstream throughput from the twin and a hardware cost among the result's
+parts. No producer reports either yet, and `not_reported` names both.
+
+`scripts/demo/rf_whatif.py` holds a runner over the RF model of
+`twinflow-sensors` and the engine of `twinflow-lss`, and prints the design's own
+example:
+
+```bash
+just rf-whatif
+```
+
 A model does not retype a long list. When a result holds more than
 `INLINE_LIST_LIMIT` names in one list, the composer is shown how long the list
 is and not its members. An answer that cites the result carries the list in

@@ -5,12 +5,14 @@ carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
 module ships that registry and seven of the ten tools: `query_metric`, the
 four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
-and `run_whatif`, then `get_bottleneck` and `get_work_in_process`. Each reads
-its producer through a port declared here (`MetricValueSource`,
+and `run_whatif`, then `get_bottleneck` and `get_work_in_process`. It also
+ships `run_rf_whatif`, which section 5.24 of docs/design/iot-fleet.md names.
+Each reads its producer through a port declared here (`MetricValueSource`,
 `FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
-`WhatIfRunner`, `BottleneckSource`, `WorkInProcessSource`), because the run
-and the statistics that produce their numbers live in sibling domain packages
-this one may not import (A1.3). An apps-layer package composes the real producers.
+`WhatIfRunner`, `BottleneckSource`, `WorkInProcessSource`, `RfWhatIfRunner`),
+because the run and the statistics that produce their numbers live in sibling
+domain packages this one may not import (A1.3). An apps-layer package composes
+the real producers.
 
 What E26d actually requires
 ---------------------------
@@ -2138,6 +2140,258 @@ GET_WORK_IN_PROCESS_SPEC = ToolSpec(
 )
 
 
+# --------------------------------------------------------------------------
+# run_rf_whatif
+# --------------------------------------------------------------------------
+#
+# Section 5.24 of docs/design/iot-fleet.md names four changes to an RFID
+# portal that a question may ask about: one more antenna, a new aim, a new
+# transmit power, and a new conveyor speed. The RF model that prices a change
+# is in twinflow.sensors and the hypothesis test is in twinflow.lss, and
+# boundary rule A1.3 keeps both out of reach. So the tool reads one outcome
+# through `RfWhatIfRunner`. It holds the outcome to the call and names the
+# parts of the design's result that no producer reports yet. It computes
+# nothing.
+
+RUN_RF_WHATIF = "run_rf_whatif"
+
+RfChange = Literal["add_antenna", "reaim_antenna", "set_conveyor_speed", "set_power"]
+
+#: The settings each change must carry, beside the portal.
+RF_CHANGE_NEEDS: dict[RfChange, tuple[str, ...]] = {
+    "add_antenna": (
+        "antenna_id",
+        "x_m",
+        "y_m",
+        "z_m",
+        "azimuth_deg",
+        "elevation_deg",
+        "tx_power_dbm",
+    ),
+    "reaim_antenna": ("antenna_id",),
+    "set_conveyor_speed": ("speed_mps",),
+    "set_power": ("antenna_id", "tx_power_dbm"),
+}
+
+#: The settings a change may carry and need not. A new aim names the angle it
+#: changes, and an angle it leaves out stays where the antenna has it.
+RF_CHANGE_MAY: dict[RfChange, tuple[str, ...]] = {
+    "add_antenna": (),
+    "reaim_antenna": ("azimuth_deg", "elevation_deg"),
+    "set_conveyor_speed": (),
+    "set_power": (),
+}
+
+RfWhatIfPart = Literal["downstream_throughput", "hardware_cost"]
+
+#: The parts of section 5.24's result that no producer reports yet: what the
+#: change does to the twin's throughput downstream of the portal, and what the
+#: hardware costs. A result names them in `not_reported`.
+RF_WHATIF_PARTS_AWAITED: tuple[RfWhatIfPart, ...] = ("downstream_throughput", "hardware_cost")
+
+
+class RfWhatIfRequest(BaseModel):
+    """The args model of `run_rf_whatif`: one change to one portal.
+
+    `change` names the change, and each change reads its own settings:
+
+        reaim_antenna       antenna_id, and azimuth_deg or elevation_deg or both
+        set_power           antenna_id, tx_power_dbm
+        add_antenna         antenna_id of the new antenna, x_m, y_m, z_m,
+                            azimuth_deg, elevation_deg, tx_power_dbm
+        set_conveyor_speed  speed_mps
+
+    A setting the change does not read is left null. The test runs on
+    `replications` read-rate samples of each arm, each the share read of
+    `passes` tag passes. Two replications is the least a test can run on.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    portal_id: str = Field(min_length=1)
+    change: RfChange
+    antenna_id: str | None = Field(default=None, min_length=1)
+    x_m: Decimal | None = None
+    y_m: Decimal | None = None
+    z_m: Decimal | None = None
+    azimuth_deg: Decimal | None = Field(default=None, ge=-180, le=180)
+    elevation_deg: Decimal | None = Field(default=None, ge=-90, le=90)
+    tx_power_dbm: Decimal | None = None
+    speed_mps: Decimal | None = Field(default=None, gt=0)
+    replications: int = Field(ge=2, le=1000)
+    passes: int = Field(ge=1, le=100_000)
+    seed: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _the_change_carries_its_own_settings(self) -> Self:
+        needs, may = RF_CHANGE_NEEDS[self.change], RF_CHANGE_MAY[self.change]
+        settings = sorted({name for names in RF_CHANGE_NEEDS.values() for name in names})
+        missing = [name for name in needs if getattr(self, name) is None]
+        if missing:
+            raise ValueError(
+                f"{self.change} needs {list(needs)}, and the call leaves out {missing}"
+            )
+        if may and all(getattr(self, name) is None for name in may):
+            raise ValueError(f"{self.change} changes one of {list(may)}, and the call names none")
+        extra = [
+            name
+            for name in settings
+            if name not in needs and name not in may and getattr(self, name) is not None
+        ]
+        if extra:
+            raise ValueError(
+                f"{self.change} reads {[*needs, *may]} and no other setting, and the call "
+                f"carries {extra}. Leave them null"
+            )
+        return self
+
+
+class RfLevels(BaseModel):
+    """One measure of a portal before a change and after it, and the change.
+
+    `delta` is `after` less `before`. A result that holds all three never
+    leaves a reader to subtract.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    before: Decimal
+    after: Decimal
+    delta: Decimal
+
+    @model_validator(mode="after")
+    def _the_change_is_the_difference(self) -> Self:
+        if self.delta != self.after - self.before:
+            raise ValueError(
+                f"the change is after less before, {self.after - self.before}, and the "
+                f"levels say {self.delta}"
+            )
+        return self
+
+
+class RfWhatIfOutcome(BaseModel):
+    """What an `RfWhatIfRunner` hands back for one call.
+
+    `read_rate` is the chance a tag is read at its own portal, as the RF model
+    computes it, and `cross_read_rate` is the chance a tag is read at a portal
+    it is not at. `throughput_cost` is the share of the conveyor's speed the
+    setting gives up. `compliant` is true when every antenna of the changed
+    portal radiates inside its band's regulatory limit.
+
+    `test` is the hypothesis engine's verdict on the read-rate samples of the
+    two arms. It is absent in one case, which `test_note` states: every
+    replication read the same share in both arms, so there is no variance for
+    a test to run on.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    read_rate: RfLevels
+    cross_read_rate: RfLevels
+    throughput_cost: RfLevels
+    compliant: bool
+    test: WhatIfTest | None
+    test_note: str | None = None
+    replications: int = Field(ge=2)
+    passes: int = Field(ge=1)
+    seed: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _a_verdict_or_the_reason_for_none(self) -> Self:
+        if (self.test is None) == (self.test_note is None):
+            raise ValueError("an RF what-if reports its test verdict, or says why no test ran")
+        for name in ("read_rate", "cross_read_rate"):
+            levels: RfLevels = getattr(self, name)
+            if not (0 <= levels.before <= 1 and 0 <= levels.after <= 1):
+                raise ValueError(
+                    f"{name} is a share between 0 and 1, and {levels.before} to "
+                    f"{levels.after} is not"
+                )
+        return self
+
+
+class RfWhatIfResult(RfWhatIfOutcome):
+    """The result model of `run_rf_whatif`.
+
+    The outcome of the runner, with the portal and the change it answers, and
+    `not_reported` naming the parts of section 5.24's result that are absent.
+    Each rate is a ratio: 0.97 is 97 percent.
+    """
+
+    portal_id: str = Field(min_length=1)
+    change: RfChange
+    unit: Literal["ratio"] = "ratio"
+    not_reported: tuple[RfWhatIfPart, ...] = ()
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _a_part_is_named_once(self) -> Self:
+        if len(set(self.not_reported)) != len(self.not_reported):
+            raise ValueError(f"not_reported names a part twice in {self.not_reported}")
+        return self
+
+
+@runtime_checkable
+class RfWhatIfRunner(Protocol):
+    """The RF model and the hypothesis engine, as `run_rf_whatif` reads them.
+
+    The runner holds a dock scene. It applies the change to a copy of the
+    portal, computes the read rate, the cross-read rate, and the throughput
+    cost before and after, samples the read rate of both arms on common random
+    numbers, hands the samples to the hypothesis engine, and returns an
+    `RfWhatIfOutcome` payload. It raises `ToolError` for a portal or an antenna
+    the scene does not hold.
+    """
+
+    def run(self, request: RfWhatIfRequest) -> object:
+        """Price the change `request` names and return the outcome."""
+
+
+def run_rf_whatif(request: RfWhatIfRequest, *, runner: RfWhatIfRunner) -> RfWhatIfResult:
+    """Run one RF what-if through the injected runner and hold it to the call.
+
+    The tool's own work is refusal and completion, never computation. It
+    refuses an outcome that answers a different question: another seed, another
+    count of replications, or another count of passes. It names the parts of
+    the design's result that no producer reports.
+    """
+    outcome = RfWhatIfOutcome.model_validate(_plain_item(runner.run(request)))
+    asked = (request.seed, request.replications, request.passes)
+    answered = (outcome.seed, outcome.replications, outcome.passes)
+    if answered != asked:
+        raise ToolError(
+            f"the runner answered seed {outcome.seed} with {outcome.replications} "
+            f"replications of {outcome.passes} passes; the call asked for seed "
+            f"{request.seed} with {request.replications} of {request.passes}"
+        )
+    return RfWhatIfResult(
+        **{name: getattr(outcome, name) for name in RfWhatIfOutcome.model_fields},
+        portal_id=request.portal_id,
+        change=request.change,
+        not_reported=RF_WHATIF_PARTS_AWAITED,
+    )
+
+
+RUN_RF_WHATIF_SPEC = ToolSpec(
+    name=RUN_RF_WHATIF,
+    args_model=RfWhatIfRequest,
+    result_model=RfWhatIfResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.SIMULATE,
+    cost_class=CostClass.SIM,
+    sim_budget="per_whatif",
+    deadline_sim_s=600,
+    description=(
+        "Price one change to an RFID portal: one more antenna, a new aim, a new transmit "
+        "power, or a new conveyor speed. Returns the read rate, the cross-read rate, and "
+        "the share of conveyor speed given up, each before and after the change, whether "
+        "the portal stays inside its regulatory limit, and the hypothesis-test verdict on "
+        "the read rate."
+    ),
+    since_version="0.4.0",
+)
+
+
 def _metric_line(metric: Mapping[str, Any]) -> str:
     """One metric as a planner reads it, from the governed definition alone."""
     grain = ", ".join(str(g) for g in metric.get("grain") or ())
@@ -2159,6 +2413,7 @@ def build_default_registry(
     metric_values: MetricValueSource | None = None,
     bottleneck: BottleneckSource | None = None,
     work_in_process: WorkInProcessSource | None = None,
+    rf_whatif: RfWhatIfRunner | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
@@ -2176,7 +2431,8 @@ def build_default_registry(
     because its absence is a declared status rather than a failure;
     `capability` brings `run_capability_report` and needs `artifacts` to write
     to; `whatif` brings `run_whatif`; `bottleneck` brings `get_bottleneck`;
-    `work_in_process` brings `get_work_in_process`.
+    `work_in_process` brings `get_work_in_process`; `rf_whatif` brings
+    `run_rf_whatif`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     declared = [m for m in document.get("metrics") or () if m.get("id")]
@@ -2218,6 +2474,9 @@ def build_default_registry(
         registry.register(
             GET_WORK_IN_PROCESS_SPEC, lambda args: get_work_in_process(args, source=tape)
         )
+    if rf_whatif is not None:
+        portals = rf_whatif
+        registry.register(RUN_RF_WHATIF_SPEC, lambda args: run_rf_whatif(args, runner=portals))
     return registry
 
 

@@ -33,14 +33,14 @@ just agents-check
 
 The network has one agent, `shift_desk`. Each of its tools is a read of the recording, so none needs a confirmation dialog and none changes anything.
 
-| Tool | What it returns |
-| --- | --- |
-| `website_get_shift_summary` | Run id, seed, log hash, shift length, pallets, units, stations, devices, findings at each severity, and the page links |
-| `website_get_findings` | The engine's findings, most severe first, with the rule, the direction, and the pallets in the evidence |
-| `website_get_cycle_times` | Pallets, mean, median, 90th percentile, minimum and maximum for each station and activity, and the five slowest pallets |
-| `website_get_pallet` | One pallet's arrival, each activity with its station and seconds, and the findings that name it |
-| `website_get_device_readings` | Each device's topic, number of readings, last value, and range |
-| `website_get_recorded_answers` | The questions a small local model answered when the run was recorded, labeled as recorded |
+| Tool                           | What it returns                                                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `website_get_shift_summary`    | Run id, seed, log hash, shift length, pallets, units, stations, devices, findings at each severity, and the page links  |
+| `website_get_findings`         | The engine's findings, most severe first, with the rule, the direction, and the pallets in the evidence                 |
+| `website_get_cycle_times`      | Pallets, mean, median, 90th percentile, minimum and maximum for each station and activity, and the five slowest pallets |
+| `website_get_pallet`           | One pallet's arrival, each activity with its station and seconds, and the findings that name it                         |
+| `website_get_device_readings`  | Each device's topic, number of readings, last value, and range                                                          |
+| `website_get_recorded_answers` | The questions a small local model answered when the run was recorded, labeled as recorded                               |
 
 The agent cannot run a new shift, run a what-if experiment, change the twin, or read live telemetry. It says so, and gives the replay and source links.
 

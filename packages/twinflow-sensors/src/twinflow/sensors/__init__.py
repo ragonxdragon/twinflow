@@ -9,8 +9,9 @@ The modules are split by what each one is responsible for being right about.
 `sparkplug` owns the session, the alias table, the sequence, and the Sparkplug
 addressing of an ISA-95 point. `portal` and `temperature` own the two P1
 devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
-geometry that fills it in and the chance a passing tag is read, and `gen2` owns
-the inventory round a reader singulates tags in. Nothing here
+geometry that fills it in and the chance a passing tag is read, `gen2` owns
+the inventory round a reader singulates tags in, and `cross_read` owns the
+read a neighboring portal makes of a tag that is not its own. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -40,6 +41,14 @@ from twinflow.sensors.conformance import (
     format_report,
     in_scope_assertions,
     run_edge_node_conformance,
+)
+from twinflow.sensors.cross_read import (
+    DockScene,
+    PortalHearing,
+    Shield,
+    cross_read_candidates,
+    draw_hearings,
+    portal_hearings,
 )
 from twinflow.sensors.gen2 import (
     ANNEX_D_LOOP,
@@ -179,6 +188,7 @@ __all__ = [
     "DERIVED_PARAMETER",
     "DataType",
     "DipolePattern",
+    "DockScene",
     "EPC",
     "EPC_LENGTH",
     "EdgeNodeSession",
@@ -214,6 +224,7 @@ __all__ = [
     "PlausibilityViolation",
     "Polarization",
     "PortalFault",
+    "PortalHearing",
     "PortalReader",
     "PortalTelemetry",
     "Profile",
@@ -236,6 +247,7 @@ __all__ = [
     "SPEC_ASSERTION_COUNT",
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
+    "Shield",
     "SparkplugIds",
     "TYPICAL_RSSI_BAND_DBM",
     "TagModel",
@@ -253,11 +265,13 @@ __all__ = [
     "beta_scaled",
     "center_frequency_hz",
     "circular_to_linear_loss_db",
+    "cross_read_candidates",
     "decode_metric",
     "decode_payload",
     "default_slot_budget",
     "diagnose_portal",
     "dipole_pattern_db",
+    "draw_hearings",
     "draw_passes",
     "draw_reads",
     "edge_node_coverage",
@@ -277,6 +291,7 @@ __all__ = [
     "occlusion_loss_db",
     "patch_pattern_db",
     "path_loss_db",
+    "portal_hearings",
     "qos_and_retain_for",
     "read_probability",
     "rician_survival",

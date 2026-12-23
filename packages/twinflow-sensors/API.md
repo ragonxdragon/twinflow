@@ -258,6 +258,40 @@ removes one family of loss, which is how a miss is charged to its cause.
 Tabulated gain grids are not supported as an antenna pattern. The regulatory
 ceilings on radiated power are not checked.
 
+## Cross-reads (`cross_read`)
+
+| Symbol                       | What it is                                                              |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `DockScene`                  | Neighboring portals in one frame, with shields and presence gates       |
+| `Shield`                     | Material between two portals, with its loss on each link                |
+| `portal_hearings(...)`       | Every portal of a scene against one tag at one of them                  |
+| `cross_read_candidates(...)` | The neighbors that can read a tag that is not theirs, most likely first |
+| `PortalHearing`              | One portal's result: the true portal, the pass, and the acceptance      |
+| `draw_hearings(rngs, h)`     | The accepted rounds at each portal on one sampled pass                  |
+
+`PortalHearing.is_cross_read` is `True` when the reading portal is not the
+portal the tag is at. `p_heard` is the chance the reader reads the tag.
+`p_read` is the chance the read is also accepted.
+
+`portal_hearings` takes `tags_in_zone` as a mapping from a portal id to the
+population that reader is singulating. A portal the mapping does not name is
+singulating one tag.
+
+`DockScene.with_antenna`, `with_zone`, `with_shield`, and `with_presence_gate`
+each return a new scene. A `DockScene` is not changed in place.
+
+A shielded path is computed as the neighbor's antenna with the shield's loss
+added to its cable loss. A miss on that path is charged to range and not to
+occlusion.
+
+`draw_hearings` takes one generator for each portal. It draws the rounds and
+then the gate, through the generator's `binomial` and `random` methods. A
+neighbor draws its gate on every pass, so a scene with a gate and the scene
+without it stay on the same draws.
+
+`read_probability` and `round_supply` accept `dwell_s`. It names how long the
+reader has the tag in the air when that is not the zone's depth over the speed.
+
 ## Inventory round (`gen2`)
 
 | Symbol                               | What it is                                                       |

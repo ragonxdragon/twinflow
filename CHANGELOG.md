@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- model cross-reads between neighboring portals
 - model the Gen2 inventory round and its Q loop
 - chart a fleet's read rate against each portal's geometry
 - model the RF link budget and the read zone of a portal

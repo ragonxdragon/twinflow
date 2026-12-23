@@ -27,6 +27,11 @@ site_dir: site
 theme:
   name: material
   language: en
+  # Material loads Roboto from a font host unless this is off. With it off the
+  # theme falls back to the fonts of the reader's system, and no page of the
+  # site opens a connection to another origin. scripts/checks/docsite-gate.py
+  # rule SITE-5 is what holds that.
+  font: false
   features:
     - navigation.instant
     - navigation.tracking
@@ -50,6 +55,21 @@ theme:
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
+
+# What the strict build refuses beyond its defaults. A page under docs/ that no
+# navigation entry reaches is a warning, and so is a link to a heading the
+# target page does not carry. Under --strict a warning fails the build, so both
+# are caught where the page is written and not by the reader who follows it.
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
 
 plugins:
   - search
@@ -95,6 +115,7 @@ nav:
   - Home: index.md
   - Start here:
       - Reading guide: reading-guide.md
+      - Configuring your facility: CONFIGURING.md
       - Glossary: glossary.md
   - Design specification:
       - Doctrine: design/DOCTRINE.md
@@ -109,6 +130,7 @@ nav:
       - Back office: design/back-office.md
       - People and sustainability: design/human-sustain.md
       - AI layer: design/ai-layer.md
+      - Data boundary: design/data-boundary.md
       - Threat model: design/threat-model.md
       - Dashboard and replay: design/dashboard-replay.md
       - Interface direction: design/ui-direction.md
@@ -125,6 +147,8 @@ nav:
       - Index: adr/index.md
       - ADR-0001 Record architecture decisions: adr/0001-record-architecture-decisions.md
       - ADR-0002 Implement the agent seam: adr/0002-implement-the-agent-seam-rather-than-adopt-pydantic-ai.md
+      - ADR-0003 The network port and its MQTT adapter: adr/0003-the-network-port-and-its-mqtt-adapter.md
+      - ADR-0004 Sort a question into a context route: adr/0004-sort-a-question-into-a-context-route-before-planning.md
       - Template: adr/template.md
   - Working here:
       - Performance standard: performance.md

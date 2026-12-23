@@ -1,0 +1,170 @@
+{
+  "accuracy_by_cause": {
+    "device": 0.7615,
+    "physics": 0.8561
+  },
+  "cases": 600,
+  "cases_per_fault": 60,
+  "faults": [
+    {
+      "accuracy": 0.6905,
+      "cases": 60,
+      "device": 4,
+      "fault": "antenna_knocked",
+      "flagged": 42,
+      "injected": "physics",
+      "physics": 29,
+      "undetermined": 9
+    },
+    {
+      "accuracy": 0.95,
+      "cases": 60,
+      "device": 3,
+      "fault": "pallet_build_changed",
+      "flagged": 60,
+      "injected": "physics",
+      "physics": 57,
+      "undetermined": 0
+    },
+    {
+      "accuracy": 0.9767,
+      "cases": 60,
+      "device": 1,
+      "fault": "conveyor_sped_up",
+      "flagged": 43,
+      "injected": "physics",
+      "physics": 42,
+      "undetermined": 0
+    },
+    {
+      "accuracy": 0.85,
+      "cases": 60,
+      "device": 3,
+      "fault": "rf_noise_raised",
+      "flagged": 60,
+      "injected": "physics",
+      "physics": 51,
+      "undetermined": 6
+    },
+    {
+      "accuracy": 0.7966,
+      "cases": 60,
+      "device": 8,
+      "fault": "tag_stock_changed",
+      "flagged": 59,
+      "injected": "physics",
+      "physics": 47,
+      "undetermined": 4
+    },
+    {
+      "accuracy": 1.0,
+      "cases": 60,
+      "device": 34,
+      "fault": "connector_degraded",
+      "flagged": 34,
+      "injected": "device",
+      "physics": 0,
+      "undetermined": 0
+    },
+    {
+      "accuracy": 0.1429,
+      "cases": 60,
+      "device": 7,
+      "fault": "cable_lossy",
+      "flagged": 49,
+      "injected": "device",
+      "physics": 37,
+      "undetermined": 5
+    },
+    {
+      "accuracy": 1.0,
+      "cases": 60,
+      "device": 36,
+      "fault": "reader_overheating",
+      "flagged": 36,
+      "injected": "device",
+      "physics": 0,
+      "undetermined": 0
+    },
+    {
+      "accuracy": 1.0,
+      "cases": 60,
+      "device": 60,
+      "fault": "reboot_loop",
+      "flagged": 60,
+      "injected": "device",
+      "physics": 0,
+      "undetermined": 0
+    },
+    {
+      "accuracy": 0.7436,
+      "cases": 60,
+      "device": 29,
+      "fault": "reader_degraded",
+      "flagged": 39,
+      "injected": "device",
+      "physics": 1,
+      "undetermined": 9
+    }
+  ],
+  "flagged": 482,
+  "method": "a working door is drawn and watched for a window, one fault is injected with its cause recorded, and the door is watched for a second window; where the second read rate is under the p-chart lower limit of the first, the rule is given what the two windows showed, and its verdict is compared with the cause",
+  "metric": "rf_diagnosis_accuracy",
+  "pallet_tags": 12,
+  "plain_majority_of_seven_rows": {
+    "accuracy": 0.7614,
+    "right": 367
+  },
+  "right": 392,
+  "run_id": "rf-diagnosis-cd2e4cb63801",
+  "scenario": "SCN-RFDIAG-1",
+  "seed": 20260813,
+  "signals": [
+    {
+      "matched_injected_cause": 308,
+      "observed": 479,
+      "share": 0.643,
+      "signal": "read_rate_by_orientation"
+    },
+    {
+      "matched_injected_cause": 352,
+      "observed": 480,
+      "share": 0.7333,
+      "signal": "rssi_of_successful_reads"
+    },
+    {
+      "matched_injected_cause": 118,
+      "observed": 213,
+      "share": 0.554,
+      "signal": "read_share_by_port"
+    },
+    {
+      "matched_injected_cause": 298,
+      "observed": 482,
+      "share": 0.6183,
+      "signal": "antenna_vswr"
+    },
+    {
+      "matched_injected_cause": 318,
+      "observed": 482,
+      "share": 0.6598,
+      "signal": "load_correlation"
+    },
+    {
+      "matched_injected_cause": 352,
+      "observed": 482,
+      "share": 0.7303,
+      "signal": "reader_health"
+    },
+    {
+      "matched_injected_cause": 2,
+      "observed": 4,
+      "share": 0.5,
+      "signal": "neighbor_read_rate"
+    }
+  ],
+  "tool": "tools/measure_rf_diagnosis.py",
+  "unit": "share of flagged injected faults put down to the injected cause",
+  "value": 0.81,
+  "window_passes": 200
+}

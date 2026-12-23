@@ -47,6 +47,13 @@ test-property:
 eval *ARGS:
     uv run twinflow-evals run {{ARGS}}
 
+# The data leakage bench: configs/leakbench/cases.yaml through the agent with and
+# without the privacy boundary. Exits 1 if the guarded arm leaks, fails a
+# benign question, or drops a flow the user asked for. `just leakbench --write`
+# records artifacts/measured/leakbench_*.json.
+leakbench *ARGS:
+    uv run python -m twinflow.evals.leakbench {{ARGS}}
+
 # The committed eval case file equals a fresh generation from its spec.
 eval-cases-check:
     uv run twinflow-evals generate --check
@@ -87,6 +94,16 @@ quickstart runs="1":
 demo runs="1":
     uv run python scripts/demo/ten_minute_demo.py --runs {{runs}}
     uv run pytest tests/test_demo.py -q
+
+# VAL-GATE-CONFTUT-001: docs/CONFIGURING.md walked from its own text over a
+# fresh facility file. Every command on the page is run, every line the page
+# prints is compared, and the demo runs on the file the page produced.
+#
+#   just configuring      one walk
+#   just configuring 5    five, for the run-to-run deviation the gate asks for
+configuring runs="1":
+    uv run python scripts/demo/configuring_tutorial.py --runs {{runs}}
+    uv run pytest tests/test_configuring.py -q
 
 # Record one shift and open it in the dashboard at http://127.0.0.1:8080.
 dashboard port="8080":
@@ -162,6 +179,10 @@ lint:
     # the tag its input arrives at.
     uv run python scripts/checks/docs-gate.py --selftest
     uv run python scripts/checks/docs-gate.py
+    # VAL-GATE-DOCSITE-001, the half that needs no build: each refusal of the
+    # built-site check fires on a site made to break it. `just docs-build` is
+    # where the check runs over the real site.
+    uv run python scripts/checks/docsite-gate.py --selftest
     uv run python scripts/checks/spelling-gate.py --selftest
     uv run python scripts/checks/spelling-gate.py --all
     uv run python scripts/checks/workspace-members-gate.py
@@ -280,6 +301,30 @@ kat-check:
 measure-row-bytes seed="20260813" readings="20000":
     uv run python tools/measure_row_bytes.py --seed {{seed}} --readings {{readings}}
 
+# Chart the read rate of a seeded fleet of portals over 30 seeds and compare
+# each chart with the read probability the portal's geometry implies. Writes
+# the artifact gate VAL-GATE-RF-002 and its metric marker read.
+#
+#   just measure-read-rate
+measure-read-rate seed="20260813":
+    uv run python tools/measure_read_rate.py --seed {{seed}}
+
+# Draw 200 Gen2 inventory frames at every Q from 0 to 9 and every population
+# from 1 to 512 tags, and compare the slots that read a tag with what counting
+# predicts. Writes the artifact VG-IOT-12 and its metric marker read.
+#
+#   just measure-gen2-throughput
+measure-gen2-throughput seed="20260813":
+    uv run python tools/measure_gen2_throughput.py --seed {{seed}}
+
+# Draw sixty working dock doors for each of ten faults, inject the fault with
+# its cause recorded, and score the physics-versus-device rule on every door
+# whose chart flags the drop. Writes the artifact its metric marker reads.
+#
+#   just measure-rf-diagnosis
+measure-rf-diagnosis seed="20260813":
+    uv run python tools/measure_rf_diagnosis.py --seed {{seed}}
+
 # The E1 replay metrics of docs/prd/e1-hosted-replay-demo.md section 5. Exit 3
 # means a precondition is absent and nothing is written.
 #
@@ -337,8 +382,15 @@ docs:
 # --strict is what makes this a check rather than a render. Without it mkdocs
 # prints a warning for a link that resolves nowhere and exits zero, so a site
 # with broken navigation publishes green.
+#
+# VAL-GATE-DOCSITE-001. The strict build is the first clause. The second line
+# is the other two, over the site that build wrote: every page under docs/
+# reached from the navigation, every link, image, stylesheet, and script
+# resolving to a built file and every fragment to an id, and no page loading a
+# resource from another origin.
 docs-build:
     uv run --with mkdocs-material --with pymdown-extensions mkdocs build --strict
+    uv run python scripts/checks/docsite-gate.py
 
 # Coverage over the unit tier, reported and never asserted.
 #

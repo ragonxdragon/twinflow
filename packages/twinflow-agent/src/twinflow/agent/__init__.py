@@ -22,6 +22,9 @@ Two modules, one each for the two halves:
                      the same structured-output seam, on the standard library
     answer.py        the answer pipeline: plan, execute with repair, compose,
                      verify, ground, and ship or abstain, as one `Answer`
+    guard.py         the data boundary on the pipeline's seams: the question,
+                     every prompt and emission, every tool call and result,
+                     report files, the reply, and the stored record
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -90,6 +93,14 @@ from twinflow.agent.cost import (
     QuestionCost,
     TokenUsage,
     cost_per_answered_question,
+)
+from twinflow.agent.guard import (
+    RETRIEVAL_TOOLS,
+    GuardedAdapter,
+    GuardedArtifactSink,
+    GuardedRegistry,
+    PrivateAnswer,
+    PrivateAnswerer,
 )
 from twinflow.agent.hosted import (
     ANTHROPIC_VERSION,
@@ -303,6 +314,9 @@ __all__ = [
     "GET_WORK_IN_PROCESS",
     "GET_WORK_IN_PROCESS_SPEC",
     "GroundingReport",
+    "GuardedAdapter",
+    "GuardedArtifactSink",
+    "GuardedRegistry",
     "HEADLINE_DETECTOR",
     "HostedConstraintNotHonored",
     "HostedHttpTransport",
@@ -337,11 +351,14 @@ __all__ = [
     "PriceBookError",
     "PriceEntry",
     "PriceUnknown",
+    "PrivateAnswer",
+    "PrivateAnswerer",
     "PydanticStructuredOutput",
     "QUERY_METRIC",
     "QUERY_METRIC_SPEC",
     "QuestionAnswerer",
     "QuestionCost",
+    "RETRIEVAL_TOOLS",
     "RUN_CAPABILITY_REPORT",
     "RUN_CAPABILITY_REPORT_SPEC",
     "RUN_WHATIF",

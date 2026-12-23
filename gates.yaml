@@ -258,7 +258,7 @@ gates:
     owner_section: "docs/design/ai-layer.md"
   VAL-GATE-CONFTUT-001:
     kind: budget
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
@@ -275,6 +275,13 @@ gates:
     falsified_by: >-
       A tutorial step whose output does not load, a demo that fails against the configuration the
       tutorial produced, or a demo run over the 600-second budget on the reference runner.
+    # Walked by scripts/demo/configuring_tutorial.py from the text of the page:
+    # the commands of its sh blocks, the lines its text blocks print, and the
+    # worked-example column of its table of edits. The five-run wall time on
+    # the reference runner is printed by `just configuring 5` and is published
+    # nowhere until it has been measured there.
+    test_path: tests/test_configuring.py
+    command: "just configuring"
   VAL-GATE-COVER-001:
     kind: invariant
     status: declared
@@ -362,7 +369,7 @@ gates:
     command: "uv run python scripts/checks/docs-gate.py"
   VAL-GATE-DOCSITE-001:
     kind: policy
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/repo-craft.md"
@@ -373,6 +380,13 @@ gates:
     falsified_by: >-
       One strict-mode build warning, a specification section absent from the navigation, or one
       broken link in the built site.
+    # `just docs-build` is both halves: `mkdocs build --strict`, then
+    # scripts/checks/docsite-gate.py over the site it wrote. The check reads
+    # the built HTML, resolves each reference against the files the build
+    # wrote, and fetches nothing: a link to another site is out of scope, and
+    # a resource a page loads from another origin is a finding.
+    test_path: tests/test_docsite_gate.py
+    command: "just docs-build"
   VAL-GATE-DORA-001:
     kind: invariant
     status: declared
@@ -1125,7 +1139,7 @@ gates:
     owner_section: "docs/design/planning-supply.md"
   VAL-GATE-RF-001:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
@@ -1143,9 +1157,11 @@ gates:
     falsified_by: >-
       A departure from the closed form at relative error 1e-9, or a read probability that is not
       monotone in distance or in orientation angle.
+    test_path: packages/twinflow-sensors/tests/test_rf_gate.py
+    command: "uv run pytest packages/twinflow-sensors/tests/test_rf_gate.py -q"
   VAL-GATE-RF-002:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/sensor-catalog.md"
@@ -1162,6 +1178,8 @@ gates:
       A portal whose charted rate departs from its geometric read probability by more than the
       measured seed-to-seed standard deviation, or a re-aimed antenna whose charted rate moves
       against the geometry.
+    test_path: tests/test_read_rate_charts.py
+    command: "uv run pytest tests/test_read_rate_charts.py -q"
   VAL-GATE-RL-001:
     kind: invariant
     status: declared

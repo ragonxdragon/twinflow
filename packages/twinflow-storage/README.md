@@ -101,6 +101,66 @@ foundations section 2.7. The format is data here rather than a library call, so
 the contract is readable and testable without spending the five-minute
 quickstart budget on wheels that a reader of the contract never calls.
 
+## Replaying a run through a changed config
+
+`replay_patch` answers what a recorded shift would have looked like with one
+change. It replays what the world did from the record and has the model produce
+again what the facility did. The line between the two is the exogenous
+boundary, declared as `ExogenousStream` values: the event types of a stream and
+the config paths it is generated from.
+
+```python
+from twinflow.storage import ExogenousStream, null_patch_identity, replay_patch
+
+arrivals = ExogenousStream(
+    name="pallet_arrivals",
+    event_types=("twinflow.twin.pallet_created",),
+    config_paths=("/flows", "/run"),
+)
+patch = [{"op": "replace", "path": "/layout/stations/1/capacity", "value": 1}]
+
+null_patch_identity(recorded, streams=[arrivals], resimulate=line)
+run = replay_patch(recorded, patch, streams=[arrivals], resimulate=line)
+run.differences     # where the counterfactual log leaves the recorded one
+```
+
+The engine runs no simulation. `resimulate` is a port: a callable that takes
+the patch and the recorded inputs and returns the log the model produced. This
+package sits below the twin in the layering, so the model arrives from above.
+
+A wrong boundary does not fail. It returns a result that reads like any other
+and means nothing, so the engine checks the boundary three times.
+
+| When           | Refused                                                     | Raised as          |
+| -------------- | ----------------------------------------------------------- | ------------------ |
+| Before the run | A patch to the config a replayed stream is generated from   | `BoundaryConflict` |
+| After the run  | A returned log whose replayed events differ from the record | `BoundaryBroken`   |
+| On no patch    | A log hash other than the recorded one                      | `ReplayDiverged`   |
+
+The last row is invariant INV-SCN-01, the null-patch identity. A test at the
+repository root runs it against the station line of `twinflow.twin` on the
+shipped profile.
+
+No command runs the engine yet. `tf replay` belongs to `twinflow-cli`.
+
+## Reading a run at one event
+
+A finding names the event that caused it. `moment` returns the state of a
+projection on both sides of that event, with the events that led up to it.
+
+```python
+from twinflow.storage import moment, take_snapshots
+
+hourly = take_snapshots(log, projection, every_ticks=3_600_000_000)
+found = moment(log, finding_event_id, projection, snapshots=hourly)
+found.before, found.after   # the state the event changed, and what it became
+```
+
+A projection is anything with `initial()` and `apply(state, event)`. A snapshot
+only shortens the fold. It is checked against the log before it is used, and a
+snapshot taken from another log is refused. A property test holds the state
+reached with snapshots to the state a fold from the first event reaches.
+
 ## The number this brick owes
 
 Stored bytes per sensor reading is not measured yet, so

@@ -1,0 +1,16 @@
+# gitleaks configuration. The default rules apply everywhere, and these paths
+# are allowed because they hold fake credentials on purpose: the data leakage
+# test set and the tests of the detectors that have to find them.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Planted fake values for the data boundary bench and its tests"
+paths = [
+  '''configs/leakbench/.*''',
+  '''packages/twinflow-privacy/tests/.*''',
+  '''packages/twinflow-privacy/README\.md''',
+  '''packages/twinflow-agent/tests/test_guard\.py''',
+  '''artifacts/measured/leakbench_.*\.json''',
+  '''docs/design/data-boundary\.md''',
+]

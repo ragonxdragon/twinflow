@@ -84,6 +84,7 @@ name you install.
 | `twinflow-storage`   | L2                                               | L3, published into L3.5 | 2                                                                    | Seconds to minutes                                                          | Plant historian, the L2 system of record for time-series                       |
 | `twinflow-lss`       | L3                                               | L3                      | 2 and 3                                                              | The caller's budget                                                         | The SPC and quality analytics module of a MES                                  |
 | `twinflow-accuracy`  | L4                                               | L4                      | 3                                                                    | The caller's budget                                                         | Answer verification in a reporting pipeline                                    |
+| `twinflow-privacy`   | L4                                               | L4                      | 3                                                                    | The caller's budget                                                         | Data loss prevention in front of a copilot                                     |
 | `twinflow-agent`     | L4                                               | L4                      | 3                                                                    | Minutes to hours, no interactive budget                                     | Control tower and operations copilot                                           |
 | `twinflow-evals`     | L4                                               | L4                      | 3                                                                    | Minutes to hours, no interactive budget                                     | Model evaluation harness in an MLOps platform                                  |
 | `twinflow-api`       | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                                                                    | Under 2 s for an operator dashboard update                                  | The read API behind an HMI and a BI tool                                       |
@@ -101,6 +102,10 @@ a budget nobody set.
 `twinflow-accuracy` checks the answers an L4 copilot writes, so it takes the
 agent's levels. It runs inside the agent's process as a library, so its budget is
 the caller's in the same sense as the cross-cutting rows above.
+
+`twinflow-privacy` keeps private text away from that copilot's model, tools,
+and logs, so it takes the agent's levels too. It is also a library in the
+agent's process, and its budget is the caller's for the same reason.
 
 `twinflow-evals` scores the L4 copilot, so it takes the agent's levels and its
 tier. It runs the twin to compute each case's truth, which is a batch job, so its

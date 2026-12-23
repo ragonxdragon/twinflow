@@ -110,6 +110,7 @@ from twinflow.agent.tools import (
     GET_WORK_IN_PROCESS,
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
+    RUN_RF_WHATIF,
     RUN_WHATIF,
     BottleneckResult,
     SideEffect,
@@ -121,10 +122,11 @@ from twinflow.agent.tools import (
 from twinflow.agent.trace import ExecutionTrace, UnknownResult
 from twinflow.schemas import canonical_json
 
-#: The ten tools of section 5.2, and what each needs before the registry can
-#: offer it. A tool the registry does not hold is named to the planner with its
-#: missing producer, so a question that needs it abstains saying what is absent
-#: rather than being answered from whatever tool happened to be registered.
+#: The ten tools of section 5.2 and the RF what-if of docs/design/iot-fleet.md
+#: section 5.24, and what each needs before the registry can offer it. A tool
+#: the registry does not hold is named to the planner with its missing
+#: producer, so a question that needs it abstains saying what is absent rather
+#: than being answered from whatever tool happened to be registered.
 DESIGNED_TOOLS: dict[str, str] = {
     "apply_change": "the L3 apply path, which is disabled by default (open question 1)",
     "compare_scenarios": "the scenario comparison runner, which has not landed",
@@ -135,6 +137,7 @@ DESIGNED_TOOLS: dict[str, str] = {
     GET_WORK_IN_PROCESS: "a WorkInProcessSource over the tape of a run",
     QUERY_METRIC: "the governed metrics registry",
     RUN_CAPABILITY_REPORT: "a CapabilityEngine and an ArtifactSink",
+    RUN_RF_WHATIF: "an RfWhatIfRunner over the RF model of a dock scene",
     RUN_WHATIF: "a WhatIfRunner, the scenario runner",
 }
 

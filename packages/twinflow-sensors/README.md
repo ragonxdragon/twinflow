@@ -348,10 +348,20 @@ The four what-ifs of the design are functions: `whatif_reaim_antenna`,
 `whatif_set_power`, `whatif_add_antenna`, and `whatif_set_conveyor_speed`. Each
 returns a read-rate delta, a cross-read delta, and a throughput-cost delta.
 
-The sampler is uniform over the space. The design names a different sampler
-from an optional dependency, and that sampler is not here. The what-ifs carry
-no hypothesis test, no downstream throughput from the twin, and no hardware
-cost. The agent cannot call them yet.
+A what-if also carries the chance each pose is read before the change and
+after it. `sample_read_rates` turns those into read-rate samples of both arms.
+Each pass draws one uniform, and both arms read the same draw, so the
+difference between the two samples of a replication is the change. A
+hypothesis test runs on those samples. This package imports no statistics
+engine, so the caller runs the test.
+
+The agent calls the four what-ifs through its `run_rf_whatif` tool.
+`scripts/demo/rf_whatif.py` holds the runner that joins the two packages.
+
+The sampler of the search is uniform over the space. The design names a
+different sampler from an optional dependency, and that sampler is not here.
+The what-ifs carry no downstream throughput from the twin and no hardware
+cost.
 
 ### A physics problem or a device problem
 

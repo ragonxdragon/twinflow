@@ -86,6 +86,7 @@ Import them from their modules.
 | `recorded.RunFindings`            | class    | `FindingsSource` over the run's cycle-time findings                |
 | `recorded.RunCapability`          | class    | `CapabilityEngine` over each pallet's flow time                    |
 | `recorded.TwinWhatIf`             | class    | `WhatIfRunner` that reruns the line with a patched profile         |
+| `recorded.verdict_payload`        | function | A hypothesis-test result as the payload of a `WhatIfTest`          |
 | `recorded.recorded_registry`      | function | The tool registry with every producer the run has                  |
 | `agent_answerer.AgentAnswerer`    | class    | The answer pipeline over each case's run, as an `Answerer`         |
 | `agent_answerer.factory`          | function | The `--answerer` factory, with its model read from the environment |

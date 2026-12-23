@@ -126,6 +126,12 @@ demo-bundle out="site/replay":
 demo-answers url="http://127.0.0.1:8080":
     uv run python scripts/demo/recorded_answers.py --refresh --url {{ url }}
 
+# Price the design's antenna question through the agent's run_rf_whatif tool:
+# one more antenna, a new aim, a slower conveyor, and more power, each with a
+# hypothesis test on the read rate. Calls no model.
+rf-whatif:
+    uv run python scripts/demo/rf_whatif.py
+
 # Retake the README's dashboard images. Needs `just a11y` to have installed the
 # browser tier once.
 screenshots:

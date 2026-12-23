@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- price a change to an RFID portal through run_rf_whatif
 - hold an answer to the threshold an eval run fitted
 - vote over several executed plans before answering
 - answer the bottleneck question from the twin's detectors

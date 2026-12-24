@@ -560,19 +560,21 @@ optional. Nothing in the repository reads them from the catalog.
 
 ## Signal models (`signal_models`)
 
-| Symbol                  | What it is                                                                  |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `bind_channel`          | Binds one channel of a catalog entry to the model of its kind               |
-| `BoundChannel`          | One channel of one device: `sample`, `series`, and whether it `drifts`      |
-| `SampleContext`         | The instant of a sample and what the twin reports: state, load, environment |
-| `ChannelSample`         | `at_s`, the noise-free `level`, the `drift`, the `clean_value`, and `unit`  |
-| `SignalModel`           | The protocol of a model: `level(ctx) -> float`                              |
-| `SignalModelRegistry`   | The models registered for the kinds, one per kind                           |
-| `SIGNAL_MODELS`         | The registry `bind_channel` reads unless it is handed another               |
-| `register_signal_model` | `SIGNAL_MODELS.register`, a decorator taking the kind                       |
-| `noise_stream`          | `sensor.<measurand>.<device_id>.noise`, the stream a channel's noise draws  |
-| `drift_stream`          | `sensor.<measurand>.<device_id>.drift`, the stream a channel's drift draws  |
-| `SignalModelError`      | A channel a model cannot sample as declared, or a sample it cannot take     |
+| Symbol                   | What it is                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `bind_channel`           | Binds one channel of a catalog entry to the model of its kind                |
+| `BoundChannel`           | One channel of one device: `sample`, `series`, `quantize`, and `drifts`      |
+| `SampleContext`          | The instant of a sample and what the twin reports: state, load, environment  |
+| `ChannelSample`          | `at_s`, `level`, `unit_offset`, `drift`, their sum `clean_value`, and `unit` |
+| `SignalModel`            | The protocol of a model: `level(ctx) -> float`                               |
+| `SignalModelRegistry`    | The models registered for the kinds, one per kind                            |
+| `SIGNAL_MODELS`          | The registry `bind_channel` reads unless it is handed another                |
+| `register_signal_model`  | `SIGNAL_MODELS.register`, a decorator taking the kind                        |
+| `noise_stream`           | `sensor.<measurand>.<device_id>.noise`, the stream a channel's noise draws   |
+| `drift_stream`           | `sensor.<measurand>.<device_id>.drift`, the stream a channel's drift draws   |
+| `unit_offset_stream`     | `provision.device.<device_id>.unit_offset`, the stream of a device's offsets |
+| `provision_unit_offsets` | The unit offset of each channel of one device, one draw a channel            |
+| `SignalModelError`       | A channel a model cannot sample as declared, or a sample it cannot take      |
 
 `steady_state`, `duty_cycled`, and `first_order_lag` are registered. README.md
 gives the baseline and the parameters each one reads. `bind_channel` raises
@@ -598,6 +600,17 @@ and the same call on `drift_stream`. A channel whose `drifts` is true raises
 
 The noise kinds are `gaussian`, `ar1`, and `none`. The drift kinds are
 `wiener` and `none`. Any other kind is refused when the channel is bound.
+
+`bind_channel(entry, channel_id, *, unit_offset=None)` takes the offset of
+the device being bound, from `provision_unit_offsets(entry, rng)`. It raises
+`SignalModelError` when the channel declares a `unit_offset_sigma` and no
+offset is given, when the offset is not finite, and when an offset other than
+0 is given for a channel that declares no sigma.
+
+`BoundChannel.quantize(value)` returns the nearest multiple of the channel's
+`resolution`, the even one on a tie. It returns the value as given when the
+channel has no resolution or the value is not finite. `sample` does not call
+it, and it does not clip to `range`.
 
 ## Package metadata
 

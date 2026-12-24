@@ -1636,6 +1636,41 @@ quantization. The other families of B.1 are not built either. `bind_channel`
 refuses a noise or a drift of a kind it does not sample, and it still refuses
 a degradation rate.
 
+Status update 2026-12-24, third entry: the unit offset and the rounding of
+B.10 are built, so the fault overlay is the one term of the reading sum that
+is not.
+
+- A channel declares `unit_offset_sigma` in its `signal_model` block, which
+  is the key B.10 names. `provision_unit_offsets` draws the offsets of one
+  device from `provision.device.<device_id>.unit_offset` of 5.29, and
+  `bind_channel` takes the offset of the channel it binds. `ChannelSample`
+  carries the offset as ground truth.
+- `BoundChannel.quantize` rounds a value to the nearest multiple of the
+  channel's `resolution`. `sample` does not call it. Step 4 of 5.2 rounds
+  after the fault transforms of step 3, which act on the sample, so the
+  caller rounds what it publishes.
+
+Three choices go past what B.10 and 5.29 state:
+
+- The offset stream is named for the device and not for a channel. A device
+  takes one draw per channel in the order the entry declares them, whether or
+  not a channel declares a sigma, so giving one channel a sigma leaves the
+  offset of every other channel where it was.
+- B.10 says the rounding is deterministic and does not give the rule for a
+  tie. A tie goes to the even multiple. The arithmetic is decimal, so a grid
+  of 0.1 holds 0.3 and not 0.30000000000000004.
+- `quantize` does not clip to `range`. The disagreement between step 4 of 5.2
+  and B.10 recorded above is still open.
+
+No shipped entry declares a `unit_offset_sigma` or a `resolution`. B.11 fixes
+no value for either, and the catalog schema in 3.1 has no key for the offset,
+so the key is an addition to `schemas/config/sensor_catalog/v1.json`.
+`tests/test_sensor_gauge_bias.py` holds the offset against the LSS engine on
+a channel written for the test: a bias study of each of 400 devices returns
+an interval that holds the offset the device was provisioned with, and a
+crossed study with devices as appraisers returns the channel's noise as
+repeatability and the spread of the offsets as appraiser variation.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

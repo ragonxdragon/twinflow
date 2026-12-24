@@ -13,6 +13,7 @@ small steps.
 from __future__ import annotations
 
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from twinflow.config import ConfigError
 from twinflow.rng import generator_for
 from twinflow.sensors import (
     SIGNAL_MODELS,
@@ -33,6 +35,8 @@ from twinflow.sensors import (
     drift_stream,
     load_sensor_catalog,
     noise_stream,
+    provision_unit_offsets,
+    unit_offset_stream,
 )
 
 REGISTRY = """\
@@ -725,6 +729,231 @@ def test_a_noise_block_a_channel_cannot_be_sampled_with_is_refused_at_bind(tmp_p
         bind_channel(entry, "value")
 
     assert words in str(caught.value)
+
+
+# The unit offset and the rounding, the two remaining terms of B.10 that act
+# with no fault.
+
+OFFSET = QUIET + "        unit_offset_sigma: 0.4\n"
+SECOND_CHANNEL = """\
+    - channel_id: other
+      measurand: other
+      unit: "Cel"
+      datatype: Double
+      uns_parameter: other_c
+      publish_policy: {{ kind: periodic, interval_s: 60 }}
+      signal_model:
+        kind: steady_state
+        baseline: {{ kind: constant, value: 5.0 }}
+        noise: {{ kind: none }}{sigma}
+      drift: {{ kind: none, why: "the test declares none" }}
+      msa:
+        msa_note: "no gauge study reads this channel"
+"""
+
+
+def _edited_entry(root: Path, signal: str, old: str, new: str) -> CatalogEntry:
+    """The test entry with one piece of its YAML replaced."""
+    text = ENTRY.format(type_id="test_type", signal=signal)
+    assert text.count(old) == 1
+    sensors = root / "catalog" / "sensors"
+    sensors.mkdir(parents=True, exist_ok=True)
+    (root / "catalog" / "capabilities.yaml").write_text(REGISTRY, encoding="utf-8")
+    (sensors / "industrial_equipment.yaml").write_text(text.replace(old, new), encoding="utf-8")
+    return load_sensor_catalog(sensors).entry("test_type")
+
+
+def _two_channels(root: Path, signal: str, second_sigma: str = "") -> CatalogEntry:
+    faults = "  device_faults:\n"
+    second = SECOND_CHANNEL.format(sigma=second_sigma)
+    return _edited_entry(root, signal, faults, second + faults)
+
+
+def _with_resolution(root: Path, resolution: str, signal: str = QUIET) -> BoundChannel:
+    entry = _edited_entry(root, signal, NO_DRIFT, f"      resolution: {resolution}\n{NO_DRIFT}")
+    return bind_channel(entry, "value")
+
+
+def test_the_unit_offset_stream_is_named_for_the_device_and_not_for_a_channel():
+    assert unit_offset_stream("conv-02-motor") == "provision.device.conv-02-motor.unit_offset"
+
+
+def test_a_device_is_provisioned_one_draw_a_channel_scaled_by_the_sigma_it_declares(tmp_path):
+    entry = _two_channels(tmp_path, OFFSET)
+    stream = unit_offset_stream("dev-1")
+    drawn = generator_for(stream, base_seed=5)
+    reference = generator_for(stream, base_seed=5)
+    first, _second = (float(reference.normal(0.0, 1.0)) for _ in range(2))
+
+    offsets = provision_unit_offsets(entry, drawn)
+
+    assert offsets == {"value": first * 0.4, "other": 0.0}
+    assert offsets["value"] != 0.0
+    # Two draws were taken, one a channel, so the next draw is the third.
+    assert float(drawn.normal(0.0, 1.0)) == float(reference.normal(0.0, 1.0))
+
+
+def test_giving_one_channel_a_sigma_leaves_the_offset_of_the_other_where_it_was(tmp_path):
+    sigma = "\n        unit_offset_sigma: 0.2"
+    without = _two_channels(tmp_path / "without", QUIET, sigma)
+    with_first = _two_channels(tmp_path / "with", OFFSET, sigma)
+    stream = unit_offset_stream("dev-1")
+
+    before = provision_unit_offsets(without, generator_for(stream, base_seed=5))
+    after = provision_unit_offsets(with_first, generator_for(stream, base_seed=5))
+
+    assert before["value"] == 0.0
+    assert after["value"] != 0.0
+    assert after["other"] == before["other"] != 0.0
+
+
+def test_the_unit_offset_is_in_every_sample_and_is_reported_as_ground_truth(tmp_path):
+    channel = bind_channel(_entry(tmp_path, OFFSET), "value", unit_offset=0.3)
+
+    samples = channel.series([SampleContext(at_s=float(at)) for at in range(4)], NoDraws())
+
+    assert channel.unit_offset == 0.3
+    assert [sample.unit_offset for sample in samples] == [0.3] * 4
+    assert [sample.level for sample in samples] == [20.0] * 4
+    assert [sample.clean_value for sample in samples] == [20.0 + 0.3] * 4
+
+
+def test_a_fleet_has_the_declared_spread_and_one_device_keeps_its_offset(tmp_path):
+    entry = _entry(tmp_path, OFFSET)
+
+    def offset(device: str) -> float:
+        rng = generator_for(unit_offset_stream(device), base_seed=11)
+        return provision_unit_offsets(entry, rng)["value"]
+
+    offsets = [offset(f"dev-{index}") for index in range(4000)]
+    mean = sum(offsets) / len(offsets)
+    spread = math.sqrt(sum((value - mean) ** 2 for value in offsets) / (len(offsets) - 1))
+
+    # The mean of 4,000 offsets has a standard error of 0.4 / sqrt(4000), and
+    # the bound is four of them. The spread's own standard error is about 1.1%.
+    assert abs(mean) < 4 * 0.4 / math.sqrt(4000)
+    assert spread == pytest.approx(0.4, rel=0.05)
+    assert offset("dev-17") == offsets[17]
+
+
+@pytest.mark.parametrize(
+    ("signal", "unit_offset", "words"),
+    [
+        (OFFSET, None, "declares a unit_offset_sigma of 0.4, and no unit offset was given"),
+        (OFFSET, math.nan, "was given a unit offset of nan"),
+        (OFFSET, math.inf, "was given a unit offset of inf"),
+        (QUIET, 0.3, "declares no unit_offset_sigma, and a unit offset of 0.3 was given"),
+    ],
+)
+def test_a_unit_offset_that_does_not_fit_the_channel_is_refused_at_bind(
+    tmp_path, signal, unit_offset, words
+):
+    entry = _entry(tmp_path, signal)
+
+    with pytest.raises(SignalModelError, match=re.escape(words)) as refusal:
+        bind_channel(entry, "value", unit_offset=unit_offset)
+
+    assert str(refusal.value).startswith("test_type.value ")
+
+
+def test_a_channel_with_no_sigma_binds_with_no_offset_or_an_offset_of_zero(tmp_path):
+    entry = _entry(tmp_path, QUIET)
+    zero = _entry(tmp_path / "zero", QUIET + "        unit_offset_sigma: 0\n")
+
+    assert bind_channel(entry, "value").unit_offset == 0.0
+    assert bind_channel(entry, "value", unit_offset=0.0).unit_offset == 0.0
+    assert bind_channel(zero, "value").unit_offset == 0.0
+
+
+def test_a_negative_unit_offset_sigma_does_not_load(tmp_path):
+    with pytest.raises(ConfigError, match="unit_offset_sigma"):
+        _entry(tmp_path, QUIET + "        unit_offset_sigma: -0.1\n")
+
+
+@pytest.mark.parametrize(
+    ("resolution", "value", "rounded"),
+    [
+        ("0.1", 0.34, 0.3),
+        ("0.1", 0.36, 0.4),
+        ("0.1", -0.36, -0.4),
+        # Plain float arithmetic gives 0.30000000000000004 for three steps of 0.1.
+        ("0.1", 0.3, 0.3),
+        ("0.01", 18.084018649475798, 18.08),
+        ("0.25", 1.1, 1.0),
+        ("0.25", 1.13, 1.25),
+        ("5", 12.4, 10.0),
+        ("5", 12.6, 15.0),
+        # A tie goes to the even multiple, up or down.
+        ("0.1", 0.25, 0.2),
+        ("0.1", 0.35, 0.4),
+        ("0.5", 0.25, 0.0),
+        ("0.5", 0.75, 1.0),
+        ("0.5", -0.25, 0.0),
+    ],
+)
+def test_a_value_is_rounded_to_the_nearest_multiple_of_the_resolution(
+    tmp_path, resolution, value, rounded
+):
+    assert _with_resolution(tmp_path, resolution).quantize(value) == rounded
+
+
+@pytest.fixture(scope="module")
+def grids(tmp_path_factory) -> dict[float, BoundChannel]:
+    root = tmp_path_factory.mktemp("grids")
+    return {
+        float(text): _with_resolution(root / text, text)
+        for text in ("0.01", "0.1", "0.25", "0.5", "1", "5")
+    }
+
+
+@given(
+    value=st.floats(min_value=-1e6, max_value=1e6, allow_nan=False),
+    resolution=st.sampled_from([0.01, 0.1, 0.25, 0.5, 1.0, 5.0]),
+)
+def test_a_rounded_value_is_on_the_grid_within_half_a_step_and_stays_put(grids, value, resolution):
+    channel = grids[resolution]
+
+    rounded = channel.quantize(value)
+
+    assert abs(rounded - value) <= resolution / 2 + 1e-9
+    assert math.isclose(rounded / resolution, round(rounded / resolution), abs_tol=1e-6)
+    assert channel.quantize(rounded) == rounded
+
+
+def test_a_channel_with_no_resolution_returns_the_value_as_given(tmp_path):
+    assert _bound(tmp_path, QUIET).quantize(18.084018649475798) == 18.084018649475798
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_a_value_that_is_not_finite_is_not_rounded(tmp_path, value):
+    rounded = _with_resolution(tmp_path, "0.1").quantize(value)
+
+    assert rounded == value or (math.isnan(rounded) and math.isnan(value))
+
+
+def test_rounding_does_not_clip_a_value_to_the_range_of_the_channel(tmp_path):
+    # variability-and-faults.md B.10: a reading is never clipped, because the
+    # value far outside the range is the signature a detector has to catch.
+    entry = _edited_entry(
+        tmp_path,
+        QUIET,
+        NO_DRIFT,
+        f"      range: {{ min: 0.0, max: 100.0 }}\n      resolution: 0.1\n{NO_DRIFT}",
+    )
+
+    assert bind_channel(entry, "value").quantize(-270.04) == -270.0
+
+
+def test_a_sample_is_not_rounded_until_the_caller_rounds_it(tmp_path):
+    # Step 4 of section 5.2 rounds after the fault transforms of step 3, so
+    # the sample this module returns is still off the grid.
+    channel = _with_resolution(tmp_path, "0.1", STEADY)
+    rng = generator_for(noise_stream(channel.channel, "dev-1"), base_seed=3)
+
+    sample = channel.sample(SampleContext(at_s=0.0), rng)
+
+    assert sample.clean_value != channel.quantize(sample.clean_value)
+    assert abs(sample.clean_value - channel.quantize(sample.clean_value)) <= 0.05
 
 
 # State belongs to a bound channel, and a new type needs no code.

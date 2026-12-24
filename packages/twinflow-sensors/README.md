@@ -592,10 +592,10 @@ channel.sample(SampleContext(at_s=900.0, state="running"), rng)
 ```
 
 A model returns the noise-free `level` at one instant, from the time and from
-what the twin reports in the `SampleContext`. The bound channel adds the drift
-and the noise, and returns the level, the drift, and their sum with the noise.
-`level` and `drift` are ground truth and a detector does not read them.
-`clean_value` is the reading before any fault is applied.
+what the twin reports in the `SampleContext`. The bound channel adds the unit
+offset of its device, the drift, and the noise, and returns each term beside
+their sum. `level`, `unit_offset`, and `drift` are ground truth and a detector
+does not read them. `clean_value` is the reading before any fault is applied.
 
 Three of the twelve kinds have a model:
 
@@ -645,6 +645,34 @@ channel.sample(SampleContext(at_s=30 * 86400.0, environment=18.0), noise, drift)
 `sample` refuses a channel that drifts when no drift generator is given. A
 channel with no drift takes no drift draw.
 
+A channel may declare `unit_offset_sigma` in its `signal_model` block: the
+standard deviation of the offset one device carries for its whole life. The
+offset is drawn once per device, before any sample, and `bind_channel` takes
+it:
+
+```python
+from twinflow.sensors import provision_unit_offsets, unit_offset_stream
+
+rng = generator_for(unit_offset_stream("probe-007"), base_seed=7)
+offsets = provision_unit_offsets(entry, rng)
+channel = bind_channel(entry, "temperature", unit_offset=offsets["temperature"])
+```
+
+`provision_unit_offsets` takes one draw per channel in the order the entry
+declares them, whether or not a channel declares a sigma, so giving one
+channel a sigma leaves the offset of every other channel where it was.
+`bind_channel` refuses a channel that declares a sigma when no offset is
+given, and an offset for a channel that declares none.
+`tests/test_sensor_gauge_bias.py` samples 400 devices this way and hands the
+readings to `twinflow.lss.bias_study`, whose interval holds the offset each
+device was provisioned with.
+
+`BoundChannel.quantize(value)` rounds a value to the nearest multiple of the
+channel's `resolution`, and to the even multiple on a tie. The arithmetic is
+decimal, so 0.3 on a grid of 0.1 is 0.3. `sample` does not round. The design
+rounds after the fault transforms, which act on the sample, so the caller
+rounds what it publishes. Nothing is clipped to `range`.
+
 `duty_cycled` and `first_order_lag` step exactly. Between two samples the
 state, the load, and the environment are taken as constant at the values of
 the later sample, and the level moves by the closed-form solution over the
@@ -657,9 +685,10 @@ bound. A misspelled `settling_s` cannot leave a channel on the default.
 The parameter names are this package's. The design says a kind's parameters
 are validated by its model and does not list them.
 
-Not built: the other nine kinds, a unit offset, the other noise and drift
-families of B.1, the fault transforms, quantization, the deadband, and the
-entry-point group for a model outside this repository. `bind_channel` refuses
+Not built: the other nine kinds, the other noise and drift families of B.1,
+the fault transforms, the deadband, and the entry-point group for a model
+outside this repository. No shipped entry declares a `unit_offset_sigma` or a
+`resolution`, because the design fixes no value for either. `bind_channel` refuses
 a channel that declares a noise or a drift of another kind, or a degradation
 rate, so no channel is sampled without a term its entry declares. A model
 registers through `register_signal_model`.

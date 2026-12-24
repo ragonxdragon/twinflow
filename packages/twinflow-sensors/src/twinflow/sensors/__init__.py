@@ -218,7 +218,9 @@ from twinflow.sensors.signal_models import (
     bind_channel,
     drift_stream,
     noise_stream,
+    provision_unit_offsets,
     register_signal_model,
+    unit_offset_stream,
 )
 from twinflow.sensors.sparkplug import (
     BDSEQ_METRIC,
@@ -473,6 +475,7 @@ __all__ = [
     "path_loss_db",
     "portal_hearings",
     "pose_read_probabilities",
+    "provision_unit_offsets",
     "qos_and_retain_for",
     "read_probability",
     "reflection_from_vswr",
@@ -489,6 +492,7 @@ __all__ = [
     "singulation_probability",
     "state_topic_for",
     "topic_for",
+    "unit_offset_stream",
     "votes",
     "vswr_from_reflection",
     "wavelength_m",

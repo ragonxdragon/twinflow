@@ -1,8 +1,8 @@
 # Sensor types of the industrial_equipment category (docs/design/iot-fleet.md 3.1).
 #
 # An entry is here when code in this repository produces its signal and other
-# code consumes it. Section 3.2 plans twelve types for this category. The one
-# below is the one whose model and consumer both exist.
+# code consumes it. Section 3.2 plans twelve types for this category. The two
+# below are the ones whose model and consumer both exist.
 #
 # Every number in this file is a modeling assumption of this repository. No
 # measured machine and no standard is behind any of them.
@@ -60,3 +60,53 @@
       detection_signature: >
         The level while the motor runs rises along a power-law ramp from
         onset to failure, and the idle level does not move.
+
+- type_id: rtd_pt100
+  display_name: Pt100 resistance temperature detector
+  category: industrial_equipment
+  status: implemented
+  phase: P1
+  attaches_to: "*.*.*.motor"
+  # Tier 2 is the default section 3.2 gives this type.
+  edge_tier_default: 2
+  capability_unlocks:
+    - implausible_reading_refusal
+  physics_note: >
+    The reading follows the temperature around the probe through a
+    first-order lag, with Gaussian noise on each sample and a slow Wiener
+    drift of the probe. The lag constant, the noise and the drift are the
+    "Thermocouple / RTD" row of docs/design/variability-and-faults.md B.11,
+    and tests/test_sensor_catalog.py reads that row and holds this entry
+    equal to it. B.11 also carries a "Motor temperature" row with a longer
+    lag and more noise. This entry takes the probe's row, which is the row
+    the stream of scripts/demo/ten_minute_demo.py is named after. The row's
+    load rise has no number in B.11, so the entry declares no gain on load
+    and the level settles at the environment the twin reports.
+  channels:
+    - channel_id: temperature
+      measurand: temperature
+      unit: "Cel"
+      datatype: Float
+      uns_parameter: motor_temp_c
+      # twinflow.sensors.TemperatureSensor publishes when its caller reads.
+      # The interval is the telemetry window of the demo, its one caller.
+      publish_policy: { kind: periodic, interval_s: 3600 }
+      signal_model:
+        kind: first_order_lag
+        params: { tau_s: 180 }
+        baseline: { kind: environment }
+        noise: { kind: gaussian, sigma: 0.35 }
+      drift: { kind: wiener, per_day: 0.02, sigma_per_sqrt_day: 0.01 }
+      msa:
+        msa_note: >
+          No variance components are declared, because no gauge study in this
+          repository reads this channel.
+  failure_modes:
+    - mode_id: held_at_rail
+      catalog_id: F-DEV-STUCK
+      kind: stuck_at_rail
+      target_channel: temperature
+      detection_signature: >
+        A reading held at a rail is outside the plausibility band, so
+        twinflow.sensors.TemperatureSensor marks it bad, derives nothing
+        from it, and publishes the raw value unchanged.

@@ -15,10 +15,11 @@ noise-free level available as ground truth.
 docs/design/variability-and-faults.md B.10 writes a reading as one sum:
 baseline, unit offset, drift, noise, and fault overlay, quantized to the
 resolution. The level is the baseline term, with its lag when the kind has
-one, and the noise here is the white noise term. The other terms are not
-built. A channel that declares a drift, or a degradation rate, is refused at
-bind, since sampling it without that term would give a series the entry does
-not describe.
+one. The bound channel adds the drift term and the noise term, white or
+colored. The unit offset, the fault overlay, and quantization are not built.
+A channel that declares a drift of a kind nothing here samples, or a
+degradation rate, is refused at bind, since sampling it without that term
+would give a series the entry does not describe.
 
 Three of the twelve kinds of section 3.2 are registered here:
 
@@ -40,21 +41,36 @@ parameters are validated by its model and does not list them.
                      params   {settling_s}, default 0
     first_order_lag  baseline {kind: constant, value} or {kind: environment}
                      params   {tau_s, gain_per_load}, gain default 0
-    noise            {kind: gaussian, sigma} or {kind: none}
+    noise            {kind: gaussian, sigma}, {kind: ar1, phi, sigma},
+                     or {kind: none}
+    drift            {kind: wiener, per_day, sigma_per_sqrt_day}
+                     or {kind: none, why}
 
 A parameter a model does not know is refused by name, so a misspelled one
 cannot leave a channel on a default.
 
-The noise generator is injected. The stream is `noise_stream(channel,
-device_id)`, which is `sensor.<measurand>.<device_id>.noise` (5.29), and
-`twinflow.rng.generator_for` is the only place a generator is built. A
-Gaussian noise block takes one draw per sample, and `kind: none` takes none.
+The noise and drift families are those of variability-and-faults.md B.1.
+`ar1(phi, sigma)` is `n[k] = phi * n[k-1] + e[k]` with `e` normal of standard
+deviation `sigma`, one step per sample. Its first value is drawn from the
+stationary distribution, of variance `sigma^2 / (1 - phi^2)`, so a series
+has no warm-up. `wiener` is a slope of `per_day` with a random walk of
+`sigma_per_sqrt_day` on it, zero at the channel's first sample. The walk's
+increment over a gap is normal with variance `sigma^2 * gap_in_days`, so its
+spread at an instant does not depend on the sample period. B.10 says the
+sign of the slope is drawn per device. It is the sign of the first draw of
+the drift stream.
 
-Not here: the unit offset, the drift, and colored noise of B.10. The fault
-transforms of step 3, the quantization of step 4, and the deadband of step 5
-act on a sample after this module returns it, and none of them is built. The
-entry-point group of 5.3 is not read, so a model registers through
-`register_signal_model` only.
+Both generators are injected, and `twinflow.rng.generator_for` is the only
+place one is built. The noise stream is `noise_stream(channel, device_id)`,
+which is `sensor.<measurand>.<device_id>.noise` (5.29), and the drift stream
+is `drift_stream(channel, device_id)`, with `.drift` in place of `.noise`.
+A Gaussian or AR(1) noise block takes one noise draw per sample, and `kind:
+none` takes none. A Wiener drift takes one drift draw per sample.
+
+Not here: the unit offset of B.10. The fault transforms of step 3, the
+quantization of step 4, and the deadband of step 5 act on a sample after
+this module returns it, and none of them is built. The entry-point group of
+5.3 is not read, so a model registers through `register_signal_model` only.
 """
 
 from __future__ import annotations
@@ -81,6 +97,7 @@ __all__ = [
     "SignalModelError",
     "SignalModelRegistry",
     "bind_channel",
+    "drift_stream",
     "noise_stream",
     "register_signal_model",
 ]
@@ -112,9 +129,11 @@ class ChannelSample:
     at_s: float
     #: The noise-free level. Ground truth: a detector does not read it.
     level: float
-    #: The level with the channel's noise on it.
+    #: The level with the channel's drift and noise on it.
     clean_value: float
     unit: str
+    #: The drift term alone. Ground truth, like the level.
+    drift: float = 0.0
 
 
 class SignalModel(Protocol):
@@ -181,6 +200,11 @@ def noise_stream(channel: CatalogChannel, device_id: str) -> str:
     return f"sensor.{channel.measurand}.{device_id}.noise"
 
 
+def drift_stream(channel: CatalogChannel, device_id: str) -> str:
+    """The name of the RNG stream one device's channel draws its drift from."""
+    return f"sensor.{channel.measurand}.{device_id}.drift"
+
+
 class BoundChannel:
     """One channel of one device, ready to sample.
 
@@ -189,11 +213,6 @@ class BoundChannel:
     """
 
     def __init__(self, owner: str, channel: CatalogChannel, model: SignalModel) -> None:
-        if channel.drift.kind != "none":
-            raise SignalModelError(
-                f"{owner} declares a drift of kind {channel.drift.kind!r}, which nothing here "
-                "samples; a series without it would not be the one the entry describes"
-            )
         if channel.degradation is not None and channel.degradation.rate_per_day:
             raise SignalModelError(
                 f"{owner} declares a degradation rate of "
@@ -202,25 +221,48 @@ class BoundChannel:
         self._owner = owner
         self._channel = channel
         self._model = model
-        self._sigma = _noise_sigma(channel.noise, owner)
+        self._noise = _noise(channel.noise, owner)
+        self._drift = _drift(channel.drift, owner)
 
     @property
     def channel(self) -> CatalogChannel:
         return self._channel
 
-    def sample(self, ctx: SampleContext, rng: Any) -> ChannelSample:
-        """One sample at `ctx`. `rng` is the generator of this channel's noise stream."""
+    @property
+    def drifts(self) -> bool:
+        """Whether the channel has a drift term, and so needs a drift generator."""
+        return self._drift is not None
+
+    def sample(self, ctx: SampleContext, rng: Any, drift_rng: Any = None) -> ChannelSample:
+        """One sample at `ctx`.
+
+        `rng` is the generator of the channel's noise stream. `drift_rng` is
+        the generator of its drift stream, and a channel that drifts needs it.
+        """
         level = self._model.level(ctx)
         if not math.isfinite(level):
             raise SignalModelError(f"{self._owner} has a level of {level} at {ctx.at_s} s")
-        noise = 0.0 if self._sigma is None else float(rng.normal(0.0, self._sigma))
+        drift = 0.0
+        if self._drift is not None:
+            if drift_rng is None:
+                raise SignalModelError(
+                    f"{self._owner} drifts, and no generator was given for its drift stream"
+                )
+            drift = self._drift.value(ctx.at_s, drift_rng)
+        noise = self._noise.draw(rng)
         return ChannelSample(
-            at_s=ctx.at_s, level=level, clean_value=level + noise, unit=self._channel.unit
+            at_s=ctx.at_s,
+            level=level,
+            clean_value=level + drift + noise,
+            unit=self._channel.unit,
+            drift=drift,
         )
 
-    def series(self, contexts: Sequence[SampleContext], rng: Any) -> tuple[ChannelSample, ...]:
+    def series(
+        self, contexts: Sequence[SampleContext], rng: Any, drift_rng: Any = None
+    ) -> tuple[ChannelSample, ...]:
         """One sample per context, in the order given."""
-        return tuple(self.sample(ctx, rng) for ctx in contexts)
+        return tuple(self.sample(ctx, rng, drift_rng) for ctx in contexts)
 
 
 def bind_channel(
@@ -276,20 +318,104 @@ def _param(
     return default
 
 
-def _noise_sigma(noise: CatalogBlock, owner: str) -> float | None:
-    """The standard deviation of a Gaussian noise block, or None for `kind: none`."""
+class _NoNoise:
+    def draw(self, rng: Any) -> float:
+        return 0.0
+
+
+class _GaussianNoise:
+    def __init__(self, sigma: float) -> None:
+        self._sigma = sigma
+
+    def draw(self, rng: Any) -> float:
+        return float(rng.normal(0.0, self._sigma))
+
+
+class _Ar1Noise:
+    """`n[k] = phi * n[k-1] + e[k]`, started from its stationary distribution."""
+
+    def __init__(self, phi: float, sigma: float) -> None:
+        self._phi = phi
+        self._sigma = sigma
+        self._last: float | None = None
+
+    def draw(self, rng: Any) -> float:
+        if self._last is None:
+            stationary = self._sigma / math.sqrt(1.0 - self._phi**2)
+            self._last = float(rng.normal(0.0, stationary))
+        else:
+            self._last = self._phi * self._last + float(rng.normal(0.0, self._sigma))
+        return self._last
+
+
+def _sigma(block: CatalogBlock, name: str, owner: str, where: str) -> float:
+    sigma = _required(block, name, owner, where)
+    if sigma < 0:
+        raise SignalModelError(f"{owner} {where} has a {name} of {sigma:g}, which is below zero")
+    return sigma
+
+
+def _noise(noise: CatalogBlock, owner: str) -> _NoNoise | _GaussianNoise | _Ar1Noise:
     if noise.kind == "none":
         _only(noise.params, (), owner, "noise")
-        return None
+        return _NoNoise()
     if noise.kind == "gaussian":
         _only(noise.params, ("sigma",), owner, "noise")
-        sigma = _required(noise, "sigma", owner, "noise")
-        if sigma < 0:
-            raise SignalModelError(f"{owner} noise has a sigma of {sigma:g}, which is below zero")
-        return sigma
+        return _GaussianNoise(_sigma(noise, "sigma", owner, "noise"))
+    if noise.kind == "ar1":
+        _only(noise.params, ("phi", "sigma"), owner, "noise")
+        phi = _required(noise, "phi", owner, "noise")
+        if not -1.0 < phi < 1.0:
+            raise SignalModelError(
+                f"{owner} noise has a phi of {phi:g}; an ar1 with phi outside -1 to 1 "
+                "has no stationary variance"
+            )
+        return _Ar1Noise(phi, _sigma(noise, "sigma", owner, "noise"))
     raise SignalModelError(
         f"{owner} has noise of kind {noise.kind!r}, which nothing here samples; "
-        "the kinds are gaussian and none"
+        "the kinds are gaussian, ar1, and none"
+    )
+
+
+class _WienerDrift:
+    """A slope with a random walk on it, zero at the first sample."""
+
+    def __init__(self, per_day: float, sigma_per_sqrt_day: float, owner: str) -> None:
+        self._per_day = per_day
+        self._sigma = sigma_per_sqrt_day
+        self._owner = owner
+        self._sign = 0.0
+        self._start_s = 0.0
+        self._last_s: float | None = None
+        self._walk = 0.0
+
+    def value(self, at_s: float, rng: Any) -> float:
+        draw = float(rng.normal(0.0, 1.0))
+        if self._last_s is None:
+            # The one draw of the first sample picks the sign of the slope.
+            self._sign = 1.0 if draw >= 0.0 else -1.0
+            self._start_s = at_s
+        else:
+            gap_days = _gap(self._owner, self._last_s, at_s) / 86400.0
+            self._walk += self._sigma * math.sqrt(gap_days) * draw
+        self._last_s = at_s
+        return self._sign * self._per_day * (at_s - self._start_s) / 86400.0 + self._walk
+
+
+def _drift(drift: CatalogBlock, owner: str) -> _WienerDrift | None:
+    if drift.kind == "none":
+        _only(drift.params, ("why",), owner, "drift")
+        return None
+    if drift.kind == "wiener":
+        _only(drift.params, ("per_day", "sigma_per_sqrt_day"), owner, "drift")
+        return _WienerDrift(
+            _required(drift, "per_day", owner, "drift"),
+            _sigma(drift, "sigma_per_sqrt_day", owner, "drift"),
+            owner,
+        )
+    raise SignalModelError(
+        f"{owner} declares a drift of kind {drift.kind!r}, which nothing here samples; "
+        "a series without it would not be the one the entry describes"
     )
 
 

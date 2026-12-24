@@ -8,7 +8,8 @@ points at, and the device model an entry's numbers describe.
 Four things would otherwise drift with nothing to notice:
 
 - a capability naming code or a test that has been renamed or removed,
-- an entry whose numbers no longer match the model it documents,
+- an entry whose numbers no longer match the model, the design table or the
+  demo it documents,
 - the fault ids and the device-fault names, which two design documents print
   as tables and the catalog repeats,
 - the order a catalog loads in, which must not depend on the hash seed.
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -27,19 +29,25 @@ from pathlib import Path
 import pytest
 import yaml
 
+from twinflow.kernel import SimInstant
 from twinflow.rng import generator_for
 from twinflow.sensors import (
     BEARING_FAULT_ID,
     FAULT_CATALOG_IDS,
+    RAW_PARAMETER,
     SENSOR_CATALOG_SCHEMA,
     SIGNAL_MODEL_KINDS,
     SIGNAL_MODELS,
     VIBRATION_PARAMETER,
     MotorVibration,
+    PlausibilityBand,
     SampleContext,
     SensorCatalog,
+    TemperatureSensor,
+    TemperatureSensorConfig,
     VibrationChannelConfig,
     bind_channel,
+    drift_stream,
     load_sensor_catalog,
     noise_stream,
     shift_schedule,
@@ -49,6 +57,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CATALOG_ROOT = REPO_ROOT / "catalog" / "sensors"
 IOT_DESIGN = REPO_ROOT / "docs" / "design" / "iot-fleet.md"
 FAULT_DESIGN = REPO_ROOT / "docs" / "design" / "variability-and-faults.md"
+DEMO_FILE = REPO_ROOT / "scripts" / "demo" / "ten_minute_demo.py"
 
 
 def _phases() -> list[str]:
@@ -164,6 +173,98 @@ def test_the_vibration_selector_selects_a_motor_and_nothing_shallower(catalog):
     assert selector.matches("receiving.inbound-line-01.conveyor-02.motor")
     assert not selector.matches("receiving.inbound-line-01.motor")
     assert not selector.matches("receiving.inbound-line-01.conveyor-02.gearbox")
+
+
+# The temperature entry, the design row it states, and the sensor it feeds.
+
+
+def _contact_temperature_row() -> dict[str, float]:
+    """The lag, the noise and the drift of the "Thermocouple / RTD" row of B.11."""
+    text = FAULT_DESIGN.read_text(encoding="utf-8")
+    (row,) = [line for line in text.splitlines() if line.startswith("| Thermocouple / RTD ")]
+    _, baseline, noise, drift, *_ = (cell.strip() for cell in row.strip("|").split("|"))
+    tau = re.fullmatch(r".*first-order lag `tau=(\d+) s`", baseline)
+    sigma = re.fullmatch(r"`normal\(0, ([\d.]+) C\)`", noise)
+    walk = re.fullmatch(r"`wiener\(([\d.]+) C/day, ([\d.]+)\)`", drift)
+    assert tau and sigma and walk, f"the row no longer reads as it did: {row}"
+    return {
+        "tau_s": float(tau.group(1)),
+        "sigma": float(sigma.group(1)),
+        "per_day": float(walk.group(1)),
+        "sigma_per_sqrt_day": float(walk.group(2)),
+    }
+
+
+def _demo_constant(name: str) -> float:
+    """A module-level number of the demo, read from its source without running it."""
+    source = DEMO_FILE.read_text(encoding="utf-8")
+    (value,) = re.findall(rf"^{name} = ([\d.]+)$", source, flags=re.MULTILINE)
+    return float(value)
+
+
+def test_the_temperature_entry_states_the_contact_temperature_row_of_the_design(catalog):
+    row = _contact_temperature_row()
+    (channel,) = catalog.entry("rtd_pt100").channels
+
+    assert channel.signal_kind == "first_order_lag"
+    assert dict(channel.signal_params) == {"tau_s": row["tau_s"]}
+    assert channel.baseline.kind == "environment"
+    assert (channel.noise.kind, dict(channel.noise.params)) == ("gaussian", {"sigma": row["sigma"]})
+    assert (channel.drift.kind, dict(channel.drift.params)) == (
+        "wiener",
+        {"per_day": row["per_day"], "sigma_per_sqrt_day": row["sigma_per_sqrt_day"]},
+    )
+
+
+def test_the_temperature_entry_states_what_its_sensor_and_the_demo_publish(catalog):
+    entry = catalog.entry("rtd_pt100")
+    (channel,) = entry.channels
+
+    assert channel.uns_parameter == RAW_PARAMETER
+    assert channel.noise.get("sigma") == _demo_constant("TEMPERATURE_NOISE_C")
+    assert channel.publish_policy.kind == "periodic"
+    assert channel.publish_policy.get("interval_s") == _demo_constant("WINDOW_SECONDS")
+    assert entry.attaches_to.matches("receiving.inbound-line-01.conveyor-02.motor")
+
+
+def test_a_month_of_the_temperature_entry_is_plausible_to_the_sensor_and_carries_its_drift(
+    catalog,
+):
+    # The entry's channel feeds the sensor it describes: a month of hourly
+    # samples around a steady 18 C, every one of which the sensor accepts,
+    # with the probe's drift in the reading and the rail reading refused.
+    device, days, ambient = "conv-02-motor", 30, 18.0
+    entry = catalog.entry("rtd_pt100")
+    channel = bind_channel(entry, "temperature")
+    interval = channel.channel.publish_policy.get("interval_s")
+    contexts = [
+        SampleContext(at_s=index * float(interval), environment=ambient)
+        for index in range(days * 24 + 1)
+    ]
+
+    samples = channel.series(
+        contexts,
+        generator_for(noise_stream(channel.channel, device), base_seed=20260101),
+        generator_for(drift_stream(channel.channel, device), base_seed=20260101),
+    )
+    sensor = TemperatureSensor(
+        config=TemperatureSensorConfig(
+            plausibility=PlausibilityBand(low_c=-40.0, high_c=120.0), ewma_alpha=0.3
+        )
+    )
+    readings = [
+        sensor.read(sample.clean_value, now=SimInstant(int(sample.at_s))) for sample in samples
+    ]
+
+    per_day = channel.channel.drift.get("per_day")
+    walk = channel.channel.drift.get("sigma_per_sqrt_day")
+    assert drift_stream(channel.channel, device) == f"sensor.temperature.{device}.drift"
+    assert all(reading.plausible for reading in readings)
+    assert all(sample.level == ambient for sample in samples)
+    assert samples[0].drift == 0.0
+    assert abs(samples[-1].drift) == pytest.approx(per_day * days, abs=5 * walk * math.sqrt(days))
+    assert sensor.ewma_c == pytest.approx(ambient + samples[-1].drift, abs=1.0)
+    assert not sensor.read(850.0, now=SimInstant(int(samples[-1].at_s) + 1)).plausible
 
 
 # The two vocabularies the catalog repeats from the design documents.

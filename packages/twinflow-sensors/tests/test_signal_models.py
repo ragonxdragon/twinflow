@@ -30,6 +30,7 @@ from twinflow.sensors import (
     SignalModelError,
     SignalModelRegistry,
     bind_channel,
+    drift_stream,
     load_sensor_catalog,
     noise_stream,
 )
@@ -473,8 +474,8 @@ def test_a_channel_a_model_cannot_sample_is_refused_at_bind(tmp_path, signal, ol
     [
         (
             '      drift: { kind: none, why: "the test declares none" }\n',
-            "      drift: { kind: wiener, per_day: 0.004, sigma_per_sqrt_day: 0.002 }\n",
-            "declares a drift of kind 'wiener', which nothing here samples",
+            "      drift: { kind: arrhenius, activation_ev: 0.7 }\n",
+            "declares a drift of kind 'arrhenius', which nothing here samples",
         ),
         (
             "      msa:\n",
@@ -518,6 +519,212 @@ def test_a_degradation_block_with_a_limit_and_no_rate_binds(tmp_path):
     (sensors / "industrial_equipment.yaml").write_text(text, encoding="utf-8")
 
     assert bind_channel(load_sensor_catalog(sensors).entry("test_type"), "value")
+
+
+# Drift and colored noise, the families of variability-and-faults.md B.1.
+
+NO_DRIFT = '      drift: { kind: none, why: "the test declares none" }\n'
+QUIET = STEADY.replace("{ kind: gaussian, sigma: 0.5 }", "{ kind: none }")
+DAY = 86400.0
+
+
+def _drifting_entry(root: Path, drift: str, signal: str = QUIET) -> CatalogEntry:
+    text = ENTRY.format(type_id="test_type", signal=signal)
+    assert text.count(NO_DRIFT) == 1
+    sensors = root / "catalog" / "sensors"
+    sensors.mkdir(parents=True, exist_ok=True)
+    (root / "catalog" / "capabilities.yaml").write_text(REGISTRY, encoding="utf-8")
+    text = text.replace(NO_DRIFT, f"      drift: {drift}\n")
+    (sensors / "industrial_equipment.yaml").write_text(text, encoding="utf-8")
+    return load_sensor_catalog(sensors).entry("test_type")
+
+
+def _drifting(root: Path, drift: str, signal: str = QUIET) -> BoundChannel:
+    return bind_channel(_drifting_entry(root, drift, signal), "value")
+
+
+WIENER = "{ kind: wiener, per_day: 0.03, sigma_per_sqrt_day: 0.015 }"
+
+
+def test_a_wiener_drift_is_a_signed_slope_with_a_walk_on_it_zero_at_the_first_sample(tmp_path):
+    channel = _drifting(tmp_path, WIENER)
+    stream = drift_stream(channel.channel, "dev-1")
+    times = [0.0, 0.5 * DAY, 2.0 * DAY, 2.0 * DAY, 9.0 * DAY]
+    contexts = [SampleContext(at_s=at) for at in times]
+
+    samples = channel.series(contexts, NoDraws(), generator_for(stream, base_seed=3))
+
+    reference = generator_for(stream, base_seed=3)
+    draws = [float(reference.normal(0.0, 1.0)) for _ in times]
+    sign = 1.0 if draws[0] >= 0.0 else -1.0
+    walk, expected = 0.0, [0.0]
+    for index in range(1, len(times)):
+        gap_days = (times[index] - times[index - 1]) / DAY
+        walk += 0.015 * math.sqrt(gap_days) * draws[index]
+        expected.append(sign * 0.03 * times[index] / DAY + walk)
+    assert stream == "sensor.thing.dev-1.drift"
+    assert channel.drifts
+    assert [sample.drift for sample in samples] == expected
+    assert [sample.level for sample in samples] == [20.0] * 5
+    assert [sample.clean_value for sample in samples] == [20.0 + drift for drift in expected]
+    # Two samples at one instant: the walk does not move in no time.
+    assert samples[3].drift == samples[2].drift
+
+
+def test_with_no_walk_the_drift_is_a_straight_slope_whose_sign_holds(tmp_path):
+    channel = _drifting(tmp_path, "{ kind: wiener, per_day: 0.5, sigma_per_sqrt_day: 0 }")
+    rng = generator_for("sensor.thing.dev-1.drift", base_seed=1)
+    contexts = [SampleContext(at_s=day * DAY) for day in range(5)]
+
+    drifts = [sample.drift for sample in channel.series(contexts, NoDraws(), rng)]
+
+    sign = 1.0 if drifts[1] > 0 else -1.0
+    assert drifts == [sign * 0.5 * day for day in range(5)]
+
+
+def test_the_sign_of_the_slope_is_drawn_per_device(tmp_path):
+    # B.10: the drift sign is drawn per device. Twenty devices that all
+    # drifted one way would make a fleet-wide bias out of a per-device term.
+    signs = []
+    entry = _drifting_entry(tmp_path, "{ kind: wiener, per_day: 1.0, sigma_per_sqrt_day: 0 }")
+    for device in range(20):
+        channel = bind_channel(entry, "value")
+        rng = generator_for(f"sensor.thing.dev-{device}.drift", base_seed=1)
+        contexts = [SampleContext(at_s=0.0), SampleContext(at_s=DAY)]
+        signs.append(channel.series(contexts, NoDraws(), rng)[1].drift)
+
+    assert sorted(set(signs)) == [-1.0, 1.0]
+    assert 5 <= signs.count(1.0) <= 15
+
+
+def test_the_spread_of_the_walk_at_an_instant_does_not_depend_on_the_sample_period(
+    tmp_path_factory,
+):
+    # The increment over a gap has variance sigma^2 * gap_in_days, so ten
+    # steps to day 4 spread as wide as one. 2,000 devices each way; the
+    # standard error of a variance estimate at that count is about 3%.
+    drift = "{ kind: wiener, per_day: 0, sigma_per_sqrt_day: 0.5 }"
+    entry = _drifting_entry(tmp_path_factory.mktemp("walk"), drift)
+
+    def variance(steps: int) -> float:
+        contexts = [SampleContext(at_s=4.0 * DAY * step / steps) for step in range(steps + 1)]
+        ends = []
+        for device in range(2000):
+            channel = bind_channel(entry, "value")
+            rng = generator_for(f"sensor.thing.dev-{device}.drift", base_seed=steps)
+            ends.append(channel.series(contexts, NoDraws(), rng)[-1].drift)
+        mean = sum(ends) / len(ends)
+        return sum((end - mean) ** 2 for end in ends) / (len(ends) - 1)
+
+    # sigma^2 * days = 0.25 * 4.
+    assert variance(1) == pytest.approx(1.0, rel=0.12)
+    assert variance(10) == pytest.approx(1.0, rel=0.12)
+
+
+def test_a_channel_that_drifts_needs_the_generator_of_its_drift_stream(tmp_path):
+    channel = _drifting(tmp_path, WIENER)
+
+    with pytest.raises(SignalModelError, match="drifts, and no generator was given"):
+        channel.sample(SampleContext(at_s=0.0), NoDraws())
+
+
+def test_a_channel_with_no_drift_takes_no_drift_draw(tmp_path):
+    channel = _bound(tmp_path, QUIET)
+
+    sample = channel.sample(SampleContext(at_s=0.0), NoDraws(), NoDraws())
+
+    assert not channel.drifts
+    assert sample.drift == 0.0
+
+
+def test_a_drift_sampled_before_its_last_sample_is_refused(tmp_path):
+    channel = _drifting(tmp_path, WIENER)
+    rng = generator_for("sensor.thing.dev-1.drift", base_seed=1)
+    channel.sample(SampleContext(at_s=100.0), NoDraws(), rng)
+
+    with pytest.raises(SignalModelError, match="samples go in time order"):
+        channel.sample(SampleContext(at_s=50.0), NoDraws(), rng)
+
+
+AR1 = STEADY.replace("{ kind: gaussian, sigma: 0.5 }", "{ kind: ar1, phi: 0.72, sigma: 0.11 }")
+
+
+def test_ar1_noise_is_the_recurrence_started_from_its_stationary_distribution(tmp_path):
+    channel = _bound(tmp_path, AR1)
+    stream = noise_stream(channel.channel, "dev-1")
+    contexts = [SampleContext(at_s=60.0 * i) for i in range(6)]
+
+    samples = channel.series(contexts, generator_for(stream, base_seed=9))
+
+    reference = generator_for(stream, base_seed=9)
+    noise = [float(reference.normal(0.0, 0.11 / math.sqrt(1.0 - 0.72**2)))]
+    for _ in contexts[1:]:
+        noise.append(0.72 * noise[-1] + float(reference.normal(0.0, 0.11)))
+    assert [sample.clean_value for sample in samples] == [20.0 + value for value in noise]
+
+
+def test_ar1_noise_has_the_variance_and_the_lag_one_correlation_the_family_states(tmp_path):
+    # B.1: stationary variance s^2 / (1 - phi^2). Over 40,000 samples the
+    # standard error of the lag-one correlation is about 0.0035.
+    channel = _bound(tmp_path, AR1)
+    rng = generator_for("sensor.thing.dev-1.noise", base_seed=4)
+    contexts = [SampleContext(at_s=float(i)) for i in range(40000)]
+
+    noise = [sample.clean_value - 20.0 for sample in channel.series(contexts, rng)]
+
+    mean = sum(noise) / len(noise)
+    variance = sum((value - mean) ** 2 for value in noise) / len(noise)
+    lagged = sum((a - mean) * (b - mean) for a, b in zip(noise, noise[1:], strict=False)) / len(
+        noise
+    )
+    assert variance == pytest.approx(0.11**2 / (1.0 - 0.72**2), rel=0.05)
+    assert lagged / variance == pytest.approx(0.72, abs=0.02)
+
+
+@pytest.mark.parametrize(
+    ("drift", "words"),
+    [
+        ("{ kind: wiener, sigma_per_sqrt_day: 0.01 }", "needs 'per_day'"),
+        ("{ kind: wiener, per_day: 0.03 }", "needs 'sigma_per_sqrt_day'"),
+        (
+            "{ kind: wiener, per_day: 0.03, sigma_per_sqrt_day: -1 }",
+            "sigma_per_sqrt_day of -1, which is below zero",
+        ),
+        (
+            "{ kind: wiener, per_day: 0.03, sigma_per_sqrt_day: 0.01, per_hour: 1 }",
+            "'per_hour'",
+        ),
+        ("{ kind: wiener, per_day: fast, sigma_per_sqrt_day: 0.01 }", "needs a number"),
+    ],
+)
+def test_a_drift_block_a_channel_cannot_be_sampled_with_is_refused_at_bind(tmp_path, drift, words):
+    with pytest.raises(SignalModelError) as caught:
+        _drifting(tmp_path, drift)
+
+    assert words in str(caught.value)
+    assert str(caught.value).startswith("test_type.value drift ")
+
+
+@pytest.mark.parametrize(
+    ("noise", "words"),
+    [
+        ("{ kind: ar1, sigma: 0.1 }", "needs 'phi'"),
+        ("{ kind: ar1, phi: 0.5 }", "needs 'sigma'"),
+        ("{ kind: ar1, phi: 1.0, sigma: 0.1 }", "phi of 1; an ar1 with phi outside -1 to 1"),
+        ("{ kind: ar1, phi: -1.2, sigma: 0.1 }", "phi of -1.2"),
+        ("{ kind: ar1, phi: 0.5, sigma: -0.1 }", "sigma of -0.1, which is below zero"),
+        ("{ kind: ar1, phi: 0.5, sigma: 0.1, lag: 2 }", "'lag'"),
+        ("{ kind: ou, reversion: 0.5, sigma: 0.4 }", "the kinds are gaussian, ar1, and none"),
+    ],
+)
+def test_a_noise_block_a_channel_cannot_be_sampled_with_is_refused_at_bind(tmp_path, noise, words):
+    signal = STEADY.replace("{ kind: gaussian, sigma: 0.5 }", noise)
+    entry = _entry(tmp_path, signal)
+
+    with pytest.raises(SignalModelError) as caught:
+        bind_channel(entry, "value")
+
+    assert words in str(caught.value)
 
 
 # State belongs to a bound channel, and a new type needs no code.

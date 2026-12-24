@@ -48,9 +48,13 @@ from twinflow.sensors import (
     catalog_fleet,
     clock_trajectory,
     down_windows,
+    label_leaks,
     load_fault_schedule,
     load_sensor_catalog,
     provision_skew_ppm,
+    read_fault_ground_truth,
+    schedule_labels,
+    write_fault_run_files,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -366,3 +370,86 @@ def test_limits_fitted_on_one_node_do_not_hold_a_clean_day_of_the_next(clean_day
     # nine in ten within 150 ms.
     assert (slow_counts, slow) == (LatencyCounts(583, 5, 1, False), [64800.155])
     assert back == []
+
+
+def _shown(
+    schedule: SensorFaultSchedule,
+    day: dict[str, tuple[DeliveredMessage, ...]],
+    clean_day: dict[str, tuple[DeliveredMessage, ...]],
+) -> dict[str, float | None]:
+    """The first instant the day shows each fault of the file at.
+
+    The slow uplink shows at the arrival of the first message that took
+    another time than on the clean day, the clock step at the arrival of
+    the first message stamped differently, and the link at its first loss.
+    """
+
+    def by_send(deliveries: tuple[DeliveredMessage, ...]) -> list[DeliveredMessage]:
+        return sorted(deliveries, key=lambda delivery: delivery.position)
+
+    pairs = list(zip(by_send(day["line-01"]), by_send(clean_day["line-01"]), strict=True))
+    slow = min(
+        mine.arrived_s
+        for mine, theirs in pairs
+        if mine.arrived_s - mine.sent_s != theirs.arrived_s - theirs.sent_s
+    )
+    stepped = min(
+        mine.arrived_s
+        for mine, theirs in pairs
+        if mine.message.payload.timestamp != theirs.message.payload.timestamp
+    )
+    (flap,) = schedule.for_node("line-02", DROP_FAULT_ID)
+    lost = down_windows(flap, _streams, until_s=DAY)[0].down_s
+    return {
+        "F-NET-LATENCY.0001": slow,
+        "F-DEV-CLOCKDRIFT.0001": stepped,
+        "F-DEV-DROP.0001": lost,
+    }
+
+
+def test_the_run_directory_holds_the_schedule_and_the_key_of_its_three_faults(
+    catalog, from_file, day, clean_day, tmp_path
+):
+    shown = _shown(from_file, day, clean_day)
+
+    files = write_fault_run_files(tmp_path, from_file, catalog, node_detectable_from=shown)
+    records = read_fault_ground_truth(tmp_path)
+
+    assert files.faults == 3
+    assert files.schedule_sha256 == IN_CODE.digest()
+    assert [
+        (
+            record["instance_id"],
+            record["device_id"],
+            record["inject_sim_ts"],
+            round(record["detectable_from_sim_ts"], 3),
+            record["clear_sim_ts"],
+        )
+        for record in records
+    ] == [
+        ("F-NET-LATENCY.0001", "line-01", 21600.0, 21600.031, 32400.0),
+        ("F-DEV-CLOCKDRIFT.0001", "line-01", 43200.0, 43200.017, 46800.0),
+        ("F-DEV-DROP.0001", "line-02", 57600.0, 57600.0, 64800.0),
+    ]
+    assert records[0] == {
+        "fault_id": "F-NET-LATENCY",
+        "instance_id": "F-NET-LATENCY.0001",
+        "device_id": "line-01",
+        "channel_id": None,
+        "mode_id": "uplink_latency_inflation",
+        "catalog_id": "F-NET-LATENCY",
+        "params": {"median_multiplier": 4.0, "sigma_log_delta": 0.3},
+        "inject_sim_ts": 21600.0,
+        "detectable_from_sim_ts": shown["F-NET-LATENCY.0001"],
+        "clear_sim_ts": 32400.0,
+        "schedule_source": "explicit",
+    }
+    # The key names every fault a listener of the day could be scored on,
+    # and no message of the day carries a label of it.
+    labels = schedule_labels(from_file)
+    assert len(labels) == 6
+    assert not any(
+        label_leaks(delivery.message, labels=labels)
+        for deliveries in day.values()
+        for delivery in deliveries
+    )

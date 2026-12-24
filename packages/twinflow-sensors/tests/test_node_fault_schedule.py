@@ -31,6 +31,7 @@ from twinflow.sensors import (
     REORDER_FAULT_ID,
     CatalogDeviceError,
     DevicePlacement,
+    FaultGroundTruth,
     FaultInstance,
     LatencyPath,
     ReorderPath,
@@ -44,6 +45,7 @@ from twinflow.sensors import (
     load_sensor_catalog,
     materialize_fault_schedule,
     node_fault_mode,
+    read_fault_ground_truth,
     schedule_labels,
     write_fault_run_files,
 )
@@ -737,11 +739,170 @@ def test_no_node_fault_is_sampled(catalog):
     assert sampled.node_faults == ()
 
 
-def test_the_run_files_of_a_schedule_with_a_node_fault_are_not_written_yet(tmp_path, catalog):
+# The answer key.
+
+#: The instant a run shows each fault of SCHEDULE at, as its caller found it.
+SHOWN = {
+    "F-DEV-DROP.0001": 3600.0,
+    "F-DEV-CRASHLOOP.0001": 7203.5,
+    "F-NET-LATENCY.0001": 7200.031,
+    "F-NET-REORDER.0001": None,
+    "F-DEV-CLOCKDRIFT.0001": 22500.028,
+}
+
+
+def test_the_answer_key_of_the_node_faults_is_one_record_a_fault_in_its_order(tmp_path, catalog):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    truth = schedule.node_ground_truth(SHOWN)
+
+    assert [record.instance_id for record in truth] == [
+        fault.instance_id for fault in schedule.node_faults
+    ]
+    assert truth[-1] == FaultGroundTruth(
+        fault_id="F-DEV-CLOCKDRIFT",
+        instance_id="F-DEV-CLOCKDRIFT.0001",
+        device_id="line-01",
+        channel_id=None,
+        mode_id="clock_drift_ppm",
+        catalog_id="F-DEV-CLOCKDRIFT",
+        params=(("auth_tolerance_s", 30), ("skew_ppm", 200)),
+        inject_sim_ts=21600.0,
+        detectable_from_sim_ts=22500.028,
+        clear_sim_ts=43200.0,
+        schedule_source="explicit",
+    )
+    # A fault the run does not show has no detectable instant, and one that
+    # does not clear has no clear.
+    assert (truth[3].detectable_from_sim_ts, truth[3].clear_sim_ts) == (None, None)
+    assert json.loads(json.dumps(truth[0].as_record()))["channel_id"] is None
+    # The sensor faults of a schedule are answered apart.
+    assert schedule.ground_truth(catalog) == ()
+
+
+def test_a_schedule_with_no_node_fault_has_an_empty_node_answer_key():
+    assert SensorFaultSchedule().node_ground_truth({}) == ()
+
+
+def test_the_answer_key_needs_an_instant_for_each_node_fault(tmp_path, catalog):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+    short = {key: value for key, value in SHOWN.items() if "DROP" not in key and "LAT" not in key}
+
+    with pytest.raises(ValueError, match="none was given for F-DEV-DROP.0001, F-NET-LATENCY.0001"):
+        schedule.node_ground_truth(short)
+
+
+def test_an_instant_for_a_fault_the_schedule_does_not_hold_is_refused(tmp_path, catalog):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    with pytest.raises(ValueError, match="F-DEV-DROP.0002, which is not a node fault"):
+        schedule.node_ground_truth({**SHOWN, "F-DEV-DROP.0002": 3600.0})
+    with pytest.raises(ValueError, match="its node faults are none"):
+        SensorFaultSchedule().node_ground_truth({"F-DEV-DROP.0001": 3600.0})
+
+
+@pytest.mark.parametrize(
+    ("shown_s", "said"),
+    [
+        (3599.0, "show at 3599 s, before its onset at 3600 s"),
+        (float("inf"), "not a finite number of seconds"),
+        (float("nan"), "not a finite number of seconds"),
+        (True, "not a finite number of seconds"),
+    ],
+)
+def test_an_instant_that_cannot_be_when_a_fault_shows_is_refused(tmp_path, catalog, shown_s, said):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    with pytest.raises(ValueError, match=said):
+        schedule.node_ground_truth({**SHOWN, "F-DEV-DROP.0001": shown_s})
+
+
+def test_a_fault_may_show_at_the_instant_of_its_onset_and_after_its_clear(tmp_path, catalog):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    # A message sent just before a fault clears arrives after it.
+    truth = schedule.node_ground_truth(
+        {**SHOWN, "F-DEV-DROP.0001": 3600.0, "F-NET-LATENCY.0001": 10800.4}
+    )
+
+    assert truth[0].detectable_from_sim_ts == truth[0].inject_sim_ts == 3600.0
+    assert truth[2].detectable_from_sim_ts == 10800.4 > 10800.0 == truth[2].clear_sim_ts
+
+
+def test_the_run_files_hold_the_key_of_the_node_faults(tmp_path, catalog):
     schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
     run_dir = tmp_path / "run"
 
-    with pytest.raises(ValueError, match="holds 5 node fault"):
-        write_fault_run_files(run_dir, schedule, catalog)
+    files = write_fault_run_files(run_dir, schedule, catalog, node_detectable_from=SHOWN)
+    records = read_fault_ground_truth(run_dir)
 
+    assert files.faults == 5
+    assert files.schedule_sha256 == schedule.digest()
+    assert [record["instance_id"] for record in records] == [
+        fault.instance_id for fault in schedule.node_faults
+    ]
+    assert records[2] == {
+        "catalog_id": "F-NET-LATENCY",
+        "channel_id": None,
+        "clear_sim_ts": 10800.0,
+        "detectable_from_sim_ts": 7200.031,
+        "device_id": "line-01",
+        "fault_id": "F-NET-LATENCY",
+        "inject_sim_ts": 7200.0,
+        "instance_id": "F-NET-LATENCY.0001",
+        "mode_id": "uplink_latency_inflation",
+        "params": {"median_multiplier": 8, "sigma_log_delta": 0.0},
+        "schedule_source": "explicit",
+    }
+
+
+def test_the_run_files_list_sensor_faults_and_node_faults_in_one_order(tmp_path, catalog):
+    text = (
+        "format: 1\n"
+        "faults:\n"
+        "  - instance_id: F-DEV-DRIFT.0001\n"
+        "    device_id: conv-00-motor\n"
+        "    type_id: rtd_pt100\n"
+        "    mode_id: excess_drift\n"
+        "    onset_s: 10000\n"
+        "    params: { drift_rate_per_day: 0.5 }\n"
+        "node_faults:\n"
+        + _node_fault(onset_s=21600)
+        + _node_fault("F-DEV-CLOCKDRIFT.0002", edge_node_id="line-02", onset_s=3600)
+    )
+    schedule = load_fault_schedule(_write(tmp_path, text), catalog)
+    shown: dict[str, float | None] = {
+        "F-DEV-CLOCKDRIFT.0001": 22500.0,
+        "F-DEV-CLOCKDRIFT.0002": 4500.0,
+    }
+
+    write_fault_run_files(tmp_path / "run", schedule, catalog, node_detectable_from=shown)
+
+    assert [
+        (record["instance_id"], record["device_id"], record["channel_id"])
+        for record in read_fault_ground_truth(tmp_path / "run")
+    ] == [
+        ("F-DEV-CLOCKDRIFT.0002", "line-02", None),
+        ("F-DEV-DRIFT.0001", "conv-00-motor", "temperature"),
+        ("F-DEV-CLOCKDRIFT.0001", "line-01", None),
+    ]
+
+
+def test_the_run_files_of_a_node_fault_need_the_instant_it_shows_at(tmp_path, catalog):
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+    run_dir = tmp_path / "run"
+
+    with pytest.raises(ValueError, match="holds 5 node fault.*no node_detectable_from"):
+        write_fault_run_files(run_dir, schedule, catalog)
+    with pytest.raises(ValueError, match="none was given for F-NET-REORDER.0001"):
+        write_fault_run_files(
+            run_dir,
+            schedule,
+            catalog,
+            node_detectable_from={
+                key: value for key, value in SHOWN.items() if "REORDER" not in key
+            },
+        )
+
+    # A key that cannot be built leaves the directory as it was.
     assert not run_dir.exists()

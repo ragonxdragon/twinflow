@@ -942,6 +942,16 @@ is `None` when the effect never clears the noise. `levels` maps
 raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
 none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
 
+`node_ground_truth(detectable_from)` returns one `FaultGroundTruth` for each
+node fault, in the order of the schedule. `detectable_from` maps the
+instance id of each node fault to the first instant the run shows the fault
+at, in seconds, or to `None` for a fault the run does not show. A record has
+the edge node as its `device_id`, `None` as its `channel_id`, and the
+parameters of the instance as its `params`. The call raises `ValueError`
+when a node fault has no entry, when an entry names no node fault of the
+schedule, and when an instant is not finite or is before the onset of its
+fault. An instant after the clear is taken.
+
 ## Node fault modes (`node_faults`)
 
 | Symbol                     | What it is                                                                                        |
@@ -1017,11 +1027,14 @@ bytes read as UTF-8. An empty label matches nothing. `ANSWER_KEY_FIELDS` is
 `clean_value`, `fault_tags`, `fault_instance_ids`, `ground_truth`,
 `fault_id`, and `instance_id`.
 
-`write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0)`
-passes `levels` and `k` to `SensorFaultSchedule.ground_truth` and raises what
-it raises, before anything is written. It raises `FileExistsError` when
-either file is already there, and `ValueError` for a schedule that holds a
-node fault, which has no answer-key record. Each line of `ground_truth/faults.jsonl` is
+`write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0, node_detectable_from=None)`
+passes `levels` and `k` to `SensorFaultSchedule.ground_truth` and
+`node_detectable_from` to `node_ground_truth`, and raises what they raise,
+before anything is written. It raises `FileExistsError` when either file is
+already there, and `ValueError` for a schedule that holds a node fault when
+`node_detectable_from` is left out. The records of the sensor faults and
+the node faults are written in one order, by `inject_sim_ts` and then by
+`instance_id`. Each line of `ground_truth/faults.jsonl` is
 JSON with sorted keys and ends in a line feed. `schedule_sha256` of the
 result equals `schedule.digest()`.
 

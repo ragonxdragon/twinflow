@@ -300,13 +300,19 @@ def write_fault_run_files(
     *,
     levels: Mapping[tuple[str, str], float] | None = None,
     k: float = 3.0,
+    node_detectable_from: Mapping[str, float | None] | None = None,
 ) -> FaultRunFiles:
     """Write the schedule artifact and the fault answer key of a run.
 
-    `levels` and `k` are those of `SensorFaultSchedule.ground_truth`. The
-    answer key is built before anything is written, so a schedule it cannot
-    be built for leaves the directory as it was. Each file is refused when it
-    is already there.
+    `levels` and `k` are those of `SensorFaultSchedule.ground_truth`, and
+    `node_detectable_from` is the argument of `node_ground_truth`. A
+    schedule that holds a node fault needs it, so that the key holds every
+    fault of the schedule. The records are written in order of onset and
+    then of instance id, sensor faults and node faults together.
+
+    The answer key is built before anything is written, so a schedule it
+    cannot be built for leaves the directory as it was. Each file is refused
+    when it is already there.
     """
     root = Path(run_dir)
     schedule_path = root / FAULT_SCHEDULE_FILE
@@ -317,13 +323,19 @@ def write_fault_run_files(
                 f"{path} is already written; a run directory is written once, "
                 "and a second schedule belongs to a second run"
             )
-    if schedule.node_faults:
+    if schedule.node_faults and node_detectable_from is None:
         raise ValueError(
             f"the schedule holds {len(schedule.node_faults)} node fault(s), the first "
-            f"{schedule.node_faults[0].instance_id}, and the answer key of a node fault is "
-            "not written yet; a run directory holds the key of every fault of its schedule"
+            f"{schedule.node_faults[0].instance_id}, and no node_detectable_from; a run "
+            "directory holds the key of every fault of its schedule"
         )
-    truth = schedule.ground_truth(catalog, levels=levels, k=k)
+    truth = sorted(
+        (
+            *schedule.ground_truth(catalog, levels=levels, k=k),
+            *schedule.node_ground_truth(node_detectable_from or {}),
+        ),
+        key=lambda record: (record.inject_sim_ts, record.instance_id),
+    )
     schedule_bytes = schedule.to_json().encode("utf-8")
     truth_bytes = "".join(_line(record.as_record()) for record in truth).encode("utf-8")
     truth_path.parent.mkdir(parents=True, exist_ok=True)

@@ -1168,12 +1168,39 @@ hazard for one. `schedule_labels` names the node faults of a schedule as it
 names its sensor faults, and `catalog_fleet` refuses a node fault on an
 edge node no placement is on.
 
-Not built for node faults: an answer-key record, since the instant a node
-fault is detectable from depends on the messages of the run. Until there is
-one, `write_fault_run_files` refuses a schedule that holds a node fault.
-The whole-device modes of `docs/design/iot-fleet.md` 5.12 that have no
-code. One call that builds the path, the clock, and the connection driver
-of a node from a schedule.
+`schedule.node_ground_truth` is the answer key of the node faults. The
+instant a sensor fault is detectable from is computed from its parameters.
+The instant a node fault shows at depends on the messages of the run, so
+the caller gives it for each instance, after the run:
+
+```python
+truth = schedule.node_ground_truth(
+    {
+        "F-NET-LATENCY.0001": 21600.031,
+        "F-DEV-CLOCKDRIFT.0001": 43200.017,
+        "F-DEV-DROP.0001": 57600.0,
+    }
+)
+truth[0].as_record()
+# {'fault_id': 'F-NET-LATENCY', 'instance_id': 'F-NET-LATENCY.0001', 'device_id': 'line-01',
+#  'channel_id': None, 'mode_id': 'uplink_latency_inflation', 'catalog_id': 'F-NET-LATENCY',
+#  'params': {'median_multiplier': 4.0, 'sigma_log_delta': 0.3}, 'inject_sim_ts': 21600.0,
+#  'detectable_from_sim_ts': 21600.031, 'clear_sim_ts': 32400.0, 'schedule_source': 'explicit'}
+```
+
+A record carries the edge node as its `device_id` and no `channel_id`. The
+three instants above are the ones the day of the file shows: the arrival of
+the first message the slow uplink acted on, the arrival of the first
+message the clock stamped differently, and the first loss of the link. An
+instance with no entry is refused, and `None` is the entry of a fault the
+run does not show. `write_fault_run_files` takes the same mapping as
+`node_detectable_from` and writes the records of the sensor faults and the
+node faults in one order, by onset and then by instance id.
+
+Not built for node faults: the instant a run shows a fault at, computed for
+the caller. The whole-device modes of `docs/design/iot-fleet.md` 5.12 that
+have no code. One call that builds the path, the clock, and the connection
+driver of a node from a schedule.
 
 ## A sample becomes a reading and an answer key
 

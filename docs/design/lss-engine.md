@@ -3321,6 +3321,11 @@ stated per-dataset floor and the full table is published. Confirm that satisfies
 non-negotiable validation requirement, or whether every dataset must meet a single uniform
 threshold.
 
+Status update 2026-12-24: the 14 datasets that gate `VAL-GATE-NIST-004` names are run from both
+start values, and the per-dataset table is in `packages/twinflow-lss/README.md`. The start-2 floor
+of 7 holds on all 14. The start-1 floor of 4 does not hold on `BoxBOD` and `MGH10`. The other 13
+nonlinear datasets are not run. The question stays open.
+
 OQ-12. Multivariate control at 60 to 80 sensor types. A Hotelling T-squared chart needs a stable
 covariance estimate, and the dimension grows with the sensor catalog. This section scopes T-squared
 to per-equipment sensor groups with an optional PCA reduction and a stated maximum dimension. A

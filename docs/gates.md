@@ -109,7 +109,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-NIST-001`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-NIST-002`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-NIST-003`        | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
-| `VAL-GATE-NIST-004`        | P3          | validation   | no       | specified   | docs/design/lss-engine.md                 |
+| `VAL-GATE-NIST-004`        | P3          | validation   | no       | implemented | docs/design/lss-engine.md                 |
 | `VAL-GATE-NPV-001`         | 6a17        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-NTIER-001`       | RISK        | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-OEE-001`         | P3i         | invariant    | no       | declared    | docs/design/production-quality.md         |
@@ -643,6 +643,8 @@ Declared at 6a10, owned by docs/design/human-sustain.md. Its assertion is specif
 **Falsified by.** Any parameter below log relative error 4 from start 2, or a start-1 failure the published table omits.
 
 **Reference.** NIST Statistical Reference Datasets, nonlinear least squares regression: Misra1a, Chwirut1 and Chwirut2, Gauss1 to Gauss3, Thurber, BoxBOD, Rat42, Rat43, MGH09, MGH10, Bennett5, and Eckerle4, each with its two certified start values. <https://www.itl.nist.gov/div898/strd/>
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_strd_nonlinear.py -q`, tested by `packages/twinflow-lss/tests/test_validation_strd_nonlinear.py`.
 
 ### `VAL-GATE-NPV-001`
 

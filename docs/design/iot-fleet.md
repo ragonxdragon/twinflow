@@ -1805,6 +1805,40 @@ hashing it into a manifest, the ground-truth record of C.3,
 `iot.fault.injected.v1`, the leakage test of R7, and the schedule of a
 device fault or a network fault.
 
+Status update 2026-12-24, seventh entry: a schedule gives its answer key.
+`SensorFaultSchedule.ground_truth` returns one `FaultGroundTruth` for each
+fault, with the fields 4.6 gives `iot.fault.injected.v1`, the `clear_sim_ts`
+of `iot.fault.cleared.v1`, and the `schedule_source` of the record in
+variability-and-faults.md C.3. `detectable_instant` computes its
+`detectable_from_sim_ts` from the parameters and the declared noise, with no
+injector and no generator. `tests/test_sensor_fault_detection.py` builds the
+`twinflow.fleet.InjectedFault` of each of 20 scheduled drifts from it, so
+the path from a schedule file to the type the accountant scores is tested.
+
+Four things the record shows that the two designs leave open:
+
+- 4.6 gives the event both `fault_id` and `catalog_id`. C.3 writes
+  `fault_id` as the fault class, and 3.1 writes the `catalog_id` of a mode
+  as the id of the fault class in C.4. Under both readings the two fields
+  hold one value, and the record carries it twice.
+- C.3 and 4.6 name the same facts differently: `t_inject` and
+  `inject_sim_ts`, `parameters` and `params`, `detectable_from` and
+  `detectable_from_sim_ts`. The record uses the names of 4.6, which are the
+  ones `twinflow.fleet.InjectedFault` reads. The fields of C.3 that need a
+  run or a twin are not in it: `run_id`, `affected_streams`,
+  `affected_entities`, `expected_detectors`, and `causal_edges`.
+- `detectable_from_sim_ts` is null for a fault whose effect never clears the
+  noise. 4.6 does not say the field can be null, and
+  `twinflow.fleet.InjectedFault` requires a number.
+- A held value and a calibration loss are measured against the level of
+  their channel, so a schedule that holds one is given that level by the
+  caller. Neither design says where the level of a channel comes from when
+  the answer key is written before the run.
+
+Not built: no subject is registered for the record, nothing publishes it as
+an event or writes `ground_truth/faults.jsonl`, and the leakage test of R7
+does not exist.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

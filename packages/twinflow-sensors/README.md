@@ -2048,7 +2048,86 @@ Not built: the `wiener` term of B.11, which the design gives no size. The
 modes `sntp_unreachable` and `rtc_corrupt`. A residual at a resync. The
 time gate, and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` is read for the answer key alone. The
-`iot.device.clock.v1` event. The detectors C.4 names for the class.
+`iot.device.clock.v1` event.
+
+### Two monitors tell a clock that is off from the arrivals
+
+C.4 names three detectors for F-DEV-CLOCKDRIFT: a timestamp-delta control
+chart, an auth-failure rate chart, and the monotone-clock invariant on
+ingest order. `TimestampDeltaMonitor` is the first and
+`TimestampOrderMonitor` the third. Each reads the topic and the source
+timestamp of a message and the instant it arrives, and no answer key.
+
+```python
+from twinflow.sensors import TimestampDeltaMonitor, TimestampOrderMonitor
+
+chart = TimestampDeltaMonitor(lower_s=-0.0775, upper_s=0.0931, epoch_ms=EPOCH_MS)
+order = TimestampOrderMonitor()
+for delivery in deliveries:
+    seen = chart.observe(delivery.arrived_s, delivery.message)
+    back = order.observe(delivery.arrived_s, delivery.message)
+```
+
+The delta of an arrival is its instant less its source timestamp: the
+latency of the path less the offset of the clock. The chart raises one alarm
+when the delta of an edge node leaves its two limits, and no other until a
+delta is back inside. The order monitor raises one alarm for each message
+stamped before the message that arrived ahead of it from the same node.
+
+The caller gives the limits. `tests/test_clock_detection.py` sets them as a
+control chart does, from a clean day: six vibration sensors below one node
+at seed 11, a clock with the skew its seed draws, a resync every hour, and
+the latency path. The individuals chart of `twinflow.lss` sets the limits
+from the deltas of the first day, and the monitors read the second.
+
+| Limits from the first day      | Lower    | Upper   | Clean second day              |
+| ------------------------------ | -------- | ------- | ----------------------------- |
+| Moving range, the usual method | -20.2 ms | 35.8 ms | 198 of 582 outside, 53 alarms |
+| Standard deviation of the day  | -77.5 ms | 93.1 ms | none outside, no alarm        |
+
+Limits from the moving range are too tight for a clean clock. The six
+messages of a step carry one timestamp, so most moving ranges are the gap
+between two latencies, and the offset of a healthy clock goes from zero to
+68 ms and back each hour. The rows below use the second pair of limits.
+
+| Fault on the second day, hour 6 to hour 18 | Timestamp-delta chart                  | Order monitor             |
+| ------------------------------------------ | -------------------------------------- | ------------------------- |
+| None                                       | no alarm                               | no alarm                  |
+| Skew of 200 parts per million              | alarms at the first message it stamps  | no alarm                  |
+| Skew of -200 parts per million             | the same, above the upper limit        | no alarm                  |
+| Skew of 60 parts per million               | alarms 900 s after that message        | no alarm                  |
+| Step of 45 s, forward or back              | one alarm, at the message of the onset | no alarm                  |
+| Step back of 1,800 s                       | one alarm, at the message of the onset | one alarm, 900.051 s back |
+
+With a skew of 200 parts per million the chart alarms twelve times, once an
+hour: each resync brings the delta back inside the limits and the next
+quarter of an hour takes it out. The accountant of `twinflow.fleet` gives a
+fault one alarm. It scores the first a true positive and the eleven that
+follow as false positives, though each falls while the fault acts.
+
+A skew of 5,000 parts per million with a tolerance of 30 s reaches the
+tolerance 5,986 s after its onset. The chart alarms 5,086 s before that.
+
+The chart does not say which mode it caught. The test tells the accountant
+that a guess of `clock_drift_ppm` may stand for `clock_step`. Without that
+word a step is scored a miss and its alarm a false positive.
+
+Three signatures are shared with other faults, and no monitor here tells
+them apart:
+
+- A reorder fault that carries a message to the next step sends a
+  timestamp back with a true clock. On the day of
+  `packages/twinflow-sensors/tests/test_clock_monitors.py` the order
+  monitor alarms 26 times.
+- A clock that loses 200 parts per million reads as a slow uplink. The
+  latency monitor alarms once on it with no latency fault acting, and stays
+  silent on a clock that gains as much.
+- The delta is latency less offset, so a latency fault moves the chart as
+  well. No test here holds a figure for that.
+
+Not built: the auth-failure rate chart, since nothing mints a token or
+checks a certificate. Limits the chart sets for itself. A rule past a point
+outside the limits.
 
 ## Determinism
 

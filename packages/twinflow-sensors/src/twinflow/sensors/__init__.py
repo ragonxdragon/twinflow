@@ -39,7 +39,8 @@ that inflates it, and the monitor that tells that from the arrivals.
 that flaps and for a crash loop, the node driven through them, and the two
 monitors that tell a silent node and a node born too often from the arrivals.
 `device_clock` owns the clock an edge node believes: its skew, its resyncs,
-the clock drift fault, and the instant the offset reaches a tolerance.
+the clock drift fault, the instant the offset reaches a tolerance, and the
+two monitors that tell a clock that is off from the arrivals.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -152,6 +153,13 @@ from twinflow.sensors.device_clock import (
     ClockStep,
     ClockTrajectory,
     DeviceClock,
+    TimestampDeltaAlarm,
+    TimestampDeltaCounts,
+    TimestampDeltaMonitor,
+    TimestampDeltaObservation,
+    TimestampOrderAlarm,
+    TimestampOrderCounts,
+    TimestampOrderMonitor,
     ToleranceCrossing,
     clock_epoch_id,
     clock_skew_stream,
@@ -656,6 +664,13 @@ __all__ = [
     "TemperatureReading",
     "TemperatureSensor",
     "TemperatureSensorConfig",
+    "TimestampDeltaAlarm",
+    "TimestampDeltaCounts",
+    "TimestampDeltaMonitor",
+    "TimestampDeltaObservation",
+    "TimestampOrderAlarm",
+    "TimestampOrderCounts",
+    "TimestampOrderMonitor",
     "ToleranceCrossing",
     "TransportFaultError",
     "VIBRATION_PARAMETER",

@@ -2578,6 +2578,77 @@ signature, so `auth_tolerance_s` moves no behavior. The
 `iot.device.clock.v1` event, and the believed time and a `clock_epoch_id`
 on a record. The three detectors C.4 names for the class.
 
+Status update 2026-12-24, twenty-fourth entry: two of the three detectors
+of F-DEV-CLOCKDRIFT are built, in `twinflow.sensors.device_clock`.
+
+C.4 names a timestamp-delta control chart, an auth-failure rate chart, and
+the monotone-clock invariant on ingest order. `TimestampDeltaMonitor` is
+the first and `TimestampOrderMonitor` the third. Each reads the arrivals a
+listener has and no answer key. The chart plots, for each arrival, its
+instant less its source timestamp, and raises one alarm when that delta
+leaves two limits. The order monitor raises one alarm for each message
+stamped before the message that arrived ahead of it from the same edge
+node.
+
+Measured at seed 11 on two days of six vibration sensors below one node,
+with the clock of the twenty-third entry at the skew its seed draws, a
+resync every hour, and the latency path of the eighteenth entry. The
+individuals chart of `twinflow.lss` sets the limits from the deltas of the
+first day, and the monitors read the second.
+
+- Limits from the moving range are -20.2 ms and 35.8 ms. On a clean second
+  day 198 of 582 arrivals fall outside them and the chart alarms 53 times.
+  The messages of a step carry one timestamp, and the offset of a healthy
+  clock goes from zero to 68 ms and back each hour, so the deltas are not
+  the independent readings that method takes them for.
+- Limits from the standard deviation of the first day are -77.5 ms and
+  93.1 ms. On a clean second day nothing falls outside them. The figures
+  below use them.
+- A skew of 200 parts per million from hour 6 to hour 18: the chart alarms
+  at the arrival of the first message the fault stamped differently, so
+  `twinflow.fleet.MttdAccountant` scores a time to detect of zero. It
+  alarms twelve times, once an hour, and the accountant scores the eleven
+  that follow as false positives.
+- A skew of 60 parts per million: the first alarm is 900 s after that
+  message, and there are eighteen.
+- A skew of 5,000 parts per million with a resync period of two hours and
+  a tolerance of 30 s: the chart alarms 5,086 s before the offset reaches
+  the tolerance.
+- A step of 45 s, forward or back: one alarm, at the message of the onset.
+  The order monitor is silent. A step back of 1,800 s raises one order
+  alarm as well.
+
+`tests/test_clock_detection.py` holds the figures.
+
+Three signatures are shared, and nothing built tells them apart. A reorder
+fault that carries a message to the next step sends a timestamp back with a
+true clock: 26 order alarms on the day of
+`packages/twinflow-sensors/tests/test_clock_monitors.py`. A clock that
+loses 200 parts per million raises one alarm of the latency monitor of the
+nineteenth entry with no latency fault acting, which is the assumption
+that entry records, and a clock that gains as much raises none. The delta
+is latency less offset, so a latency fault moves the chart too, and no test
+holds a figure for that.
+
+Six things the design leaves open, and what the module does:
+
+- C.4 names the chart and gives no limits and no rule. The caller gives
+  the limits, and the one rule is a point outside them.
+- Nothing says what the chart plots. Here it is each arrival, not a step
+  or a window.
+- Nothing says how the limits are set. The test sets them from the
+  standard deviation of a clean day, since the moving range does not hold.
+- Nothing says what a timestamp is held against. Here it is the arrival
+  before it from the same node, so a clock stepped back raises one alarm
+  and not one for each message until it catches up.
+- An NDEATH carries the timestamp of the CONNECT it was registered at.
+  Neither monitor judges it.
+- The chart cannot say which mode it caught. The test tells the accountant
+  that a guess of `clock_drift_ppm` may stand for `clock_step`.
+
+Not built: the auth-failure rate chart. Limits the chart sets for itself. A
+`fleet.fault.detected.v1` event for an alarm.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

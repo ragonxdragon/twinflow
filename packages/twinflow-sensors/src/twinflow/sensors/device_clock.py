@@ -42,7 +42,14 @@ modes `sntp_unreachable` and `rtc_corrupt`. The draw of the stream
 `device.clock.<device_id>.step`, so a resync leaves no residual. The time
 gate of 5.7 and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` moves no behavior and is read for the answer key alone.
-The `iot.device.clock.v1` event. The detectors C.4 names.
+The `iot.device.clock.v1` event.
+
+Two monitors are the other side. C.4 names a timestamp-delta control chart,
+an auth-failure rate chart, and the monotone-clock invariant on ingest
+order for the class. `TimestampDeltaMonitor` is the first and
+`TimestampOrderMonitor` the third. Each reads the arrivals a listener has
+and no answer key. The auth-failure rate chart is not built: nothing here
+mints a token or checks a certificate.
 """
 
 from __future__ import annotations
@@ -55,18 +62,26 @@ from typing import Any
 
 from twinflow.kernel import Clock, SimInstant
 from twinflow.sensors.faults import FaultInstance
+from twinflow.sensors.sparkplug import Message, MessageType
 
 __all__ = [
     "BASELINE_SKEW_SIGMA_PPM",
     "CLOCKDRIFT_FAULT_ID",
     "CLOCK_DRIFT_MODE_ID",
     "CLOCK_STEP_MODE_ID",
-    "RESYNC_CAUSE",
     "ClockFaultError",
     "ClockPiece",
     "ClockStep",
     "ClockTrajectory",
     "DeviceClock",
+    "RESYNC_CAUSE",
+    "TimestampDeltaAlarm",
+    "TimestampDeltaCounts",
+    "TimestampDeltaMonitor",
+    "TimestampDeltaObservation",
+    "TimestampOrderAlarm",
+    "TimestampOrderCounts",
+    "TimestampOrderMonitor",
     "ToleranceCrossing",
     "clock_epoch_id",
     "clock_skew_stream",
@@ -425,3 +440,254 @@ class DeviceClock:
     def timeout(self, duration: int) -> SimInstant:
         """The instant, on this clock, a timeout of `duration` ticks expires."""
         return SimInstant(int(self.now()) + int(duration))
+
+
+def _node_of(message: Message) -> tuple[str, str]:
+    """The group and the edge node a message is of, from its topic."""
+    parts = message.topic.split("/")
+    if len(parts) < 4:
+        raise ClockFaultError(f"{message.topic!r} is not the topic of a {message.message_type}")
+    return parts[1], parts[3]
+
+
+#: Messages a clock monitor does not judge. No edge node sends a STATE message
+#: or a command, and an NDEATH carries the timestamp of the CONNECT it was
+#: registered at, which a server may publish long after.
+_NOT_JUDGED = (MessageType.STATE, MessageType.NCMD, MessageType.DCMD, MessageType.NDEATH)
+
+
+class _Arrivals:
+    """The time order a monitor holds its arrivals to."""
+
+    def __init__(self) -> None:
+        self._last_s: float | None = None
+
+    def take(self, at_s: float) -> None:
+        if not math.isfinite(at_s):
+            raise ClockFaultError(f"an arrival is at a finite instant, and got {at_s}")
+        if self._last_s is not None and at_s < self._last_s:
+            raise ClockFaultError(
+                f"an arrival at {at_s:g} s follows one at {self._last_s:g} s; a monitor takes "
+                "its arrivals in time order"
+            )
+        self._last_s = at_s
+
+
+@dataclass(frozen=True, slots=True)
+class TimestampDeltaAlarm:
+    """The timestamp delta of one edge node left the limits of its chart."""
+
+    #: Sim time of the arrival that left the limits, seconds.
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: The instant of the arrival less its source timestamp, seconds.
+    delta_s: float
+    lower_s: float
+    upper_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class TimestampDeltaObservation:
+    """What a timestamp-delta chart made of one arrival."""
+
+    #: Place of the arrival among those observed from its edge node, from zero.
+    arrival: int
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: The instant of the arrival less its source timestamp, seconds. The
+    #: point the chart plots. Below zero for a timestamp after the arrival.
+    delta_s: float
+    #: The alarm this arrival raised. None for an arrival that raised none.
+    alarm: TimestampDeltaAlarm | None
+
+
+@dataclass(frozen=True, slots=True)
+class TimestampDeltaCounts:
+    """What a timestamp-delta chart has counted for one edge node."""
+
+    arrivals: int
+    #: Arrivals whose delta was outside the limits.
+    outside: int
+    alarms: int
+    in_alarm: bool
+
+
+class _Charted:
+    __slots__ = ("alarms", "arrivals", "in_alarm", "outside")
+
+    def __init__(self) -> None:
+        self.arrivals = 0
+        self.outside = 0
+        self.alarms = 0
+        self.in_alarm = False
+
+
+class TimestampDeltaMonitor:
+    """The timestamp-delta control chart C.4 names for F-DEV-CLOCKDRIFT.
+
+    The monitor reads what a listener has: the topic and the source
+    timestamp of each message, and the instant it arrives. It reads no
+    answer key. The delta of an arrival is that instant less the source
+    timestamp, so it is the latency of the path less the offset of the
+    clock that stamped the message. A clock that runs fast pulls the delta
+    down, and below zero once the offset is larger than the latency.
+
+    The chart plots each delta against two limits and applies one rule: a
+    point outside the limits. An alarm is raised when the delta of an edge
+    node leaves the limits, and no other is raised for that node until a
+    delta is back inside them. C.4 names the chart and gives no limits, so
+    the caller gives both, as a control chart over a stretch known to be
+    clean would set them.
+
+    `epoch_ms` is the wall clock time of sim time zero, in milliseconds, as
+    the edge node has it.
+    """
+
+    def __init__(self, *, lower_s: float, upper_s: float, epoch_ms: int = 0) -> None:
+        for name, value in (("lower", lower_s), ("upper", upper_s)):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int | float)
+                or not math.isfinite(value)
+            ):
+                raise ClockFaultError(
+                    f"a timestamp-delta chart has a finite {name} limit in seconds, "
+                    f"and got {value!r}"
+                )
+        if not lower_s < upper_s:
+            raise ClockFaultError(
+                f"a timestamp-delta chart has its lower limit below its upper one, and got "
+                f"{lower_s:g} s and {upper_s:g} s"
+            )
+        if isinstance(epoch_ms, bool) or not isinstance(epoch_ms, int):
+            raise ClockFaultError(
+                f"an epoch is a whole number of milliseconds, and got {epoch_ms!r}"
+            )
+        self._lower_s = float(lower_s)
+        self._upper_s = float(upper_s)
+        self._epoch_ms = epoch_ms
+        self._arrivals = _Arrivals()
+        self._nodes: dict[tuple[str, str], _Charted] = {}
+
+    @property
+    def lower_s(self) -> float:
+        return self._lower_s
+
+    @property
+    def upper_s(self) -> float:
+        return self._upper_s
+
+    def observe(self, at_s: float, message: Message) -> TimestampDeltaObservation | None:
+        """Take one arrival, and say what it shows.
+
+        None for a message that is not judged: a STATE message, a command,
+        and an NDEATH.
+        """
+        self._arrivals.take(at_s)
+        if message.message_type in _NOT_JUDGED:
+            return None
+        key = _node_of(message)
+        node = self._nodes.setdefault(key, _Charted())
+        delta_s = at_s - (message.payload.timestamp - self._epoch_ms) / 1_000
+        outside = not self._lower_s <= delta_s <= self._upper_s
+        alarm = None
+        if outside and not node.in_alarm:
+            node.alarms += 1
+            alarm = TimestampDeltaAlarm(at_s, key[0], key[1], delta_s, self._lower_s, self._upper_s)
+        node.in_alarm = outside
+        node.outside += outside
+        arrival = node.arrivals
+        node.arrivals += 1
+        return TimestampDeltaObservation(arrival, at_s, key[0], key[1], delta_s, alarm)
+
+    def counts(self, group_id: str, edge_node_id: str) -> TimestampDeltaCounts:
+        """What the chart has counted for one edge node, all zero for one it has not heard."""
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            return TimestampDeltaCounts(0, 0, 0, False)
+        return TimestampDeltaCounts(node.arrivals, node.outside, node.alarms, node.in_alarm)
+
+
+@dataclass(frozen=True, slots=True)
+class TimestampOrderAlarm:
+    """A message of one edge node was stamped before the one that arrived ahead of it."""
+
+    #: Sim time of the arrival, seconds.
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: The source timestamp of the arrival, epoch milliseconds.
+    timestamp_ms: int
+    #: The source timestamp of the arrival before it from the same edge node.
+    previous_ms: int
+
+    @property
+    def back_s(self) -> float:
+        """How far the source timestamp went back, seconds."""
+        return (self.previous_ms - self.timestamp_ms) / 1_000
+
+
+@dataclass(frozen=True, slots=True)
+class TimestampOrderCounts:
+    """What an order monitor has counted for one edge node."""
+
+    arrivals: int
+    alarms: int
+
+
+class _Ordered:
+    __slots__ = ("alarms", "arrivals", "previous_ms")
+
+    def __init__(self) -> None:
+        self.arrivals = 0
+        self.alarms = 0
+        self.previous_ms: int | None = None
+
+
+class TimestampOrderMonitor:
+    """The monotone-clock invariant on ingest order, as C.4 names it for F-DEV-CLOCKDRIFT.
+
+    The monitor takes the messages of each edge node in the order they
+    arrive and holds their source timestamps to that order. It raises one
+    alarm for each message stamped before the message that arrived ahead of
+    it from the same node. Two messages with one timestamp raise none: an
+    edge node stamps the messages of one step alike.
+
+    The monitor reads no answer key, and it does not say why a timestamp
+    went back. A clock stepped back does it, and so does a path that
+    delivers out of order: invariant 5 of variability-and-faults.md F.2
+    lets a source timestamp go back under both fault classes.
+    """
+
+    def __init__(self) -> None:
+        self._arrivals = _Arrivals()
+        self._nodes: dict[tuple[str, str], _Ordered] = {}
+
+    def observe(self, at_s: float, message: Message) -> TimestampOrderAlarm | None:
+        """Take one arrival, and return the alarm it raises or None.
+
+        A STATE message, a command, and an NDEATH are not judged and are not
+        the arrival the next one is held against.
+        """
+        self._arrivals.take(at_s)
+        if message.message_type in _NOT_JUDGED:
+            return None
+        key = _node_of(message)
+        node = self._nodes.setdefault(key, _Ordered())
+        timestamp_ms = message.payload.timestamp
+        previous_ms = node.previous_ms
+        node.previous_ms = timestamp_ms
+        node.arrivals += 1
+        if previous_ms is None or timestamp_ms >= previous_ms:
+            return None
+        node.alarms += 1
+        return TimestampOrderAlarm(at_s, key[0], key[1], timestamp_ms, previous_ms)
+
+    def counts(self, group_id: str, edge_node_id: str) -> TimestampOrderCounts:
+        """What the monitor has counted for one edge node, all zero for one it has not heard."""
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            return TimestampOrderCounts(0, 0)
+        return TimestampOrderCounts(node.arrivals, node.alarms)

@@ -1032,9 +1032,10 @@ work_packages:
     brick: twinflow-agent
     release: v0.3.0
     # The suite has run in full and the four metrics are measured, in
-    # docs/eval/latest.json. The package stays planned on its gate: no
-    # confidence threshold reaches 0.98 accuracy on the calibration split, so
-    # the fitted policy answers nothing and VAL-GATE-AGT-001 is not met.
+    # docs/eval/latest.json. On that run the fitted policy answers 238 of the
+    # 361 test questions and all 238 are right, above the 0.98 that
+    # VAL-GATE-AGT-001 asks for. The package stays planned until that gate
+    # has a test: the gate is at specified.
     status: planned
   - id: WP-P2-09
     title: "Count tokens and cost per answered question"

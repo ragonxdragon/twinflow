@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- apply the faults of one channel to its samples through transforms registered by kind
 - carry a per-device unit offset in a bound channel and round to the resolution
 - add Wiener drift and AR(1) noise to a bound channel and ship the rtd_pt100 entry
 - sample a catalog channel with the model registered for its kind

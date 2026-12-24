@@ -563,8 +563,9 @@ What the load does not check:
 - A signal-model kind is one of the twelve the design names. The load carries
   its parameters unread. The model of the kind checks them when a channel is
   bound.
-- The `kind` of a failure mode is a name. No fault injector exists to resolve
-  it.
+- The `kind` of a failure mode is a name. The load carries it and the mode's
+  parameters unread. A `FaultInjector` resolves the kind and checks the
+  parameters when it is built.
 - `attaches_to` is checked against the selector grammar. It is not resolved
   against a facility profile.
 - `TF-C508` compares the selector text. Two different selectors that select
@@ -686,12 +687,99 @@ The parameter names are this package's. The design says a kind's parameters
 are validated by its model and does not list them.
 
 Not built: the other nine kinds, the other noise and drift families of B.1,
-the fault transforms, the deadband, and the entry-point group for a model
-outside this repository. No shipped entry declares a `unit_offset_sigma` or a
+the deadband, and the entry-point group for a model outside this repository.
+No shipped entry declares a `unit_offset_sigma` or a
 `resolution`, because the design fixes no value for either. `bind_channel` refuses
 a channel that declares a noise or a drift of another kind, or a degradation
 rate, so no channel is sampled without a term its entry declares. A model
 registers through `register_signal_model`.
+
+## A fault changes what a channel reports
+
+A catalog entry declares failure modes, and each names a `kind`. A
+`FaultInjector` looks the kind up in a registry, the way `bind_channel` looks
+up a signal-model kind, and applies the instances of a schedule to the
+samples of one channel:
+
+```python
+from twinflow.sensors import FaultInjector, FaultInstance
+
+samples = channel.series(
+    [SampleContext(at_s=hour * 3600.0, environment=18.0) for hour in range(3)], noise, drift
+)
+fault = FaultInstance(
+    "F-DEV-STUCK.0001",
+    "held_at_rail",
+    onset_s=3600.0,
+    clear_s=7200.0,
+    params=(("stuck_value", 850.0),),
+)
+
+FaultInjector(entry, "temperature", [fault]).series(samples)[1]
+# ObservedSample(at_s=3600.0, observed_value=850.0, unit='Cel', clean_value=17.941302299052982,
+#                fault_tags=('stuck_at:held_at_rail',), fault_instance_ids=('F-DEV-STUCK.0001',))
+```
+
+`observed_value` is what the device reports. `clean_value`, `fault_tags`, and
+`fault_instance_ids` are the answer key: they go to a ground-truth store and
+do not travel with the reading. A fault is active from its `onset_s` and is
+no longer active at its `clear_s`.
+
+Five kinds have a transform. The parameters carry the names
+`docs/design/variability-and-faults.md` C.4 gives the fault class:
+
+| Kind          | Fault class     | Parameters                                         | What the device reports                                             |
+| ------------- | --------------- | -------------------------------------------------- | ------------------------------------------------------------------- |
+| `drift`       | `F-DEV-DRIFT`   | `drift_rate_per_day`, `sigma_per_sqrt_day`, `sign` | The value plus a slope from the onset, a random walk, or both       |
+| `stuck_at`    | `F-DEV-STUCK`   | `mode`, `stuck_value`                              | One held value: the last one, a fixed one, a rail, or not-a-number  |
+| `calibration` | `F-DEV-CALIB`   | `gain_error`, `offset_error`                       | The value times `1 + gain_error`, plus `offset_error`               |
+| `noise_up`    | `F-DEV-NOISEUP` | `sigma_multiplier`                                 | The value with the noise term of the sample scaled                  |
+| `dropout`     | `F-DEV-DROP`    | `probability`, default 1                           | Nothing, always or with the probability: `observed_value` is `None` |
+
+The parameters of an instance are the `params` the mode declares with the
+instance's own laid over them. A parameter a transform does not read is
+refused by name when the injector is built, and so is a mode whose kind has
+no transform.
+
+A transform takes no draw from the noise stream or the drift stream of the
+channel, so the clean series is the same with a fault and without one. That
+is what lets a test compare a faulted arm with a healthy arm reading for
+reading. A random walk and a dropout with a probability below 1 draw from the
+stream of their instance, `fault_stream(catalog_id, instance_id)`, and the
+injector refuses to build without that generator.
+
+When several faults are active on one sample, their transforms run in the
+order the entry declares the modes, each on the value the one before it
+returned. A dropped sample stays dropped, and every active transform still
+takes its draw.
+
+`tests/test_sensor_fault_detection.py` holds the three modes `rtd_pt100`
+declares against a detector each, on devices sampled from the shipped entry:
+
+- On one device, a reading held at 850 C for a day is refused by
+  `TemperatureSensor` in each of its 24 hours, and the smoothed value
+  afterwards is the one a sensor that never saw those hours holds.
+- On each of 20 devices, a drift of 0.5 C a day that starts after a ten-day
+  baseline begins a run of nine readings above the center line of an
+  individuals chart within 36 hours. In the last five of the ten days that
+  follow, every reading is above the upper control limit.
+- On one device, a gain error of 2% is the slope of
+  `twinflow.lss.linearity_study` over five reference temperatures, within
+  three standard errors.
+
+The healthy arm of the drift test signals too. On 13 of the 20 devices a
+healthy probe puts a point beyond a control limit in the same ten days, by
+chance and by the drift the entry declares for a healthy probe. A single
+point beyond a limit does not separate a faulted probe from a healthy one on
+this channel. Where the readings stay does: no healthy device has more than 3
+of its last 120 readings above the upper limit.
+
+Not built: the `quality` of a reading, the `detectable_from` instant of a
+fault, the fault schedule, the `duty_cycle` of a noise rise, burst dropout,
+and the faults of a device or a network, which act on a session and not on a
+sample. A fault that changes the twin, such as the bearing wear of the
+vibration entry, is not a transform: `MotorVibration` applies it. A transform
+registers through `register_fault_mode`.
 
 ## Determinism
 

@@ -42,8 +42,10 @@ What the load does not check, each for a stated reason:
 - A signal-model kind is one of the twelve of section 3.2 (INV-CAT-3), and
   its parameters are carried unread. They belong to the model of the kind,
   which checks them when `twinflow.sensors.signal_models` binds the channel.
-- The `kind` of a failure mode is a name. No injector exists to resolve it
-  against (INV-CAT-2).
+- The `kind` of a failure mode is a name, and its parameters are carried
+  unread. A `FaultInjector` of `twinflow.sensors.faults` resolves
+  the kind and checks the parameters when it is built. No load walks every
+  declared mode through an injector, which is INV-CAT-2.
 - `attaches_to` is checked against the selector grammar. Whether it selects
   a resource of a facility profile is INV-CAT-5, and nothing here reads a
   profile.

@@ -1,0 +1,522 @@
+"""Fault transforms: the faults of one channel, applied to its samples.
+
+WP-P3-04, docs/design/iot-fleet.md 5.2 step 3 and 5.12, and
+docs/design/variability-and-faults.md C.1 and C.4. A catalog entry declares
+failure modes. Each one names a `kind`, and a `FaultInjector` looks the kind
+up in a registry, the way `bind_channel` looks up a signal-model kind. An
+instance of a mode has an onset and may have an end, and while it is active
+its transform changes the value of each sample.
+
+This is the telemetry layer of C.1: a fault here changes what a channel
+reports and nothing the twin does. A fault that changes the twin, such as
+bearing wear, is the physical layer and is not a transform. The vibration
+entry declares one, of kind `power_law_ramp`, which
+`twinflow.sensors.vibration` models. An injector refuses a mode whose kind
+has no transform and lists the kinds that have one.
+
+A transform takes the clean sample and returns the value the device reports.
+It never draws from the channel's noise stream or drift stream, which is
+rule R6 of the variability design: the clean series of a channel is the same
+with a fault and without one. A transform that needs randomness draws from
+the stream of its instance, `fault_stream(catalog_id, instance_id)`, which
+is `fault.<fault_id>.<instance_id>.progression` (5.2).
+
+Five kinds have a transform. Their parameters carry the names C.4 gives the
+fault class each belongs to:
+
+    drift        F-DEV-DRIFT    {drift_rate_per_day, sigma_per_sqrt_day, sign}
+                 a slope from the onset, a random walk from the onset, or
+                 both. `sign` is 1 or -1 and defaults to 1. The walk takes
+                 one draw per active sample.
+    stuck_at     F-DEV-STUCK    {mode, stuck_value}
+                 `mode` is last, fixed, rail_high, rail_low, or nan. `last`
+                 holds the value of the last sample before the onset, or of
+                 the first sample when none came before. `fixed` holds
+                 `stuck_value`. A rail is the bound of the channel's
+                 `range`. `nan` reports not-a-number.
+    calibration  F-DEV-CALIB    {gain_error, offset_error}
+                 the value times `1 + gain_error`, plus `offset_error`.
+    noise_up     F-DEV-NOISEUP  {sigma_multiplier}
+                 the noise term of the sample scaled by the multiplier. It
+                 takes no draw: the noise that is scaled is the channel's own.
+    dropout      F-DEV-DROP     {probability}
+                 the sample is not reported, with this probability. It
+                 defaults to 1, which mutes the channel and takes no draw.
+                 Below 1 it takes one draw per active sample.
+
+The parameters of an instance are the mode's catalog `params` with the
+instance's own laid over them. A parameter a transform does not read is
+refused by name when the injector is built.
+
+The chain. When several faults are active on one sample, their transforms
+run in the order the entry declares the modes (5.2 step 3), and two
+instances of one mode run by onset, then by instance id. Each takes the
+value the one before it returned. A dropped sample stays dropped, and every
+active transform still takes its draws, so the draws of one instance do not
+depend on another.
+
+An `ObservedSample` carries the reported value beside the answer key: the
+clean value, a tag `kind:mode_id` for each active fault, and the instance
+ids. The answer key is ground truth. It goes to the ground-truth store and
+never travels with the reading (5.12).
+
+Not here: the `quality` of a reading, the rounding of step 4 (the caller
+rounds the reported value with `BoundChannel.quantize`), the
+`detectable_from` instant of C.3, the fault schedule of C.2, the
+`duty_cycle` of F-DEV-NOISEUP, burst dropout, and the device-scope and
+network faults of C.4, which act on a session and not on a sample. The
+entry-point group of 5.3 is not read, so a transform registers through
+`register_fault_mode` only.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from twinflow.config import nearest
+from twinflow.sensors.catalog import CatalogChannel, CatalogEntry, CatalogFailureMode
+from twinflow.sensors.signal_models import ChannelSample
+
+__all__ = [
+    "FAULT_TRANSFORMS",
+    "FaultContext",
+    "FaultInjector",
+    "FaultInstance",
+    "FaultTransform",
+    "FaultTransformError",
+    "FaultTransformRegistry",
+    "ObservedSample",
+    "fault_stream",
+    "register_fault_mode",
+]
+
+_DAY_S = 86400.0
+
+
+class FaultTransformError(ValueError):
+    """A fault an injector cannot apply as declared, or a sample it cannot take."""
+
+
+@dataclass(frozen=True, slots=True)
+class FaultInstance:
+    """One instance of a failure mode on one device: when it acts and with what."""
+
+    #: Unique in a run, such as `F-DEV-STUCK.0007`.
+    instance_id: str
+    #: A `failure_modes[].mode_id` of the device's catalog entry.
+    mode_id: str
+    #: Sim time the effect starts, seconds. The fault is active from this instant.
+    onset_s: float
+    #: Sim time the effect ends, seconds. The fault is not active at this
+    #: instant. None for a fault that does not clear.
+    clear_s: float | None = None
+    #: Parameters of this instance, laid over the `params` the mode declares.
+    params: tuple[tuple[str, Any], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.onset_s):
+            raise FaultTransformError(f"{self.instance_id} has an onset of {self.onset_s}")
+        if self.clear_s is not None and not self.clear_s > self.onset_s:
+            raise FaultTransformError(
+                f"{self.instance_id} clears at {self.clear_s:g} s, which is not after "
+                f"its onset at {self.onset_s:g} s"
+            )
+
+    def active(self, at_s: float) -> bool:
+        """Whether the fault acts on a sample taken at `at_s`."""
+        return self.onset_s <= at_s and (self.clear_s is None or at_s < self.clear_s)
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedSample:
+    """One sample as the device reports it, with the answer key beside it."""
+
+    at_s: float
+    #: What the device reports. None when the sample was dropped.
+    observed_value: float | None
+    unit: str
+    #: The value with no fault. Ground truth: a detector does not read it.
+    clean_value: float
+    #: `kind:mode_id` of each fault active on the sample, in chain order.
+    #: Ground truth.
+    fault_tags: tuple[str, ...] = ()
+    #: The instance id of each fault active on the sample, in chain order.
+    #: Ground truth.
+    fault_instance_ids: tuple[str, ...] = ()
+
+
+class FaultTransform(Protocol):
+    """What one instance of a fault does to the samples of its channel."""
+
+    #: Whether `apply` draws from the generator of the instance.
+    draws: bool
+
+    def idle(self, value: float | None, sample: ChannelSample) -> None:
+        """See a sample the fault is not active on."""
+        ...
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        """The value after this fault, given the value the chain holds so far.
+
+        `value` is None once a sample is dropped. `rng` is the generator of
+        the instance, or None for a transform that does not draw.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class FaultContext:
+    """What a transform factory is handed: the mode, the instance, and the channel."""
+
+    mode: CatalogFailureMode
+    instance: FaultInstance
+    channel: CatalogChannel
+    #: `type_id.channel_id mode_id (instance_id)`, for messages.
+    owner: str
+    #: The mode's catalog `params` with the instance's laid over them.
+    params: Mapping[str, Any]
+
+
+TransformFactory = Callable[[FaultContext], FaultTransform]
+
+
+class FaultTransformRegistry:
+    """The transforms registered for the fault kinds, one per kind."""
+
+    def __init__(self) -> None:
+        self._factories: dict[str, TransformFactory] = {}
+
+    def register(self, kind: str) -> Callable[[TransformFactory], TransformFactory]:
+        """Register the decorated factory for one kind. A kind has one provider."""
+
+        def decorator(factory: TransformFactory) -> TransformFactory:
+            if kind in self._factories:
+                raise FaultTransformError(
+                    f"fault kind {kind!r} has two providers: "
+                    f"{_provider(self._factories[kind])} and {_provider(factory)}"
+                )
+            self._factories[kind] = factory
+            return factory
+
+        return decorator
+
+    def kinds(self) -> tuple[str, ...]:
+        """The kinds that have a transform, in the order they were registered."""
+        return tuple(self._factories)
+
+    def build(self, context: FaultContext) -> FaultTransform:
+        """A new transform for one instance, holding no state from any other."""
+        factory = self._factories.get(context.mode.kind)
+        if factory is None:
+            raise FaultTransformError(
+                f"{context.owner} is of kind {context.mode.kind!r}, which has no transform; "
+                f"the kinds with one are {', '.join(self.kinds()) or 'none'}"
+            )
+        return factory(context)
+
+
+def _provider(factory: TransformFactory) -> str:
+    return f"{factory.__module__}.{getattr(factory, '__qualname__', repr(factory))}"
+
+
+#: The registry a `FaultInjector` reads unless it is handed another.
+FAULT_TRANSFORMS = FaultTransformRegistry()
+register_fault_mode = FAULT_TRANSFORMS.register
+
+
+def fault_stream(catalog_id: str, instance_id: str, quantity: str = "progression") -> str:
+    """The name of the RNG stream one fault instance draws from."""
+    return f"fault.{catalog_id}.{instance_id}.{quantity}"
+
+
+class FaultInjector:
+    """The faults of one channel of one device, applied to its samples in time order.
+
+    `instances` is the schedule of the device. The injector takes the
+    instances whose mode targets this channel and leaves the rest to the
+    injectors of the other channels. `instances` reports the ones it took.
+    An instance whose mode the entry does not declare is refused.
+
+    `rngs` maps an instance id to the generator of `fault_stream` for that
+    instance. An instance whose transform draws needs one.
+    """
+
+    def __init__(
+        self,
+        entry: CatalogEntry,
+        channel_id: str,
+        instances: Sequence[FaultInstance],
+        *,
+        rngs: Mapping[str, Any] | None = None,
+        registry: FaultTransformRegistry = FAULT_TRANSFORMS,
+    ) -> None:
+        channel = entry.channel(channel_id)
+        modes = {mode.mode_id: (order, mode) for order, mode in enumerate(entry.failure_modes)}
+        rngs = rngs or {}
+        seen: set[str] = set()
+        chain: list[tuple[tuple[int, float, str], _Link]] = []
+        for instance in instances:
+            if instance.instance_id in seen:
+                raise FaultTransformError(
+                    f"{entry.type_id} was given two fault instances named {instance.instance_id}"
+                )
+            seen.add(instance.instance_id)
+            if instance.mode_id not in modes:
+                hint = nearest(instance.mode_id, list(modes))
+                raise FaultTransformError(
+                    f"{instance.instance_id} is of mode {instance.mode_id!r}, which "
+                    f"{entry.type_id} does not declare; "
+                    + (
+                        f"did you mean {hint!r}?"
+                        if hint
+                        else f"its modes are {', '.join(modes) or 'none'}"
+                    )
+                )
+            order, mode = modes[instance.mode_id]
+            if mode.target_channel != channel_id:
+                continue
+            owner = f"{entry.type_id}.{channel_id} {mode.mode_id} ({instance.instance_id})"
+            params = {**dict(mode.params), **dict(instance.params)}
+            context = FaultContext(mode, instance, channel, owner, params)
+            transform = registry.build(context)
+            rng = rngs.get(instance.instance_id)
+            if transform.draws and rng is None:
+                raise FaultTransformError(
+                    f"{owner} draws, and no generator was given for its stream "
+                    f"{fault_stream(mode.catalog_id, instance.instance_id)}"
+                )
+            link = _Link(instance, f"{mode.kind}:{mode.mode_id}", transform, rng)
+            chain.append(((order, instance.onset_s, instance.instance_id), link))
+        self._owner = f"{entry.type_id}.{channel_id}"
+        self._chain = tuple(link for _, link in sorted(chain, key=lambda item: item[0]))
+        self._last_s: float | None = None
+
+    @property
+    def instances(self) -> tuple[FaultInstance, ...]:
+        """The instances this injector applies, in chain order."""
+        return tuple(link.instance for link in self._chain)
+
+    def apply(self, sample: ChannelSample) -> ObservedSample:
+        """The sample as the device reports it."""
+        if self._last_s is not None and sample.at_s < self._last_s:
+            raise FaultTransformError(
+                f"{self._owner} was handed a sample at {sample.at_s:g} s after one at "
+                f"{self._last_s:g} s; samples go in time order"
+            )
+        self._last_s = sample.at_s
+        value: float | None = sample.clean_value
+        tags: list[str] = []
+        ids: list[str] = []
+        for link in self._chain:
+            if link.instance.active(sample.at_s):
+                value = link.transform.apply(value, sample, link.rng)
+                tags.append(link.tag)
+                ids.append(link.instance.instance_id)
+            else:
+                link.transform.idle(value, sample)
+        return ObservedSample(
+            at_s=sample.at_s,
+            observed_value=value,
+            unit=sample.unit,
+            clean_value=sample.clean_value,
+            fault_tags=tuple(tags),
+            fault_instance_ids=tuple(ids),
+        )
+
+    def series(self, samples: Sequence[ChannelSample]) -> tuple[ObservedSample, ...]:
+        """One observed sample per sample, in the order given."""
+        return tuple(self.apply(sample) for sample in samples)
+
+
+@dataclass(frozen=True, slots=True)
+class _Link:
+    """One instance in the chain of an injector."""
+
+    instance: FaultInstance
+    tag: str
+    transform: FaultTransform
+    rng: Any
+
+
+# Reading the parameters of an instance.
+
+
+def _only(context: FaultContext, allowed: Sequence[str]) -> None:
+    for name in context.params:
+        if name not in allowed:
+            hint = nearest(name, list(allowed))
+            reads = ", ".join(sorted(allowed)) or "no parameter"
+            raise FaultTransformError(
+                f"{context.owner} has a parameter {name!r} its kind does not read; "
+                + (f"did you mean {hint!r}?" if hint else f"it reads: {reads}")
+            )
+
+
+def _number(context: FaultContext, name: str, default: float | None = None) -> float:
+    value = context.params.get(name, default)
+    if value is None:
+        raise FaultTransformError(f"{context.owner} needs the parameter {name}")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise FaultTransformError(f"{context.owner} has {name} {value!r}, which is not a number")
+    return float(value)
+
+
+class _Stateless:
+    """A transform that learns nothing from a sample it is not active on."""
+
+    draws = False
+
+    def idle(self, value: float | None, sample: ChannelSample) -> None:
+        return None
+
+
+# The five kinds.
+
+
+@register_fault_mode("drift")
+class _Drift(_Stateless):
+    """A slope from the onset, a random walk from the onset, or both."""
+
+    def __init__(self, context: FaultContext) -> None:
+        _only(context, ("drift_rate_per_day", "sigma_per_sqrt_day", "sign"))
+        self._rate = _number(context, "drift_rate_per_day", 0.0)
+        self._sigma = _number(context, "sigma_per_sqrt_day", 0.0)
+        self._sign = _number(context, "sign", 1.0)
+        if self._rate < 0 or self._sigma < 0:
+            raise FaultTransformError(
+                f"{context.owner} has a negative drift_rate_per_day or sigma_per_sqrt_day; "
+                "the direction of a drift is its sign"
+            )
+        if self._rate == 0 and self._sigma == 0:
+            raise FaultTransformError(
+                f"{context.owner} has neither a drift_rate_per_day nor a sigma_per_sqrt_day "
+                "above 0, so it changes nothing"
+            )
+        if self._sign not in (1.0, -1.0):
+            raise FaultTransformError(
+                f"{context.owner} has a sign of {self._sign:g}; a sign is 1 or -1"
+            )
+        self.draws = self._sigma > 0
+        self._onset_s = context.instance.onset_s
+        self._last_s = self._onset_s
+        self._walk = 0.0
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        if self.draws:
+            gap_days = (sample.at_s - self._last_s) / _DAY_S
+            self._walk += self._sigma * math.sqrt(gap_days) * float(rng.normal(0.0, 1.0))
+            self._last_s = sample.at_s
+        if value is None:
+            return None
+        slope = self._sign * self._rate * (sample.at_s - self._onset_s) / _DAY_S
+        return value + slope + self._walk
+
+
+_STUCK_MODES = ("last", "fixed", "rail_high", "rail_low", "nan")
+
+
+@register_fault_mode("stuck_at")
+class _StuckAt:
+    """The channel reports one value whatever it measures."""
+
+    draws = False
+
+    def __init__(self, context: FaultContext) -> None:
+        _only(context, ("mode", "stuck_value"))
+        mode = context.params.get("mode")
+        if mode not in _STUCK_MODES:
+            raise FaultTransformError(
+                f"{context.owner} has a mode of {mode!r}; the modes of a stuck-at fault "
+                f"are {', '.join(_STUCK_MODES)}"
+            )
+        if (mode == "fixed") != ("stuck_value" in context.params):
+            raise FaultTransformError(
+                f"{context.owner} has a mode of {mode!r}; stuck_value goes with the mode "
+                "fixed and with no other"
+            )
+        self._follow = mode == "last"
+        self._held: float | None = None
+        if mode == "fixed":
+            self._held = _number(context, "stuck_value")
+        elif mode == "nan":
+            self._held = math.nan
+        elif mode in ("rail_high", "rail_low"):
+            if context.channel.range is None:
+                raise FaultTransformError(
+                    f"{context.owner} holds a rail, and the channel declares no range; "
+                    "declare the range, or use the mode fixed with a stuck_value"
+                )
+            low, high = context.channel.range
+            self._held = high if mode == "rail_high" else low
+
+    def idle(self, value: float | None, sample: ChannelSample) -> None:
+        if self._follow and value is not None:
+            self._held = value
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        if self._held is None:
+            # No sample came before the onset, so the first value is the one held.
+            self._held = value
+        return self._held if value is not None else None
+
+
+@register_fault_mode("calibration")
+class _Calibration(_Stateless):
+    """A gain error, an offset error, or both."""
+
+    def __init__(self, context: FaultContext) -> None:
+        _only(context, ("gain_error", "offset_error"))
+        self._gain = _number(context, "gain_error", 0.0)
+        self._offset = _number(context, "offset_error", 0.0)
+        if self._gain == 0 and self._offset == 0:
+            raise FaultTransformError(
+                f"{context.owner} has neither a gain_error nor an offset_error other than 0, "
+                "so it changes nothing"
+            )
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        if value is None:
+            return None
+        return value * (1.0 + self._gain) + self._offset
+
+
+@register_fault_mode("noise_up")
+class _NoiseUp(_Stateless):
+    """The noise of the channel, scaled."""
+
+    def __init__(self, context: FaultContext) -> None:
+        _only(context, ("sigma_multiplier",))
+        self._multiplier = _number(context, "sigma_multiplier")
+        if not self._multiplier > 1:
+            raise FaultTransformError(
+                f"{context.owner} has a sigma_multiplier of {self._multiplier:g}, "
+                "which is not above 1"
+            )
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        if value is None:
+            return None
+        return value + (self._multiplier - 1.0) * sample.noise
+
+
+@register_fault_mode("dropout")
+class _Dropout(_Stateless):
+    """The sample is not reported, always or with a probability."""
+
+    def __init__(self, context: FaultContext) -> None:
+        _only(context, ("probability",))
+        self._probability = _number(context, "probability", 1.0)
+        if not 0 < self._probability <= 1:
+            raise FaultTransformError(
+                f"{context.owner} has a probability of {self._probability:g}, "
+                "which is not above 0 and at most 1"
+            )
+        self.draws = self._probability < 1
+
+    def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
+        if self.draws and not float(rng.random()) < self._probability:
+            return value
+        return None

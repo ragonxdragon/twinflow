@@ -225,7 +225,11 @@ def test_the_solver_is_qr_not_the_normal_equations() -> None:
 def test_the_vendored_files_match_their_recorded_checksums() -> None:
     """A reference file edited to make a failing test pass shows up here."""
     recorded = dict(re.findall(r"\| `(strd/[^`]+)`\s+\| `([0-9a-f]{64})` \|", README.read_text()))
-    assert len(recorded) == len(UNIVARIATE) + len(ANOVA) + len(REGRESSION)
+    vendored = {path.relative_to(FIXTURES.parent).as_posix() for path in FIXTURES.rglob("*.dat")}
+    # Every file on disk has a recorded checksum, the nonlinear files of
+    # test_validation_strd_nonlinear.py included, and no row names a file that is gone.
+    assert set(recorded) == vendored
+    assert len(recorded) == len(UNIVARIATE) + len(ANOVA) + len(REGRESSION) + 14
     for relative, digest in sorted(recorded.items()):
         path = FIXTURES.parent / relative
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, relative

@@ -68,19 +68,29 @@ TBD.
 | Metric                       | Definition                                                                                                                                              | Measured by                                                                                          | Value                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Time to first frame          | Seconds from navigation start to the first rendered view-model frame, median over repeated loads                                                        | The `BG-LOAD-1` harness on the deployed Pages build, under 4x CPU throttling                         | <!--METRIC:replay_first_frame_seconds@v0.3.0-->0.18<!--/METRIC-->         |
-| Bundle size                  | Gzipped bytes of the full-length bundle, summed over chunks, keyframes, media, and manifest                                                             | Written to the manifest by `record` at the end of the run (`BG-BUNDLE-1`)                            | <!--METRIC:replay_bundle_gz_bytes@v0.3.0-->24075<!--/METRIC-->            |
+| Bundle size                  | Gzipped bytes of the full-length bundle, summed over chunks, keyframes, media, and manifest                                                             | Written to the manifest by `record` at the end of the run (`BG-BUNDLE-1`)                            | <!--METRIC:replay_bundle_gz_bytes@v0.3.0-->27048<!--/METRIC-->            |
 | Unaided task success         | Share of first-time test participants who, without help, find the current bottleneck, open the evidence behind one finding, and run one governed metric | Moderated sessions against the deployed page, script and tally committed under `artifacts/measured/` | <!--METRIC:replay_task_success_rate@v0.4.0-->TBD<!--/METRIC-->            |
 | In-browser query parity      | Share of exposed governed metrics where the number the browser renders equals the Python metric layer's value over the same Parquet files               | `T-QUERY-1`, extended to loop over every exposed metric                                              | <!--METRIC:replay_query_parity_rate@v0.4.0-->TBD<!--/METRIC-->            |
-| Ungrounded numeric sentences | Count of numeric sentences in the published transcript with no logged query result ID                                                                   | The E26(f) grounding checker run over the recorded transcript, as `VAL-GATE-E1-001` requires         | <!--METRIC:replay_ungrounded_numeric_sentences@v0.4.0-->TBD<!--/METRIC--> |
+| Ungrounded numeric sentences | Count of numeric sentences in the published transcript with no logged query result ID                                                                   | The E26(f) grounding checker run over the recorded transcript, as `VAL-GATE-E1-001` requires         | <!--METRIC:replay_ungrounded_numeric_sentences@v0.4.0-->0<!--/METRIC-->   |
 
 Query parity and ungrounded numeric sentences are armed at v0.4.0 under WP-P3-23. The v0.3.0
 bundle carries no Parquet files and no in-browser query engine, so there is no rendered number
-to compare. It records four agent turns, resolved from a committed cassette, and the count over
-them is not wired into `tools/measure_replay.py` yet. Neither is filled until it is measured.
+to compare, and query parity stays unfilled until it is measured.
+
+The count of ungrounded numeric sentences is over the four recorded agent turns, resolved from
+the committed cassette, as `tools/measure_replay.py grounding` built them from commit `e03fca9`.
+The four answers hold 7 sentences. 5 of them hold a numeral, 9 numerals in all, and each numeral
+is cited to a result id that a tool call of its turn returned. No numeral rests on one of the
+grounding checker's four allowances. A pallet id such as `plt-0012` is a name to the checker and
+is not counted as a numeral. The count describes the bundle as it stands, and a bundle recorded
+again for v0.4.0 is counted again.
 
 The bundle size is `budget.bytes_gz` of the scripted demo's eight-hour shift on the
 `micro_fulfillment` profile at seed 20260813, recorded by `tools/measure_replay.py
-bundle-size` from commit `7baee1e`. The 25 MiB budget below is stated for a mid-market shift,
+bundle-size` from commit `e03fca9`. It covers the event chunks, the findings, the transcript of
+the four recorded answers, the cassette they resolve from, and the manifest. The record taken
+from commit `7baee1e`, before the bundle carried a transcript, read 24,075 bytes, so the
+transcript and its cassette add 2,973. The 25 MiB budget below is stated for a mid-market shift,
 which no profile here records yet, so this figure is a measurement of the shipped demo and not
 of that case.
 
@@ -101,9 +111,6 @@ Where each unfilled value comes from:
   declares an expression, no Parquet aggregate reaches the bundle, and no SQL engine is
   vendored into the page, so there is no metric to compare. `tools/measure_replay.py
   query-parity` names these and writes nothing.
-- Ungrounded numeric sentences are counted over the recorded transcript. The bundle carries one
-  now, and every build runs the pipeline's grounding check on it, but no tool writes the count
-  as a measured record. `tools/measure_replay.py grounding` names this and writes nothing.
 
 The gate budgets behind these metrics are configuration values from the design specification, not results. They are 3 s to first frame under 4x CPU throttling (`BG-LOAD-1`), 25 MiB gzipped for an 8-hour mid-market shift (`BG-BUNDLE-1`), and 1.2 MB of first-paint payload (`BG-FIRSTPAINT-1`).
 

@@ -910,15 +910,17 @@ gates:
     command: "uv run pytest packages/twinflow-lss/tests/test_validation_strd.py -q -k 'nist_003 or solver'"
   VAL-GATE-NIST-004:
     kind: validation
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/lss-engine.md"
     # Whether an unmet certified threshold counts as validated is an open
     # question (ROADMAP.md section 7; lss-engine.md OQ-11). The per-dataset
-    # table is published either way. lss-engine.md VG-NUM-04 states a stricter
-    # start-2 floor of 7 and a start-1 floor of 4; this gate carries the floor
-    # ROADMAP.md section 7 gives, which is the authority on gate identity.
+    # table is published either way, in packages/twinflow-lss/README.md.
+    # lss-engine.md VG-NUM-04 states a stricter start-2 floor of 7 and a
+    # start-1 floor of 4; this gate carries the floor ROADMAP.md section 7
+    # gives, which is the authority on gate identity. The table shows the
+    # stricter start-1 floor unmet on BoxBOD and MGH10.
     reference: >-
       NIST Statistical Reference Datasets, nonlinear least squares regression: Misra1a, Chwirut1
       and Chwirut2, Gauss1 to Gauss3, Thurber, BoxBOD, Rat42, Rat43, MGH09, MGH10, Bennett5, and
@@ -931,6 +933,8 @@ gates:
     falsified_by: >-
       Any parameter below log relative error 4 from start 2, or a start-1 failure the published
       table omits.
+    test_path: packages/twinflow-lss/tests/test_validation_strd_nonlinear.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_strd_nonlinear.py -q"
   VAL-GATE-NPV-001:
     kind: invariant
     status: declared
@@ -1003,8 +1007,9 @@ gates:
     # exponent. At the exponent of the catalog's example record, 2.1, the
     # straight-line interval of iot-fleet.md 5.14 falls entirely after the true
     # crossing at all 20 seeds, and tests/test_bearing_trend.py pins that
-    # result beside the gate test. The clause is unmet on an accelerating
-    # fault until a curved trend model exists (iot-fleet.md 9.21).
+    # result beside the gate test. The ramp model of iot-fleet.md 9.24 holds
+    # the true crossing at 19 of 20 seeds on both shapes, and the same file
+    # tests the clause with it at the standing seed.
     assertion: >-
       INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval
       contains its point estimate and is unbounded exactly when the Theil-Sen slope interval

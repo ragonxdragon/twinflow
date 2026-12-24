@@ -1,13 +1,14 @@
 {
-  "commit": "7baee1e2161eec672ab6484c2d2a8163a59ef9ce",
+  "commit": "e03fca91c7722d1024b71c35ef30382d08dae200",
   "counts": {
-    "agent_turns": 0,
+    "agent_turns": 4,
     "devices": 8,
     "envelopes": 641,
     "findings": 3,
     "frames": 0
   },
   "files_on_disk_bytes": {
+    "cassette.json": 4701,
     "events/0000.ndjson.gz": 2276,
     "events/0001.ndjson.gz": 2534,
     "events/0002.ndjson.gz": 2544,
@@ -18,7 +19,8 @@
     "events/0007.ndjson.gz": 2537,
     "events/0008.ndjson.gz": 576,
     "findings.json": 9408,
-    "manifest.json": 4693
+    "manifest.json": 5734,
+    "transcript.json": 5801
   },
   "limit_bytes_gz": 26214400,
   "log_hash": "9a838d4158008dd17b7fbe274ad4bd59c92f3542cdbbfa822a390f6c3bcec207",
@@ -33,5 +35,5 @@
   ],
   "tool": "tools/measure_replay.py",
   "unit": "byte",
-  "value": 24075
+  "value": 27048
 }

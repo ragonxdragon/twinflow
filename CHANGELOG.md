@@ -19,6 +19,25 @@ here freely: the hook only ever adds.
 ### Added
 
 - serve the tool registry over MCP on stdio
+- chart a master part over time and call it stable or unstable
+- study the bias of one reference part and the linearity across five
+- correlate two paired series with a Pearson or Spearman test
+- count defects into one cell per station and defect kind
+- rank what-ifs against the current state with a Pugh matrix and a stoplight
+- sort a timestamped series into a day-by-hour or season-by-week grid
+- schedule an improvement plan by critical path with PERT estimates
+- compute the numbers behind a Pareto, a histogram, a run chart, a box plot, and a pie
+- count the transcript sentences that hold a numeral with no logged result
+- fit a trend and give the time it reaches a threshold
+- draw a webhook retry delay as full jitter
+- sign, retry and dead-letter webhook deliveries
+- fold, meter, group and shelve alarms in one manager
+- queue maintenance work orders and price each day of deferral
+- inject an unplanned outage into a run of the station line
+- issue the ship notice and classify what arrived against it
+- register models with versions and lineage
+- predict the crossing of a fault that accelerates with a ramp model
+- hold the nonlinear solver to 14 NIST datasets and mark a rank-deficient stop
 - publish the sensor reading subject and measure the historian's stored bytes
 - fit a nonlinear model by Levenberg-Marquardt from a start value
 - add twinflow-fleet with a device registry, health scoring, and predictive maintenance
@@ -34,6 +53,8 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- hold a plan and its schedule in frozen pydantic models
+
 ### Deprecated
 
 ### Removed
@@ -42,6 +63,7 @@ here freely: the hook only ever adds.
 
 - return the usage status from the MCP entry point after a refused command line
 - refuse an oversized MCP line and survive one nested too deep to decode
+- say the recorded questions were picked by hand
 - offer the bottleneck route only to a question that says bottleneck or constraint
 - describe the work-in-process route by the ids it lists and the question it answers
 - keep a count copied from the question out of an answer about an empty result

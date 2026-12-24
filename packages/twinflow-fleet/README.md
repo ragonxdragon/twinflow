@@ -1,6 +1,6 @@
 ---
 title: twinflow-fleet
-description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, and predictive maintenance.
+description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, predictive maintenance, a model registry, and an alarm manager.
 topic_type: concept
 audience: contributors
 ---
@@ -63,9 +63,21 @@ supports a trend that never reaches the limit.
 - `twinflow.fleet.pdm`: the duty-cycle correction, window features, bearing
   defect frequencies, and band energies. The trend side has Mann-Kendall,
   Theil-Sen, least squares, an EWMA change detector, and the time-to-threshold
-  interval, and `assess` runs them in order. `IsolationForestDetector` is the
-  learned detector, and `bakeoff` scores every detector on the same labeled
-  incidents.
+  interval, and `assess` runs them in order. `PowerRamp` fits a ramp that may
+  speed up, with its own onset, and `assess_ramp` runs it behind the same
+  alarm. `IsolationForestDetector` is the learned detector, and `bakeoff`
+  scores every detector on the same labeled incidents.
+- `twinflow.fleet.model_registry`: `ModelRegistry` keeps one `ModelRecord` per
+  model version. The record pins the dataset card, the feature spec, the code
+  commit, the seed, and the SHA-256 of the artifact. `lineage` reads forward
+  from a model to its deployments and prediction batches, and `why` reads back
+  from a prediction batch to the data that trained the model. A reference
+  names a version, as in `pdm-iforest@1.2.0`, and a reference with no version
+  is refused.
+- `twinflow.fleet.alarms`: `AlarmManager` takes findings one at a time. It
+  folds repeats, flags a key that chatters, meters the rate for each role,
+  groups a role's rows while it floods, and keeps the shelf with an audit
+  trail.
 
 ## How it is checked
 
@@ -75,20 +87,152 @@ scenario in the repository's `tests/test_bearing_trend.py`. It plays a motor
 with `twinflow-sensors`, predicts with this package, and scores the prediction
 against a crossing time computed from the fault's own parameters.
 
+The model registry has no gate. `tests/test_model_registry.py` trains an
+isolation forest, registers it, trains it again from the recorded seed, and
+compares the two artifact digests. It also replays the same events in a
+shuffled order and compares the two registries.
+
+The alarm manager has no gate. `tests/test_alarms.py` holds the four `T-ALARM`
+tests of the design. One property test asserts `P-FINDING-CONSERVATION` and
+`P-SHELF-EXPIRY` over 100 generated sequences of findings, clears, shelf
+actions, and clock moves.
+
+## Two trend models
+
+`assess` fits a straight line from the change the alarm points back to, which
+is step 4 of the design as written. `assess_ramp` fits
+
+```text
+level(t) = center + scale * (t - onset) ** exponent    after the onset
+level(t) = center                                      before it
+```
+
+to the whole watched series. For each onset and exponent it tries, the best
+scale has a closed form, so the fit is a search over a fixed grid of 64 onsets
+and 36 exponents from 0.5 to 4.0. It uses no iterative solver and gives the
+same answer for the same input.
+
+The interval is a profile region. A curve is supported when its sum of squares
+is at most the best one times `1 + z**2 / (n - 3)`, with `z` the normal
+quantile of the confidence level. The interval runs from the earliest crossing
+of a supported curve to the latest. It has no upper bound when a supported
+curve never rises toward the limit.
+
+On the bearing scenario, with the interval built for 95%:
+
+| Fault shape                     | Straight line, held of 20 seeds | Ramp, held of 20 seeds |
+| ------------------------------- | ------------------------------- | ---------------------- |
+| Straight ramp, exponent 1.0     | 18                              | 19                     |
+| Accelerating ramp, exponent 2.1 | 0                               | 19                     |
+
+At the standing seed the accelerating fault reaches the limit on day 13.80.
+The ramp prediction that would raise a work order is made on day 8.3, and its
+interval is day 11.60 to day 37.06. `tests/test_bearing_trend.py` pins every
+figure in this section.
+
 The health invariants INV-HS-1 to INV-HS-7 and INV-MTTD-1 of
 [docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 7.2 are
 tests in `tests/test_health.py` and `tests/test_registry.py`.
 
+## The alarm manager
+
+`AlarmManager` follows
+[docs/design/dashboard-replay.md](../../docs/design/dashboard-replay.md)
+sections 2.3 and 5.6.2. It takes one finding at a time and returns the state an
+operator reads.
+
+```python
+from twinflow.fleet import AlarmFinding, AlarmManager
+
+manager = AlarmManager()
+finding = AlarmFinding(
+    finding_id="f-001",
+    kind="spc_violation",
+    severity="high",
+    rule_id="nelson_2",
+    entity_kind="station",
+    entity_id="ST-1",
+)
+manager.ingest(finding, sim_time=100.0)
+state = manager.ingest(finding.model_copy(update={"finding_id": "f-002"}), sim_time=110.0)
+print(len(state.rows), state.rows[0].count, state.totals.ingested)
+print(manager.rate_per_10min(sim_time=110.0, role="controls"))
+
+state = manager.shelve(
+    finding.key, until_sim_time=400.0, reason="sensor swap", actor="operator-1"
+)
+print(state.rows[0].display_state)
+state = manager.advance(sim_time=400.0)
+print(state.rows[0].display_state, state.rows[0].returned_from_shelf)
+```
+
+It prints:
+
+```text
+1 2 2
+2.0
+shelved
+visible True
+```
+
+| Step    | What it does                                                                    | Default                   |
+| ------- | ------------------------------------------------------------------------------- | ------------------------- |
+| Key     | Names one rule on one entity: `(rule_id, entity kind, entity id)`.              | none                      |
+| Dedupe  | A repeat of a key inside the window folds into its row and raises `count`.      | 30 s                      |
+| Chatter | A key that flips between active and clear more often than the limit is flagged. | more than 3 flips in 60 s |
+| Rate    | Counts the findings of the last 10 minutes of sim time for each role.           | target 1, flood line 10   |
+| Flood   | A role above the flood line has its rows grouped.                               | by entity, kind, and rule |
+| Shelf   | An operator hides a key for a bounded time and gives a reason.                  | at most 28,800 s          |
+
+The target of 1 and the flood line of 10 are the two figures the design
+attributes to the UK Health and Safety Executive sheet Better alarm handling
+(Chemicals Sheet No 6, March 2000), which quotes EEMUA Publication 191 (1999).
+The design records reading that sheet. EEMUA Publication 191 and ANSI/ISA-18.2
+are unread, and the design ships both figures at confidence tier C. The other
+defaults are the design's own.
+
+A shelf that reaches its expiry returns its rows with a marker, and the audit
+trail records the shelving, the expiry, and any earlier unshelving with the
+actor and the reason.
+
+Every state holds two laws when it is built. The `count` values of the rows
+sum to the findings taken in, so a repeat is folded and never dropped. Each row
+has one placement: `visible`, `grouped`, or `shelved`. A state that breaks
+either law raises an error and is not returned.
+
+A finding under a rule listed in `suppressed_rules` makes no row. The state
+lists each such rule with its reason and the number of findings it held back.
+
 ## Limits
 
-- The trend is a straight line. On a bearing fault that accelerates toward
-  failure, the whole predicted interval falls after the true crossing, at
-  every one of 20 seeds. The scenario test pins that as a fact. A curved
-  trend model is not built.
-- The interval covers the slope alone. On a straight ramp, the prediction
-  that would raise a work order held the true crossing at 18 of 20 seeds,
-  and `tests/test_bearing_trend.py` pins the count. The interval is built for
-  95%.
+- The straight line of `assess` is late on a bearing fault that accelerates
+  toward failure. Its whole predicted interval falls after the true crossing,
+  at every one of 20 seeds. `assess_ramp` is the model for that shape.
+- The straight-line interval covers the slope alone. On a straight ramp, the
+  prediction that would raise a work order held the true crossing at 18 of 20
+  seeds. The interval is built for 95%.
+- The ramp interval rests on two assumptions. The wear follows a power law
+  from one onset, which is the shape the `F-MECH-BEARING` fault declares, and
+  the scenario's fault is played from that same shape. The noise has one
+  spread and no memory from reading to reading. Wear of another shape, or
+  noise that drifts, is not tested.
+- The ramp interval is wide. At the standing seed it spans 25 days around a
+  crossing 5.5 days out. It is as fine as its grid, and it is cut at exponent
+  0.5 and at exponent 4.0. A fit reports `exponent_at_edge` when a supported
+  curve sits at either end.
+- No caller picks between the two models. A work order raised from either is
+  not published, because `maintenance.workorder.requested.v1` is not built.
+- The model registry records models and does nothing else with them. Drift
+  monitors, shadow scoring, promotion, rollback, and retraining triggers are
+  not built, so every record has status `candidate`. No code in this package
+  registers a model on its own. A caller builds the events.
+- The registry holds a digest and never the artifact. It cannot tell that a
+  file on disk is the model a record names until a caller hashes the file.
+  `IsolationForestDetector.artifact` is the one model in the package that
+  gives bytes to hash.
+- Two of the registry's three event subjects, `mlops.model.deployed.v1` and
+  `mlops.prediction.batch.v1`, are defined here and are not in the design's
+  event inventory.
 - The default rating tables are defined by this repository. They come from no
   published table, and an adopting organization replaces them.
 - The Action Priority rating method is not built, and `HealthConfig` refuses
@@ -102,3 +246,18 @@ tests in `tests/test_health.py` and `tests/test_registry.py`.
   desired-versus-reported twin, the compliance audit, runbooks, OTA campaigns,
   and provisioning are not built. No JSON Schema file is published for the
   subjects this package defines.
+- The alarm manager reads its own `AlarmFinding`, because this package may not
+  import the finding of `twinflow-lss`. No code in the repository maps one to
+  the other or calls the manager. `alarm.state.v1` is not published.
+- A key clears when a caller says so through `clear`. No producer in the
+  repository reports a clear.
+- The operator states `acknowledged` and `resolved` are not built. The class
+  rank that sorts a safety finding first is in `twinflow-dashboard` and not in
+  the manager's row order.
+- A flood has no hysteresis. A role leaves it as soon as its rate is back at
+  the flood line.
+- Every call rebuilds the whole state and no row is retired, so a call costs
+  more as the rows grow.
+- The design names a separate `twinflow-alarms` package that depends on
+  pydantic alone. The manager is a module of this package, which also brings
+  numpy.

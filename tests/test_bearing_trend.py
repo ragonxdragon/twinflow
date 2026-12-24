@@ -17,6 +17,11 @@ the change the alarm points back to. The prediction scored is the first one
 whose whole interval is inside the planning horizon, which is the one that
 would raise a work order.
 
+Two trend models are scored. The straight line of 5.14 step 4 holds the
+crossing of the straight ramp and is late on a fault that accelerates
+(`severity_exponent` 2.1). The ramp model, `assess_ramp`, fits the onset and
+the curvature with the rise and holds the crossing of both.
+
 Not asserted here: `maintenance.workorder.requested.v1` and its runbook
 reference. Nothing publishes that event yet.
 """
@@ -25,7 +30,14 @@ from __future__ import annotations
 
 import pytest
 
-from twinflow.fleet import DutyCycleRegression, MannKendall, PdmPrediction, assess
+from twinflow.fleet import (
+    DutyCycleRegression,
+    MannKendall,
+    PdmPrediction,
+    PdmRampPrediction,
+    assess,
+    assess_ramp,
+)
 from twinflow.rng import generator_for
 from twinflow.sensors import (
     BearingFault,
@@ -44,6 +56,9 @@ REFERENCE_DAYS = 3
 STEP = 4
 #: Measured on this code at seeds 1 to 20. See the test that reads it.
 HELD_OF_TWENTY = 18
+#: The ramp model at the same seeds, on the straight ramp and on the
+#: accelerating one. See the test that reads it.
+RAMP_HELD_OF_TWENTY = {1.0: 19, 2.1: 19}
 
 CONFIG = VibrationChannelConfig(device_id=DEVICE)
 CHANNEL = MotorVibration(CONFIG)
@@ -112,8 +127,24 @@ class Detector:
                 return found
         raise AssertionError("no prediction fell inside the planning horizon")
 
+    def ramp_prediction_that_raises_a_work_order(self) -> PdmRampPrediction:
+        """The same watch with the ramp model in place of the line."""
+        for end in range(10, len(self.watched) + 1, STEP):
+            seen = self.watched[:end]
+            found = assess_ramp(
+                self.baseline,
+                [self.times[i] for i in seen],
+                [self.residual[i] for i in seen],
+                limit=self.limit,
+                device_id=DEVICE,
+                channel_id="vibration_rms",
+            ).prediction
+            if found is not None and found.inside_planning_horizon:
+                return found
+        raise AssertionError("no ramp prediction fell inside the planning horizon")
 
-def _holds(prediction: PdmPrediction, truth: BearingGroundTruth) -> bool:
+
+def _holds(prediction: PdmPrediction | PdmRampPrediction, truth: BearingGroundTruth) -> bool:
     assert prediction.crossing_lower_ts is not None
     assert prediction.crossing_upper_ts is not None
     return prediction.crossing_lower_ts <= truth.alarm_crossing_s <= prediction.crossing_upper_ts
@@ -196,7 +227,7 @@ def test_a_fault_that_accelerates_is_predicted_late_by_a_straight_line():
 
     With `severity_exponent` 2.1 the wear speeds up toward failure. A straight
     line through what has been seen cannot know that, and its whole interval
-    falls after the true crossing. A curved trend model is not built.
+    falls after the true crossing. The ramp model below holds it.
     """
     fault = _fault(severity_exponent=2.1)
     prediction = Detector(_run(fault)).prediction_that_raises_a_work_order()
@@ -220,6 +251,60 @@ def test_the_straight_line_is_late_on_the_accelerating_fault_at_every_one_of_twe
         late += prediction.crossing_lower_ts > truth.alarm_crossing_s
 
     assert late == 20
+
+
+def test_val_gate_pdm_001_the_ramp_interval_holds_the_true_crossing_of_an_accelerating_fault():
+    fault = _fault(severity_exponent=2.1)
+    prediction = Detector(_run(fault)).ramp_prediction_that_raises_a_work_order()
+    truth = CHANNEL.ground_truth(fault)
+
+    assert (prediction.subject, prediction.model) == ("pdm.prediction.v1", "power_ramp")
+    assert prediction.time_to_threshold.status == "bounded"
+    assert _holds(prediction, truth)
+    # The clean level reaches the limit on day 13.80. The prediction is made
+    # on day 8.3, more than five days ahead of it.
+    assert truth.alarm_crossing_s == pytest.approx((4 + 16 * (2.5 / 7.0) ** (1 / 2.1)) * DAY)
+    assert prediction.predicted_at == pytest.approx(8.3 * DAY, abs=0.1 * DAY)
+    assert prediction.crossing_lower_ts == pytest.approx(11.60 * DAY, abs=0.05 * DAY)
+    assert prediction.crossing_upper_ts == pytest.approx(37.06 * DAY, abs=0.05 * DAY)
+    # The fit reads the wear as speeding up, and no supported curve sits at
+    # the end of the exponents tried.
+    assert prediction.exponent > 1.0
+    assert not prediction.exponent_at_edge
+
+
+def test_the_ramp_interval_holds_the_true_crossing_of_the_straight_ramp_as_well():
+    fault = _fault(severity_exponent=1.0)
+    prediction = Detector(_run(fault)).ramp_prediction_that_raises_a_work_order()
+    truth = CHANNEL.ground_truth(fault)
+
+    assert prediction.time_to_threshold.status == "bounded"
+    assert _holds(prediction, truth)
+    assert prediction.predicted_at == pytest.approx(5.3 * DAY, abs=0.1 * DAY)
+    assert prediction.crossing_lower_ts == pytest.approx(7.08 * DAY, abs=0.05 * DAY)
+    assert prediction.crossing_upper_ts == pytest.approx(34.27 * DAY, abs=0.05 * DAY)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("severity_exponent", sorted(RAMP_HELD_OF_TWENTY))
+def test_how_often_the_ramp_interval_holds_the_true_crossing_over_twenty_seeds(
+    severity_exponent: float,
+):
+    """A measurement, pinned so a change to it is seen.
+
+    19 of 20 on both shapes, from an interval built for 95%. The ramp fits
+    its own onset and curvature, so the two things the straight line gets
+    wrong are inside the interval and not outside it.
+    """
+    fault = _fault(severity_exponent=severity_exponent)
+    truth = CHANNEL.ground_truth(fault)
+
+    held = [
+        _holds(Detector(_run(fault, seed)).ramp_prediction_that_raises_a_work_order(), truth)
+        for seed in range(1, 21)
+    ]
+
+    assert sum(held) == RAMP_HELD_OF_TWENTY[severity_exponent]
 
 
 def test_the_ewma_alarms_before_the_time_the_answer_key_calls_detectable():

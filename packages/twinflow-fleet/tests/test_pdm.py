@@ -24,15 +24,19 @@ from twinflow.fleet import (
     IsolationForestDetector,
     MannKendall,
     OrdinaryLeastSquares,
+    PdmConfig,
     PdmError,
+    PowerRamp,
     TheilSen,
     TimeToThreshold,
     assess,
+    assess_ramp,
     bakeoff,
     band_energies,
     extract_features,
     harmonic_bands,
     predict,
+    predict_ramp,
 )
 from twinflow.rng import generator_for
 
@@ -670,3 +674,211 @@ def test_a_watch_for_a_rise_is_not_started_by_a_run_of_low_readings():
     assert above.direction == "above"
     assert above.first_alarm_index is not None
     assert above.first_alarm_index >= 6
+
+
+# The ramp model.
+
+HOUR = 3600.0
+#: 65 hourly readings: a 64-hour window, so an onset on a whole hour is one
+#: of the 64 onsets the fit tries.
+RAMP_TIMES = [HOUR * i for i in range(65)]
+
+
+def _power_ramp(onset_h: float, exponent: float, level_at_end: float) -> list[float]:
+    """A noise-free ramp over `RAMP_TIMES` that stands at `level_at_end` at hour 64."""
+    return [
+        level_at_end * ((at / HOUR - onset_h) / (64.0 - onset_h)) ** exponent
+        if at / HOUR > onset_h
+        else 0.0
+        for at in RAMP_TIMES
+    ]
+
+
+def _noisy(values: list[float], sd: float, seed: int) -> list[float]:
+    rng = generator_for("sensor.vibration.conv-02-motor.noise", base_seed=seed)
+    return [value + float(rng.normal(0.0, sd)) for value in values]
+
+
+def test_a_ramp_with_no_noise_is_recovered_with_its_onset_exponent_and_crossing():
+    # Onset at hour 16, exponent 2, level 4 at hour 64. It reaches 9 where
+    # ((t - 16) / 48) ** 2 == 9 / 4, which is hour 88: 24 hours ahead.
+    fit = PowerRamp().fit(RAMP_TIMES, _power_ramp(16.0, 2.0, 4.0), limit=9.0)
+
+    assert fit.onset_ts == 16 * HOUR
+    assert fit.exponent == 2.0
+    assert fit.residual_sum_squares == pytest.approx(0.0, abs=1e-9)
+    assert fit.level(64 * HOUR) == pytest.approx(4.0)
+    assert fit.level(10 * HOUR) == 0.0
+    interval = fit.time_to_threshold
+    assert interval.status == "bounded"
+    assert interval.point_s == pytest.approx(24 * HOUR)
+    # With nothing left over, no other curve is supported.
+    assert interval.lower_s == pytest.approx(24 * HOUR, rel=1e-4)
+    assert interval.upper_s == pytest.approx(24 * HOUR, rel=1e-4)
+
+
+def test_a_straight_ramp_is_the_ramp_with_exponent_one():
+    fit = PowerRamp().fit(RAMP_TIMES, _power_ramp(32.0, 1.0, 2.0), limit=3.0)
+
+    assert (fit.onset_ts, fit.exponent) == (32 * HOUR, 1.0)
+    # 2 at hour 64 and one more every 16 hours.
+    assert fit.time_to_threshold.point_s == pytest.approx(16 * HOUR)
+
+
+@pytest.mark.parametrize("exponent", [1.0, 2.0, 3.0])
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_the_ramp_interval_holds_its_point_whenever_it_is_bounded(exponent, seed):
+    values = _noisy(_power_ramp(16.0, exponent, 4.0), 0.2, seed)
+
+    interval = PowerRamp().fit(RAMP_TIMES, values, limit=9.0).time_to_threshold
+
+    assert interval.status in ("bounded", "unbounded")
+    assert interval.lower_s is not None
+    if interval.status == "bounded":
+        assert interval.point_s is not None
+        assert interval.upper_s is not None
+        assert 0 <= interval.lower_s <= interval.point_s <= interval.upper_s
+        assert interval.contains(interval.point_s)
+    else:
+        assert interval.point_s is None
+        assert interval.upper_s is None
+
+
+def test_a_wider_confidence_level_gives_an_interval_that_holds_the_narrower_one():
+    values = _noisy(_power_ramp(16.0, 2.0, 4.0), 0.1, 5)
+
+    narrow = PowerRamp(ci_level=0.80).fit(RAMP_TIMES, values, limit=9.0).time_to_threshold
+    wide = PowerRamp(ci_level=0.95).fit(RAMP_TIMES, values, limit=9.0).time_to_threshold
+
+    assert narrow.status == wide.status == "bounded"
+    assert narrow.lower_s is not None
+    assert narrow.upper_s is not None
+    assert wide.lower_s is not None
+    assert wide.upper_s is not None
+    assert wide.lower_s <= narrow.lower_s
+    assert narrow.upper_s <= wide.upper_s
+    assert wide.upper_s - wide.lower_s > narrow.upper_s - narrow.lower_s
+
+
+def test_noise_with_no_ramp_in_it_gives_no_bounded_crossing():
+    values = _noisy([0.0] * len(RAMP_TIMES), 0.2, 6)
+
+    interval = PowerRamp().fit(RAMP_TIMES, values, limit=9.0).time_to_threshold
+
+    assert interval.status in ("unbounded", "receding")
+    assert interval.point_s is None
+    assert interval.upper_s is None
+
+
+def test_a_fall_toward_a_limit_below_reads_as_the_rise_it_mirrors():
+    rising = _noisy(_power_ramp(16.0, 2.0, 4.0), 0.1, 7)
+    falling = [10.0 - value for value in rising]
+
+    up = PowerRamp().fit(RAMP_TIMES, rising, limit=9.0)
+    down = PowerRamp().fit(RAMP_TIMES, falling, limit=1.0, center=10.0)
+
+    # `10 - (10 - value)` is the value to rounding and no closer.
+    assert down.time_to_threshold.status == up.time_to_threshold.status == "bounded"
+    for name in ("point_s", "lower_s", "upper_s"):
+        assert getattr(down.time_to_threshold, name) == pytest.approx(
+            getattr(up.time_to_threshold, name), rel=1e-9
+        )
+    assert (down.onset_ts, down.exponent) == (up.onset_ts, up.exponent)
+    assert down.scale == pytest.approx(-up.scale)
+    assert down.level(64 * HOUR) == pytest.approx(10.0 - up.level(64 * HOUR))
+
+
+def test_a_ramp_already_past_the_limit_has_crossed():
+    fit = PowerRamp().fit(RAMP_TIMES, _power_ramp(16.0, 2.0, 4.0), limit=3.0)
+
+    interval = fit.time_to_threshold
+    assert (interval.status, interval.point_s, interval.lower_s, interval.upper_s) == (
+        "crossed",
+        0.0,
+        0.0,
+        0.0,
+    )
+
+
+def test_a_ramp_steeper_than_any_exponent_tried_says_its_interval_is_cut():
+    inside = PowerRamp().fit(RAMP_TIMES, _noisy(_power_ramp(16.0, 2.0, 4.0), 0.05, 8), limit=9.0)
+    beyond = PowerRamp().fit(RAMP_TIMES, _noisy(_power_ramp(16.0, 6.0, 4.0), 0.05, 8), limit=9.0)
+
+    assert not inside.exponent_at_edge
+    assert beyond.exponent_at_edge
+
+
+def test_the_ramp_fit_refuses_what_it_cannot_fit():
+    values = _power_ramp(16.0, 2.0, 4.0)
+
+    with pytest.raises(InsufficientSamplesError, match="at least 10"):
+        PowerRamp().fit(RAMP_TIMES[:9], values[:9], limit=9.0)
+    with pytest.raises(PdmError, match="starts from"):
+        PowerRamp().fit(RAMP_TIMES, values, limit=0.0)
+    with pytest.raises(PdmError, match="finite"):
+        PowerRamp().fit(RAMP_TIMES, values, limit=math.inf)
+    with pytest.raises(PdmError, match="ci_level"):
+        PowerRamp(ci_level=1.0)
+    with pytest.raises(PdmError, match="positive"):
+        PowerRamp(exponents=[1.0, 0.0])
+    with pytest.raises(PdmError, match="onsets"):
+        PowerRamp(onsets=0)
+
+
+def test_the_ramp_prediction_carries_the_interval_as_instants_and_the_horizon_verdict():
+    values = _noisy(_power_ramp(16.0, 2.0, 4.0), 0.02, 9)
+
+    near = predict_ramp(RAMP_TIMES, values, limit=9.0, device_id="conv-02-motor", channel_id="vib")
+    short_horizon = predict_ramp(
+        RAMP_TIMES,
+        values,
+        limit=9.0,
+        device_id="conv-02-motor",
+        channel_id="vib",
+        config=PdmConfig(planning_horizon_days=0.5),
+    )
+
+    assert (near.subject, near.model) == ("pdm.prediction.v1", "power_ramp")
+    assert (near.predicted_at, near.window_start, near.n_samples) == (64 * HOUR, 0.0, 65)
+    interval = near.time_to_threshold
+    assert interval.status == "bounded"
+    assert interval.lower_s is not None
+    assert interval.upper_s is not None
+    assert near.crossing_lower_ts == 64 * HOUR + interval.lower_s
+    assert near.crossing_upper_ts == 64 * HOUR + interval.upper_s
+    assert interval.contains(24 * HOUR)
+    assert near.level == pytest.approx(4.0, abs=0.1)
+    # The crossing is about a day out: inside 30 days, outside half a day.
+    assert near.inside_planning_horizon
+    assert not short_horizon.inside_planning_horizon
+
+
+def test_assess_ramp_waits_for_the_alarm_and_then_fits_the_whole_series():
+    rng = generator_for("sensor.vibration.conv-02-motor.noise", base_seed=3)
+    baseline = [float(value) for value in rng.normal(0.0, 0.1, 100)]
+    quiet = _noisy([0.0] * len(RAMP_TIMES), 0.1, 10)
+    rising = _noisy(_power_ramp(16.0, 2.0, 4.0), 0.1, 10)
+
+    before = assess_ramp(
+        baseline, RAMP_TIMES, quiet, limit=9.0, device_id="conv-02-motor", channel_id="vib"
+    )
+    after = assess_ramp(
+        baseline, RAMP_TIMES, rising, limit=9.0, device_id="conv-02-motor", channel_id="vib"
+    )
+
+    assert before.alarm_index is None
+    assert before.prediction is None
+    assert after.alarm_index is not None
+    assert after.prediction is not None
+    # The fit took the quiet stretch too, and placed the onset inside it.
+    assert after.prediction.window_start == 0.0
+    assert after.prediction.n_samples == len(RAMP_TIMES)
+    assert after.prediction.onset_ts == pytest.approx(16 * HOUR, abs=6 * HOUR)
+
+
+def test_the_same_series_gives_the_same_ramp_fit():
+    values = _noisy(_power_ramp(16.0, 2.0, 4.0), 0.1, 11)
+
+    assert PowerRamp().fit(RAMP_TIMES, values, limit=9.0) == PowerRamp().fit(
+        RAMP_TIMES, values, limit=9.0
+    )

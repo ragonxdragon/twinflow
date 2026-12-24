@@ -32,9 +32,15 @@ query-parity   `replay_query_parity_rate`. Refuses today, naming why: the rate
                metric in the registry has an expression and no Parquet reaches
                the bundle, so the denominator is empty.
 
-grounding      `replay_ungrounded_numeric_sentences`. Refuses today, naming why:
-               the count is over the recorded transcript, and the checker run
-               that would count it is not wired here.
+grounding      `replay_ungrounded_numeric_sentences`. Builds the site, reads the
+               transcript file the bundle publishes, and counts the sentences
+               of the answers that hold a numeral with no logged result id. The
+               sentences and numerals are the grounding checker's own
+               (`twinflow.accuracy.grounding.extract`). A numeral is logged
+               when the turn cites it to a result id that one of the turn's
+               tool calls returned. The record also counts what the checker's
+               four allowances admitted, so a stricter reader can add them.
+               Refuses when the bundle holds no agent turn or no cassette.
 
 EXIT CODES
 ----------
@@ -237,16 +243,145 @@ def query_parity() -> dict[str, Any]:
     raise Unmeasurable("replay_query_parity_rate", missing)
 
 
+def _built_transcript() -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The manifest of a fresh build, and the transcript file as the bundle publishes it."""
+    build_replay = _demo()
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch) / "replay"
+        manifest = build_replay.build(out)
+        entry = manifest.get("transcript")
+        published = None
+        if entry is not None:
+            published = json.loads((out / "bundle" / entry["path"]).read_text(encoding="utf-8"))
+    return manifest, published
+
+
+def count_ungrounded(turns: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count the numeric sentences of a published transcript, and those with no logged result.
+
+    Each numeral of an answer is paired with the turn's citation of the same
+    text, in the order both are written. The numeral is
+
+        logged      when the citation names at least one result id and every id
+                    it names was returned by one of the turn's tool calls
+        admitted    when the citation names no result id and names one of the
+                    grounding checker's allowances
+        ungrounded  otherwise, which includes a numeral with no citation
+
+    A sentence is ungrounded when any numeral in it is. An abstained turn has
+    no answer text and adds no sentence. The numerals of its `abstain_detail`,
+    which the page does show, are counted apart.
+    """
+    from twinflow.accuracy.grounding import extract
+
+    totals = {
+        "sentences": 0,
+        "numeric_sentences": 0,
+        "ungrounded_sentences": 0,
+        "sentences_resting_on_an_allowance": 0,
+        "numerals": 0,
+        "numerals_with_logged_result_id": 0,
+        "numerals_admitted_by_allowance": 0,
+        "numerals_ungrounded": 0,
+        "citations_with_no_numeral": 0,
+        "abstain_detail_numerals": 0,
+    }
+    per_turn = []
+    ungrounded_texts = []
+    for turn in turns:
+        logged = {call["result_id"] for call in turn.get("tool_calls") or [] if call["result_id"]}
+        citations = list(turn.get("numbers") or [])
+        extraction = extract(turn.get("text") or "")
+        states: dict[int, set[str]] = {}
+        counts = {"logged": 0, "admitted": 0, "ungrounded": 0}
+        at = 0
+        cited_numerals = 0
+        for numeral in extraction.numerals:
+            found = next(
+                (i for i in range(at, len(citations)) if citations[i]["text"] == numeral.text),
+                None,
+            )
+            state = "ungrounded"
+            if found is not None:
+                at = found + 1
+                cited_numerals += 1
+                cited = citations[found]
+                ids = cited.get("result_ids") or []
+                if ids and set(ids) <= logged:
+                    state = "logged"
+                elif not ids and cited.get("allowance"):
+                    state = "admitted"
+            if state == "ungrounded":
+                ungrounded_texts.append({"turn": turn["id"], "text": numeral.text})
+            counts[state] += 1
+            states.setdefault(numeral.sentence, set()).add(state)
+        detail = extract(turn.get("abstain_detail") or "")
+        row = {
+            "id": turn["id"],
+            "status": turn["status"],
+            "sentences": len(extraction.sentences),
+            "numeric_sentences": len(states),
+            "ungrounded_sentences": sum("ungrounded" in found for found in states.values()),
+            "sentences_resting_on_an_allowance": sum(
+                "admitted" in found and "ungrounded" not in found for found in states.values()
+            ),
+            "numerals": len(extraction.numerals),
+            "numerals_with_logged_result_id": counts["logged"],
+            "numerals_admitted_by_allowance": counts["admitted"],
+            "numerals_ungrounded": counts["ungrounded"],
+            "citations_with_no_numeral": len(citations) - cited_numerals,
+            "abstain_detail_numerals": len(detail.numerals),
+        }
+        for name in totals:
+            totals[name] += row[name]
+        per_turn.append(row)
+    return {
+        **totals,
+        "turns": len(turns),
+        "answered_turns": sum(turn["status"] == "answered" for turn in turns),
+        "abstained_turns": sum(turn["status"] == "abstained" for turn in turns),
+        "ungrounded_numerals": ungrounded_texts,
+        "per_turn": per_turn,
+    }
+
+
 def grounding() -> dict[str, Any]:
-    manifest, _ = _built_manifest()
+    commit = clean_commit()
+    manifest, published = _built_transcript()
     missing = []
-    if manifest["counts"]["agent_turns"] == 0:
+    if manifest["counts"]["agent_turns"] == 0 or published is None:
         missing.append("the recorded bundle holds no agent turn, so there is no transcript")
     if "cassette" not in manifest:
         missing.append("the bundle carries no response cassette (dashboard-replay.md 5.10.1)")
-    if not missing:
-        missing.append("the transcript is present and the checker run over it is not wired")
-    raise Unmeasurable("replay_ungrounded_numeric_sentences", missing)
+    if missing or published is None:
+        raise Unmeasurable("replay_ungrounded_numeric_sentences", missing)
+
+    counted = count_ungrounded(published["turns"])
+    run = manifest["run"]
+    return {
+        "metric": "replay_ungrounded_numeric_sentences",
+        "value": counted.pop("ungrounded_sentences"),
+        "unit": "sentence",
+        "seed": run["seed"],
+        "run_id": run["run_id"],
+        "log_hash": run["log_hash"],
+        "profile": run["profile"],
+        "commit": commit,
+        "tool": TOOL,
+        "method": (
+            "sentences of the answer texts in the transcript file the built bundle publishes "
+            "(scripts/demo/build_replay.py) that hold a numeral with no logged result id. The "
+            "sentences and numerals are those twinflow.accuracy.grounding.extract finds, so an "
+            "id such as plt-0012 is a name and not a numeral. A numeral is logged when the "
+            "turn's citation of it names a result id that one of the turn's tool calls "
+            "returned. A numeral the checker admitted through an allowance is not counted in "
+            "the value and is counted in numerals_admitted_by_allowance"
+        ),
+        "models": sorted({turn["model"] for turn in published["turns"]}),
+        "cassette_sha256": manifest["cassette"]["sha256"],
+        "transcript_sha256": manifest["transcript"]["sha256"],
+        **counted,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

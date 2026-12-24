@@ -3834,6 +3834,10 @@ open part is the curved trend model: what it fits, and how its interval is built
 below the 95% the slope interval is built for, because the interval covers the slope and not the
 estimate of the onset.
 
+Status update 2026-12-24: a curved model is built, and 9.24 records what it fits and how its
+interval is built. The straight line of 5.14 step 4 is unchanged and stays late on the accelerating
+fault. The last clause of VAL-GATE-PDM-001 is met on both shapes by the ramp model.
+
 **9.22. An EWMA detects a ramp before `detectable_from`.** Recorded 2026-12-23.
 variability-and-faults.md C.3 defines `detectable_from` as the first instant the effect on one
 reading passes `k` noise standard deviations. C.6 expects no detection before it and reads one as
@@ -3862,3 +3866,35 @@ list, `fleet.device.retired.v1`. It also takes three readings 3.4 does not state
 `failed` the way it leaves `degraded`, leaves `quarantined` only by retiring, and moves from
 `enrolled` to `healthy` at its first score. No JSON Schema file is published for the fleet
 subjects.
+
+**9.24. The ramp model: what it fits and how its interval is built.** Recorded 2026-12-24. 5.14
+step 4 names a straight line and nothing else. `twinflow.fleet.pdm.PowerRamp` is a second model,
+added to answer 9.21, and four choices in it are made in code and not in this document.
+
+The curve is `center + scale * (t - onset) ** exponent` after an onset and `center` before it. That
+is the power law `F-MECH-BEARING` declares, so the scenario scores the model on the shape it
+assumes. Wear of another shape is not tested.
+
+The fit is a grid search and uses no iterative solver. It tries 64 onsets spaced evenly over the
+window and 36 exponents from 0.5 to 4.0. For each pair the least squares scale has a closed form.
+`twinflow.lss.nonlinear` is not used, because import rule A1.2 keeps the fleet package from
+importing the statistics package.
+
+The interval is a profile region. A curve is supported when its sum of squares is at most the best
+one times `1 + z**2 / (n - 3)`, with `z` the normal quantile of the confidence level. The interval
+runs from the earliest crossing of a supported curve to the latest, and it has no upper bound when
+a supported curve never rises toward the limit. The region assumes noise of one spread with no
+memory between readings. INV-PDM-1 is worded for the Theil-Sen interval and is not restated for
+this one. The package tests hold the same two properties for it: a bounded interval contains its
+point estimate, and an unbounded one prints no point estimate.
+
+The fit takes the whole watched series, quiet stretch included, and waits for the same EWMA alarm
+as the line. `assess_ramp` returns it, and `assess` is unchanged. Nothing chooses between the two
+models for a caller.
+
+Measured on S-IOT-08 at seeds 1 to 20, with the interval built for 95%: the ramp prediction that
+would raise a work order holds the true crossing at 19 of 20 seeds on the straight ramp and at 19
+of 20 with the exponent at 2.1. At the standing seed with the exponent at 2.1 the true crossing is
+day 13.80, the prediction is made on day 8.3, and its interval is day 11.60 to day 37.06.
+`tests/test_bearing_trend.py` pins each of these figures. The interval is wide, and no test
+measures its coverage beyond those 20 seeds.

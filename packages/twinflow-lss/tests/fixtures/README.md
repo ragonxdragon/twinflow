@@ -37,6 +37,11 @@ source:
   Dataplot repository carries the same observations in Dataplot's own format,
   without the certified values.
 
+The 14 nonlinear regression files under `strd/nonlinear/` come from NIST
+itself. The host answered on 2026-12-24, and each file was retrieved that day
+from `https://www.itl.nist.gov/div898/strd/nls/data/LINKS/DATA/<name>.dat`.
+They were not compared against a second copy.
+
 | File                            | sha256                                                             |
 | ------------------------------- | ------------------------------------------------------------------ |
 | `strd/univariate/Lew.dat`       | `081b231f686d01fa00247b8072909206947c8321bd62e060d9aaae5f4866c44e` |
@@ -70,6 +75,20 @@ source:
 | `strd/regression/Wampler3.dat`  | `c5b025f6ebf0365de92d80e478ad826b01a6dfdafb71964ea8bae7eec993ce53` |
 | `strd/regression/Wampler4.dat`  | `dcff32075a52ecf31af70dad340776237544b1a29b5034a40f8b3e6b607cf9c1` |
 | `strd/regression/Wampler5.dat`  | `c4e260a6638db61287bfea75a2dd3b324c86c5d40931ddc6d8fab0c0305ffa39` |
+| `strd/nonlinear/Misra1a.dat`    | `9d3194d537d9a6bbf92eb819504070923a1885d0191f40b6b3aaeedd130b98e2` |
+| `strd/nonlinear/Chwirut1.dat`   | `d9a055dfe5af71a8754c00f073ef00f8fed2e3fd1c6fd20cea8fd62d7cc3ed84` |
+| `strd/nonlinear/Chwirut2.dat`   | `c37e5522a34f9a57e18d7d10f8736202eabc0c33b8e7ad0010e618db04b57411` |
+| `strd/nonlinear/Gauss1.dat`     | `20d0b85ffc73681ce9bdd69c566e53969a65e0e2192c3de16ad4a1dcfdca6c27` |
+| `strd/nonlinear/Gauss2.dat`     | `24fe86801c35c4f86140cced68894e31d73b6ed5738cf698474144f94bae3640` |
+| `strd/nonlinear/Gauss3.dat`     | `24842a9e795db59c2c6cbc4c11047f90faedad014f8146faa6b5555259958d6d` |
+| `strd/nonlinear/Thurber.dat`    | `806b8d00a5365eff907561db796fec3af8a26a5f353297d4311fd46ed5b0146f` |
+| `strd/nonlinear/BoxBOD.dat`     | `fc44fbed04e3be16df6498e722d4c8aedfd0af210110bc396d9f99acecd77e21` |
+| `strd/nonlinear/Rat42.dat`      | `fc97dd1f94fbcb381495065a053e279f23588a9ceb243276f2a2c36c8225985b` |
+| `strd/nonlinear/Rat43.dat`      | `36f08908d0f09b1d075e3701ca567701535c58ac0d795ff68fb3c04e172c2c5d` |
+| `strd/nonlinear/MGH09.dat`      | `6419da83fd9ab34615769413dc2a6d35b11372f512a9401628a1565067c51d10` |
+| `strd/nonlinear/MGH10.dat`      | `a0eb140580fdd6dcf6fba2cbbd81afa598c5226f1e6d702d1313c72a7a6e6fb4` |
+| `strd/nonlinear/Bennett5.dat`   | `b34d160605b959c301d13aac6627b693743d32ad98a6c4f830a3f728cdff0f52` |
+| `strd/nonlinear/Eckerle4.dat`   | `8ec2133b29a0a7cecbfccd51f7c61ee432f73c460bf5ce7106d672642e57a61e` |
 
 ## The e-Handbook dataset
 

@@ -20,6 +20,48 @@ are the names this package owns, by module.
 | `LeastSquaresFit`         | `core`       | class    | Coefficients, standard errors, residual standard deviation, and R squared         |
 | `nonlinear_least_squares` | `nonlinear`  | function | A nonlinear fit by Levenberg-Marquardt from a start value                         |
 | `NonlinearFit`            | `nonlinear`  | class    | Parameters, standard errors, the residual sum of squares, and how the run stopped |
+| `fit_trend`               | `trend`      | function | A linear, exponential, or Weibull hazard trend fit                                |
+| `time_to_threshold`       | `trend`      | function | When a fitted line reaches a threshold, with an interval                          |
+| `TrendFit`                | `trend`      | class    | The fitted line or the Weibull shape and scale, with what an interval needs       |
+| `ThresholdTime`           | `trend`      | class    | The point estimate, the two ends, and whether the interval is bounded             |
+| `TrendModel`              | `trend`      | type     | The three model names                                                             |
+| `pareto`                  | `charts`     | function | Categories by descending count, with cumulative shares                            |
+| `histogram`               | `charts`     | function | Equal bins by the Sturges, Freedman-Diaconis, or Scott rule                       |
+| `run_chart`               | `charts`     | function | Runs about the median, judged against every arrangement                           |
+| `box_plot`                | `charts`     | function | The five-number summary, fences, and outliers of each group                       |
+| `pie`                     | `charts`     | function | Shares of a whole, for a few slices                                               |
+| `ParetoResult`            | `charts`     | class    | The sorted rows and the total                                                     |
+| `ParetoRow`               | `charts`     | class    | One category with its count, share, and cumulative share                          |
+| `HistogramResult`         | `charts`     | class    | Edges, counts, the rule, and what falls outside a spec                            |
+| `RunChartResult`          | `charts`     | class    | Run counts, three probabilities, and a verdict per rule                           |
+| `BoxPlotResult`           | `charts`     | class    | The groups and the quantile method they share                                     |
+| `BoxPlotGroup`            | `charts`     | class    | One group's five numbers, fences, whisker ends, and outlier ids                   |
+| `PieResult`               | `charts`     | class    | Labels, counts, and shares in the order given                                     |
+| `HistogramRule`           | `charts`     | type     | The three rule names                                                              |
+| `QuantileMethod`          | `charts`     | type     | The two quartile methods                                                          |
+| `hoddow`                  | `charts`     | function | Counts, means, and standard deviations over a calendar grid                       |
+| `HoddowResult`            | `charts`     | class    | The grid's labels and one count, mean, and standard deviation per cell            |
+| `GridKind`                | `charts`     | type     | The two grid names                                                                |
+| `concentration`           | `charts`     | function | Defect counts and shares per station and defect kind                              |
+| `ConcentrationResult`     | `charts`     | class    | The stations, the kinds, and one count and share per cell                         |
+| `cpm`                     | `schedule`   | function | Both passes, slack, critical paths, and PERT estimates of a plan                  |
+| `plan_from_mapping`       | `schedule`   | function | A checked plan from a parsed mapping of the declared shape                        |
+| `ImprovementPlan`         | `schedule`   | class    | The ordered tasks of one improvement plan                                         |
+| `PlanTask`                | `schedule`   | class    | One task: its id, three durations in seconds, and what it depends on              |
+| `CpmResult`               | `schedule`   | class    | Every task's schedule, the duration, and the critical paths                       |
+| `TaskSchedule`            | `schedule`   | class    | One task's estimate, earliest and latest times, and slack                         |
+| `PathEstimate`            | `schedule`   | class    | One critical path with its mean and variance                                      |
+| `rank_whatifs`            | `ranking`    | function | Pugh scores, net scores, stoplight classes, and the order of the what-ifs         |
+| `RankingConfig`           | `ranking`    | class    | The criteria, the stoplight matrix, and the family adjustment                     |
+| `RankingCriterion`        | `ranking`    | class    | One metric and which way is better                                                |
+| `StoplightRule`           | `ranking`    | class    | One cell of the stoplight matrix                                                  |
+| `WhatIfCandidate`         | `ranking`    | class    | One what-if: its cost class and its test result per criterion                     |
+| `WhatIfRanking`           | `ranking`    | class    | The Pugh table and the ranked ids                                                 |
+| `WhatIfRow`               | `ranking`    | class    | One what-if's scores, net score, impact band, and stoplight class                 |
+| `CriterionDirection`      | `ranking`    | type     | The two directions a criterion can improve in                                     |
+| `ImpactBand`              | `ranking`    | type     | The three signs of a net score                                                    |
+| `WhatIfCost`              | `ranking`    | type     | The three cost classes                                                            |
+| `Stoplight`               | `ranking`    | type     | The three stoplight classes                                                       |
 | `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
 | `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
 | `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |
@@ -45,12 +87,21 @@ are the names this package owns, by module.
 | `GageStudy`               | `msa`        | class    | A balanced crossed study of parts, operators, and replicates                      |
 | `MsaConfig`               | `msa`        | class    | Error term, interaction pooling, and acceptance thresholds                        |
 | `GageRRResult`            | `msa`        | class    | ANOVA table, variance components, percent study variation, and ndc                |
+| `bias_study`              | `msa`        | function | The bias of repeated readings of one reference part, with its t test              |
+| `linearity_study`         | `msa`        | function | The line of bias against reference value, with its tests and band                 |
+| `BiasResult`              | `msa`        | class    | Bias, standard error, t test, interval, and percent of process variation          |
+| `LinearityResult`         | `msa`        | class    | Slope, intercept, their tests, linearity, and the fitted band                     |
+| `LinearityPoint`          | `msa`        | class    | One reference value with its mean bias, fitted bias, and band                     |
+| `stability_study`         | `msa`        | function | An X-bar and R chart of a master part over time, with a verdict                   |
+| `StabilityResult`         | `msa`        | class    | The chart fit, its violations, the range signals, the verdict, and the bias       |
 | `compare`                 | `hypothesis` | function | A two-sample test chosen by the assumption checker                                |
 | `check_assumptions`       | `hypothesis` | function | Normality, equal variance, and independence checks                                |
 | `equivalence`             | `hypothesis` | function | Two one-sided tests against a margin                                              |
 | `one_way_anova`           | `hypothesis` | function | A one-way ANOVA table in exact arithmetic                                         |
 | `compare_many`            | `hypothesis` | function | Every pairwise comparison across several groups                                   |
 | `adjust`                  | `hypothesis` | function | Benjamini-Hochberg or Bonferroni adjustment                                       |
+| `correlate`               | `hypothesis` | function | A Pearson or Spearman correlation with a Fisher interval                          |
+| `CorrelationMethod`       | `hypothesis` | type     | The two correlation methods                                                       |
 | `anderson_darling`        | `hypothesis` | function | The Anderson-Darling normality statistic and p-value                              |
 | `HypothesisConfig`        | `hypothesis` | class    | Significance levels, autocorrelation threshold, and preferences                   |
 | `TestResult`              | `hypothesis` | class    | Statistic, p-value, interval, effect size, and the assumption report              |

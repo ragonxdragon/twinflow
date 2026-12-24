@@ -1,6 +1,6 @@
 [project]
 name = "twinflow-fleet"
-description = "The fleet's server side: the device registry, health scoring, time to detect, and predictive maintenance."
+description = "The fleet's server side: the device registry, health scoring, time to detect, predictive maintenance, the model registry, and the alarm manager."
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9",

@@ -2973,6 +2973,31 @@ implemented correctly together, which is where implementations usually diverge.
 | VG-CHT-02 | histogram bin-count rules                                                                                                     | Sturges, "The Choice of a Class Interval", _Journal of the American Statistical Association_ 21(153), 1926; Freedman and Diaconis, "On the Histogram as a Density Estimator", _Zeitschrift fur Wahrscheinlichkeitstheorie und verwandte Gebiete_ 57(4), 1981; Scott, "On Optimal and Data-Based Histograms", _Biometrika_ 66(3), 1979 | published_formula     | each rule's bin width or bin count matches its published formula evaluated on a constructed sample to a relative tolerance of 1e-12. Falsified by any rule differing. `retrieved_by_author: false` on all three papers; the formulas are checked against each other's published relation on a normal sample                                                                                                                                              |
 | VG-BAT-01 | golden-batch score                                                                                                            | a batch profile generated with a known deviation from the golden profile                                                                                                                                                                                                                                                              | ground_truth_recovery | the score ranks the injected deviations in the injected order and the perfect-match case scores exactly 1.0. Falsified by a ranking inversion or by a perfect match scoring anything else                                                                                                                                                                                                                                                                |
 
+Status update 2026-12-24: `twinflow.lss.trend` holds `fit_trend` and `time_to_threshold`, and
+`packages/twinflow-lss/tests/test_trend.py` runs VG-TRD-01, VG-TRD-02, and VG-TRD-03. VG-TRD-01
+runs on `Norris` at a floor of 10 digits. Of the 11 linear datasets of VG-NUM-03, `Norris` is the
+one whose model is a straight line with an intercept. No certified dataset is exponential, so the
+exponential check fits `Norris` with each level replaced by `exp(level / 1000)` and compares the
+result with the certified line divided by 1,000. VG-TRD-02 measures a coverage of 0.950 for the
+shape and 0.930 for the scale over 200 seeded samples. It reads "materially below nominal" as more
+than three standard errors of the proportion below 0.95. VG-TRD-03 measures 0.9025. Its 20,000
+samples run through the interval algebra written on arrays, and a test holds that form to
+`time_to_threshold` on the first 200 samples.
+
+These choices are the module's, where this document gives none. `time_to_threshold` returns a
+`ThresholdTime` and not the `Interval` of 2.3. It carries the point estimate, the two ends, and a
+status. The interval is the set of times whose prediction interval contains the threshold. That
+set is one bounded interval only when the slope differs from zero at the stated level. Otherwise
+the status is `unbounded` and the result carries no ends. The `weibull_hazard` model takes failure
+times with no censoring, its two intervals are profile likelihood intervals, and it has no time to
+threshold. Draper and Smith was not read, so the reference keeps `retrieved_by_author: false`. The
+tests check each end of an interval against the prediction band it is derived from.
+
+Not built: the `@val_gate` decorator and `test_every_public_statistic_has_a_gate` of 7.5.4, a
+`FLEET_HEALTH_DEGRADED` finding made from a trend, and the `get_pdm_trend` tool. Nothing else in
+the workspace calls the module. `twinflow.fleet.pdm` computes its own time to threshold, because a
+domain package may not import another.
+
 #### 7.5.7 Hypothesis gates
 
 | Gate      | Statistic                                                                | Reference                                                                                                                                                                                                                                 | Class               | Tolerance and falsifier                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -3060,6 +3085,149 @@ selection rule rather than at "the checker".
 | VG-DET-02 | value-equivalent determinism across platforms         | none; this is a behavior assertion                                                                                                          | software_invariant         | as 7.4. Falsified by any business-event difference, or by a continuous-field divergence above the recorded tolerance                                                                                                                                                                                                                                                                                                                              |
 | VG-SCH-01 | schema conformance and additive-only evolution        | none; this is a contract assertion                                                                                                          | software_invariant         | every published finding validates against `/schemas/finding/v1.json`, every published event carries the envelope of 4.1, and a schema-diff test fails any non-additive change within a major version. Falsified by a validation failure or a non-additive diff                                                                                                                                                                                    |
 | VG-SCH-02 | registry coverage of the public API                   | none; this is a coverage assertion                                                                                                          | software_invariant         | as 7.5.4: every public statistical callable names a gate, every named gate exists, and every gate is named. Falsified by an unnamed callable, a dangling id, or an orphan gate                                                                                                                                                                                                                                                                    |
+
+Status update 2026-12-24: `twinflow.lss.charts` holds `pareto`, `histogram`, `run_chart`,
+`box_plot`, and `pie`, and `packages/twinflow-lss/tests/test_charts.py` runs VG-CHT-01 to
+VG-CHT-05. The module returns numbers and draws nothing. `concentration`, `xy_map`, `hoddow`, and
+rendering through `twinflow_artifact.svg` are not built, so VG-CHT-06 to VG-CHT-08 are not run.
+
+These choices are the module's, where this document gives none. A run chart's two verdicts come
+from the exact distribution of the arrangements of the points above and below the median, all
+equally likely under no pattern. The count of runs is `too_few` or `too_many` when its tail
+probability is at most `alpha / 2`, and the longest run is `long` when the probability of a run
+that long or longer is at most `alpha`, with `alpha` 0.05 by default. A point on the median is in
+no run and ends none. `ParetoResult` and `HistogramResult` have no field list in 3.10, and their
+fields are the module's. The calls take keyword arguments and not a `cfg` object. `box_plot`
+takes groups already split and no `by` argument, and it adds the whisker ends to the fields 3.10
+lists. A histogram's bins are equal and span the sample from its smallest value to its largest.
+The Scott width uses the constant `(24 sqrt(pi))^(1/3)` and the standard deviation on `n - 1`.
+A total of zero gives each count a share of 0.0 in `pareto` and in `pie`.
+
+VG-CHT-02 keeps `retrieved_by_author: false` on its three papers, which were not read. The
+tests hold each rule to its formula on a constructed sample, hold the Sturges and
+Freedman-Diaconis bins to numpy's estimators of the same names, and hold the two widths to the
+ratio their formulas give on a normal sample. The `@val_gate` decorator of 7.5.4 is not built,
+and nothing else in the workspace calls the module.
+
+Status update 2026-12-24, later the same day: `twinflow.lss.charts` also holds `hoddow`, and
+`test_charts.py` runs VG-CHT-07 on one hand-constructed series for each grid. `concentration`,
+`xy_map`, and rendering are still not built, so VG-CHT-06 and VG-CHT-08 are not run.
+
+These choices are the module's, where 3.10 says "cell counts, per-cell dispersion" and no more.
+The HODDOW grid has 7 rows, the days `mon` to `sun`, and 24 columns, the hours `00` to `23`. The
+WOMSOY grid has 4 rows, the seasons, and 5 columns, the weeks of the month. A season is a block
+of three months named by its months, `dec_feb`, `mar_may`, `jun_aug`, or `sep_nov`, because
+winter and summer swap between hemispheres. The week of the month is `(day - 1) // 7 + 1`. The
+dispersion is the sample standard deviation on `n - 1`, and a cell of fewer than two values has
+none. Each cell also carries its mean. The grid reads each timestamp's own calendar fields and
+converts no time zone. The call takes a sequence of `(timestamp, value)` pairs and a `kind`
+keyword, and no `cfg` object.
+
+Status update 2026-12-24, a third the same day: `twinflow.lss.charts` also holds
+`concentration`, and `test_charts.py` runs VG-CHT-06 on defects injected at known stations and of
+known kinds, on three seeds. `xy_map` and rendering are still not built, so VG-CHT-08 is not run.
+The call takes `(station_id, defect_kind)` pairs and the layout as an ordered list of station
+ids, and no `cfg` object. The defect kinds are the ones the events hold, sorted, unless the
+caller declares them. An event at a station the layout lacks, or of a kind the caller did not
+declare, is refused, which this document does not settle. No producer of defect positions
+exists, so the injected counts are the test's own.
+
+Status update 2026-12-24: `twinflow.lss.schedule` holds `cpm`, and
+`packages/twinflow-lss/tests/test_schedule.py` runs VG-CPM-01 on two hand-constructed networks
+whose derivation is in the test file. `build_gantt`, the `run_cpm` agent tool,
+`plans/improvement/*.yaml`, and `/schemas/config/improvement_plan.v1.json` are not built, so
+VG-GNT-01 is not run and rule 19 of 6.7 is checked on a plan passed in and on no file.
+
+These choices are the module's, where this document gives none. Both passes use the PERT
+expected duration `(a + 4m + b) / 6`. A task's variance is `((b - a) / 6)^2`, and a path's
+variance is the sum over its tasks, which treats task durations as independent; that is a
+modeling assumption. A dependency is finish-to-start with no lag. A task is on a critical path
+when its slack is exactly zero in rational arithmetic. A plan can have several critical paths:
+the result counts all of them, lists the first 16 unless `max_paths` says otherwise, in the
+plan's task order at each step, and names the first as `critical_path`. `CpmResult` adds
+`duration_s`, and each task adds `expected_s` and `variance_s2`, to the fields 3.10 lists. The
+result has no interval, which the `run_cpm` row of 2.7 names, because an interval needs a
+distribution for the sum along a path and this document names none. `plan_from_mapping` reads
+the plan shape of 3.10 from a parsed mapping and refuses a key it does not read.
+
+The paper PERT comes from was not read, and this document cites none for the variance. The
+`@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the module.
+
+Status update 2026-12-24: `twinflow.lss.ranking` holds `rank_whatifs`, and
+`packages/twinflow-lss/tests/test_ranking.py` runs VG-RNK-01 to VG-RNK-03 on constructed
+candidate sets whose derivation is in the test file. The `rank_whatifs` agent tool,
+`ranking/criteria.yaml`, `/schemas/whatif_ranking/v1.json`, the `whatif_result/v1` reader, and
+report section 14 are not built. Rule 18 of 6.7 is checked on the config object, and rule 17 is
+not checked, because the call reads no metric registry.
+
+These choices are the module's, where this document gives none. The call takes results that are
+already computed, one `TestResult` per candidate and criterion, and the estimate of a result is
+the what-if minus the current state. A criterion declares `higher_is_better` or
+`lower_is_better`. A result is statistically significant when its decision is `reject` after
+`adjust` runs over every result in the call, and practically significant when its own
+`practically_significant` is true. A result where that field is None scores 0, which covers the
+rank tests, and so does an equivalence result. A candidate with no `+1` whose matrix cell says
+`green` is classed `yellow`. `test_result_ids` holds a content address of each result as passed
+in, 16 hexadecimal characters of blake2b over its JSON, because `TestResult` has no id field.
+Each row adds `impact_band`, and the result carries `adjustment_method` and `family_size` in
+place of `provenance`. The cost class type is named `WhatIfCost`, because `twinflow-agent` owns a
+public `CostClass`.
+
+The `@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the
+module.
+
+Status update 2026-12-24: `twinflow.lss.hypothesis` holds `correlate` of 5.17.6, and
+`packages/twinflow-lss/tests/test_correlate.py` checks it. This document names no gate for it, so
+the checks are the module's: a five-pair example worked by hand, agreement with scipy on the
+coefficient, the p-value, and the interval, exact values of 1 and -1 on a perfect line, and the
+measured coverage of the interval, 568 of 600 seeded samples for Pearson and 566 of 600 for
+Spearman at a nominal 0.95.
+
+These choices are the module's, where this document gives none. The checker picks Pearson when
+both series pass the normality test and Spearman otherwise, and a named method overrides it. The
+result's `statistic` and `estimate` are the coefficient, tested as
+`t = r sqrt((n - 2) / (1 - r^2))` on `n - 2` degrees of freedom. The interval is
+`tanh(atanh(r) +/- z / sqrt(n - 3))` for both methods. No source was read for the variance of
+the rank coefficient under the transform, so the Spearman interval rests on its measured
+coverage and on nothing else. `TestName` gains `pearson` and `spearman`. The p-value and the
+interval treat the pairs as independent draws: each series' lag-1 autocorrelation is reported in
+the trace, and nothing is adjusted for it, because batch means would change what is being
+correlated. `practically_significant` is None, so a correlation scores 0 in `rank_whatifs`.
+
+Status update 2026-12-24: `twinflow.lss.msa` holds `bias_study` of 5.6.3 and `linearity_study` of
+5.6.4, and `packages/twinflow-lss/tests/test_msa_bias.py` checks them. VG-MSA-07 names the gage
+linearity example of the AIAG manual, which was not read, so that gate stays open. The checks in
+its place are the module's: one example of each study worked by hand, agreement with scipy, the
+certified values of the NIST Norris dataset for the line to 10 digits or more, the exact cases,
+and counts measured over 1000 seeded studies. With no bias the linearity study flags 59 and the
+bias study flags 64 against a nominal 50. With a slope of 0.05 the linearity study flags 854, and
+with an offset of 0.3 the bias study flags 549.
+
+These choices are the module's, where this document gives none. `%Bias` is
+`100 * abs(bias) / process_variation`, with the process variation supplied by the caller. 5.6.4
+writes `%Linearity = abs(slope) * process_variation`, which is in the unit of the measurement, so
+the result reports that product as `linearity` and reports `pct_linearity = 100 * abs(slope)`
+beside it. Every reading is one point of the regression, so the tests of the line are on `n - 2`
+degrees of freedom with `n` the number of readings. The fitted band is the interval for the mean
+bias at a reference value. The line has one predictor, so it comes in closed form from exact
+sums and the tests hold it to `least_squares`, the core that VG-NUM-03 gates. Neither study
+builds a finding: `significant` carries the verdict that `MSA_BIAS_SIGNIFICANT` and
+`MSA_LINEARITY_SIGNIFICANT` name. The stability study of 5.6.5 and the attribute agreement
+analysis of 5.6.6 are not built.
+
+Status update 2026-12-24, later the same day: `twinflow.lss.msa` also holds `stability_study` of
+5.6.5, and `packages/twinflow-lss/tests/test_msa_stability.py` checks it. This document names no
+gate for it. The study is the X-bar and R chart of 5.1 fitted on the study's own subgroups and
+read against that fit, so the chart's gates cover its limits and rules. The checks of what the
+study adds are a four-occasion example worked by hand, equality with the chart used directly, a
+range signal with no rule firing, and counts measured over 250 seeded studies of 30 occasions:
+62 called unstable with nothing injected, all 250 with a step of 0.3, all 250 with a drift of
+0.4, and 240 with one occasion at four times the spread.
+
+These choices are the module's. The verdict follows the rule ids that decide stability in 5.5,
+`we.1`, `we.2`, `nelson.1`, and `nelson.2`, and a range outside the range chart's limits also
+makes the study unstable. The bias is the center line minus a reference the caller supplies.
+The study builds no finding. The attribute agreement analysis of 5.6.6 is not built.
 
 ### 7.6 Reporting and the README claim
 
@@ -3320,6 +3488,11 @@ and it is not a binary pass. This section treats VG-NUM-04 as passing when every
 stated per-dataset floor and the full table is published. Confirm that satisfies the
 non-negotiable validation requirement, or whether every dataset must meet a single uniform
 threshold.
+
+Status update 2026-12-24: the 14 datasets that gate `VAL-GATE-NIST-004` names are run from both
+start values, and the per-dataset table is in `packages/twinflow-lss/README.md`. The start-2 floor
+of 7 holds on all 14. The start-1 floor of 4 does not hold on `BoxBOD` and `MGH10`. The other 13
+nonlinear datasets are not run. The question stays open.
 
 OQ-12. Multivariate control at 60 to 80 sensor types. A Hotelling T-squared chart needs a stable
 covariance estimate, and the dimension grows with the sensor catalog. This section scopes T-squared

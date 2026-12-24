@@ -18,6 +18,13 @@ test="pooled_t")``. It does not arm VAL-GATE-MTB-003, whose assertion also
 requires the checker to select the pooled t on that data; the US sample fails
 the Anderson-Darling test, so the checker selects Mann-Whitney, and the test
 records that rather than hiding it.
+
+``correlate`` is design section 5.17.6, which names no gate for it. Its tests
+work one example by hand, hold the coefficient, the p-value, and the interval
+to scipy's, and measure the interval's coverage on seeded samples. The interval
+is the Fisher transform with a standard error of ``1 / sqrt(n - 3)`` for both
+methods, which is this module's choice for Spearman: the design names the
+transform and no variance for the rank coefficient.
 """
 
 from __future__ import annotations
@@ -31,13 +38,14 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 from scipy import optimize, stats
 
-from twinflow.lss._exact import power_of_ten, scaled_integers, sqrt_fraction
+from twinflow.lss._exact import as_fraction, power_of_ten, scaled_integers, sqrt_fraction
 from twinflow.lss.core import summarize
 from twinflow.lss.errors import InsufficientDataError, LssError
 
 __all__ = [
     "AnovaTable",
     "AssumptionReport",
+    "CorrelationMethod",
     "EffectSize",
     "HypothesisConfig",
     "IndependenceCheck",
@@ -51,6 +59,7 @@ __all__ = [
     "check_assumptions",
     "compare",
     "compare_many",
+    "correlate",
     "equivalence",
     "one_way_anova",
 ]
@@ -65,7 +74,11 @@ TestName = Literal[
     "welch_anova",
     "kruskal_wallis",
     "tost",
+    "pearson",
+    "spearman",
 ]
+
+CorrelationMethod = Literal["pearson", "spearman"]
 
 
 class HypothesisConfig(BaseModel):
@@ -856,3 +869,158 @@ def adjust(results: Sequence[TestResult], method: Literal["bh", "bonferroni"]) -
             )
         )
     return out
+
+
+# --------------------------------------------------------------------------
+# Correlation
+# --------------------------------------------------------------------------
+
+
+def _coefficient(x: Sequence[float], y: Sequence[float]) -> float:
+    """The product-moment correlation of two varying series, from exact sums.
+
+    The sums are exact rationals, so a perfectly linear pair gives exactly 1.0
+    or -1.0 and the coefficient never leaves that range.
+    """
+    fx, fy = [as_fraction(v) for v in x], [as_fraction(v) for v in y]
+    n = len(fx)
+    mean_x, mean_y = sum(fx, Fraction(0)) / n, sum(fy, Fraction(0)) / n
+    sxx = sum(((v - mean_x) ** 2 for v in fx), Fraction(0))
+    syy = sum(((v - mean_y) ** 2 for v in fy), Fraction(0))
+    sxy = sum(((a - mean_x) * (b - mean_y) for a, b in zip(fx, fy, strict=True)), Fraction(0))
+    squared = sxy * sxy / (sxx * syy)
+    if squared == 1:
+        return 1.0 if sxy > 0 else -1.0
+    size = min(math.sqrt(float(squared)), math.nextafter(1.0, 0.0))
+    return size if sxy > 0 else -size
+
+
+def correlate(
+    x: Sequence[float],
+    y: Sequence[float],
+    cfg: HypothesisConfig | None = None,
+    *,
+    method: CorrelationMethod | None = None,
+) -> TestResult:
+    """Correlate two series paired by position: Pearson or Spearman, with a Fisher interval.
+
+    The checker picks Pearson when both series pass the normality test and
+    Spearman otherwise. ``method`` overrides the choice, and the result then
+    records ``selection_rule="R-CALLER-OVERRIDE"`` with the checker's report.
+
+    ``statistic`` and ``estimate`` are the coefficient ``r``. It is tested as
+    ``t = r sqrt((n - 2) / (1 - r^2))`` on ``n - 2`` degrees of freedom, and its
+    interval is ``tanh(atanh(r) +/- z / sqrt(n - 3))``. Spearman is the same
+    arithmetic on the ranks, with ties given their average rank. A coefficient
+    of exactly 1 or -1 has a p-value of 0 and an interval of that one point.
+
+    The p-value and the interval treat the pairs as independent draws. The
+    lag-1 autocorrelation of each series is reported in the trace and nothing
+    is adjusted for it.
+    """
+    cfg = cfg or HypothesisConfig()
+    xs, ys = _floats(x, "x"), _floats(y, "y")
+    if len(xs) != len(ys):
+        raise LssError(f"x and y must have the same length, got {len(xs)} and {len(ys)}")
+    n = len(xs)
+    if n < 4:
+        raise InsufficientDataError("a correlation needs four or more pairs")
+    for name, series in (("x", xs), ("y", ys)):
+        if min(series) == max(series):
+            raise InsufficientDataError(f"{name} is constant, so its correlation is undefined")
+
+    trace = ["pairing: paired by position"]
+    independence = []
+    normality = []
+    for name, series in (("x", xs), ("y", ys)):
+        rho = summarize(series).lag1_autocorrelation
+        correlated = rho is not None and abs(rho) > cfg.rho_threshold
+        independence.append(
+            IndependenceCheck(
+                lag1_autocorrelation=rho,
+                threshold=cfg.rho_threshold,
+                verdict="correlated" if correlated else "independent",
+                batched=False,
+                n_batches=None,
+            )
+        )
+        trace.append(
+            f"independence[{name}]: lag-1 r = {rho}, "
+            f"{'correlated, reported and not adjusted for' if correlated else 'independent'}"
+        )
+    for name, series in (("x", xs), ("y", ys)):
+        check = _normality(series, cfg)
+        normality.append(check)
+        trace.append(
+            f"normality[{name}]: {check.test} statistic {check.statistic:.6g}, "
+            f"p {check.p_value:.4g}, {check.verdict}"
+        )
+    outliers = (_outliers(xs), _outliers(ys))
+    trace.append(f"outliers by median +/- 3 MAD, reported and kept: {[len(o) for o in outliers]}")
+    report = AssumptionReport(
+        paired=True,
+        pairing_lost=False,
+        n_per_group=(n, n),
+        n_effective=(n, n),
+        independence=tuple(independence),
+        normality=tuple(normality),
+        equal_variance=None,
+        outliers=outliers,
+        decision_trace=tuple(trace),
+    )
+    selected: CorrelationMethod
+    if all(check.verdict == "accept" for check in normality):
+        selected, rule = "pearson", "R-PEARSON"
+    else:
+        selected, rule = "spearman", "R-SPEARMAN"
+    if method is not None:
+        if method not in ("pearson", "spearman"):
+            raise LssError(f"correlation method {method!r} is not one of pearson, spearman")
+        selected, rule = method, "R-CALLER-OVERRIDE"
+
+    if selected == "pearson":
+        r = _coefficient(xs, ys)
+    else:
+        rank_x = [float(v) for v in stats.rankdata(xs, method="average")]
+        rank_y = [float(v) for v in stats.rankdata(ys, method="average")]
+        r = _coefficient(rank_x, rank_y)
+    level = 1.0 - cfg.alpha
+    df = float(n - 2)
+    if abs(r) == 1.0:
+        p = 0.0
+        ci = Interval(lower=r, upper=r, level=level)
+    else:
+        t_value = r * math.sqrt(df / (1.0 - r * r))
+        p = float(2.0 * stats.t.sf(abs(t_value), df))
+        half = float(stats.norm.isf(cfg.alpha / 2.0)) / math.sqrt(n - 3)
+        z = math.atanh(r)
+        ci = Interval(lower=math.tanh(z - half), upper=math.tanh(z + half), level=level)
+    decision: Literal["reject", "fail_to_reject"] = "reject" if p < cfg.alpha else "fail_to_reject"
+    found = (
+        f"a statistically significant correlation (p = {p:.3g})"
+        if decision == "reject"
+        else f"no significant correlation at alpha {cfg.alpha:g} (p = {p:.3g})"
+    )
+    return TestResult(
+        test=selected,
+        family="parametric" if selected == "pearson" else "nonparametric",
+        selection_rule=rule,
+        why_selected=report,
+        statistic=r,
+        df=(df,),
+        p_value=p,
+        alpha=cfg.alpha,
+        critical_value=None,
+        estimate=r,
+        estimate_ci=ci,
+        effect_size=EffectSize(
+            name="pearson_r" if selected == "pearson" else "spearman_rho", value=r, ci=ci
+        ),
+        mde=None,
+        practically_significant=None,
+        decision=decision,
+        verdict_sentence=(
+            f"{selected}: r = {r:.6g} ({level:.0%} CI {ci.lower:.6g} to {ci.upper:.6g}), {found}."
+        ),
+        n_effective=(n,),
+    )

@@ -36,8 +36,9 @@ WIP_SAMPLED = "twinflow.twin.wip_sampled"
 LITTLE_LAW_MIN_L = 1.0
 
 #: States a resource is active in for the Roser active-period method. Waiting,
-#: whether for work or for room downstream, is inactive.
-ACTIVE_STATES = frozenset({StationState.RUNNING})
+#: whether for work or for room downstream, is inactive. A down station waits
+#: on neither neighbor, so by that rule its outage is part of its active period.
+ACTIVE_STATES = frozenset({StationState.RUNNING, StationState.DOWN_UNPLANNED})
 
 
 class MetricError(ValueError):
@@ -426,7 +427,7 @@ def window_metrics(
         count = len(finished.get(station, []))
         oee[station] = oee_breakdown(
             planned_ticks=end - start,
-            down_ticks=0,
+            down_ticks=states[station][StationState.DOWN_UNPLANNED],
             run_ticks=states[station][StationState.RUNNING],
             ideal_cycle_time_s=ideal,
             total_count=count,

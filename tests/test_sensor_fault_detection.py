@@ -12,7 +12,8 @@ the reported readings go to the detector the signature names:
 
 The file sits at the root because the sensors package and the LSS package do
 not import each other. The last drift test adds the fleet package: it hands
-the chart's alarms to the accountant that scores time to detect.
+the chart's alarms to the accountant that scores time to detect. The last
+two tests read a fault schedule against the shipped catalog.
 
 Every comparison is paired. The faulted readings and the healthy ones come
 from the same samples, since a fault transform takes no draw from the
@@ -28,6 +29,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from twinflow.config import ConfigError
 from twinflow.fleet import (
     DetectedFault,
     InjectedFault,
@@ -39,6 +41,7 @@ from twinflow.kernel import SimInstant
 from twinflow.lss import ChartSpec, ControlChart, linearity_study
 from twinflow.rng import generator_for
 from twinflow.sensors import (
+    FAULT_SCHEDULE_STREAM,
     FAULT_TRANSFORMS,
     CatalogEntry,
     ChannelSample,
@@ -50,7 +53,9 @@ from twinflow.sensors import (
     TemperatureSensorConfig,
     bind_channel,
     drift_stream,
+    load_fault_schedule,
     load_sensor_catalog,
+    materialize_fault_schedule,
     noise_stream,
 )
 
@@ -324,3 +329,67 @@ def test_a_calibration_loss_is_the_slope_of_a_linearity_study(rtd):
     assert faulted.slope == pytest.approx(0.02, abs=3 * faulted.slope_se)
     assert abs(healthy.slope) < 3 * healthy.slope_se
     assert faulted.slope_se < 0.002
+
+
+def test_a_schedule_file_puts_the_fault_a_hand_built_instance_does_on_a_shipped_device(
+    catalog, rtd, tmp_path
+):
+    # The file names the shipped type and one of its modes. The instances
+    # it gives the injector report what the instance built by hand reports.
+    baseline = 240
+    path = tmp_path / "drift.yaml"
+    path.write_text(
+        "format: 1\nfaults:\n"
+        + "".join(
+            f"  - instance_id: F-DEV-DRIFT.{index + 1:04d}\n"
+            f"    device_id: {device}\n"
+            "    type_id: rtd_pt100\n"
+            "    mode_id: excess_drift\n"
+            f"    onset_s: {baseline * HOUR}\n"
+            "    params: { drift_rate_per_day: 0.5 }\n"
+            for index, device in enumerate(DEVICES)
+        ),
+        encoding="utf-8",
+    )
+    fleet = dict.fromkeys(DEVICES, "rtd_pt100")
+
+    schedule = load_fault_schedule(path, catalog, devices=fleet, baseline_until_s=baseline * HOUR)
+
+    assert [fault.device_id for fault in schedule.faults] == DEVICES
+    assert {fault.channel_id for fault in schedule.faults} == {"temperature"}
+    for index, device in enumerate(DEVICES[:3]):
+        samples = _samples(rtd, device, [18.0] * (baseline + 48))
+        by_hand = FaultInstance(
+            f"F-DEV-DRIFT.{index + 1:04d}",
+            "excess_drift",
+            baseline * HOUR,
+            params=(("drift_rate_per_day", 0.5),),
+        )
+        assert schedule.for_device(device) == (by_hand,)
+        assert _reported(rtd, samples, *schedule.for_device(device)) == _reported(
+            rtd, samples, by_hand
+        )
+
+    # An hour earlier the onset is inside the window the chart is fitted on.
+    with pytest.raises(ConfigError, match="TF-C526"):
+        load_fault_schedule(path, catalog, devices=fleet, baseline_until_s=(baseline + 1) * HOUR)
+
+
+def test_no_shipped_failure_mode_declares_a_hazard_so_no_fault_is_sampled(catalog):
+    # A hazard is a failure rate, and no source for one is in the tree. The
+    # shipped catalog samples an empty schedule and takes no draw.
+    declared = [
+        (entry.type_id, mode.mode_id)
+        for entry in catalog.entries
+        for mode in entry.failure_modes
+        if mode.hazard is not None
+    ]
+    fleet = {f"device-{index:02d}": entry.type_id for index, entry in enumerate(catalog.entries)}
+    rng = generator_for(FAULT_SCHEDULE_STREAM, base_seed=SEED)
+    untouched = float(generator_for(FAULT_SCHEDULE_STREAM, base_seed=SEED).random())
+
+    schedule = materialize_fault_schedule(catalog, fleet, rng, horizon_s=365 * 24 * HOUR)
+
+    assert declared == []
+    assert schedule.faults == ()
+    assert float(rng.random()) == untouched

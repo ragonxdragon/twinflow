@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- fix the sensor faults of a run in a schedule read from a file or sampled from a seed
 - compute the instant a sensor fault clears the noise of its channel
 - apply the faults of one channel to its samples through transforms registered by kind
 - carry a per-device unit offset in a bound channel and round to the resolution

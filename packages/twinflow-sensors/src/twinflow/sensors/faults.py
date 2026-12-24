@@ -19,7 +19,9 @@ It never draws from the channel's noise stream or drift stream, which is
 rule R6 of the variability design: the clean series of a channel is the same
 with a fault and without one. A transform that needs randomness draws from
 the stream of its instance, `fault_stream(catalog_id, instance_id)`, which
-is `fault.<fault_id>.<instance_id>.progression` (5.2).
+is `fault.<fault_id>.<instance_id>.progression` (5.2). The class id is in
+the name once: an instance id that starts with it, as `F-DEV-DRIFT.0003`
+does, gives the stream its serial.
 
 Five kinds have a transform. Their parameters carry the names C.4 gives the
 fault class each belongs to:
@@ -82,9 +84,10 @@ instance, taken alone, with the noise the channel declares:
 Never is None, and so is an instant at or after the instance clears.
 
 Not here: the `quality` of a reading, the rounding of step 4 (the caller
-rounds the reported value with `BoundChannel.quantize`), the fault schedule
-of C.2, the `duty_cycle` of F-DEV-NOISEUP, burst dropout, and the device-scope and
-network faults of C.4, which act on a session and not on a sample. The
+rounds the reported value with `BoundChannel.quantize`), the `duty_cycle` of
+F-DEV-NOISEUP, burst dropout, and the device-scope and network faults of
+C.4, which act on a session and not on a sample. The fault schedule of C.2
+is `twinflow.sensors.fault_schedule`, and gives an injector its instances. The
 entry-point group of 5.3 is not read, so a transform registers through
 `register_fault_mode` only.
 """
@@ -256,8 +259,16 @@ register_fault_mode = FAULT_TRANSFORMS.register
 
 
 def fault_stream(catalog_id: str, instance_id: str, quantity: str = "progression") -> str:
-    """The name of the RNG stream one fault instance draws from."""
-    return f"fault.{catalog_id}.{instance_id}.{quantity}"
+    """The name of the RNG stream one fault instance draws from.
+
+    It is `fault.<fault_id>.<instance_id>.<quantity>` of
+    variability-and-faults.md A.2, whose example is
+    `fault.F-MECH-BEARING.0003.progression`. An instance id that starts with
+    its class id and a dot gives the stream what follows the dot.
+    """
+    prefix = f"{catalog_id}."
+    serial = instance_id[len(prefix) :] if instance_id.startswith(prefix) else instance_id
+    return f"fault.{catalog_id}.{serial}.{quantity}"
 
 
 class FaultInjector:

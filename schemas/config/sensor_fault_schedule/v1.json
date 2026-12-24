@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/config/sensor_fault_schedule/v1.json",
+  "title": "twinflow sensor fault schedule",
+  "description": "Every sensor fault instance of a run, fixed before the clock starts: the explicit file of docs/design/variability-and-faults.md section C.2, and the artifact a sampled schedule is written as. This file holds the shape of a schedule. The rules that read the sensor catalog are in twinflow.sensors.fault_schedule, which reports them with the codes TF-C520 to TF-C527.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "faults"],
+  "properties": {
+    "format": { "const": 1 },
+    "faults_in_baseline": {
+      "description": "Whether an onset may fall inside the baseline window of a control chart. A scenario that studies a contaminated baseline sets it.",
+      "type": "boolean"
+    },
+    "faults": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/fault" }
+    }
+  },
+  "$defs": {
+    "fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "device_id", "type_id", "mode_id", "onset_s"],
+      "properties": {
+        "instance_id": {
+          "description": "The catalog_id of the mode, a dot, and a serial of four digits or more. Unique in the schedule.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "type_id": {
+          "description": "The type_id of the device's entry in the sensor catalog.",
+          "type": "string",
+          "minLength": 1
+        },
+        "mode_id": {
+          "description": "A failure mode the entry declares.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onset_s": {
+          "description": "Sim time the effect starts, seconds.",
+          "type": "number"
+        },
+        "clear_s": {
+          "description": "Sim time the effect ends, seconds. Left out for a fault that does not clear.",
+          "type": "number"
+        },
+        "params": {
+          "description": "Parameters of this instance, laid over the ones the mode declares. The transform of the mode's kind checks them.",
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string", "boolean"] }
+        },
+        "schedule_source": {
+          "description": "explicit for an instance a person listed, stochastic for one sampled from a hazard.",
+          "type": "string",
+          "enum": ["explicit", "stochastic"]
+        }
+      }
+    }
+  }
+}

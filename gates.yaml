@@ -1415,6 +1415,15 @@ gates:
       application built from twinflow-sparkplug, with the result file committed under
       artifacts/tck/.
     falsified_by: "One compatibility kit failure on the host application profile."
+    # Stays specified, for the reason VAL-GATE-SPARK-001 does. The clean-room
+    # table runs against the host session model in the test below and every
+    # in-scope assertion passes: 80 of the 87 host application assertions, 0
+    # failing. That is not conformance. Seven host assertions sit outside the
+    # scope of a session with no MQTT client, the Eclipse compatibility kit
+    # this gate names has not been run, no result file is under
+    # artifacts/tck/, and doctrine D-11 rule 1 refuses this repository as a
+    # reference for itself.
+    test_path: packages/twinflow-sensors/tests/test_host_conformance.py
   VAL-GATE-SPEND-001:
     kind: invariant
     status: declared

@@ -378,14 +378,15 @@ measure-replay *args:
 measure-ritual:
     uv run python tools/measure_release_ritual.py --out artifacts/measured/release_ritual.json
 
-# Sparkplug B edge-node conformance, as a report rather than a gate.
+# Sparkplug B edge-node and host application conformance, as two reports
+# rather than a gate.
 #
-# The arbiter VAL-GATE-SPARK-001 names is the Eclipse Technology Compatibility
-# Kit, which is a Java suite under EPL-2.0 that this repository does not vendor.
-# This runs a clean-room table of the specification's own tck-testable ids
-# against the session model, so the gap is measurable rather than unknown. It is
-# not the kit, so it does not arm the gate, and it exits non-zero while
-# in-scope assertions fail.
+# The arbiter VAL-GATE-SPARK-001 and VAL-GATE-SPARK-002 name is the Eclipse
+# Technology Compatibility Kit, which is a Java suite under EPL-2.0 that this
+# repository does not vendor. This runs a clean-room table of the
+# specification's own tck-testable ids against the two session models, so the
+# gap is measurable rather than unknown. It is not the kit, so it does not arm
+# either gate, and it exits non-zero while in-scope assertions fail.
 #
 #   just sparkplug-conformance
 sparkplug-conformance:

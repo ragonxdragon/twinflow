@@ -145,6 +145,29 @@ tools read theirs. `build_default_registry` registers it when a
 | `HEADLINE_DETECTOR`        | constant | `"active_period"`, the detector whose leader is the bottleneck                  |
 | `BOTTLENECK_PARTS_AWAITED` | constant | The designed parts no detector produces yet                                     |
 
+## get_fleet_health
+
+It reads the fleet's health scores and its time to detect through a port.
+`build_default_registry` registers it when a `FleetHealthSource` is passed.
+
+| Symbol                  | Kind     | What it is                                                                         |
+| ----------------------- | -------- | ---------------------------------------------------------------------------------- |
+| `get_fleet_health`      | function | The health of the fleet's devices over a window, the neediest first                |
+| `FleetHealthQuery`      | model    | Its args: the window, and an area, a device type, or a severity to keep            |
+| `FleetHealthResult`     | model    | Its result: the devices in order, the degraded, the failed, and the time to detect |
+| `DeviceHealth`          | model    | One device's score, lifecycle state, and active failure modes                      |
+| `FailureModeRating`     | model    | One failure mode's severity, occurrence, detection, RPN, and confidence            |
+| `DetectionTime`         | model    | One fault class's detection counts, rate, and latencies                            |
+| `FleetHealthReading`    | model    | What a source returns: every device, and the time to detect by fault class         |
+| `FleetHealthSource`     | protocol | Where `get_fleet_health` reads the fleet                                           |
+| `FleetHealthPart`       | type     | A part of the result that a call may go without                                    |
+| `GET_FLEET_HEALTH`      | constant | `"get_fleet_health"`                                                               |
+| `GET_FLEET_HEALTH_SPEC` | constant | The `ToolSpec` of `get_fleet_health`                                               |
+| `FLEET_HEALTH_LIST_CAP` | constant | The most devices one result lists                                                  |
+| `FLEET_WIDE_PARTS`      | constant | The parts reported for the whole fleet and left out of a narrowed call             |
+| `FMEA_RATING_MIN`       | constant | `1`, the lowest rating a failure mode takes                                        |
+| `FMEA_RATING_MAX`       | constant | `10`, the highest rating a failure mode takes                                      |
+
 ## get_work_in_process
 
 It lists by id the units in the system at the end of a window. A governed

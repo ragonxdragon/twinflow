@@ -108,12 +108,14 @@ from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     GET_BOTTLENECK,
     GET_FINDINGS,
+    GET_FLEET_HEALTH,
     GET_WORK_IN_PROCESS,
     QUERY_METRIC,
     RUN_CAPABILITY_REPORT,
     RUN_RF_WHATIF,
     RUN_WHATIF,
     BottleneckResult,
+    FleetHealthResult,
     SideEffect,
     StructuredOutputAdapter,
     TimeWindow,
@@ -136,7 +138,11 @@ DESIGNED_TOOLS: dict[str, str] = {
     EXPLAIN_FINDING: "a FindingsSource over the LSS findings stream",
     GET_BOTTLENECK: "a BottleneckSource over the station states of a run",
     GET_FINDINGS: "a FindingsSource over the LSS findings stream",
-    "get_fleet_health": "the fleet health producer, which has not landed",
+    # TODO(WP-P3-19): name a FleetHealthSource here, as the lines beside this
+    # one name their ports, when the demo and the eval run are next recorded.
+    # The planner of both reads this line, and a cassette is keyed by the
+    # prompt it answered, so a new wording misses every recorded response.
+    GET_FLEET_HEALTH: "the fleet health producer, which has not landed",
     GET_WORK_IN_PROCESS: "a WorkInProcessSource over the tape of a run",
     QUERY_METRIC: "the governed metrics registry",
     RUN_CAPABILITY_REPORT: "a CapabilityEngine and an ArtifactSink",
@@ -1852,7 +1858,9 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
     them in that order, listed them backwards until each row said its rank. A
     bottleneck result's scores are named by their station, and the first
     station is marked as the bottleneck. A work-in-process result's total says
-    what it counts.
+    what it counts. A fleet health result's score is named by its device and
+    the device's state, a rating by its device and failure mode, and a time to
+    detect by its fault class.
 
     `earlier` is the results that ran before this one, by id. A question
     that asks for a figure about the highest member of another metric gets
@@ -1867,6 +1875,8 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
         return names
     if isinstance(value, WorkInProcessResult):
         return {"total": " (units in the system)"}
+    if isinstance(value, FleetHealthResult):
+        return _fleet_names(value)
     rows = tuple(getattr(value, "rows", None) or ())
     standings = _standings_elsewhere(rows, earlier)
     for index, row in enumerate(rows):
@@ -1881,6 +1891,38 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
             rank = f"here {rank}"
         names[f"rows[{index}].value"] = (
             f" ({', '.join(str(m) for m in members)}, {elsewhere}{rank})"
+        )
+    return names
+
+
+def _fleet_names(value: FleetHealthResult) -> dict[str, str]:
+    """What each number of a fleet health result is about, by its ledger path.
+
+    A fleet's rows hold one score and several ratings for each device, and two
+    devices can hold the same failure mode. A number shown without its device
+    is one a composer can attach to the wrong row.
+    """
+    names: dict[str, str] = {}
+    for index, device in enumerate(value.devices):
+        names[f"devices[{index}].health_score"] = (
+            f" ({device.device_id}, {device.lifecycle_state}"
+            f"{', the lowest score' if index == 0 and len(value.devices) > 1 else ''})"
+        )
+        for at, mode in enumerate(device.active_modes):
+            about = f" ({device.device_id}, {mode.mode_id})"
+            names.update(
+                {
+                    f"devices[{index}].active_modes[{at}].{part}": about
+                    for part in ("severity", "occurrence", "detection", "rpn", "confidence")
+                }
+            )
+    for index, row in enumerate(value.detection):
+        names.update(
+            {
+                f"detection[{index}].{part}": f" ({row.fault_class})"
+                for part in type(row).model_fields
+                if part != "fault_class"
+            }
         )
     return names
 

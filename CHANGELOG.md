@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- report fleet health through get_fleet_health
 - hold the eval gate with a replay at every tag
 - serve the tool registry over MCP on stdio
 - chart a master part over time and call it stable or unstable

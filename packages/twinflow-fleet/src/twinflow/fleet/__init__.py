@@ -5,9 +5,10 @@
     pdm.py        the trend on a corrected signal and the time to a limit
     model_registry.py   ModelRegistry: each model version, and its lineage
     alarms.py     AlarmManager: dedupe, chatter, the rate per role, and the shelf
+    report.py     FleetHealthHistory: the fleet's health over one window of a run
 
 docs/design/iot-fleet.md sections 3.3, 3.4, 5.13, and 5.14 hold the design,
-docs/design/ai-layer.md 5.12 holds the model registry's, and
+docs/design/ai-layer.md 5.12 holds the model registry's and 5.2 the report's, and
 docs/design/dashboard-replay.md 2.3 and 5.6 hold the alarm manager's.
 """
 
@@ -135,6 +136,13 @@ from twinflow.fleet.registry import (
     RegistryError,
     RegistryEvent,
 )
+from twinflow.fleet.report import (
+    DeviceHealthReport,
+    FaultClassDetection,
+    FleetHealthHistory,
+    FleetHealthReport,
+    ModeRating,
+)
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
 __version__ = "0.1.0"
@@ -170,6 +178,7 @@ __all__ = [
     "DeviceBufferReported",
     "DeviceConfigReported",
     "DeviceEnrolled",
+    "DeviceHealthReport",
     "DeviceHeld",
     "DeviceRecord",
     "DeviceRegistry",
@@ -180,9 +189,12 @@ __all__ = [
     "DutyCycleRegression",
     "EwmaAlarm",
     "EwmaResidual",
+    "FaultClassDetection",
     "FaultMatch",
     "FeatureWindow",
     "Features",
+    "FleetHealthHistory",
+    "FleetHealthReport",
     "FloodVerdict",
     "FmeaMode",
     "HealthConfig",
@@ -200,6 +212,7 @@ __all__ = [
     "MannKendall",
     "MannKendallResult",
     "MissingPriorError",
+    "ModeRating",
     "ModelDeployed",
     "ModelLineage",
     "ModelRecord",

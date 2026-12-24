@@ -33,16 +33,20 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from twinflow.kernel import Clock
 from twinflow.sensors.catalog import SensorCatalog
 from twinflow.sensors.deadband import BufferCounters, DeadbandPolicy
 from twinflow.sensors.device import CatalogDevice, CatalogDeviceError, ChannelOutcome
 from twinflow.sensors.device_clock import DeviceClock
-from twinflow.sensors.fault_schedule import SensorFaultSchedule
 from twinflow.sensors.signal_models import SampleContext
 from twinflow.sensors.sparkplug import EdgeNodeSession, Message, MetricSpec, SparkplugIds
+
+if TYPE_CHECKING:
+    # The schedule module reads the list of node fault modes, whose
+    # connection module imports this one.
+    from twinflow.sensors.fault_schedule import SensorFaultSchedule
 
 __all__ = [
     "CatalogEdgeNode",
@@ -228,14 +232,17 @@ def catalog_fleet(
     """The edge nodes of a fleet, in order of edge node id, each with its devices.
 
     `streams` returns the generator of a named stream, as `CatalogDevice`
-    takes it. `schedule` gives each device its faults. `deadband` is one
+    takes it. `schedule` gives each device its faults. Its node faults are
+    not applied here: the caller builds the path, the clock, and the
+    connection driver of a node from `schedule.for_node`. `deadband` is one
     policy for every channel of every device, or a policy for each `type_id`
     it names. `clock` is one clock for every edge node, or the clock of each
     edge node by its id, which is how one node drifts and the next does not.
 
     Raises `CatalogDeviceError` when two placements share a device id, when a
     placement names a type the catalog does not hold, when a scheduled fault
-    is on a device the fleet does not hold or holds as another type, when
+    is on a device the fleet does not hold or holds as another type, when a
+    node fault is on an edge node no placement is on, when
     `deadband` names a type no placement is of, and when `clock` leaves an
     edge node out or names one no placement is on.
     """
@@ -264,6 +271,13 @@ def catalog_fleet(
             raise CatalogDeviceError(
                 f"{fault.instance_id} is on device {fault.device_id!r} as a {fault.type_id}, "
                 f"and the fleet holds it as a {held}"
+            )
+    hosting = {placement.edge_node_id for placement in placements}
+    for fault in schedule.node_faults if schedule is not None else ():
+        if fault.edge_node_id not in hosting:
+            raise CatalogDeviceError(
+                f"{fault.instance_id} is on edge node {fault.edge_node_id!r}, which no "
+                "placement of the fleet is on"
             )
     by_type: Mapping[str, DeadbandPolicy] = {}
     if isinstance(deadband, DeadbandPolicy):

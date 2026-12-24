@@ -747,6 +747,13 @@ schedule to `ground_truth/faults.jsonl`, and returns the SHA-256 of each.
 No run manifest records the two digests yet. The tenth entry of the same
 section 5.3 states the choices.
 
+Status update 2026-12-24, third entry: the explicit file also lists the
+faults that act on an edge node as a whole, the device and network faults
+of C.4 that are built, under `node_faults`. Section 5.3 of
+`docs/design/iot-fleet.md`, twenty-seventh entry, states the rules of the
+load, the choices made past this section, and the figures measured. A node
+fault is never sampled, and its answer-key record is not built.
+
 ### C.3 The ground-truth record
 
 One record per fault instance, written to `runs/<run_id>/ground_truth/faults.jsonl`, plus a per-timestep companion series for degradation faults at `runs/<run_id>/ground_truth/rul.parquet`.

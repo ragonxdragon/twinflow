@@ -2744,6 +2744,79 @@ Three things the design leaves open, and what the module does:
 Not built: the mode `rtc_corrupt`. The SNTP client and its backoff. A node
 that sits in `TIME_SYNC_WAIT`.
 
+Status update 2026-12-24, twenty-seventh entry: a fault schedule file lists
+the faults of an edge node beside the faults of a channel, in
+`twinflow.sensors.fault_schedule`.
+
+5.12 has the injector read the materialized schedule of
+`docs/design/variability-and-faults.md` C.2, and the sixth entry built that
+schedule for the faults of one channel. The reorder, latency, connection,
+and clock faults of the entries since act on an edge node as a whole, and
+each was handed to its module as an instance written in code. A file now
+lists them under
+`node_faults`, each with its edge node and its mode, and
+`SensorFaultSchedule.for_node` returns the instances of one node and one
+fault class. `twinflow.sensors.node_faults` is the one list of the seven
+modes that are built, with the fault class of each and the check its module
+makes of an instance.
+
+The load holds a node fault to the rules of ids, times, and the baseline
+window that hold a sensor fault, and to four more: the mode is one that is
+built (TF-C528),
+the module of the mode takes the instance and its parameters (TF-C529), the
+edge node is one the caller names (TF-C530), and two instances on one part
+of one node are not active at one instant (TF-C531). The artifact carries
+`node_faults` when the schedule holds one and not otherwise, so the
+artifact and the digest of a schedule with none are the ones they were.
+
+Measured in `packages/twinflow-sensors/tests/test_scheduled_node_run.py`,
+on a day of two edge nodes at seed 11 with six vibration sensors below
+each, a resync every hour, and one file that lists a slow uplink and a
+clock step on `line-01` and a link that flaps on `line-02`:
+
+- The run from the file is the run from the same instances written in
+  code, message for message.
+- On `line-01` the latency monitor alarms once, at the first message of the
+  slow uplink. The timestamp-delta chart alarms once at the message of the
+  clock step.
+- The timestamp-delta chart also alarms eight times in the three hours the
+  uplink is slow, with a clock that is right. The twenty-fourth entry named
+  that shared signature and held no figure for it.
+- The limits of the chart and the objective of the latency monitor are the
+  ones fitted on a clean day of `line-01`. On a clean day of `line-02`,
+  whose clock loses 4.919 parts per million, the chart alarms three times
+  and the latency monitor once. In that one alarm the second message of a
+  step takes 154.5 ms and holds back the four behind it.
+- On `line-02` the listener hears the will of the node at 57,600 s and its
+  births at 58,405.053 s, and the six readings of the one step inside that
+  window are not sent.
+
+Five things the design leaves open, and what the module does:
+
+- C.2 gives one file for the schedule of a run and does not give its shape.
+  A node fault has no device, no catalog type, and no channel, so it is
+  listed apart from the sensor faults, under `node_faults`, with an
+  `edge_node_id`.
+- The catalog schema carries the modes of the table in 5.12 as
+  `device_faults`, a list of names with no hazard. No shipped entry
+  declares one. So a node fault is never sampled, and the list of the modes
+  that are built is in code.
+- Nothing says how many faults act on a node at once. Each module runs one
+  instance at a time on its part of a node, so the load refuses two that
+  overlap there. The two connection classes share a part.
+- The check of TF-C529 is the check the module of the mode makes, so a
+  schedule that loads is one each module takes.
+- `catalog_fleet` applies no node fault. The caller builds the path, the
+  clock, and the connection driver of a node from `for_node`.
+
+Not built: the answer-key record of a node fault. The instant a node fault
+is detectable from depends on the messages of the run, and C.3 asks for an
+instant computed from the parameters. Until a record is built,
+`write_fault_run_files` refuses a schedule that holds a node fault, so a
+run directory does not hold a key with faults missing. The whole-device
+modes with no code. One call that builds the parts of a node from a
+schedule.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

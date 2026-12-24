@@ -56,12 +56,16 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from twinflow.sensors.catalog import SensorCatalog
 from twinflow.sensors.device_clock import ClockStamp
-from twinflow.sensors.fault_schedule import SensorFaultSchedule
 from twinflow.sensors.faults import ObservedSample
+
+if TYPE_CHECKING:
+    # The schedule module reads the list of node fault modes, whose
+    # connection module imports the device module, which imports this one.
+    from twinflow.sensors.fault_schedule import SensorFaultSchedule
 
 __all__ = [
     "ANSWER_KEY_FIELDS",
@@ -222,9 +226,12 @@ def ground_truth_record(
 
 
 def schedule_labels(schedule: SensorFaultSchedule) -> tuple[str, ...]:
-    """The strings of a schedule that name a fault: its instance ids and its class ids."""
-    labels = {fault.instance_id for fault in schedule.faults}
-    labels.update(fault.catalog_id for fault in schedule.faults)
+    """The strings of a schedule that name a fault: its instance ids and its class ids.
+
+    The node faults of the schedule are read as its sensor faults are.
+    """
+    labels = {fault.instance_id for fault in (*schedule.faults, *schedule.node_faults)}
+    labels.update(fault.catalog_id for fault in (*schedule.faults, *schedule.node_faults))
     return tuple(sorted(labels))
 
 
@@ -310,6 +317,12 @@ def write_fault_run_files(
                 f"{path} is already written; a run directory is written once, "
                 "and a second schedule belongs to a second run"
             )
+    if schedule.node_faults:
+        raise ValueError(
+            f"the schedule holds {len(schedule.node_faults)} node fault(s), the first "
+            f"{schedule.node_faults[0].instance_id}, and the answer key of a node fault is "
+            "not written yet; a run directory holds the key of every fault of its schedule"
+        )
     truth = schedule.ground_truth(catalog, levels=levels, k=k)
     schedule_bytes = schedule.to_json().encode("utf-8")
     truth_bytes = "".join(_line(record.as_record()) for record in truth).encode("utf-8")

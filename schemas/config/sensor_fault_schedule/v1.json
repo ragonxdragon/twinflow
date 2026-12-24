@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "twinflow:schemas/config/sensor_fault_schedule/v1.json",
   "title": "twinflow sensor fault schedule",
-  "description": "Every sensor fault instance of a run, fixed before the clock starts: the explicit file of docs/design/variability-and-faults.md section C.2, and the artifact a sampled schedule is written as. This file holds the shape of a schedule. The rules that read the sensor catalog are in twinflow.sensors.fault_schedule, which reports them with the codes TF-C520 to TF-C527.",
+  "description": "Every sensor fault instance of a run, fixed before the clock starts: the explicit file of docs/design/variability-and-faults.md section C.2, and the artifact a sampled schedule is written as. A fault that acts on one channel of a device is listed under faults, and one that acts on an edge node as a whole under node_faults. This file holds the shape of a schedule. The rules that read the sensor catalog and the list of node fault modes are in twinflow.sensors.fault_schedule, which reports them with the codes TF-C520 to TF-C531.",
   "x-twinflow-pii": false,
   "x-twinflow-since": "0.4.0",
   "type": "object",
@@ -17,9 +17,55 @@
     "faults": {
       "type": "array",
       "items": { "$ref": "#/$defs/fault" }
+    },
+    "node_faults": {
+      "description": "The instances that act on an edge node as a whole: on its uplink, its connection, or its clock. Left out of an artifact that holds none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/node_fault" }
     }
   },
   "$defs": {
+    "node_fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "edge_node_id", "mode_id", "onset_s"],
+      "properties": {
+        "instance_id": {
+          "description": "The fault class of the mode, a dot, and a serial of four digits or more. Unique in the schedule, across both lists.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "edge_node_id": {
+          "description": "The edge node the instance acts on.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "mode_id": {
+          "description": "A node fault mode that is built. twinflow.sensors.node_faults lists them.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onset_s": {
+          "description": "Sim time the effect starts, seconds.",
+          "type": "number"
+        },
+        "clear_s": {
+          "description": "Sim time the effect ends, seconds. Left out for a fault that does not clear.",
+          "type": "number"
+        },
+        "params": {
+          "description": "Parameters of this instance. The module of the mode checks them.",
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string", "boolean"] }
+        },
+        "schedule_source": {
+          "description": "explicit for an instance a person listed. A node fault is never sampled.",
+          "type": "string",
+          "enum": ["explicit"]
+        }
+      }
+    },
     "fault": {
       "type": "object",
       "additionalProperties": false,

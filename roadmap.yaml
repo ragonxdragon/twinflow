@@ -1196,7 +1196,9 @@ work_packages:
     release: v0.4.0
     # faults.py is in the tree with the transforms of one channel: drift,
     # stuck-at, calibration loss, noise rise, and dropout. fault_schedule.py
-    # holds the schedule those transforms read, from a file or from a seed.
+    # holds the schedule those transforms read, from a file or from a seed,
+    # and the faults of an edge node a file lists beside them. node_faults.py
+    # is the list of the node fault modes that are built.
     # host.py is in the tree with the Sparkplug host application session,
     # and the edge node session holds its births for its primary host.
     # device.py and edge_node.py run fifty devices of two shipped types

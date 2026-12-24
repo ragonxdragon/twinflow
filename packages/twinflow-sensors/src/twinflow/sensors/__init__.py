@@ -41,6 +41,8 @@ monitors that tell a silent node and a node born too often from the arrivals.
 `device_clock` owns the clock an edge node believes: its skew, its resyncs,
 the clock drift fault, the instant the offset reaches a tolerance, and the
 two monitors that tell a clock that is off from the arrivals.
+`node_faults` owns the list of the fault modes that act on an edge node as
+a whole, which a fault schedule holds its node faults against.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -198,6 +200,7 @@ from twinflow.sensors.fault_schedule import (
     FAULT_SCHEDULE_STREAM,
     FaultGroundTruth,
     ScheduledFault,
+    ScheduledNodeFault,
     SensorFaultSchedule,
     load_fault_schedule,
     materialize_fault_schedule,
@@ -242,6 +245,7 @@ from twinflow.sensors.host import (
     HostNodeState,
     StateMessage,
 )
+from twinflow.sensors.node_faults import NODE_FAULT_MODES, NodeFaultMode, node_fault_mode
 from twinflow.sensors.placement import (
     Candidate,
     Evaluation,
@@ -586,6 +590,8 @@ __all__ = [
     "MissCause",
     "MotorVibration",
     "NAMESPACE",
+    "NODE_FAULT_MODES",
+    "NodeFaultMode",
     "NodeStep",
     "OCCLUSION_LOSS_DB",
     "ObservedSample",
@@ -650,6 +656,7 @@ __all__ = [
     "SPEED_OF_LIGHT",
     "SampleContext",
     "ScheduledFault",
+    "ScheduledNodeFault",
     "SelectorError",
     "SensorCatalog",
     "SensorFaultSchedule",
@@ -747,6 +754,7 @@ __all__ = [
     "max_tx_power_dbm",
     "mirror_topic_for",
     "mismatch_loss_db",
+    "node_fault_mode",
     "noise_sd",
     "noise_stream",
     "occlusion_loss_db",

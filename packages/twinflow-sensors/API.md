@@ -869,29 +869,41 @@ A policy raises it for an unknown kind, a value that is not above 0 for
 
 ## Fault schedule (`fault_schedule`)
 
-| Symbol                       | What it is                                                                                                       |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `SensorFaultSchedule`        | Every fault instance of a run: `faults`, `faults_in_baseline`, `for_device`, `ground_truth`, `to_json`, `digest` |
-| `ScheduledFault`             | One instance with its device: ids, `catalog_id`, `channel_id`, `onset_s`, `clear_s`, `params`, `source`          |
-| `FaultGroundTruth`           | The answer key of one scheduled fault: the fields of `iot.fault.injected.v1`, `clear_sim_ts`, `schedule_source`  |
-| `load_fault_schedule`        | Reads an explicit YAML schedule, or an artifact, and holds it against the catalog                                |
-| `materialize_fault_schedule` | Samples a schedule from the hazards the catalog declares                                                         |
-| `FAULT_SCHEDULE_STREAM`      | `schedule.faults`, the one stream a schedule is sampled from                                                     |
-| `FAULT_SCHEDULE_SCHEMA`      | `config/sensor_fault_schedule/v1.json`, below the schemas root                                                   |
-| `FAULT_SCHEDULE_FORMAT`      | `1`, the `format` a file and an artifact carry                                                                   |
+| Symbol                       | What it is                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SensorFaultSchedule`        | Every fault instance of a run: `faults`, `faults_in_baseline`, `node_faults`, `for_device`, `for_node`, `ground_truth`, `to_json`, `digest` |
+| `ScheduledFault`             | One instance with its device: ids, `catalog_id`, `channel_id`, `onset_s`, `clear_s`, `params`, `source`                                     |
+| `ScheduledNodeFault`         | One instance with its edge node: ids, `catalog_id`, `onset_s`, `clear_s`, `params`, `source`                                                |
+| `FaultGroundTruth`           | The answer key of one scheduled fault: the fields of `iot.fault.injected.v1`, `clear_sim_ts`, `schedule_source`                             |
+| `load_fault_schedule`        | Reads an explicit YAML schedule, or an artifact, and holds it against the catalog                                                           |
+| `materialize_fault_schedule` | Samples a schedule from the hazards the catalog declares                                                                                    |
+| `FAULT_SCHEDULE_STREAM`      | `schedule.faults`, the one stream a schedule is sampled from                                                                                |
+| `FAULT_SCHEDULE_SCHEMA`      | `config/sensor_fault_schedule/v1.json`, below the schemas root                                                                              |
+| `FAULT_SCHEDULE_FORMAT`      | `1`, the `format` a file and an artifact carry                                                                                              |
 
-`load_fault_schedule(path, catalog, *, devices=None, baseline_until_s=None)`
+`load_fault_schedule(path, catalog, *, devices=None, edge_nodes=None, baseline_until_s=None)`
 raises `twinflow.config.ConfigError` with every finding when the file fails
-its schema or one of the rules TF-C520 to TF-C527, which README.md lists.
+its schema or one of the rules TF-C520 to TF-C531, which README.md lists.
 `devices` maps a device id to the `type_id` of its entry. When given, a fault
 on a device it does not hold, or holds as another type, is refused.
-`baseline_until_s` is the end of the baseline window. When given, an earlier
-onset is refused unless the file sets `faults_in_baseline: true`.
+`edge_nodes` holds the edge node ids of the fleet. When given, a node fault
+on another is refused. `baseline_until_s` is the end of the baseline window.
+When given, an earlier onset is refused unless the file sets
+`faults_in_baseline: true`.
 
 A fault of the file carries `instance_id`, `device_id`, `type_id`, `mode_id`,
 and `onset_s`, and may carry `clear_s`, `params`, and `schedule_source`.
 `instance_id` is the `catalog_id` of the mode, a dot, and a serial of four
 digits or more. A value of `params` is a number, a string, or a boolean.
+
+A node fault of the file is listed under `node_faults`. It carries
+`instance_id`, `edge_node_id`, `mode_id`, and `onset_s`, and may carry
+`clear_s`, `params`, and `schedule_source`, which is `explicit`. `mode_id`
+is a mode of `NODE_FAULT_MODES`, and `instance_id` is the fault class of
+that mode, a dot, and a serial. An instance id is unique across the two
+lists. Two node faults that act on one part of one edge node are refused
+when the second starts before the first clears, or when the first does not
+clear.
 
 `materialize_fault_schedule(catalog, devices, rng, *, horizon_s, start_s=0.0)`
 takes the generator of `FAULT_SCHEDULE_STREAM`. It walks the devices in order
@@ -910,8 +922,16 @@ sorted keys and a line break at its end, and `digest()` the SHA-256 of those
 bytes in hexadecimal. `catalog_id` and `channel_id` of a `ScheduledFault` are
 read from the catalog and are not in the artifact.
 
+`node_faults` is held in the same order. `for_node(edge_node_id, fault_id=None)`
+returns the node faults of one edge node as `FaultInstance` values, and
+those of one fault class when `fault_id` names it. The artifact has the key
+`node_faults` when the schedule holds a node fault and not otherwise.
+`catalog_id` of a `ScheduledNodeFault` is read from `NODE_FAULT_MODES` and
+is not in the artifact. `materialize_fault_schedule` samples no node fault.
+
 `ground_truth(catalog, *, levels=None, k=3.0)` returns one `FaultGroundTruth`
-for each fault, in the order of the schedule. Its fields are `fault_id`,
+for each sensor fault, in the order of the schedule, and none for a node
+fault. Its fields are `fault_id`,
 `instance_id`, `device_id`, `channel_id`, `mode_id`, `catalog_id`, `params`,
 `inject_sim_ts`, `detectable_from_sim_ts`, `clear_sim_ts`, and
 `schedule_source`. `fault_id` and `catalog_id` are both the fault class of
@@ -921,6 +941,31 @@ is `None` when the effect never clears the noise. `levels` maps
 `(device_id, channel_id)` to the fault-free level of a channel, and the call
 raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
 none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
+
+## Node fault modes (`node_faults`)
+
+| Symbol                     | What it is                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `NODE_FAULT_MODES`         | Every fault mode that acts on an edge node as a whole and is built, as a tuple of `NodeFaultMode` |
+| `NodeFaultMode`            | One mode: `mode_id`, `fault_id`, `acts_on`, `check`                                               |
+| `node_fault_mode(mode_id)` | The mode of that id, or `None`                                                                    |
+
+| `mode_id`                  | `fault_id`         | `acts_on`    |
+| -------------------------- | ------------------ | ------------ |
+| `out_of_order_delivery`    | `F-NET-REORDER`    | `order`      |
+| `uplink_latency_inflation` | `F-NET-LATENCY`    | `latency`    |
+| `link_flap`                | `F-DEV-DROP`       | `connection` |
+| `watchdog_reset`           | `F-DEV-CRASHLOOP`  | `connection` |
+| `clock_drift_ppm`          | `F-DEV-CLOCKDRIFT` | `clock`      |
+| `clock_step`               | `F-DEV-CLOCKDRIFT` | `clock`      |
+| `sntp_unreachable`         | `F-DEV-CLOCKDRIFT` | `clock`      |
+
+`check(instance)` takes a `FaultInstance` and raises a `ValueError` for one
+the module of the mode refuses: a `TransportFaultError`, a
+`ConnectionFaultError`, or a `ClockFaultError`. It is the check
+`ReorderPath`, `LatencyPath`, `down_windows`, and `clock_trajectory` each
+make of an instance. `acts_on` names the part of a node one instance at a
+time acts on.
 
 ## Records (`records`)
 
@@ -975,7 +1020,8 @@ bytes read as UTF-8. An empty label matches nothing. `ANSWER_KEY_FIELDS` is
 `write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0)`
 passes `levels` and `k` to `SensorFaultSchedule.ground_truth` and raises what
 it raises, before anything is written. It raises `FileExistsError` when
-either file is already there. Each line of `ground_truth/faults.jsonl` is
+either file is already there, and `ValueError` for a schedule that holds a
+node fault, which has no answer-key record. Each line of `ground_truth/faults.jsonl` is
 JSON with sorted keys and ends in a line feed. `schedule_sha256` of the
 result equals `schedule.digest()`.
 
@@ -1093,9 +1139,11 @@ id. `deadband` is one `DeadbandPolicy` for every channel of every device,
 or a mapping from `type_id` to policy. It raises `CatalogDeviceError` when
 two placements share a device id, when a placement names a type the catalog
 does not hold, when a scheduled fault is on a device the fleet does not
-hold or holds as another type, when `deadband` names a type no placement is
-of, and when a mapping of clocks leaves an edge node out or names one no
-placement is on.
+hold or holds as another type, when a node fault is on an edge node no
+placement is on, when `deadband` names a type no placement is of, and when
+a mapping of clocks leaves an edge node out or names one no placement is
+on. It applies no node fault: the caller builds the path, the clock, and
+the connection driver of a node from `schedule.for_node`.
 
 ## Delivery path and reorder fault (`transport`)
 

@@ -87,23 +87,106 @@ is a stronger and more dangerous claim than "nothing checked it".
 | `/api/v1/jobs/{id}`           | The job runner                                   |
 | `/api/v1/reports/capability`  | The capability report generator                  |
 | `/api/v1/genealogy/lots/{id}` | Lot genealogy                                    |
-| `/api/v1/webhooks`            | Delivery, signature, and dead-letter machinery   |
+| `/api/v1/webhooks`            | The routes that reach the webhook dispatcher     |
 
 Cross-cutting behavior that is also not built, listed so nobody reads its absence
 as a decision: `Idempotency-Key` replay on POST, the per-principal rate limit,
 the auth tiers and their scopes, and the GraphQL surface at `/graphql`.
 
+## Webhook delivery
+
+`twinflow.api.webhooks` holds the delivery side of the webhooks in foundations
+section 5.13. No route reaches it yet. A caller builds a `WebhookDispatcher`
+and hands it events.
+
+```python
+from twinflow.api import (
+    SIGNATURE_HEADER,
+    WebhookDispatcher,
+    WebhookEvent,
+    WebhookResponse,
+    WebhookSubscription,
+    verify_webhook,
+    webhook_jitter,
+)
+
+
+class Consumer:
+    def send(self, request):
+        verify_webhook(request.headers[SIGNATURE_HEADER], b"shared-secret", request.body, now=0)
+        return WebhookResponse(status_code=503 if request.attempt_number < 3 else 200)
+
+
+dispatcher = WebhookDispatcher(
+    [
+        WebhookSubscription(
+            id="ops",
+            url="https://consumer.example/hook",
+            subjects=("twinflow.lss.*",),
+            secret_ref="env:WEBHOOK_SECRET_OPS",
+        )
+    ],
+    transport=Consumer(),
+    secrets=lambda reference: b"shared-secret",
+    jitter=webhook_jitter(base_seed=42),
+)
+event = WebhookEvent(event_id="evt-001", subject="twinflow.lss.finding", body=b'{"n":1}')
+dispatcher.offer(event, now_ticks=0)
+while (due := dispatcher.next_due_ticks) is not None:
+    dispatcher.run_due(now_ticks=due)
+for attempt in dispatcher.attempts:
+    print(attempt.attempt_number, attempt.outcome, attempt.sim_ts)
+```
+
+It prints the three tries and the tick of each:
+
+```text
+1 failed 0
+2 failed 661050
+3 delivered 2098514
+```
+
+- The signature header is `X-Twinflow-Signature: t=<unix_seconds>,v1=<hex>`.
+  The hex is HMAC-SHA256 of the timestamp, a dot, and the body.
+  `verify_webhook` is the consumer's check, with a tolerance of 300 seconds.
+- Delivery is at least once. An event the broker hands over twice goes to a
+  subscription once, and a consumer removes any repeat by the event id.
+- A failed try is retried up to `max_attempts`, 6 by default. The delay grows
+  as `fixed`, `linear`, or `exponential`, and each delay takes one draw from
+  the stream `kernel.webhook.jitter`.
+- The last failed try writes a dead letter. Every try leaves a record with the
+  seven fields of `twinflow.integration.webhook_delivery_attempted`.
+
+The transport is a port: the dispatcher calls `send` on whatever it is given.
+This package ships no transport that opens a connection, so nothing here sends
+a request over a network.
+
+Not built: the routes, the `filter` expression of a subscription, a store that
+outlives the process, a change of subscriptions or secrets while the
+dispatcher runs, and the publishing of the delivery record as an event. Gate
+`VAL-GATE-WEBHOOK-001` stays `specified` for that reason.
+
+The delay is full jitter: the draw times the shaped delay. Foundations section
+5.13 names the three shapes and no formula. The form is the one
+[docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 5.8 chooses
+for a device's reconnects. The base of 1 second and the cap of 1 hour are this
+module's own.
+
 ## Determinism
 
-Nothing here reads a wall clock, draws a random number, or mints a `uuid4`. The
-sim instant arrives through the `Clock` port of `twinflow-kernel`, the config
-proposal id is a hash of the proposal and the instant it arrived at, and the
-`ETag` is a hash of the exact bytes the response carries. Two replays of one
-recorded session produce the same bodies and the same headers.
+The REST surface reads no wall clock, draws no random number, and mints no
+`uuid4`. The sim instant arrives through the `Clock` port of `twinflow-kernel`,
+the config proposal id is a hash of the proposal and the instant it arrived at,
+and the `ETag` is a hash of the exact bytes the response carries. Two replays
+of one recorded session produce the same bodies and the same headers.
+
+The webhook dispatcher takes its time as sim ticks from the caller. Its retry
+jitter is drawn from a seeded stream, so one seed gives one sequence of
+delays.
 
 ## Dependencies
 
-`fastapi`, `uvicorn`, and three workspace packages. No `httpx`: it pulls
+`fastapi`, `uvicorn`, and five workspace packages. No `httpx`: it pulls
 `certifi`, which is MPL-2.0, and the CONTRIBUTING.md allowlist refuses copyleft
 in the shipped tree. The tests drive the ASGI application directly rather than
 through a client library, which is both license-clean and a stricter test of the

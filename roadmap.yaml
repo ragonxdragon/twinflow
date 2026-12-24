@@ -1412,6 +1412,10 @@ work_packages:
       - VAL-GATE-WEBHOOK-001
     brick: twinflow-api
     release: v0.4.0
+    # The delivery side is in the tree as twinflow.api.webhooks: the signature,
+    # the retries, dedupe on the event id, and the dead-letter store. The
+    # routes, the filter, and the EPCIS export are not built, and the gate
+    # stays specified.
     status: planned
   - id: WP-P3-19
     title: "Add get_fleet_health and get_bottleneck"

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add the Sparkplug host application session and rule on its assertions
 - give a fault schedule the answer key of each fault it holds
 - fix the sensor faults of a run in a schedule read from a file or sampled from a seed
 - compute the instant a sensor fault clears the noise of its channel

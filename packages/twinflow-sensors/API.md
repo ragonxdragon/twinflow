@@ -105,6 +105,7 @@ a guarantee a consumer may lean on.
 
 Gate **VAL-GATE-SPARK-001** names the Eclipse Sparkplug Technology Compatibility
 Kit, edge-node profile, as its arbiter, and is falsified by one failure on that
+profile. Gate **VAL-GATE-SPARK-002** names the same kit's host application
 profile. That suite has not been run against this code. Nothing here can be
 read as a conformance claim, and doctrine D-11 rule 1 is why this section is
 written at all: this repository is never a reference for itself.
@@ -116,43 +117,103 @@ Specifically still owed:
 | A `DataType` table generated from a machine-readable schema          | `sensor-catalog.md` D.3.2 asks for generation with a test that fails on drift. The values here are transcribed from that section by hand, and `wire.py` reads them rather than restating them |
 | `ConformanceMatrix` reading `schemas/iot/sparkplug/conformance.yaml` | The file lives under the contract directory, which this work package does not own. `QOS_BY_TOPIC_CLASS` is the in-code stand-in and will be checked against that file once it exists          |
 | A committed TCK result under `artifacts/tck/`                        | Requires a Java and Maven job and a real broker                                                                                                                                               |
-| The `seq`-discontinuity gap detector on the consumer side            | This package is the producer half                                                                                                                                                             |
+| A live MQTT client for the edge node or the host application         | Both sessions return what a client would send and take what it was delivered. The transport sits above the domain layer                                                                       |
+| The edge node waiting on the STATE of its primary host               | `HostAppSession` publishes STATE. `EdgeNodeSession` does not yet read it, and the Primary Host rules for several MQTT servers are not modeled                                                 |
 
 The tests here assert the session rules against the normative statements
 restated in ARCHITECTURE.md 5.1 and `docs/design/iot-fleet.md` 5.4. No test
 compares the encoder against the encoder, and none of them is evidence of
 conformance.
 
+## Sparkplug B host application (`host`)
+
+| Symbol                       | What it is                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `HostAppSession`             | One MQTT client session of one Host Application                               |
+| `HostConnect`                | What the CONNECT carries: the will, and the clean-session flags               |
+| `StateMessage`               | One STATE message: topic, `online`, `timestamp`, QoS, retain, and `payload`   |
+| `HostNodeState`              | What the host holds for one edge node: online, `bdSeq`, metrics, devices      |
+| `HostDeviceState`            | What the host holds for one device: online, when it went offline, metrics     |
+| `HostMetricState`            | One held metric: name, datatype, alias, value, timestamp, quality, `stale_at` |
+| `DEFAULT_REORDER_TIMEOUT_MS` | `2000`, a repository choice; the specification fixes no value                 |
+
+`HostAppSession(host_id=, clock=, epoch_ms=0, subscriptions=("spBv1.0/#",), reorder_timeout_ms=2000)`
+takes the same injected clock and epoch an `EdgeNodeSession` takes.
+
+| Method                                                   | Returns                                                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `connect()`                                              | `HostConnect`, whose will is the death stamped with the CONNECT instant |
+| `subscribe()`                                            | The topic filters, the host's own STATE topic first                     |
+| `birth()`                                                | The birth `StateMessage`, stamped as the will is                        |
+| `disconnect()`                                           | The death `StateMessage` to publish before the connection closes        |
+| `receive_state(topic, payload)`                          | The birth again when a STATE says this host is offline, else `None`     |
+| `receive(message)`                                       | The commands to publish, which are rebirth requests                     |
+| `poll()`                                                 | The rebirth requests owed for reorder timers that ran out               |
+| `nodes()`, `node(group_id, edge_node_id)`                | Frozen snapshots of what the host holds                                 |
+| `rebirth_request(group_id, edge_node_id)`                | An NCMD writing `true` to `Node Control/Rebirth`                        |
+| `node_command(group_id, edge_node_id, writes)`           | An NCMD writing metrics the NBIRTH declared                             |
+| `device_command(group_id, edge_node_id, device, writes)` | A DCMD writing metrics the DBIRTH declared                              |
+
+`connect`, `subscribe`, and `birth` are taken in that order and each is
+refused out of it. `receive`, `disconnect`, and the three command methods are
+refused until the birth is published.
+
+`receive` raises `ValueError` for a STATE message, which carries JSON and goes
+to `receive_state`, and for a topic that is not the topic of its message type.
+It ignores an NCMD or a DCMD, which a subscription to the whole namespace
+delivers. A command method raises `KeyError` for a node or device the host
+holds no birth for and for a metric the birth did not declare, and `ValueError`
+for a value the datatype cannot hold.
+
+The session counts two things a caller can read: `rebirth_requests`, and
+`ignored_deaths` for an NDEATH that matched no live NBIRTH.
+
+Three behaviors are choices of this package and not of the specification: the
+two-second default reorder timeout, one outstanding rebirth request for a node
+at a time, and the refusal of a command on an undeclared metric.
+
 ## Sparkplug B conformance table and runner (`conformance`)
 
-| Symbol                                 | What it is                                                                         |
-| -------------------------------------- | ---------------------------------------------------------------------------------- |
-| `ASSERTIONS`                           | Every v3.0.0 assertion identifier, keyed by the id the specification anchors       |
-| `Assertion`                            | One row: id, profile, level, the requirement in this repository's words, exclusion |
-| `Profile`                              | `EDGE_NODE`, `HOST_APPLICATION`, `MQTT_SERVER`                                     |
-| `Level`                                | The requirement strength a row carries, as the specification grades it             |
-| `Exclusion`                            | Why a row is out of scope here, one reason per named missing capability            |
-| `SPEC_VERSION`, `SPEC_ASSERTION_COUNT` | `"3.0.0"`, `299`                                                                   |
-| `assertions_for(profile)`              | The rows of one conformance profile                                                |
-| `in_scope_assertions()`                | The rows this repository answers for                                               |
-| `exclusions_by_reason(profile)`        | The out-of-scope ids of one profile, grouped by reason                             |
-| `run_edge_node_conformance(clock)`     | Plays one session and rules on every in-scope assertion                            |
-| `ConformanceReport`, `AssertionResult` | The per-assertion verdicts and the observation behind each                         |
-| `Coverage`, `edge_node_coverage()`     | The denominator: profile total, in scope, passed, failed, exclusions               |
-| `format_report(report)`                | The report as text; `python -m twinflow.sensors.conformance` prints it             |
+| Symbol                                 | What it is                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------- |
+| `ASSERTIONS`                           | Every v3.0.0 assertion identifier, keyed by the id the specification anchors        |
+| `Assertion`                            | One row: id, profile, level, the requirement in this repository's words, exclusion  |
+| `Profile`                              | `EDGE_NODE`, `HOST_APPLICATION`, `MQTT_SERVER`                                      |
+| `Level`                                | The requirement strength a row carries, as the specification grades it              |
+| `Exclusion`                            | Why a row is out of scope here, one reason per named missing capability             |
+| `SPEC_VERSION`, `SPEC_ASSERTION_COUNT` | `"3.0.0"`, `299`                                                                    |
+| `assertions_for(profile)`              | The rows of one conformance profile                                                 |
+| `in_scope_assertions()`                | The rows this repository answers for                                                |
+| `exclusions_by_reason(profile)`        | The out-of-scope ids of one profile, grouped by reason                              |
+| `run_edge_node_conformance(clock)`     | Plays one edge-node session and rules on every in-scope edge-node assertion         |
+| `run_host_application_conformance()`   | Plays host sessions against an edge node and rules on every in-scope host assertion |
+| `ConformanceReport`, `AssertionResult` | The profile ruled on, the per-assertion verdicts, and the observation behind each   |
+| `Coverage`, `edge_node_coverage()`     | The denominator: each profile's total and in scope, passed, failed, exclusions      |
+| `host_application_coverage()`          | The same statement for a host application run                                       |
+| `format_report(report)`                | One report as text; `python -m twinflow.sensors.conformance` prints both            |
 
 The identifiers are published facts and the statements are written here rather
 than copied, because the specification and its compatibility kit are EPL-2.0
 and this repository is Apache-2.0. No compatibility kit source was read.
 
 `ConformanceReport.conformant` being true would mean the in-scope subset held,
-which is not conformance: the table carries 299 assertions, 201 of them on the
-edge-node profile, and this package is in scope for 145 of those, all passing. The runner
-so reports the denominator beside the count, and the gate reads both.
+which is not conformance. The table carries 299 assertions. 201 of them are on
+the edge-node profile, and this package is in scope for 145 of those, all
+passing. 87 are on the host application profile, and this package is in scope
+for 80 of those, all passing. The other 11 constrain an MQTT Server, and none
+is in scope. Each runner reports the denominator beside the count, and the gate
+reads both.
 
-Assertions the current session does not satisfy are recorded in
-`tests/test_conformance.py` as `KNOWN_FAILURES` rather than excluded from the
-table, so fixing one or introducing a twelfth fails a test.
+The seven host application assertions out of scope are the two clean-session
+flags of the CONNECT and the DISCONNECT packet that may follow a death, which
+belong to a live MQTT client; the three rules for a Primary Host on several
+MQTT servers; and the uniqueness of a host id across an infrastructure.
+
+Assertions a session does not satisfy are recorded as `KNOWN_FAILURES` in
+`tests/test_conformance.py` and `tests/test_host_conformance.py` rather than
+excluded from the table, so fixing one or introducing another fails a test.
+Each of those files also breaks its session one way at a time and fails if a
+passing check survives every break.
 
 ## RFID portal (`portal`)
 

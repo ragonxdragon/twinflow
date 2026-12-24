@@ -1,13 +1,14 @@
-"""The Sparkplug B v3.0.0 assertion table and the runner that executes it.
+"""The Sparkplug B v3.0.0 assertion table and the two runners that execute it.
 
-Gate VAL-GATE-SPARK-001 names the Eclipse Sparkplug Technology Compatibility
-Kit, edge-node profile, as its arbiter. That kit is a Java suite under EPL-2.0
-and this repository is Apache-2.0, so neither its source nor its normative
-prose may enter here. What may enter is the set of published assertion
-identifiers and the technical requirements they denote, which are facts rather
-than expression. Every `statement` below is written here from the requirement
-rather than copied from the specification, and every identifier is one the
-v3.0.0 specification anchors with a `tck-testable` role.
+Gates VAL-GATE-SPARK-001 and VAL-GATE-SPARK-002 name the Eclipse Sparkplug
+Technology Compatibility Kit as their arbiter, the first for its edge-node
+profile and the second for its host application profile. That kit is a Java
+suite under EPL-2.0 and this repository is Apache-2.0, so neither its source
+nor its normative prose may enter here. What may enter is the set of published
+assertion identifiers and the technical requirements they denote, which are
+facts rather than expression. Every `statement` below is written here from the
+requirement rather than copied from the specification, and every identifier is
+one the v3.0.0 specification anchors with a `tck-testable` role.
 
 The table is the honest denominator. It carries all 299 anchored assertions of
 v3.0.0, not only the ones this package satisfies, and each row records three
@@ -16,10 +17,13 @@ this repository is in scope for it, and, when it is not, the reason. A high
 pass count over a table pruned to what already works would say nothing, so the
 pruning is recorded instead of performed.
 
-`profile` and `scope` are orthogonal. An assertion can constrain a Host
-Application and still be in scope here, because `QOS_BY_TOPIC_CLASS` declares
-delivery flags for topic classes this package never publishes on. The
-edge-node coverage numbers `coverage()` reports read `profile` alone.
+`profile` and `scope` are orthogonal: the profile is who the assertion
+constrains, and the scope is whether this repository answers for it. Each
+runner rules on the in-scope assertions of one profile.
+`run_edge_node_conformance` plays an `EdgeNodeSession` and
+`run_host_application_conformance` plays a `HostAppSession` against
+one. No assertion of the MQTT Server profile is in scope, because this package
+holds no broker.
 
 The specification's own anchor and its displayed label disagree for four
 assertions. The anchor is the identifier used here, because the anchor is what
@@ -28,15 +32,22 @@ a cross-reference resolves against.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from twinflow.kernel import Clock, SimClock
+from twinflow.kernel import Clock, SimClock, SimInstant
+from twinflow.sensors.host import (
+    HostAppSession,
+    HostConnect,
+    HostDeviceState,
+    HostNodeState,
+    StateMessage,
+)
 from twinflow.sensors.sparkplug import (
     BDSEQ_METRIC,
     NAMESPACE,
-    QOS_BY_TOPIC_CLASS,
     REBIRTH_METRIC,
     SEQUENCE_MODULUS,
     DataType,
@@ -99,9 +110,7 @@ class Exclusion(StrEnum):
     PRIMARY_HOST = (
         "Primary Host coordination and multi-server failover, which this package does not model"
     )
-    OTHER_PROFILE = (
-        "the behavior of a Host Application or an MQTT Server, which this package is not"
-    )
+    OTHER_PROFILE = "the behavior of an MQTT Server, which this package is not"
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +150,7 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-intro-sparkplug-host-state",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application announces its own online and offline status with STATE messages.",
     ),
     (
@@ -227,7 +236,7 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-components-ph-state",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application uses STATE to say whether it is online at any moment.",
     ),
     # ---------------------------------------------------------------- 4 Topics
@@ -452,14 +461,14 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-topics-ncmd-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "An NCMD carries the instant the host's client sent it.",
     ),
     (
         "tck-id-topics-ncmd-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "An NCMD carries the metrics to be written on the edge node.",
     ),
     (
@@ -578,21 +587,21 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-topics-dcmd-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A DCMD carries the instant the host's client sent it.",
     ),
     (
         "tck-id-topics-dcmd-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A DCMD carries the metrics to be written on the device.",
     ),
     (
         "tck-id-host-topic-phid-birth-message",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The first message a Host Application publishes is its birth certificate.",
     ),
     (
@@ -613,91 +622,91 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-host-topic-phid-birth-topic",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application birth is addressed as spBv1.0, STATE, host id.",
     ),
     (
         "tck-id-host-topic-phid-birth-sub-required",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application subscribes to its own STATE topic and the namespace on connect.",
     ),
     (
         "tck-id-host-topic-phid-birth-required",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application publishes its birth once those subscriptions are in place.",
     ),
     (
         "tck-id-host-topic-phid-birth-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application birth payload is JSON carrying an online flag and a timestamp.",
     ),
     (
         "tck-id-host-topic-phid-birth-payload-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The birth timestamp repeats the one in the will of the preceding CONNECT.",
     ),
     (
         "tck-id-host-topic-phid-death-qos",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application death certificate goes out at QoS 1.",
     ),
     (
         "tck-id-host-topic-phid-death-retain",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application death certificate goes out with the retain flag set.",
     ),
     (
         "tck-id-host-topic-phid-death-topic",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application death is addressed as spBv1.0, STATE, host id.",
     ),
     (
         "tck-id-host-topic-phid-death-required",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application registers a will in its CONNECT.",
     ),
     (
         "tck-id-host-topic-phid-death-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The STATE death payload is JSON carrying a false online flag and a timestamp.",
     ),
     (
         "tck-id-host-topic-phid-death-payload-timestamp-connect",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The will's death timestamp is the UTC instant of the CONNECT that registered it.",
     ),
     (
         "tck-id-host-topic-phid-death-payload-timestamp-disconnect-clean",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host disconnecting with a DISCONNECT packet publishes its death first.",
     ),
     (
         "tck-id-host-topic-phid-death-payload-timestamp-disconnect-with-no-disconnect-packet",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host dropping the connection without a DISCONNECT publishes its death first.",
     ),
     # -------------------------------------------------- 5 Operational Behavior
@@ -719,49 +728,49 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-message-flow-phid-sparkplug-clean-session-311",
         _HOST,
         _MUST,
-        _OTH,
+        _TRN,
         "A Host Application on MQTT 3.1.1 sets the clean-session flag in its CONNECT.",
     ),
     (
         "tck-id-message-flow-phid-sparkplug-clean-session-50",
         _HOST,
         _MUST,
-        _OTH,
+        _TRN,
         "A Host Application on MQTT 5.0 sets clean start and a zero session expiry.",
     ),
     (
         "tck-id-message-flow-phid-sparkplug-subscription",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application subscribes before publishing its own STATE message.",
     ),
     (
         "tck-id-message-flow-phid-sparkplug-state-publish",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application publishes STATE once its session and subscriptions are up.",
     ),
     (
         "tck-id-message-flow-phid-sparkplug-state-publish-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "The Host Application STATE birth payload is JSON with an online flag and a timestamp.",
     ),
     (
         "tck-id-message-flow-phid-sparkplug-state-publish-payload-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That STATE birth timestamp repeats the one from the preceding CONNECT will.",
     ),
     (
         "tck-id-message-flow-hid-sparkplug-state-message-delivered",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application seeing a false online flag on its own id republishes its birth.",
     ),
     (
@@ -916,28 +925,28 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-offline",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving an NDEATH marks that edge node offline at its own UTC time.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-tags-stale",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving an NDEATH marks that node's birthed metrics stale.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-offline",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving an NDEATH marks that node's devices offline.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-tags-stale",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving an NDEATH marks those devices' birthed metrics stale.",
     ),
     (
@@ -1028,56 +1037,56 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-offline",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving a DDEATH marks that device offline at the payload timestamp.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-tags-stale",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host receiving a DDEATH marks that device's birthed metrics stale.",
     ),
     (
         "tck-id-operational-behavior-host-reordering-param",
         _HOST,
         _SHOULD,
-        _OTH,
+        None,
         "A Host Application offers a configurable reorder timeout.",
     ),
     (
         "tck-id-operational-behavior-host-reordering-start",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host with that timeout starts a timer on an out-of-order sequence number.",
     ),
     (
         "tck-id-operational-behavior-host-reordering-rebirth",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host whose reorder timer expires requests a rebirth.",
     ),
     (
         "tck-id-operational-behavior-host-reordering-success",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A host that receives the missing messages in time cancels the timer.",
     ),
     (
         "tck-id-operational-behavior-primary-application-state-with-multiple-servers-state-subs",
         _HOST,
         _MUST,
-        _OTH,
+        _PHI,
         "A Primary Host across several servers publishes its STATE birth on each of them.",
     ),
     (
         "tck-id-operational-behavior-primary-application-state-with-multiple-servers-state",
         _HOST,
         _MUST,
-        _OTH,
+        _PHI,
         "A Primary Host republishes its STATE birth on every new session with a server.",
     ),
     (
@@ -1105,126 +1114,126 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-host-application-host-id",
         _HOST,
         _MUST,
-        _OTH,
+        _DEP,
         "The Sparkplug host id is unique across the infrastructure.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-will",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application's CONNECT carries a will message.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-will-topic",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That will is addressed as spBv1.0, STATE, host id.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-will-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That will payload is JSON with a false online flag and a timestamp.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-will-qos",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That will is registered at QoS 1.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-will-retained",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That will is registered with the retain flag set.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-birth",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application publishes its birth immediately after connecting.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-birth-topic",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That birth is addressed as spBv1.0, STATE, host id.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-birth-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That birth payload is JSON with a true online flag and a timestamp.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-birth-qos",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That birth is published at QoS 1.",
     ),
     (
         "tck-id-operational-behavior-host-application-connect-birth-retained",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That birth is published with the retain flag set.",
     ),
     (
         "tck-id-operational-behavior-host-application-multi-server-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        _PHI,
         "A Host Application tracks a STATE timestamp per server.",
     ),
     (
         "tck-id-operational-behavior-host-application-termination",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application closing its own connection publishes a death message.",
     ),
     (
         "tck-id-operational-behavior-host-application-death-topic",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That death is addressed as spBv1.0, STATE, host id.",
     ),
     (
         "tck-id-operational-behavior-host-application-death-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That death payload is JSON with a false online flag and a timestamp.",
     ),
     (
         "tck-id-operational-behavior-host-application-death-qos",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That death is published at QoS 1.",
     ),
     (
         "tck-id-operational-behavior-host-application-death-retained",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That death is published with the retain flag set.",
     ),
     (
         "tck-id-operational-behavior-host-application-disconnect-intentional",
         _HOST,
         _MAY,
-        _OTH,
+        _TRN,
         "A DISCONNECT packet may follow that death message.",
     ),
     (
@@ -1315,7 +1324,7 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-data-commands-ncmd-rebirth-verb",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A rebirth request travels as an NCMD.",
     ),
     (
@@ -1357,42 +1366,42 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-data-commands-ncmd-verb",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A node-level command travels as an NCMD.",
     ),
     (
         "tck-id-operational-behavior-data-commands-ncmd-metric-name",
         _HOST,
         _SHOULD,
-        _OTH,
+        None,
         "An NCMD names a metric the node's NBIRTH declared.",
     ),
     (
         "tck-id-operational-behavior-data-commands-ncmd-metric-value",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "An NCMD carries a value compatible with the metric it writes.",
     ),
     (
         "tck-id-operational-behavior-data-commands-dcmd-verb",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A device-level command travels as a DCMD.",
     ),
     (
         "tck-id-operational-behavior-data-commands-dcmd-metric-name",
         _HOST,
         _SHOULD,
-        _OTH,
+        None,
         "A DCMD names a metric the device's DBIRTH declared.",
     ),
     (
         "tck-id-operational-behavior-data-commands-dcmd-metric-value",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A DCMD carries a value compatible with the metric it writes.",
     ),
     # -------------------------------------------------------------- 6 Payloads
@@ -1463,7 +1472,7 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-payloads-name-cmd-requirement",
         _HOST,
         _MAY,
-        _OTH,
+        None,
         "A metric in an NCMD or DCMD may carry a timestamp.",
     ),
     (
@@ -1919,10 +1928,10 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-payloads-ncmd-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "An NCMD payload carries the instant it was published.",
     ),
-    ("tck-id-payloads-ncmd-seq", _HOST, _MUST, _OTH, "An NCMD carries no sequence number."),
+    ("tck-id-payloads-ncmd-seq", _HOST, _MUST, None, "An NCMD carries no sequence number."),
     ("tck-id-payloads-ncmd-qos", _HOST, _MUST, None, "An NCMD is published at QoS 0."),
     (
         "tck-id-payloads-ncmd-retain",
@@ -1935,10 +1944,10 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-payloads-dcmd-timestamp",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A DCMD payload carries the instant it was published.",
     ),
-    ("tck-id-payloads-dcmd-seq", _HOST, _MUST, _OTH, "A DCMD carries no sequence number."),
+    ("tck-id-payloads-dcmd-seq", _HOST, _MUST, None, "A DCMD carries no sequence number."),
     ("tck-id-payloads-dcmd-qos", _HOST, _MUST, None, "A DCMD is published at QoS 0."),
     (
         "tck-id-payloads-dcmd-retain",
@@ -2023,49 +2032,49 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-payloads-state-will-message",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application registers its STATE will in the CONNECT packet.",
     ),
     (
         "tck-id-payloads-state-will-message-qos",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That STATE will is registered at QoS 1.",
     ),
     (
         "tck-id-payloads-state-will-message-retain",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That STATE will is registered with the retain flag set.",
     ),
     (
         "tck-id-payloads-state-will-message-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That STATE will payload is JSON with a false online flag and a timestamp.",
     ),
     (
         "tck-id-payloads-state-subscribe",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application subscribes to its own STATE topic after connecting.",
     ),
     (
         "tck-id-payloads-state-birth",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application then publishes its STATE birth on that topic.",
     ),
     (
         "tck-id-payloads-state-birth-payload",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "That STATE birth payload is JSON with a true online flag and a timestamp.",
     ),
     # ---------------------------------------------------------- 10 Conformance
@@ -2073,7 +2082,7 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-conformance-primary-host",
         _HOST,
         _MUST,
-        _OTH,
+        None,
         "A Host Application publishes STATE messages as its birth and death certificates.",
     ),
     (
@@ -2318,20 +2327,6 @@ Check = Callable[[_Trace], str]
 
 
 # ------------------------------------------------------------- check factories
-
-
-def _declared_delivery(message_type: MessageType, qos: int, retain: bool) -> Check:
-    """The declared delivery flags of one topic class match the assertion."""
-
-    def check(_trace: _Trace) -> str:
-        row = QOS_BY_TOPIC_CLASS[message_type]
-        _require(
-            (row.qos, row.retain) == (qos, retain),
-            f"{message_type} is declared at QoS {row.qos} retain {row.retain}",
-        )
-        return f"{message_type} declared at QoS {row.qos} retain {row.retain}"
-
-    return check
 
 
 def _published_delivery(
@@ -2952,34 +2947,6 @@ def _check_rebirth_keeps_bdseq(trace: _Trace) -> str:
     return f"the rebirth NBIRTH keeps bdSeq {reborn}"
 
 
-def _check_rebirth_request_name(trace: _Trace) -> str:
-    """Only the rebirth command metric triggers a rebirth."""
-    session = trace.fresh_born()
-    _require(
-        session.handle_node_command({"Node Control/Something Else": True}) == (),
-        "a command under another name triggered a rebirth",
-    )
-    _require(
-        bool(session.handle_node_command({REBIRTH_METRIC: True})),
-        f"a command named {REBIRTH_METRIC!r} triggered nothing",
-    )
-    return f"a rebirth is triggered by {REBIRTH_METRIC!r} alone"
-
-
-def _check_rebirth_request_value(trace: _Trace) -> str:
-    """Only a true value triggers a rebirth."""
-    session = trace.fresh_born()
-    _require(
-        session.handle_node_command({REBIRTH_METRIC: False}) == (),
-        "a false rebirth command triggered a rebirth",
-    )
-    _require(
-        bool(session.handle_node_command({REBIRTH_METRIC: True})),
-        "a true rebirth command triggered nothing",
-    )
-    return "a rebirth is triggered by a true value alone"
-
-
 def _check_intentional_disconnect(trace: _Trace) -> str:
     """Closing the session produces an NDEATH to publish."""
     session = trace.fresh_born()
@@ -3282,8 +3249,6 @@ _CHECKS: Mapping[str, Check] = {
     "tck-id-topics-dbirth-mqtt": _published_delivery(_dbirth, 0, False),
     "tck-id-topics-ddata-mqtt": _published_delivery(_ddata, 0, False),
     "tck-id-topics-ddeath-mqtt": _published_delivery(_ddeath, 0, False),
-    "tck-id-topics-ncmd-mqtt": _declared_delivery(MessageType.NCMD, 0, False),
-    "tck-id-topics-dcmd-mqtt": _declared_delivery(MessageType.DCMD, 0, False),
     "tck-id-payloads-nbirth-qos": _published_delivery(_nbirth, 0, None),
     "tck-id-payloads-nbirth-retain": _published_delivery(_nbirth, None, False),
     "tck-id-payloads-dbirth-qos": _published_delivery(_dbirth, 0, None),
@@ -3292,10 +3257,6 @@ _CHECKS: Mapping[str, Check] = {
     "tck-id-payloads-ndata-retain": _published_delivery(_ndata, None, False),
     "tck-id-payloads-ddata-qos": _published_delivery(_ddata, 0, None),
     "tck-id-payloads-ddata-retain": _published_delivery(_ddata, None, False),
-    "tck-id-payloads-ncmd-qos": _declared_delivery(MessageType.NCMD, 0, False),
-    "tck-id-payloads-ncmd-retain": _declared_delivery(MessageType.NCMD, 0, False),
-    "tck-id-payloads-dcmd-qos": _declared_delivery(MessageType.DCMD, 0, False),
-    "tck-id-payloads-dcmd-retain": _declared_delivery(MessageType.DCMD, 0, False),
     "tck-id-message-flow-edge-node-birth-publish-nbirth-qos": _published_delivery(_nbirth, 0, None),
     "tck-id-message-flow-edge-node-birth-publish-nbirth-retained": _published_delivery(
         _nbirth, None, False
@@ -3308,8 +3269,6 @@ _CHECKS: Mapping[str, Check] = {
     "tck-id-payloads-ndeath-will-message-retain": _check_will_retain,
     "tck-id-message-flow-edge-node-birth-publish-will-message-qos": _check_will_qos,
     "tck-id-message-flow-edge-node-birth-publish-will-message-will-retained": _check_will_retain,
-    "tck-id-host-topic-phid-birth-qos": _declared_delivery(MessageType.STATE, 1, True),
-    "tck-id-host-topic-phid-birth-retain": _declared_delivery(MessageType.STATE, 1, True),
     # --------------------------------------------------------- the sequence
     "tck-id-topics-nbirth-seq-num": _check_nbirth_seq_zero,
     "tck-id-payloads-sequence-num-always-included": _check_seq_always_present,
@@ -3450,10 +3409,880 @@ _CHECKS: Mapping[str, Check] = {
     "tck-id-operational-behavior-data-commands-rebirth-action-1": _check_rebirth_stops_data,
     "tck-id-operational-behavior-data-commands-rebirth-action-2": _check_rebirth_sequence,
     "tck-id-operational-behavior-data-commands-rebirth-action-3": _check_rebirth_keeps_bdseq,
-    "tck-id-operational-behavior-data-commands-ncmd-rebirth-name": _check_rebirth_request_name,
-    "tck-id-operational-behavior-data-commands-ncmd-rebirth-value": _check_rebirth_request_value,
 }
 
+
+# ------------------------------------------------------------ the host checks
+
+#: The Host Application the host runner exercises.
+_HOST_ID = "scada-01"
+_STATE_TOPIC = f"{NAMESPACE}/STATE/{_HOST_ID}"
+
+#: A host check plays the sessions it needs and returns what it observed, or
+#: raises `_CheckFailed`. It takes no trace: most host assertions are about an
+#: instant relative to another one, so each check moves its own clock.
+HostCheck = Callable[[], str]
+
+
+def _host_clock() -> SimClock:
+    """A clock of one tick a millisecond, so a step reads as milliseconds."""
+    return SimClock(tick_hz=1_000)
+
+
+def _step(clock: SimClock, ms: int) -> None:
+    clock.advance_to(SimInstant(int(clock.now()) + ms))
+
+
+def _utc_ms(clock: SimClock) -> int:
+    """What a session on this clock reads as the current UTC instant."""
+    return _EPOCH_MS + int(clock.now())
+
+
+def _new_host(clock: Clock, *, reorder_timeout_ms: int | None = None) -> HostAppSession:
+    """The Host Application under test."""
+    if reorder_timeout_ms is None:
+        return HostAppSession(host_id=_HOST_ID, clock=clock, epoch_ms=_EPOCH_MS)
+    return HostAppSession(
+        host_id=_HOST_ID, clock=clock, epoch_ms=_EPOCH_MS, reorder_timeout_ms=reorder_timeout_ms
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _HostStates:
+    """The STATE messages of one host session, and the instant of each step."""
+
+    connect: HostConnect
+    connected_at: int
+    subscriptions: tuple[str, ...]
+    birth: StateMessage
+    born_at: int
+    death: StateMessage
+    died_at: int
+
+
+def _host_states() -> _HostStates:
+    """One host session from its CONNECT to its death, with time between the steps."""
+    clock = _host_clock()
+    _step(clock, 1_250)
+    host = _new_host(clock)
+    connected_at = _utc_ms(clock)
+    connect = host.connect()
+    _step(clock, 40)
+    subscriptions = host.subscribe()
+    _step(clock, 40)
+    born_at = _utc_ms(clock)
+    birth = host.birth()
+    _step(clock, 5_000)
+    died_at = _utc_ms(clock)
+    death = host.disconnect()
+    return _HostStates(
+        connect=connect,
+        connected_at=connected_at,
+        subscriptions=subscriptions,
+        birth=birth,
+        born_at=born_at,
+        death=death,
+        died_at=died_at,
+    )
+
+
+def _will_of(states: _HostStates) -> StateMessage:
+    will = states.connect.will
+    _require(isinstance(will, StateMessage), f"the CONNECT carries {will!r} where its will goes")
+    return will
+
+
+def _birth_of(states: _HostStates) -> StateMessage:
+    _require(isinstance(states.birth, StateMessage), f"the birth is {states.birth!r}")
+    return states.birth
+
+
+def _death_of(states: _HostStates) -> StateMessage:
+    _require(isinstance(states.death, StateMessage), f"the disconnect handed back {states.death!r}")
+    return states.death
+
+
+@dataclass(frozen=True, slots=True)
+class _HostScene:
+    """A host that is online and an edge node whose births it has taken."""
+
+    clock: SimClock
+    host: HostAppSession
+    edge: EdgeNodeSession
+    #: The NDEATH the edge node registered as its will.
+    will: Message
+
+    def step(self, ms: int) -> None:
+        _step(self.clock, ms)
+
+    def now(self) -> int:
+        return _utc_ms(self.clock)
+
+    def node(self) -> HostNodeState:
+        return self.host.node(_GROUP_ID, _EDGE_NODE_ID)
+
+    def device(self, device_id: str) -> HostDeviceState:
+        for device in self.node().devices:
+            if device.device_id == device_id:
+                return device
+        raise _CheckFailed(f"the host holds no device {device_id!r}")
+
+    def gap(self) -> tuple[Message, Message]:
+        """Two data messages in the order the edge node published them."""
+        first = self.edge.device_data(_PORTAL, {"read_rate": 0.5})
+        second = self.edge.device_data(_PORTAL, {"read_rate": 0.9})
+        return (first, second)
+
+
+def _host_scene(*, reorder_timeout_ms: int | None = None) -> _HostScene:
+    clock = _host_clock()
+    host = _new_host(clock, reorder_timeout_ms=reorder_timeout_ms)
+    host.connect()
+    host.subscribe()
+    host.birth()
+    edge = _new_session(clock)
+    will = edge.connect().message
+    births = [edge.node_birth(), *(edge.device_birth(device) for device in (_CONVEYOR, _PORTAL))]
+    for message in births:
+        answered = host.receive(message)
+        _require(answered == (), f"a {message.message_type} in order drew {len(answered)} commands")
+    return _HostScene(clock=clock, host=host, edge=edge, will=will)
+
+
+def _state_document(message: StateMessage) -> Mapping[str, object]:
+    """The JSON object a STATE payload decodes to."""
+    try:
+        document = json.loads(message.payload.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise _CheckFailed(f"the payload {message.payload!r} is not JSON in UTF-8") from error
+    _require(isinstance(document, dict), f"the payload decodes to {document!r}, not an object")
+    return document
+
+
+def _state_topic(pick: Callable[[_HostStates], StateMessage], what: str) -> HostCheck:
+    """One STATE message is addressed by the namespace, STATE, and the host id."""
+
+    def check() -> str:
+        message = pick(_host_states())
+        _require(
+            message.topic == _STATE_TOPIC,
+            f"the {what} is addressed {message.topic!r}, not {_STATE_TOPIC!r}",
+        )
+        return f"the {what} is addressed {message.topic!r}"
+
+    return check
+
+
+def _state_payload(
+    pick: Callable[[_HostStates], StateMessage], what: str, online: bool
+) -> HostCheck:
+    """One STATE payload is JSON carrying the online flag and a UTC timestamp."""
+
+    def check() -> str:
+        document = _state_document(pick(_host_states()))
+        _require(
+            sorted(document) == ["online", "timestamp"],
+            f"the {what} payload carries the keys {sorted(document)}",
+        )
+        _require(
+            document["online"] is online,
+            f"the {what} payload says online is {document['online']!r}",
+        )
+        timestamp = document["timestamp"]
+        _require(
+            isinstance(timestamp, int) and not isinstance(timestamp, bool),
+            f"the {what} timestamp is {timestamp!r}, not a whole number of milliseconds",
+        )
+        _require(
+            isinstance(timestamp, int) and timestamp >= _UTC_FLOOR_MS,
+            f"the {what} timestamp {timestamp!r} does not read as a UTC instant",
+        )
+        return f"the {what} payload is {dict(document)}"
+
+    return check
+
+
+def _state_delivery(
+    pick: Callable[[_HostStates], StateMessage], what: str, qos: int | None, retain: bool | None
+) -> HostCheck:
+    """The delivery flags one STATE message carries."""
+
+    def check() -> str:
+        message = pick(_host_states())
+        if qos is not None:
+            _require(message.qos == qos, f"the {what} goes out at QoS {message.qos}")
+        if retain is not None:
+            _require(message.retain is retain, f"the {what} goes out with retain {message.retain}")
+        return f"the {what} goes out at QoS {message.qos} retain {message.retain}"
+
+    return check
+
+
+def _host_will_registered() -> str:
+    """The CONNECT carries a will, and the will is the death certificate."""
+    will = _will_of(_host_states())
+    _require(will.online is False, "the will says the host is online")
+    return f"the CONNECT carries a will on {will.topic!r} saying the host is offline"
+
+
+def _host_will_stamped_at_connect() -> str:
+    """The will carries the UTC instant of the CONNECT that registered it."""
+    states = _host_states()
+    will = _will_of(states)
+    _require(
+        will.timestamp == states.connected_at,
+        f"the will is stamped {will.timestamp} and the CONNECT was made at {states.connected_at}",
+    )
+    return f"the will is stamped {will.timestamp}, the instant of the CONNECT"
+
+
+def _host_subscribes_to_state_and_namespace() -> str:
+    """The subscriptions hold the host's own STATE topic and a namespace filter."""
+    filters = _host_states().subscriptions
+    _require(_STATE_TOPIC in filters, f"the host subscribes to {filters}, not its own STATE topic")
+    namespace = [
+        topic_filter
+        for topic_filter in filters
+        if topic_filter != _STATE_TOPIC and topic_filter.split("/")[0] == NAMESPACE
+    ]
+    _require(bool(namespace), f"the host subscribes to {filters}, and nothing of the namespace")
+    return f"the host subscribes to {filters}"
+
+
+def _host_subscribes_to_own_state() -> str:
+    """The host subscribes to its own STATE topic once it has connected."""
+    host = _new_host(_host_clock())
+    _require(_refuses(host.subscribe), "the host subscribed before it connected")
+    host.connect()
+    filters = host.subscribe()
+    _require(_STATE_TOPIC in filters, f"the host subscribes to {filters}, not its own STATE topic")
+    return f"after its CONNECT the host subscribes to {_STATE_TOPIC!r}"
+
+
+def _host_subscribes_before_birth() -> str:
+    """No STATE message goes out before the subscriptions are made."""
+    host = _new_host(_host_clock())
+    host.connect()
+    _require(_refuses(host.birth), "the birth went out before the host subscribed")
+    host.subscribe()
+    birth = host.birth()
+    _require(isinstance(birth, StateMessage), f"the birth after subscribing is {birth!r}")
+    return "the birth is refused until the host has subscribed"
+
+
+def _host_birth_follows_subscriptions() -> str:
+    """Once connected and subscribed, the host publishes a birth saying it is online."""
+    states = _host_states()
+    birth = _birth_of(states)
+    _require(birth.online is True, "the birth says the host is offline")
+    _require(birth.topic in states.subscriptions, f"the birth goes out on {birth.topic!r}")
+    return f"the birth goes out on {birth.topic!r}, which the host subscribed to first"
+
+
+def _host_birth_is_first_publish() -> str:
+    """Nothing is published, and nothing is taken, before the birth."""
+    clock = _host_clock()
+    host = _new_host(clock)
+    host.connect()
+    host.subscribe()
+    _require(
+        _refuses(lambda: host.rebirth_request(_GROUP_ID, _EDGE_NODE_ID)),
+        "a command went out before the birth",
+    )
+    _require(_refuses(host.disconnect), "a death went out before the birth")
+    edge = _new_session(clock)
+    edge.connect()
+    nbirth = edge.node_birth()
+    _require(_refuses(lambda: host.receive(nbirth)), "a message was taken before the birth")
+    host.birth()
+    _require(host.receive(nbirth) == (), "the first NBIRTH after the birth drew a command")
+    return "a command, a death, and a received message are each refused until the birth"
+
+
+def _host_birth_repeats_will_timestamp() -> str:
+    """The birth carries the timestamp of the will, not the instant it is sent."""
+    states = _host_states()
+    will, birth = _will_of(states), _birth_of(states)
+    _require(states.born_at != states.connected_at, "the birth and the CONNECT share an instant")
+    _require(
+        birth.timestamp == will.timestamp,
+        f"the birth is stamped {birth.timestamp} and the will {will.timestamp}",
+    )
+    return f"the birth, sent at {states.born_at}, is stamped {birth.timestamp} as the will is"
+
+
+def _host_state_follows_the_session() -> str:
+    """STATE says offline in the will, online at the birth, offline at the death."""
+    states = _host_states()
+    messages = (_will_of(states), _birth_of(states), _death_of(states))
+    for message in messages:
+        _require(
+            message.topic.split("/")[:2] == [NAMESPACE, MessageType.STATE.value],
+            f"a certificate of the host is addressed {message.topic!r}, which is not STATE",
+        )
+    flags = [message.online for message in messages]
+    _require(flags == [False, True, False], f"the will, birth, and death say online is {flags}")
+    return "the will says offline, the birth online, and the death offline, each on STATE"
+
+
+def _host_answers_its_own_offline_state() -> str:
+    """A STATE on the host's own id saying offline is answered with the birth."""
+    clock = _host_clock()
+    host = _new_host(clock)
+    will = host.connect().will
+    host.subscribe()
+    host.birth()
+    _step(clock, 3_000)
+    other = host.receive_state(f"{NAMESPACE}/STATE/historian-02", will.payload)
+    _require(other is None, "the host answered a STATE on another host's id")
+    answer = host.receive_state(_STATE_TOPIC, will.payload)
+    _require(
+        isinstance(answer, StateMessage), f"an offline STATE on the host's own id drew {answer!r}"
+    )
+    _require(answer is not None and answer.online is True, "the answer says the host is offline")
+    _require(
+        answer is not None and answer.timestamp == will.timestamp,
+        "the answer is not stamped as the will is",
+    )
+    return "an offline STATE on the host's own id is answered with the birth again"
+
+
+def _host_death_precedes_the_close() -> str:
+    """Closing the session hands back the death, stamped with the instant of the close."""
+    states = _host_states()
+    death = _death_of(states)
+    _require(death.online is False, "the death says the host is online")
+    _require(
+        death.timestamp == states.died_at,
+        f"the death is stamped {death.timestamp} and the session closed at {states.died_at}",
+    )
+    return (
+        f"closing the session hands back a death stamped {death.timestamp}; the session has "
+        "one way to close, whether or not a DISCONNECT packet follows"
+    )
+
+
+def _ndeath_scene() -> _HostScene:
+    """A scene whose edge node's will reached the host six seconds after it was written."""
+    scene = _host_scene()
+    scene.step(6_000)
+    _require(scene.will.payload.timestamp != scene.now(), "the will and the host share an instant")
+    scene.host.receive(scene.will)
+    return scene
+
+
+def _host_ndeath_node_offline() -> str:
+    """An NDEATH puts the node offline at the host's own UTC time."""
+    scene = _ndeath_scene()
+    node = scene.node()
+    _require(not node.online, "the node is online after its NDEATH")
+    _require(
+        node.offline_at == scene.now(),
+        f"the node went offline at {node.offline_at}; the host read {scene.now()} and the "
+        f"payload says {scene.will.payload.timestamp}",
+    )
+    return f"the node is offline at {node.offline_at}, the host's own instant"
+
+
+def _host_ndeath_node_metrics_stale() -> str:
+    """An NDEATH marks the metrics of the NBIRTH stale at the host's own UTC time."""
+    scene = _ndeath_scene()
+    metrics = scene.node().metrics
+    _require(bool(metrics), "the host holds no metric of the NBIRTH")
+    fresh = [metric.name for metric in metrics if metric.quality is not Quality.STALE]
+    _require(not fresh, f"after the NDEATH these node metrics are not stale: {fresh}")
+    dated = {metric.stale_at for metric in metrics}
+    _require(dated == {scene.now()}, f"the node metrics went stale at {sorted(map(str, dated))}")
+    return f"{len(metrics)} node metrics are stale at {scene.now()}"
+
+
+def _host_ndeath_devices_offline() -> str:
+    """An NDEATH puts every device of the node offline at the host's own UTC time."""
+    scene = _ndeath_scene()
+    devices = scene.node().devices
+    _require(len(devices) == len(_DEVICE_METRICS), f"the host holds {len(devices)} devices")
+    online = [device.device_id for device in devices if device.online]
+    _require(not online, f"after the NDEATH these devices are online: {online}")
+    dated = {device.offline_at for device in devices}
+    _require(dated == {scene.now()}, f"the devices went offline at {sorted(map(str, dated))}")
+    return f"{len(devices)} devices are offline at {scene.now()}"
+
+
+def _host_ndeath_device_metrics_stale() -> str:
+    """An NDEATH marks the metrics of every DBIRTH stale at the host's own UTC time."""
+    scene = _ndeath_scene()
+    metrics = [metric for device in scene.node().devices for metric in device.metrics]
+    _require(bool(metrics), "the host holds no metric of a DBIRTH")
+    fresh = [metric.name for metric in metrics if metric.quality is not Quality.STALE]
+    _require(not fresh, f"after the NDEATH these device metrics are not stale: {fresh}")
+    dated = {metric.stale_at for metric in metrics}
+    _require(dated == {scene.now()}, f"the device metrics went stale at {sorted(map(str, dated))}")
+    return f"{len(metrics)} device metrics are stale at {scene.now()}"
+
+
+def _ddeath_scene() -> tuple[_HostScene, Message]:
+    """A scene whose conveyor died 900 ms before the host heard of it."""
+    scene = _host_scene()
+    scene.step(100)
+    death = scene.edge.device_death(_CONVEYOR)
+    scene.step(900)
+    _require(death.payload.timestamp != scene.now(), "the DDEATH and the host share an instant")
+    scene.host.receive(death)
+    return scene, death
+
+
+def _host_ddeath_device_offline() -> str:
+    """A DDEATH puts that device offline at the timestamp of the payload."""
+    scene, death = _ddeath_scene()
+    conveyor = scene.device(_CONVEYOR)
+    _require(not conveyor.online, "the device is online after its DDEATH")
+    _require(
+        conveyor.offline_at == death.payload.timestamp,
+        f"the device went offline at {conveyor.offline_at}; the payload says "
+        f"{death.payload.timestamp} and the host read {scene.now()}",
+    )
+    _require(scene.device(_PORTAL).online, "a DDEATH took another device offline")
+    _require(scene.node().online, "a DDEATH took the edge node offline")
+    return f"the device is offline at {conveyor.offline_at}, the timestamp of the DDEATH"
+
+
+def _host_ddeath_device_metrics_stale() -> str:
+    """A DDEATH marks the metrics of that DBIRTH stale at the timestamp of the payload."""
+    scene, death = _ddeath_scene()
+    metrics = scene.device(_CONVEYOR).metrics
+    _require(bool(metrics), "the host holds no metric of the DBIRTH")
+    fresh = [metric.name for metric in metrics if metric.quality is not Quality.STALE]
+    _require(not fresh, f"after the DDEATH these metrics are not stale: {fresh}")
+    dated = {metric.stale_at for metric in metrics}
+    _require(
+        dated == {death.payload.timestamp},
+        f"the metrics went stale at {sorted(map(str, dated))}, not {death.payload.timestamp}",
+    )
+    others = [m.name for m in scene.device(_PORTAL).metrics if m.quality is Quality.STALE]
+    _require(not others, f"a DDEATH marked metrics of another device stale: {others}")
+    return f"{len(metrics)} metrics of the device are stale at {death.payload.timestamp}"
+
+
+def _host_reorder_timeout_is_configurable() -> str:
+    """A session waits the reorder timeout it was given."""
+    for timeout in (500, 4_000):
+        scene = _host_scene(reorder_timeout_ms=timeout)
+        _first, second = scene.gap()
+        scene.host.receive(second)
+        deadline = scene.node().reorder_deadline
+        _require(
+            deadline == scene.now() + timeout,
+            f"a session given {timeout} ms set its timer to {deadline}, at {scene.now()}",
+        )
+    return "a session given 500 ms and one given 4000 ms each set the timer they were given"
+
+
+def _host_reorder_timer_starts() -> str:
+    """A sequence number out of order starts the timer and is not processed."""
+    scene = _host_scene()
+    _first, second = scene.gap()
+    commands = scene.host.receive(second)
+    node = scene.node()
+    _require(node.reorder_deadline is not None, "a sequence number out of order started no timer")
+    _require(commands == (), "a rebirth was asked for before the timer ran")
+    _require(node.held == 1, f"the host holds {node.held} messages for the missing one")
+    return f"seq {second.payload.seq} ahead of its turn started a timer to {node.reorder_deadline}"
+
+
+def _host_reorder_timeout_requests_rebirth() -> str:
+    """When the timer runs out the host asks the edge node for a rebirth."""
+    scene = _host_scene()
+    _first, second = scene.gap()
+    scene.host.receive(second)
+    scene.step(scene.host.reorder_timeout_ms - 1)
+    _require(scene.host.poll() == (), "a rebirth was asked for before the timer ran out")
+    scene.step(1)
+    commands = scene.host.poll()
+    _require(len(commands) == 1, f"the timer running out drew {len(commands)} commands")
+    request = commands[0]
+    _require(request.message_type is MessageType.NCMD, f"the request is a {request.message_type}")
+    written = {metric.name: metric.value for metric in request.payload.metrics}
+    _require(written == {REBIRTH_METRIC: True}, f"the request writes {written}")
+    return f"the timer running out drew one NCMD writing {written}"
+
+
+def _host_reorder_gap_filled_cancels() -> str:
+    """The missing message arriving in time stops the timer, and no rebirth is asked for."""
+    scene = _host_scene()
+    first, second = scene.gap()
+    scene.host.receive(second)
+    scene.step(scene.host.reorder_timeout_ms - 1)
+    commands = scene.host.receive(first)
+    node = scene.node()
+    _require(commands == (), "the missing message arriving in time drew a command")
+    _require(node.reorder_deadline is None, f"the timer still runs to {node.reorder_deadline}")
+    _require(node.held == 0, f"{node.held} messages are still held")
+    held = next(m for m in scene.device(_PORTAL).metrics if m.name == "read_rate")
+    _require(held.value == 0.9, f"the metric holds {held.value!r}, so the order was not kept")
+    scene.step(10 * scene.host.reorder_timeout_ms)
+    _require(scene.host.poll() == (), "a rebirth was asked for after the gap was filled")
+    return "the missing message arrived 1 ms inside the timeout and the timer stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class _HostCommands:
+    """One command of each kind, sent 750 ms into a session."""
+
+    scene: _HostScene
+    sent_at: int
+    rebirth: Message
+    ncmd: Message
+    dcmd: Message
+
+
+def _host_commands() -> _HostCommands:
+    scene = _host_scene()
+    scene.step(750)
+    return _HostCommands(
+        scene=scene,
+        sent_at=scene.now(),
+        rebirth=scene.host.rebirth_request(_GROUP_ID, _EDGE_NODE_ID),
+        ncmd=scene.host.node_command(_GROUP_ID, _EDGE_NODE_ID, {"sf_dropped_records": 0}),
+        dcmd=scene.host.device_command(_GROUP_ID, _EDGE_NODE_ID, _PORTAL, {"read_rate": 0.5}),
+    )
+
+
+def _ncmd(commands: _HostCommands) -> Message:
+    return commands.ncmd
+
+
+def _dcmd(commands: _HostCommands) -> Message:
+    return commands.dcmd
+
+
+def _rebirth_request(commands: _HostCommands) -> Message:
+    return commands.rebirth
+
+
+def _command_timestamp(pick: Callable[[_HostCommands], Message]) -> HostCheck:
+    """A command payload carries the instant the host sent it."""
+
+    def check() -> str:
+        commands = _host_commands()
+        message = pick(commands)
+        _require(
+            message.payload.timestamp == commands.sent_at,
+            f"the {message.message_type} is stamped {message.payload.timestamp} and was sent "
+            f"at {commands.sent_at}",
+        )
+        return f"the {message.message_type} is stamped {message.payload.timestamp}"
+
+    return check
+
+
+def _command_payload(
+    pick: Callable[[_HostCommands], Message], expected: Mapping[str, object]
+) -> HostCheck:
+    """A command carries the metrics to be written, by name, with their values."""
+
+    def check() -> str:
+        message = pick(_host_commands())
+        written = {metric.name: metric.value for metric in message.payload.metrics}
+        _require(written == expected, f"the {message.message_type} writes {written}")
+        return f"the {message.message_type} writes {written}"
+
+    return check
+
+
+def _command_seq_absent(pick: Callable[[_HostCommands], Message]) -> HostCheck:
+    """A command carries no sequence number."""
+
+    def check() -> str:
+        message = pick(_host_commands())
+        _require(
+            message.payload.seq is None,
+            f"the {message.message_type} carries seq {message.payload.seq}",
+        )
+        return f"the {message.message_type} carries no sequence number"
+
+    return check
+
+
+def _command_delivery(
+    pick: Callable[[_HostCommands], Message], qos: int | None, retain: bool | None
+) -> HostCheck:
+    """The delivery flags a command goes out with."""
+
+    def check() -> str:
+        message = pick(_host_commands())
+        kind = message.message_type
+        if qos is not None:
+            _require(message.qos == qos, f"the {kind} goes out at QoS {message.qos}")
+        if retain is not None:
+            _require(message.retain is retain, f"the {kind} goes out with retain {message.retain}")
+        return f"the {kind} goes out at QoS {message.qos} retain {message.retain}"
+
+    return check
+
+
+def _command_verb(
+    pick: Callable[[_HostCommands], Message], kind: MessageType, topic: str
+) -> HostCheck:
+    """A command travels under its own verb, on the topic of that verb."""
+
+    def check() -> str:
+        message = pick(_host_commands())
+        _require(message.message_type is kind, f"the command travels as a {message.message_type}")
+        _require(message.topic == topic, f"the command is addressed {message.topic!r}")
+        return f"the command travels as a {kind} on {message.topic!r}"
+
+    return check
+
+
+def _host_rebirth_request_name() -> str:
+    """A rebirth request names the rebirth metric, and the edge node acts on that name alone."""
+    commands = _host_commands()
+    names = [metric.name for metric in commands.rebirth.payload.metrics]
+    _require(names == [REBIRTH_METRIC], f"the rebirth request names {names}")
+    edge = commands.scene.edge
+    _require(
+        edge.handle_node_command({"Node Control/Something Else": True}) == (),
+        "a command under another name triggered a rebirth",
+    )
+    _require(
+        bool(edge.handle_node_command({REBIRTH_METRIC: True})),
+        f"a command named {REBIRTH_METRIC!r} triggered nothing",
+    )
+    return f"the rebirth request names {REBIRTH_METRIC!r}, and the edge node acts on it alone"
+
+
+def _host_rebirth_request_value() -> str:
+    """A rebirth request carries true, and the edge node acts on true alone."""
+    commands = _host_commands()
+    values = [metric.value for metric in commands.rebirth.payload.metrics]
+    _require(len(values) == 1 and values[0] is True, f"the rebirth request carries {values}")
+    edge = commands.scene.edge
+    _require(
+        edge.handle_node_command({REBIRTH_METRIC: False}) == (),
+        "a false rebirth command triggered a rebirth",
+    )
+    _require(
+        bool(edge.handle_node_command({REBIRTH_METRIC: True})),
+        "a true rebirth command triggered nothing",
+    )
+    return "the rebirth request carries true, and the edge node acts on a true value alone"
+
+
+def _host_ncmd_names_a_declared_metric() -> str:
+    """An NCMD on a metric the NBIRTH did not declare is refused."""
+    host = _host_scene().host
+    _require(
+        _refuses(lambda: host.node_command(_GROUP_ID, _EDGE_NODE_ID, {"never_declared": 1})),
+        "an NCMD went out on a metric the NBIRTH did not declare",
+    )
+    host.node_command(_GROUP_ID, _EDGE_NODE_ID, {"sf_dropped_records": 1})
+    return "an NCMD on an undeclared metric is refused and one on a declared metric goes out"
+
+
+def _host_dcmd_names_a_declared_metric() -> str:
+    """A DCMD on a metric the DBIRTH did not declare is refused."""
+    host = _host_scene().host
+    _require(
+        _refuses(
+            lambda: host.device_command(_GROUP_ID, _EDGE_NODE_ID, _PORTAL, {"motor_temp_c": 20.0})
+        ),
+        "a DCMD went out on a metric the DBIRTH of that device did not declare",
+    )
+    host.device_command(_GROUP_ID, _EDGE_NODE_ID, _PORTAL, {"unique_epcs": 0})
+    return "a DCMD on an undeclared metric is refused and one on a declared metric goes out"
+
+
+def _refuses_node_write(host: HostAppSession, value: object) -> bool:
+    return _refuses(
+        lambda: host.node_command(_GROUP_ID, _EDGE_NODE_ID, {"sf_dropped_records": value})
+    )
+
+
+def _refuses_device_write(host: HostAppSession, name: str, value: object) -> bool:
+    return _refuses(lambda: host.device_command(_GROUP_ID, _EDGE_NODE_ID, _PORTAL, {name: value}))
+
+
+def _host_ncmd_value_fits_the_datatype() -> str:
+    """An NCMD value the datatype of the metric cannot hold is refused."""
+    host = _host_scene().host
+    for value in ("many", -1, True):
+        _require(_refuses_node_write(host, value), f"an NCMD wrote {value!r} to a UInt64 metric")
+    host.node_command(_GROUP_ID, _EDGE_NODE_ID, {"sf_dropped_records": 7})
+    return "an NCMD writing a string, a negative, or a boolean to a UInt64 metric is refused"
+
+
+def _host_dcmd_value_fits_the_datatype() -> str:
+    """A DCMD value the datatype of the metric cannot hold is refused."""
+    host = _host_scene().host
+    for name, value in (("read_rate", "high"), ("unique_epcs", 2**32), ("unique_epcs", 0.5)):
+        _require(_refuses_device_write(host, name, value), f"a DCMD wrote {value!r} to {name}")
+    host.device_command(_GROUP_ID, _EDGE_NODE_ID, _PORTAL, {"read_rate": 0.25})
+    return "a DCMD writing a string to a Float or an overflow to a UInt32 metric is refused"
+
+
+def _host_command_metrics_are_dated() -> str:
+    """The session takes the permission: each command metric carries the instant it was sent."""
+    commands = _host_commands()
+    for message in (commands.rebirth, commands.ncmd, commands.dcmd):
+        stamps = [metric.timestamp for metric in message.payload.metrics]
+        _require(
+            bool(stamps) and stamps == [commands.sent_at] * len(stamps),
+            f"the metrics of the {message.message_type} are stamped {stamps}",
+        )
+    return f"every metric of an NCMD and a DCMD carries {commands.sent_at}"
+
+
+_NCMD_TOPIC = f"{_NODE_TOPIC}/NCMD/{_EDGE_NODE_ID}"
+_DCMD_TOPIC = f"{_NODE_TOPIC}/DCMD/{_EDGE_NODE_ID}/{_PORTAL}"
+
+_HOST_CHECKS: Mapping[str, HostCheck] = {
+    # ------------------------------------------------- STATE as a whole
+    "tck-id-intro-sparkplug-host-state": _host_state_follows_the_session,
+    "tck-id-components-ph-state": _host_state_follows_the_session,
+    "tck-id-conformance-primary-host": _host_state_follows_the_session,
+    # ----------------------------------------------------------- the will
+    "tck-id-host-topic-phid-death-required": _host_will_registered,
+    "tck-id-operational-behavior-host-application-connect-will": _host_will_registered,
+    "tck-id-payloads-state-will-message": _host_will_registered,
+    "tck-id-host-topic-phid-death-topic": _state_topic(_will_of, "will"),
+    "tck-id-operational-behavior-host-application-connect-will-topic": _state_topic(
+        _will_of, "will"
+    ),
+    "tck-id-host-topic-phid-death-payload": _state_payload(_will_of, "will", False),
+    "tck-id-operational-behavior-host-application-connect-will-payload": _state_payload(
+        _will_of, "will", False
+    ),
+    "tck-id-payloads-state-will-message-payload": _state_payload(_will_of, "will", False),
+    "tck-id-host-topic-phid-death-qos": _state_delivery(_will_of, "will", 1, None),
+    "tck-id-operational-behavior-host-application-connect-will-qos": _state_delivery(
+        _will_of, "will", 1, None
+    ),
+    "tck-id-payloads-state-will-message-qos": _state_delivery(_will_of, "will", 1, None),
+    "tck-id-host-topic-phid-death-retain": _state_delivery(_will_of, "will", None, True),
+    "tck-id-operational-behavior-host-application-connect-will-retained": _state_delivery(
+        _will_of, "will", None, True
+    ),
+    "tck-id-payloads-state-will-message-retain": _state_delivery(_will_of, "will", None, True),
+    "tck-id-host-topic-phid-death-payload-timestamp-connect": _host_will_stamped_at_connect,
+    # ---------------------------------------------------- the subscriptions
+    "tck-id-host-topic-phid-birth-sub-required": _host_subscribes_to_state_and_namespace,
+    "tck-id-payloads-state-subscribe": _host_subscribes_to_own_state,
+    "tck-id-message-flow-phid-sparkplug-subscription": _host_subscribes_before_birth,
+    # ---------------------------------------------------------- the birth
+    "tck-id-host-topic-phid-birth-message": _host_birth_is_first_publish,
+    "tck-id-operational-behavior-host-application-connect-birth": _host_birth_is_first_publish,
+    "tck-id-host-topic-phid-birth-required": _host_birth_follows_subscriptions,
+    "tck-id-message-flow-phid-sparkplug-state-publish": _host_birth_follows_subscriptions,
+    "tck-id-payloads-state-birth": _host_birth_follows_subscriptions,
+    "tck-id-host-topic-phid-birth-topic": _state_topic(_birth_of, "birth"),
+    "tck-id-operational-behavior-host-application-connect-birth-topic": _state_topic(
+        _birth_of, "birth"
+    ),
+    "tck-id-host-topic-phid-birth-payload": _state_payload(_birth_of, "birth", True),
+    "tck-id-message-flow-phid-sparkplug-state-publish-payload": _state_payload(
+        _birth_of, "birth", True
+    ),
+    "tck-id-operational-behavior-host-application-connect-birth-payload": _state_payload(
+        _birth_of, "birth", True
+    ),
+    "tck-id-payloads-state-birth-payload": _state_payload(_birth_of, "birth", True),
+    "tck-id-host-topic-phid-birth-payload-timestamp": _host_birth_repeats_will_timestamp,
+    "tck-id-message-flow-phid-sparkplug-state-publish-payload-timestamp": (
+        _host_birth_repeats_will_timestamp
+    ),
+    "tck-id-host-topic-phid-birth-qos": _state_delivery(_birth_of, "birth", 1, None),
+    "tck-id-operational-behavior-host-application-connect-birth-qos": _state_delivery(
+        _birth_of, "birth", 1, None
+    ),
+    "tck-id-host-topic-phid-birth-retain": _state_delivery(_birth_of, "birth", None, True),
+    "tck-id-operational-behavior-host-application-connect-birth-retained": _state_delivery(
+        _birth_of, "birth", None, True
+    ),
+    "tck-id-message-flow-hid-sparkplug-state-message-delivered": (
+        _host_answers_its_own_offline_state
+    ),
+    # ---------------------------------------------------------- the death
+    "tck-id-operational-behavior-host-application-termination": _host_death_precedes_the_close,
+    "tck-id-host-topic-phid-death-payload-timestamp-disconnect-clean": (
+        _host_death_precedes_the_close
+    ),
+    "tck-id-host-topic-phid-death-payload-timestamp-disconnect-with-no-disconnect-packet": (
+        _host_death_precedes_the_close
+    ),
+    "tck-id-operational-behavior-host-application-death-topic": _state_topic(_death_of, "death"),
+    "tck-id-operational-behavior-host-application-death-payload": _state_payload(
+        _death_of, "death", False
+    ),
+    "tck-id-operational-behavior-host-application-death-qos": _state_delivery(
+        _death_of, "death", 1, None
+    ),
+    "tck-id-operational-behavior-host-application-death-retained": _state_delivery(
+        _death_of, "death", None, True
+    ),
+    # ------------------------------------------- the deaths of edge nodes
+    "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-offline": (
+        _host_ndeath_node_offline
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-tags-stale": (
+        _host_ndeath_node_metrics_stale
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-offline": (
+        _host_ndeath_devices_offline
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-tags-stale": (
+        _host_ndeath_device_metrics_stale
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-offline": (
+        _host_ddeath_device_offline
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-tags-stale": (
+        _host_ddeath_device_metrics_stale
+    ),
+    # ------------------------------------------------ the order of messages
+    "tck-id-operational-behavior-host-reordering-param": _host_reorder_timeout_is_configurable,
+    "tck-id-operational-behavior-host-reordering-start": _host_reorder_timer_starts,
+    "tck-id-operational-behavior-host-reordering-rebirth": _host_reorder_timeout_requests_rebirth,
+    "tck-id-operational-behavior-host-reordering-success": _host_reorder_gap_filled_cancels,
+    # -------------------------------------------------------- the commands
+    "tck-id-topics-ncmd-mqtt": _command_delivery(_ncmd, 0, False),
+    "tck-id-payloads-ncmd-qos": _command_delivery(_ncmd, 0, None),
+    "tck-id-payloads-ncmd-retain": _command_delivery(_ncmd, None, False),
+    "tck-id-topics-dcmd-mqtt": _command_delivery(_dcmd, 0, False),
+    "tck-id-payloads-dcmd-qos": _command_delivery(_dcmd, 0, None),
+    "tck-id-payloads-dcmd-retain": _command_delivery(_dcmd, None, False),
+    "tck-id-topics-ncmd-timestamp": _command_timestamp(_ncmd),
+    "tck-id-payloads-ncmd-timestamp": _command_timestamp(_ncmd),
+    "tck-id-topics-dcmd-timestamp": _command_timestamp(_dcmd),
+    "tck-id-payloads-dcmd-timestamp": _command_timestamp(_dcmd),
+    "tck-id-topics-ncmd-payload": _command_payload(_ncmd, {"sf_dropped_records": 0}),
+    "tck-id-topics-dcmd-payload": _command_payload(_dcmd, {"read_rate": 0.5}),
+    "tck-id-payloads-ncmd-seq": _command_seq_absent(_ncmd),
+    "tck-id-payloads-dcmd-seq": _command_seq_absent(_dcmd),
+    "tck-id-payloads-name-cmd-requirement": _host_command_metrics_are_dated,
+    "tck-id-operational-behavior-data-commands-ncmd-rebirth-verb": _command_verb(
+        _rebirth_request, MessageType.NCMD, _NCMD_TOPIC
+    ),
+    "tck-id-operational-behavior-data-commands-ncmd-rebirth-name": _host_rebirth_request_name,
+    "tck-id-operational-behavior-data-commands-ncmd-rebirth-value": _host_rebirth_request_value,
+    "tck-id-operational-behavior-data-commands-ncmd-verb": _command_verb(
+        _ncmd, MessageType.NCMD, _NCMD_TOPIC
+    ),
+    "tck-id-operational-behavior-data-commands-ncmd-metric-name": (
+        _host_ncmd_names_a_declared_metric
+    ),
+    "tck-id-operational-behavior-data-commands-ncmd-metric-value": (
+        _host_ncmd_value_fits_the_datatype
+    ),
+    "tck-id-operational-behavior-data-commands-dcmd-verb": _command_verb(
+        _dcmd, MessageType.DCMD, _DCMD_TOPIC
+    ),
+    "tck-id-operational-behavior-data-commands-dcmd-metric-name": (
+        _host_dcmd_names_a_declared_metric
+    ),
+    "tck-id-operational-behavior-data-commands-dcmd-metric-value": (
+        _host_dcmd_value_fits_the_datatype
+    ),
+}
 
 # ------------------------------------------------------------------ the report
 
@@ -3471,50 +4300,81 @@ class AssertionResult:
 class Coverage:
     """The honest denominator, and what sits under it.
 
-    `edge_node_total` is every assertion of the edge-node profile, whether or
-    not this repository can answer it. `passed` is never reported without it.
+    `edge_node_total` and `host_total` are every assertion of each profile,
+    whether or not this repository can answer it. `passed` and `failed` count
+    the results of one run, which rules on one profile, and are never reported
+    without the totals.
     """
 
     spec_version: str
     spec_total: int
     edge_node_total: int
     edge_node_in_scope: int
+    #: Every in-scope assertion, of both profiles.
     in_scope_total: int
     passed: int
     failed: int
     out_of_scope: Mapping[Exclusion, int]
+    host_total: int
+    host_in_scope: int
 
     @property
     def edge_node_out_of_scope(self) -> int:
         """Edge-node assertions this repository cannot answer."""
         return self.edge_node_total - self.edge_node_in_scope
 
+    @property
+    def host_out_of_scope(self) -> int:
+        """Host application assertions this repository cannot answer."""
+        return self.host_total - self.host_in_scope
+
 
 @dataclass(frozen=True, slots=True)
 class ConformanceReport:
-    """Every in-scope assertion's result, and the coverage around them."""
+    """The result of every in-scope assertion of one profile, and the coverage around them."""
 
     results: tuple[AssertionResult, ...]
     coverage: Coverage
+    #: The profile the run ruled on.
+    profile: Profile
 
     @property
     def failures(self) -> tuple[AssertionResult, ...]:
-        """The assertions the edge node did not satisfy."""
+        """The assertions the session did not satisfy."""
         return tuple(result for result in self.results if not result.passed)
 
     @property
     def conformant(self) -> bool:
-        """Whether every in-scope assertion held.
+        """Whether every in-scope assertion of the profile held.
 
         True here is not a conformance claim. It says the in-scope subset held,
-        and the subset is smaller than the edge-node profile by exactly
-        `coverage.edge_node_out_of_scope` assertions.
+        and the subset is smaller than the profile by exactly
+        `coverage.edge_node_out_of_scope` or `coverage.host_out_of_scope`
+        assertions.
         """
         return not self.failures
 
 
+def _rule(checks: Mapping[str, Callable[[], str]]) -> tuple[AssertionResult, ...]:
+    """Run every check of one table and keep what each observed."""
+    results = []
+    for assertion_id in sorted(checks):
+        try:
+            observation = checks[assertion_id]()
+        except _CheckFailed as failure:
+            results.append(AssertionResult(assertion_id, False, str(failure)))
+        except Exception as error:  # noqa: BLE001
+            # A session that raises where the assertion expects a message has
+            # not satisfied the assertion, so the error is the observation
+            # and not a crash that hides every other result.
+            results.append(AssertionResult(assertion_id, False, f"{type(error).__name__}: {error}"))
+        else:
+            results.append(AssertionResult(assertion_id, True, observation))
+    return tuple(results)
+
+
 def run_edge_node_conformance(clock: Clock | None = None) -> ConformanceReport:
-    """Play one edge-node session and rule on every in-scope assertion.
+    """Play one edge-node session and rule on every in-scope edge-node assertion.
 
     The clock is injected so a caller can decide what the payload timestamps
     are read from. The default is the simulation clock this package's devices
@@ -3522,25 +4382,31 @@ def run_edge_node_conformance(clock: Clock | None = None) -> ConformanceReport:
     do rather than being excluded quietly.
     """
     trace = _play(clock if clock is not None else SimClock())
-    results = []
-    for assertion_id in sorted(_CHECKS):
-        try:
-            observation = _CHECKS[assertion_id](trace)
-        except _CheckFailed as failure:
-            results.append(AssertionResult(assertion_id, False, str(failure)))
-        except Exception as error:  # noqa: BLE001
-            # An edge node that raises where the assertion expects a message
-            # has not satisfied the assertion, so the error is the observation
-            # rather than a crash that hides the other 142 results.
-            results.append(AssertionResult(assertion_id, False, f"{type(error).__name__}: {error}"))
-        else:
-            results.append(AssertionResult(assertion_id, True, observation))
-    return ConformanceReport(results=tuple(results), coverage=edge_node_coverage(tuple(results)))
+    results = _rule({key: lambda check=check: check(trace) for key, check in _CHECKS.items()})
+    return ConformanceReport(
+        results=results, coverage=edge_node_coverage(results), profile=Profile.EDGE_NODE
+    )
 
 
-def edge_node_coverage(results: tuple[AssertionResult, ...] = ()) -> Coverage:
-    """The coverage statement, with or without a run behind it."""
+def run_host_application_conformance() -> ConformanceReport:
+    """Play host sessions against an edge node and rule on every in-scope host assertion.
+
+    It takes no clock. Most host assertions set one instant against another:
+    the will against the birth, the death of a node against the payload that
+    announced it, a held message against the reorder timeout. Each check moves
+    a simulation clock of its own to make the two instants differ.
+    """
+    results = _rule(_HOST_CHECKS)
+    return ConformanceReport(
+        results=results,
+        coverage=host_application_coverage(results),
+        profile=Profile.HOST_APPLICATION,
+    )
+
+
+def _coverage(results: tuple[AssertionResult, ...]) -> Coverage:
     edge = assertions_for(Profile.EDGE_NODE)
+    host = assertions_for(Profile.HOST_APPLICATION)
     by_reason: dict[Exclusion, int] = {}
     for assertion in ASSERTIONS.values():
         if assertion.exclusion is not None:
@@ -3554,21 +4420,36 @@ def edge_node_coverage(results: tuple[AssertionResult, ...] = ()) -> Coverage:
         passed=sum(1 for r in results if r.passed),
         failed=sum(1 for r in results if not r.passed),
         out_of_scope=by_reason,
+        host_total=len(host),
+        host_in_scope=sum(1 for a in host if a.in_scope),
     )
+
+
+def edge_node_coverage(results: tuple[AssertionResult, ...] = ()) -> Coverage:
+    """The coverage statement of an edge-node run, with or without a run behind it."""
+    return _coverage(results)
+
+
+def host_application_coverage(results: tuple[AssertionResult, ...] = ()) -> Coverage:
+    """The coverage statement of a host application run, with or without a run behind it."""
+    return _coverage(results)
 
 
 def format_report(report: ConformanceReport) -> str:
     """The report as lines, failures first, with the coverage beneath them."""
     cover = report.coverage
     lines = [
-        f"Sparkplug B v{cover.spec_version} edge-node conformance",
-        f"  specification assertions        {cover.spec_total}",
-        f"  edge-node profile               {cover.edge_node_total}",
-        f"  edge-node in scope here         {cover.edge_node_in_scope}",
-        f"  edge-node out of scope here     {cover.edge_node_out_of_scope}",
-        f"  checks run (all profiles)       {cover.in_scope_total}",
-        f"  passed                          {cover.passed}",
-        f"  failed                          {cover.failed}",
+        f"Sparkplug B v{cover.spec_version} {report.profile.value} conformance",
+        f"  specification assertions            {cover.spec_total}",
+        f"  edge-node profile                   {cover.edge_node_total}",
+        f"  edge-node in scope here             {cover.edge_node_in_scope}",
+        f"  edge-node out of scope here         {cover.edge_node_out_of_scope}",
+        f"  host-application profile            {cover.host_total}",
+        f"  host-application in scope here      {cover.host_in_scope}",
+        f"  host-application out of scope here  {cover.host_out_of_scope}",
+        f"  checks run ({report.profile.value})".ljust(38) + f"{len(report.results)}",
+        f"  passed                              {cover.passed}",
+        f"  failed                              {cover.failed}",
         "",
     ]
     for result in report.failures:
@@ -3582,15 +4463,15 @@ def format_report(report: ConformanceReport) -> str:
 
 
 def _main() -> int:
-    """Print the report and exit non-zero when an in-scope assertion fails.
+    """Print both reports and exit non-zero when an in-scope assertion fails.
 
     The entry point a gate command calls, so the wiring is one line and the
     exit code is the gate's verdict rather than something a reader of the
     output has to decide.
     """
-    report = run_edge_node_conformance()
-    print(format_report(report))
-    return 0 if report.conformant else 1
+    reports = (run_edge_node_conformance(), run_host_application_conformance())
+    print("\n\n".join(format_report(report) for report in reports))
+    return 0 if all(report.conformant for report in reports) else 1
 
 
 if __name__ == "__main__":

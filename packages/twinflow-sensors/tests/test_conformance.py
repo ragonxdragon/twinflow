@@ -13,9 +13,15 @@ verdict wired shut.
 
 Gate VAL-GATE-SPARK-001 remains owned by the Eclipse Sparkplug Technology
 Compatibility Kit. Nothing here is a conformance claim: the table records 299
-specification assertions and this repository answers 143 of them, so a green
-run leaves the larger part of the edge-node profile untested. Doctrine D-11
-rule 1 is why that sentence is in the test file and not only in the report.
+specification assertions, 201 of them on the edge-node profile, and this
+repository answers 145 of those, so a green run leaves 56 edge-node assertions
+untested. Doctrine D-11 rule 1 is why that sentence is in the test file and
+not only in the report.
+
+The host application profile has its own runner and its own mutation library,
+in `test_host_conformance.py`. A mutation of this file is swept against both
+runners, because an edge node that ignores a rebirth request is seen from the
+host side as well.
 """
 
 from __future__ import annotations
@@ -87,16 +93,31 @@ def test_out_of_scope_rows_name_a_reason() -> None:
 
 def test_every_in_scope_assertion_has_a_check() -> None:
     """A row cannot claim scope without an executable observation behind it."""
-    missing = [
-        a.assertion_id for a in conf.in_scope_assertions() if a.assertion_id not in conf._CHECKS
-    ]
+    checked = {*conf._CHECKS, *conf._HOST_CHECKS}
+    missing = [a.assertion_id for a in conf.in_scope_assertions() if a.assertion_id not in checked]
     assert missing == []
 
 
 def test_no_check_runs_without_a_row() -> None:
     """A check cannot report on an assertion the table does not carry."""
-    stray = [key for key in conf._CHECKS if key not in conf.ASSERTIONS]
+    stray = [key for key in (*conf._CHECKS, *conf._HOST_CHECKS) if key not in conf.ASSERTIONS]
     assert stray == []
+
+
+def test_each_runner_rules_on_its_own_profile_and_no_other() -> None:
+    """The two check tables split the in-scope rows by profile, with no row in both."""
+    assert {conf.ASSERTIONS[key].profile for key in conf._CHECKS} == {conf.Profile.EDGE_NODE}
+    assert {conf.ASSERTIONS[key].profile for key in conf._HOST_CHECKS} == {
+        conf.Profile.HOST_APPLICATION
+    }
+    assert set(conf._CHECKS).isdisjoint(conf._HOST_CHECKS)
+
+
+def test_the_other_profile_reason_is_left_to_the_mqtt_server_rows() -> None:
+    """No edge-node or host row is waved away as somebody else's behavior."""
+    other = [a for a in conf.ASSERTIONS.values() if a.exclusion is conf.Exclusion.OTHER_PROFILE]
+    assert {a.profile for a in other} == {conf.Profile.MQTT_SERVER}
+    assert len(other) == len(conf.assertions_for(conf.Profile.MQTT_SERVER))
 
 
 def test_coverage_denominator_is_larger_than_the_numerator() -> None:
@@ -110,6 +131,7 @@ def test_coverage_denominator_is_larger_than_the_numerator() -> None:
     assert cover.edge_node_total > cover.edge_node_in_scope
     assert cover.edge_node_out_of_scope == cover.edge_node_total - cover.edge_node_in_scope
     assert cover.spec_total == len(conf.ASSERTIONS)
+    assert cover.in_scope_total == cover.edge_node_in_scope + cover.host_in_scope
 
 
 # ------------------------------------------------------------------- the run
@@ -122,10 +144,13 @@ def report() -> conf.ConformanceReport:
 
 
 def test_every_in_scope_assertion_is_ruled_on(report: conf.ConformanceReport) -> None:
-    """The run rules on each in-scope assertion exactly once."""
+    """The run rules on each in-scope edge-node assertion exactly once."""
     ruled = [result.assertion_id for result in report.results]
-    assert sorted(ruled) == sorted(a.assertion_id for a in conf.in_scope_assertions())
+    assert sorted(ruled) == sorted(
+        a.assertion_id for a in conf.assertions_for(conf.Profile.EDGE_NODE) if a.in_scope
+    )
     assert len(ruled) == len(set(ruled))
+    assert report.profile is conf.Profile.EDGE_NODE
 
 
 #: The assertions the session does not satisfy today, each with the reason.
@@ -153,7 +178,7 @@ def test_a_clean_run_is_still_not_a_conformance_claim(report: conf.ConformanceRe
     assert report.coverage.failed == len(KNOWN_FAILURES)
     assert report.coverage.edge_node_out_of_scope > 0
     assert report.coverage.edge_node_in_scope < report.coverage.edge_node_total
-    assert report.coverage.passed + report.coverage.failed == report.coverage.in_scope_total
+    assert report.coverage.passed + report.coverage.failed == report.coverage.edge_node_in_scope
 
 
 # ------------------------------------------------------------- the mutations
@@ -217,7 +242,7 @@ def _mutate_delivery_flags(patch: pytest.MonkeyPatch) -> None:
         {kind: QosRow(1, True) for kind in MessageType},
     )
     patch.setattr(
-        "twinflow.sensors.conformance.QOS_BY_TOPIC_CLASS",
+        "twinflow.sensors.host.QOS_BY_TOPIC_CLASS",
         {kind: QosRow(1, True) for kind in MessageType},
     )
 
@@ -558,7 +583,7 @@ def _mutate_delivery_flags_bare(patch: pytest.MonkeyPatch) -> None:
         {kind: QosRow(0, False) for kind in MessageType},
     )
     patch.setattr(
-        "twinflow.sensors.conformance.QOS_BY_TOPIC_CLASS",
+        "twinflow.sensors.host.QOS_BY_TOPIC_CLASS",
         {kind: QosRow(0, False) for kind in MessageType},
     )
 
@@ -668,8 +693,8 @@ def _failures_under(mutation: Mutation) -> frozenset[str]:
     """The assertions that stop holding once one mutation is planted."""
     with pytest.MonkeyPatch.context() as patch:
         mutation(patch)
-        report = conf.run_edge_node_conformance()
-        return frozenset(result.assertion_id for result in report.failures)
+        reports = (conf.run_edge_node_conformance(), conf.run_host_application_conformance())
+        return frozenset(result.assertion_id for report in reports for result in report.failures)
 
 
 @pytest.fixture(scope="module")

@@ -72,6 +72,9 @@ are the names this package owns.
 | `RECORD_SCHEMA_VERSION` | constant | The record version the runner writes                                     |
 | `compute_metrics`       | function | The four metrics and their companions, per class too                     |
 | `Rate`                  | class    | A numerator, a denominator, and a value that is None over nothing        |
+| `gate_problems`         | function | Every reason a published run fails gate VAL-GATE-AGT-001                 |
+| `release_notes`         | function | The eval paragraph of a tag's release notes, from a run document         |
+| `GATE_KEYS`             | constant | The fields of a run that a replay of its cassette reproduces             |
 | `__version__`           | constant | The distribution version, read by the build                              |
 
 ## The agent as an answerer

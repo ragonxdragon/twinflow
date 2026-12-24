@@ -229,6 +229,41 @@ record behind it. After a full record run, for each of `agent_eval_accuracy`,
 
 A metric whose value is null in `latest.json` stays `TBD`.
 
+### The gate at a tag
+
+Gate VAL-GATE-AGT-001 asks three things of every tag: the suite runs, the
+release notes carry accuracy and the abstention rate, and accuracy above the
+abstention threshold is at least 0.98. `tests/test_gate_agt_001.py` is the
+gate's test, and the phase-exit runner runs it:
+
+```bash
+uv run pytest packages/twinflow-evals/tests/test_gate_agt_001.py -q
+```
+
+A tag has no model, so the suite runs as a replay of
+`docs/eval/cassettes/local-llama3.1.jsonl`. The test fails when:
+
+- The replay differs from `docs/eval/latest.json` in the suite, the selection,
+  the seed, the case count, the model ids, or any metric. A change that moves
+  the score of a recorded answer does that, and so does a published file edited
+  by hand.
+- The published run is not the full suite.
+- The fitted policy answers no question of the test split, or its accuracy on
+  the questions it answers is below the target in `configs/evals/core.yaml`.
+- The release workflow stops appending the eval paragraph to the release
+  notes.
+
+The paragraph comes from the published run:
+
+```bash
+uv run twinflow-evals notes
+```
+
+The gate does not ask a model anything. A change to the agent's prompts or
+tools leaves the recorded answers as they were, so the replay still passes,
+and the figures then describe the agent of the commit named in the notes. A
+new record run is what measures the changed agent.
+
 ### The tool behind each case
 
 Every case has a tool that reads its truth. `open-pallets` reads the units

@@ -6,6 +6,7 @@
     twinflow-evals run --cassette PATH            (replay)
     twinflow-evals ask --variant VARIANT [--seed SEED] [--model local|hosted] QUESTION
     twinflow-evals mcp [--variant VARIANT] [--seed SEED] [--no-simulate]
+    twinflow-evals notes [--latest PATH]
 
 `ask` asks the agent one question about one run of the suite's line: the
 arrival-rate variant and the seed name the run, exactly as a case's `run`
@@ -16,6 +17,9 @@ an abstention exits 5, and a model that cannot be reached exits 4.
 with every producer `ask` has, to a client that brings its own model. It
 records the run, then answers one JSON-RPC message per line until stdin ends.
 The variant and the seed default to the first of each the suite spec names.
+
+`notes` prints the eval paragraph of a tag's release notes from the published
+run, which is how gate VAL-GATE-AGT-001 gets its figures into every release.
 
 `run` with no answerer and no cassette exits 2 and writes nothing. The four
 metrics are measurements of an answerer, so a run with none has nothing to
@@ -45,6 +49,7 @@ from twinflow.evals.answer import (
     TransportMode,
 )
 from twinflow.evals.cases import Suite
+from twinflow.evals.gate import release_notes
 from twinflow.evals.generate import SuiteSpec, generate_suite
 from twinflow.evals.metrics import compute_metrics, split
 from twinflow.evals.runner import run_cases, select, to_record
@@ -59,6 +64,7 @@ POLICY = Path("configs/abstention_policy.json")
 #: Read when --answerer is not passed, so a CI job can name one without a flag.
 ANSWERER_ENV = "TWINFLOW_EVAL_ANSWERER"
 
+EXIT_NO_RUN = 1
 EXIT_NO_ANSWERER = 2
 EXIT_MODEL_UNAVAILABLE = 4
 EXIT_ABSTAINED = 5
@@ -305,6 +311,15 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return status
 
 
+def _cmd_notes(args: argparse.Namespace) -> int:
+    latest = Path(args.root) / args.latest
+    if not latest.is_file():
+        print(f"twinflow-evals: no run document at {latest}", file=sys.stderr)
+        return EXIT_NO_RUN
+    sys.stdout.write(release_notes(json.loads(latest.read_text(encoding="utf-8"))))
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     # Imported here so `generate`, `manifest`, and `run` load no agent.
     from twinflow.evals.mcp_run import serve_recorded_run
@@ -371,6 +386,11 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--ollama-url", help="http://localhost:11434 by default")
     ask.add_argument("--artifacts", help="where reports are written (default: a temp dir)")
     ask.set_defaults(func=_cmd_ask)
+
+    notes = commands.add_parser("notes", help="print the eval paragraph of the release notes")
+    notes.add_argument("--latest", default=str(LATEST), help="the run document to read")
+    notes.set_defaults(func=_cmd_notes)
+
     served = commands.add_parser("mcp", help="serve one recorded run's tools over MCP on stdio")
     served.add_argument("--spec", default=str(SPEC))
     served.add_argument("--variant", help="the arrival-rate variant (default: the spec's first)")

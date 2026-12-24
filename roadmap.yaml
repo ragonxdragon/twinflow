@@ -1172,6 +1172,12 @@ work_packages:
     gates: []
     brick: twinflow-sensors
     release: v0.4.0
+    # The loader and the industrial file are in the tree, and the file holds
+    # the one type whose signal is produced and consumed here. The package
+    # stays planned: the environmental file does not exist, because no code
+    # consumes an environmental reading, and the capability rule refuses an
+    # entry that unlocks nothing. docs/design/iot-fleet.md 3.1 lists what the
+    # loader checks and what it does not.
     status: planned
   - id: WP-P3-04
     title: "Grow the fleet to fifty devices with every failure mode"

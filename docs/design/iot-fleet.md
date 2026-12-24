@@ -671,6 +671,65 @@ the module path or test id that realizes it, and a capability with neither is a 
 naming the capability. An entry that unlocks nothing cannot be merged, and an entry that claims
 a capability nothing implements cannot be merged either.
 
+Status update 2026-12-24: the loader is built, and the catalog has one entry.
+`twinflow.sensors.catalog.load_sensor_catalog` reads the category files and
+`catalog/capabilities.yaml`, holds each against a published schema
+(`schemas/config/sensor_catalog/v1.json` and
+`schemas/config/sensor_capabilities/v1.json`), and reports every finding with
+its line and column.
+
+Of the invariants above, the load holds these: one category file per entry,
+unique `type_id`, at least one channel, a failure mode or a device fault,
+non-empty `capability_unlocks` that resolve, a capability that names
+`realised_by` or `proven_by` (INV-CAT-4), the quartet with a `why` on
+`drift: {kind: none}` (INV-CAT-1), the `msa` block or its note, unique
+`(attaches_to, uns_parameter)`, the limit order inside `range`, a
+`signal_model.kind` among the twelve (INV-CAT-3), a `catalog_id` in C.4 or
+C.5, a `phase` on the roadmap, and `limit_source` beside a numeric limit.
+`tests/test_sensor_catalog.py` holds INV-CAT-6, and INV-CAT-7 for the binding
+order.
+
+It does not hold these, and each waits on a part that is not built:
+
+- The UCUM check and `catalog/UCUM_VERSION` (VG-IOT-05). The code list is not
+  in the tree. A unit is checked for presence.
+- The plugin registry check on `signal_model` parameters and on
+  `failure_modes[].kind`. No registry exists. A kind's parameters are carried
+  unread.
+- INV-CAT-2 and INV-CAT-5. They need the injector and the runbook generator,
+  and a resolver over the facility profiles.
+- The Sparkplug alias half of INV-CAT-7. No alias table is assigned from the
+  catalog.
+- `test_catalog_entry_needs_no_code` and `test_catalog_scales_to_500` of 3.2.
+
+Five choices go past what this section states:
+
+- A failure mode loads without `hazard`, `params`, `severity`, and
+  `pf_interval_hours`. The example above carries them on every mode. No
+  injector or health scorer reads them from the catalog, so the shipped entry
+  leaves them out and carries no number that nothing reads.
+- `warn_limit`, `alarm_limit`, and `trip_limit` are each optional. The ones
+  present are ordered, and each is inside `range` when the channel has one.
+- `device_faults` names come from the mode table of 5.12. The table does not
+  mark which modes are whole-device, so any mode in it is admitted.
+- The unique `(attaches_to, uns_parameter)` rule compares the selector text.
+  Two different selectors that select the same resource are not found.
+- The schema path follows the layout of `schemas/`, so it is
+  `config/sensor_catalog/v1.json` and not the `config/catalog_entry.v1.json`
+  that 6.2 names.
+
+The entry is `vibration_velocity_iso`, the one type whose signal a module
+produces (`twinflow.sensors.MotorVibration`) and whose reading other code
+consumes (`twinflow.fleet.assess`). It differs from its row in 3.2: it has one
+channel where the row has three, and its kind is `duty_cycled` where the row
+has `rotating_machine_vibration`, because the model built switches between two
+levels on the motor state and has no harmonic series. `MotorVibration` does
+not read the entry. A test holds the entry's numbers equal to the model's
+defaults. `rtd_pt100` is not in the catalog: the P1 temperature sensor takes
+its reading from its caller, so no signal model stands behind an entry for it.
+The other eleven industrial types and the eight environmental types have no
+consumer in the tree, and the capability rule keeps them out until one exists.
+
 ### 3.2 The 80 implemented types and the twelve signal-model kinds
 
 The `status: implemented` count at v1.0 is 80, the top of the source's stated 60 to 80 band.
@@ -1762,7 +1821,7 @@ Completeness against the settled catalog is a test, not a claim. Every id in
 `docs/design/variability-and-faults.md` C.4 whose `Subsystem` column names a device, a gateway, a
 broker, ingest, a network, or auto-ID is owned by this section and must appear in the table
 above. INV-CAT-6 reads C.4 and this table and fails when an owned id is missing from either one.
-Three C.4 ids are deliberately not owned here and the test knows their owners: `F-SEC-RANSOM`
+Two C.4 ids are deliberately not owned here and the test knows their owners: `F-SEC-RANSOM`
 belongs to the IT and security section, and `F-CV-OCCLUSION` belongs to the computer-vision
 section. Both are named in the test's exclusion list with the owning section, so an exclusion is a
 recorded decision rather than an omission.

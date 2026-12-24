@@ -93,6 +93,8 @@ are the names this package owns, by module.
 | `one_way_anova`           | `hypothesis` | function | A one-way ANOVA table in exact arithmetic                                         |
 | `compare_many`            | `hypothesis` | function | Every pairwise comparison across several groups                                   |
 | `adjust`                  | `hypothesis` | function | Benjamini-Hochberg or Bonferroni adjustment                                       |
+| `correlate`               | `hypothesis` | function | A Pearson or Spearman correlation with a Fisher interval                          |
+| `CorrelationMethod`       | `hypothesis` | type     | The two correlation methods                                                       |
 | `anderson_darling`        | `hypothesis` | function | The Anderson-Darling normality statistic and p-value                              |
 | `HypothesisConfig`        | `hypothesis` | class    | Significance levels, autocorrelation threshold, and preferences                   |
 | `TestResult`              | `hypothesis` | class    | Statistic, p-value, interval, effect size, and the assumption report              |

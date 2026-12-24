@@ -48,8 +48,9 @@ and `run_capability_report` tools read.
 - `twinflow.lss.msa`: the crossed Gage R and R ANOVA with modified large sample
   confidence intervals on each variance component.
 - `twinflow.lss.hypothesis`: an assumption checker that picks Welch, pooled,
-  paired, or rank tests, plus TOST equivalence, one-way ANOVA, and multiple
-  comparison adjustment.
+  paired, or rank tests, plus TOST equivalence, one-way ANOVA, multiple
+  comparison adjustment, and a Pearson or Spearman correlation with its
+  interval.
 - `twinflow.lss.core`: summary statistics and least squares, both computed in
   exact rational arithmetic and rounded once.
 - `twinflow.lss.nonlinear`: nonlinear least squares by Levenberg-Marquardt
@@ -377,6 +378,44 @@ The module has four limits:
 - The cost class is declared per what-if. Nothing here measures cost.
 - Nothing else in the workspace calls this module.
 
+## Correlation
+
+`correlate` takes two series of the same length, paired by position, and
+returns the `TestResult` the other tests return. Its `statistic` and its
+`estimate` are the coefficient, and `estimate_ci` is the Fisher interval for
+it.
+
+```python
+from twinflow.lss import correlate
+
+queue_m = [1, 2, 3, 4, 5]
+late_orders = [2, 4, 5, 4, 5]
+
+line = correlate(queue_m, late_orders, method="pearson")
+print(line.test, round(line.estimate, 4), line.decision, round(line.p_value, 3))
+# pearson 0.7746 fail_to_reject 0.124
+
+curve = correlate(queue_m, [1, 8, 27, 64, 125], method="spearman")
+print(curve.estimate, curve.p_value)
+# 1.0 0.0
+```
+
+With no `method`, the checker picks Pearson when both series pass the
+normality test and Spearman otherwise. The result's `selection_rule` names the
+choice, and `why_selected` holds the checks behind it.
+
+The function has four limits:
+
+- It needs at least four pairs, and it refuses a series that is constant.
+- The p-value and the interval treat the pairs as independent draws. Two
+  series that both trend correlate whether or not one drives the other, and
+  the result reports each series' lag-1 autocorrelation without adjusting for
+  it.
+- The Spearman interval uses the width of the Pearson one. The validation
+  section gives its measured coverage.
+- A correlation has no practical margin, so `practically_significant` is
+  None and `rank_whatifs` scores it 0.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -455,6 +494,25 @@ the same design names:
 
 A further test draws matrices and score tables at random and holds all three
 checks on each.
+
+`tests/test_correlate.py` checks `correlate`, for which the design names no
+gate:
+
+- A five-pair example is worked by hand: the coefficient, the t value, and
+  both ends of the Fisher interval.
+- The Pearson coefficient, p-value, and interval agree with scipy's on seeded
+  samples, and so do the Spearman coefficient and p-value on samples with
+  ties.
+- A perfect line gives exactly 1 or -1, and any rising curve gives a Spearman
+  of exactly 1.
+- Over 600 seeded samples of 40 pairs from a bivariate normal of correlation
+  0.6, the 95% interval holds the true value in 568 of them for Pearson and
+  566 for Spearman, which is 0.9467 and 0.9433. The standard error of a
+  coverage at 0.95 over 600 samples is 0.0089.
+
+The p-value and the interval treat the pairs as independent draws. A series
+that trends has its lag-1 autocorrelation reported in the result's trace, and
+nothing is adjusted for it.
 
 ### Nonlinear regression, dataset by dataset
 

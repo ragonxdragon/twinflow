@@ -64,12 +64,14 @@ from twinflow.lss.findings import (
     violation_findings,
 )
 from twinflow.lss.hypothesis import (
+    CorrelationMethod,
     HypothesisConfig,
     TestResult,
     adjust,
     check_assumptions,
     compare,
     compare_many,
+    correlate,
     equivalence,
     one_way_anova,
 )
@@ -122,6 +124,7 @@ __all__ = [
     "ChartSpec",
     "ConcentrationResult",
     "ControlChart",
+    "CorrelationMethod",
     "CpmResult",
     "CriterionDirection",
     "CycleTimeStandard",
@@ -175,6 +178,7 @@ __all__ = [
     "compare",
     "compare_many",
     "concentration",
+    "correlate",
     "cpm",
     "cycle_time_findings",
     "dpmo",

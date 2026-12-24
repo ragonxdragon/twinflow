@@ -7,9 +7,9 @@ each module's docstring). Rule violations, capability shortfalls, and gage
 failures become uniform ``Finding`` records, the stream the agent tools read.
 Trend fits and the time at which a trend reaches a threshold are in
 ``twinflow.lss.trend``, the numbers behind a Pareto chart, a histogram, a run
-chart, a box plot, and a pie are in ``twinflow.lss.charts``, and the critical
-path and PERT estimates of an improvement plan are in ``twinflow.lss.schedule``.
-Each of those three docstrings names its own checks.
+chart, a box plot, a pie, and a calendar grid are in ``twinflow.lss.charts``,
+and the critical path and PERT estimates of an improvement plan are in
+``twinflow.lss.schedule``. Each of those three docstrings names its own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -29,8 +29,10 @@ from twinflow.lss.capability import (
 from twinflow.lss.charts import (
     BoxPlotGroup,
     BoxPlotResult,
+    GridKind,
     HistogramResult,
     HistogramRule,
+    HoddowResult,
     ParetoResult,
     ParetoRow,
     PieResult,
@@ -38,6 +40,7 @@ from twinflow.lss.charts import (
     RunChartResult,
     box_plot,
     histogram,
+    hoddow,
     pareto,
     pie,
     run_chart,
@@ -108,8 +111,10 @@ __all__ = [
     "FindingSeverity",
     "GageRRResult",
     "GageStudy",
+    "GridKind",
     "HistogramResult",
     "HistogramRule",
+    "HoddowResult",
     "HypothesisConfig",
     "ImprovementPlan",
     "LimitPolicy",
@@ -148,6 +153,7 @@ __all__ = [
     "gage_rr",
     "gage_rr_findings",
     "histogram",
+    "hoddow",
     "least_squares",
     "nonlinear_least_squares",
     "one_way_anova",

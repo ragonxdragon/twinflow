@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- sort a timestamped series into a day-by-hour or season-by-week grid
 - schedule an improvement plan by critical path with PERT estimates
 - compute the numbers behind a Pareto, a histogram, a run chart, a box plot, and a pie
 - count the transcript sentences that hold a numeral with no logged result

@@ -39,6 +39,9 @@ are the names this package owns, by module.
 | `PieResult`               | `charts`     | class    | Labels, counts, and shares in the order given                                     |
 | `HistogramRule`           | `charts`     | type     | The three rule names                                                              |
 | `QuantileMethod`          | `charts`     | type     | The two quartile methods                                                          |
+| `hoddow`                  | `charts`     | function | Counts, means, and standard deviations over a calendar grid                       |
+| `HoddowResult`            | `charts`     | class    | The grid's labels and one count, mean, and standard deviation per cell            |
+| `GridKind`                | `charts`     | type     | The two grid names                                                                |
 | `cpm`                     | `schedule`   | function | Both passes, slack, critical paths, and PERT estimates of a plan                  |
 | `plan_from_mapping`       | `schedule`   | function | A checked plan from a parsed mapping of the declared shape                        |
 | `ImprovementPlan`         | `schedule`   | class    | The ordered tasks of one improvement plan                                         |

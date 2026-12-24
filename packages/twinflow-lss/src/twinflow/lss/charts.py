@@ -1,14 +1,15 @@
-"""Chart statistics: Pareto, histogram bin rules, run chart, box plot, and pie.
+"""Chart statistics: Pareto, histogram bin rules, run chart, box plot, pie, and calendar grid.
 
 docs/design/lss-engine.md section 2.3 lists the calls, 3.10 lists the fields of
-three of the results, 5.17 states the behavior, and 7.5.6 and 7.5.9 state the
-checks VG-CHT-01 to VG-CHT-05:
+four of the results, 5.17 states the behavior, and 7.5.6 and 7.5.9 state the
+checks VG-CHT-01 to VG-CHT-05 and VG-CHT-07:
 
     pareto(counts)              categories by descending count, with cumulative shares
     histogram(sample, spec, rule)   bins by sturges, freedman_diaconis, or scott
     run_chart(series)           runs about the median and the longest run
     box_plot(samples)           the five-number summary, fences, and outliers of each group
     pie(counts)                 shares of a whole, for a few slices
+    hoddow(series)              counts, means, and spread over a calendar grid
 
 Each function returns the numbers a chart draws. Nothing here draws.
 
@@ -43,6 +44,18 @@ under no pattern:
                         too_many when P(runs >= observed) <= alpha / 2
     longest_run         long when P(longest >= observed) <= alpha
 
+`hoddow` sorts timestamped values into one of two calendar grids and gives each
+cell its count, its mean, and its sample standard deviation on `n - 1`:
+
+    hoddow   7 rows, the days mon to sun, by 24 columns, the hours 00 to 23
+    womsoy   4 rows, the seasons dec_feb, mar_may, jun_aug, and sep_nov, by
+             5 columns, the weeks of the month 1 to 5
+
+The week of the month is `(day - 1) // 7 + 1`, so days 1 to 7 are week 1 and
+days 29 to 31 are week 5. A cell with no value has a count of 0 and no mean. A
+cell with one value has no standard deviation. The grid reads each timestamp's
+own calendar fields and converts no time zone.
+
 Choices the design leaves open:
 
 - The design gives no fields for `ParetoResult` and `HistogramResult`, and no
@@ -59,15 +72,21 @@ Choices the design leaves open:
 - A sample of one distinct value gets one bin of width 1 centered on it.
 - The count of bins takes a ratio `R / h` within one part in 10^12 of a whole
   number as that number.
+- The design gives a calendar grid "cell counts and per-cell dispersion" and
+  says no more. The row and column labels, the mean, the standard deviation on
+  `n - 1` as the dispersion, the week of the month by sevens from day 1, and
+  the four seasons as three-month blocks named by their months are this
+  module's. The seasons are not named winter or summer, because those names
+  swap between hemispheres.
 
-Not built here: the concentration diagram, the X-Y map, the hour-of-day grid,
-and rendering.
+Not built here: the concentration diagram, the X-Y map, and rendering.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from fractions import Fraction
 from functools import lru_cache
 from itertools import pairwise
@@ -76,7 +95,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from twinflow.lss._exact import as_fraction, to_float
+from twinflow.lss._exact import as_fraction, sqrt_fraction, to_float
 from twinflow.lss.capability import SpecLimits
 from twinflow.lss.core import summarize
 from twinflow.lss.errors import InsufficientDataError, LssError
@@ -84,8 +103,10 @@ from twinflow.lss.errors import InsufficientDataError, LssError
 __all__ = [
     "BoxPlotGroup",
     "BoxPlotResult",
+    "GridKind",
     "HistogramResult",
     "HistogramRule",
+    "HoddowResult",
     "ParetoResult",
     "ParetoRow",
     "PieResult",
@@ -93,6 +114,7 @@ __all__ = [
     "RunChartResult",
     "box_plot",
     "histogram",
+    "hoddow",
     "pareto",
     "pie",
     "run_chart",
@@ -100,6 +122,12 @@ __all__ = [
 
 HistogramRule = Literal["sturges", "freedman_diaconis", "scott"]
 QuantileMethod = Literal["tukey_hinges", "linear"]
+GridKind = Literal["hoddow", "womsoy"]
+
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_HOURS = tuple(f"{hour:02d}" for hour in range(24))
+_SEASONS = ("dec_feb", "mar_may", "jun_aug", "sep_nov")
+_WEEKS = ("1", "2", "3", "4", "5")
 
 #: Scott's constant, (24 sqrt(pi))^(1/3), about 3.4908.
 _SCOTT = (24.0 * math.sqrt(math.pi)) ** (1.0 / 3.0)
@@ -211,6 +239,26 @@ class BoxPlotResult(BaseModel):
     groups: tuple[BoxPlotGroup, ...]
     quantile_method: QuantileMethod
     fence_multiplier: float
+
+
+class HoddowResult(BaseModel):
+    """A series sorted into a calendar grid, one row of cells per row label.
+
+    `counts`, `means`, and `dispersion` have one entry per row, and each entry
+    has one value per column. A mean is None for an empty cell. A dispersion is
+    the sample standard deviation on `n - 1`, and None for a cell of fewer than
+    two values.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: GridKind
+    row_labels: tuple[str, ...]
+    column_labels: tuple[str, ...]
+    counts: tuple[tuple[int, ...], ...]
+    means: tuple[tuple[float | None, ...], ...]
+    dispersion: tuple[tuple[float | None, ...], ...]
+    n: int
 
 
 def _counts(counts: Mapping[str, int], what: str) -> list[tuple[str, int]]:
@@ -557,4 +605,61 @@ def box_plot(
         groups=tuple(groups),
         quantile_method=quantile_method,
         fence_multiplier=float(fence_multiplier),
+    )
+
+
+def hoddow(series: Sequence[tuple[datetime, float]], *, kind: GridKind = "hoddow") -> HoddowResult:
+    """Sort timestamped values into a calendar grid: counts, means, and spread per cell.
+
+    `series` holds `(timestamp, value)` pairs in any order. `kind` is `hoddow`,
+    the day of the week by the hour of the day, or `womsoy`, the season of the
+    year by the week of the month. An empty series gives a grid of zero counts.
+    """
+    if kind == "hoddow":
+        rows, columns = _DAYS, _HOURS
+    elif kind == "womsoy":
+        rows, columns = _SEASONS, _WEEKS
+    else:
+        raise LssError(f"grid kind {kind!r} is not one of hoddow, womsoy")
+    if isinstance(series, (str, bytes)) or not isinstance(series, Sequence):
+        raise LssError("hoddow takes a sequence of (timestamp, value) pairs")
+
+    cells: list[list[list[Fraction]]] = [[[] for _ in columns] for _ in rows]
+    for position, pair in enumerate(series):
+        if isinstance(pair, (str, bytes)) or not isinstance(pair, Sequence) or len(pair) != 2:
+            raise LssError(f"entry {position} of the series is not a (timestamp, value) pair")
+        when, value = pair
+        if not isinstance(when, datetime):
+            raise LssError(f"entry {position} has {when!r} where a datetime is needed")
+        (number,) = _values([value], f"entry {position} of the series")
+        if kind == "hoddow":
+            row, column = when.weekday(), when.hour
+        else:
+            row, column = (when.month % 12) // 3, (when.day - 1) // 7
+        cells[row][column].append(number)
+
+    means: list[tuple[float | None, ...]] = []
+    spreads: list[tuple[float | None, ...]] = []
+    for row_cells in cells:
+        row_means: list[float | None] = []
+        row_spreads: list[float | None] = []
+        for values in row_cells:
+            count = len(values)
+            total = sum(values, Fraction(0))
+            row_means.append(to_float(total / count) if count else None)
+            if count < 2:
+                row_spreads.append(None)
+                continue
+            squares = sum((value * value for value in values), Fraction(0))
+            row_spreads.append(sqrt_fraction((squares - total * total / count) / (count - 1)))
+        means.append(tuple(row_means))
+        spreads.append(tuple(row_spreads))
+    return HoddowResult(
+        kind=kind,
+        row_labels=rows,
+        column_labels=columns,
+        counts=tuple(tuple(len(values) for values in row_cells) for row_cells in cells),
+        means=tuple(means),
+        dispersion=tuple(spreads),
+        n=len(series),
     )

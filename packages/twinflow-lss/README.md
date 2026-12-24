@@ -61,7 +61,7 @@ and `run_capability_report` tools read.
   core, a Weibull hazard fit by maximum likelihood, and the time at which a
   fitted trend reaches a threshold, with an interval.
 - `twinflow.lss.charts`: the numbers behind a Pareto chart, a histogram, a run
-  chart, a box plot, and a pie.
+  chart, a box plot, a pie, and a calendar grid.
 - `twinflow.lss.schedule`: the critical path, the slack of each task, and the
   PERT estimates of an improvement plan.
 
@@ -130,7 +130,9 @@ The module has four limits:
 `twinflow.lss.charts` returns the numbers a chart draws. It draws nothing.
 
 ```python
-from twinflow.lss import box_plot, histogram, pareto, run_chart
+from datetime import datetime
+
+from twinflow.lss import box_plot, histogram, hoddow, pareto, run_chart
 
 reasons = pareto({"damaged": 12, "late": 30, "wrong_item": 12, "other": 6})
 print([(row.category, row.cumulative_share) for row in reasons.rows])
@@ -144,6 +146,16 @@ print(bins.bin_count, bins.edges, bins.counts)
 weights = {f"p{i}": value for i, value in enumerate([2, 3, 4, 5, 6, 7, 8, 9, 10, 30])}
 box = box_plot({"line-1": weights}).groups[0]
 print(box.q1, box.median, box.q3, box.fences, box.outlier_ids)
+
+picks = [
+    (datetime(2026, 1, 5, 8, 15), 10),
+    (datetime(2026, 1, 5, 8, 45), 14),
+    (datetime(2026, 1, 12, 8, 0), 12),
+    (datetime(2026, 1, 6, 8, 30), 7),
+]
+grid = hoddow(picks)
+monday, eight = grid.row_labels.index("mon"), grid.column_labels.index("08")
+print(grid.counts[monday][eight], grid.means[monday][eight], grid.dispersion[monday][eight])
 ```
 
 ```text
@@ -151,6 +163,7 @@ print(box.q1, box.median, box.q3, box.fences, box.outlier_ids)
 2 6.0 {'runs_about_median': 'too_few', 'longest_run': 'long'}
 5 (1.0, 4.0, 7.0, 10.0, 13.0, 16.0) (3, 3, 3, 3, 4)
 4.0 6.5 9.0 (-3.5, 16.5) ('p9',)
+3 12.0 2.0
 ```
 
 | Call        | What it returns                                                                    |
@@ -160,6 +173,7 @@ print(box.q1, box.median, box.q3, box.fences, box.outlier_ids)
 | `run_chart` | runs about the median, the expected count, the longest run, and two verdicts       |
 | `box_plot`  | each group's five numbers, Tukey fences, whisker ends, and the ids outside them    |
 | `pie`       | each count as a share of the whole, refused past six slices unless the limit moves |
+| `hoddow`    | counts, means, and standard deviations over a day-by-hour or season-by-week grid   |
 
 A run chart's two verdicts are exact. Under no pattern, every arrangement of
 the points above and below the median is equally likely. The series above has
@@ -172,11 +186,22 @@ A quartile follows a named method, `tukey_hinges` by default or `linear`, and
 the result says which. Shares and quartiles are computed in exact rational
 arithmetic and rounded once.
 
+`hoddow` sorts timestamped values into a grid and gives each cell its count,
+its mean, and its sample standard deviation on `n - 1`. The default grid is the
+day of the week by the hour of the day, 7 rows by 24 columns. With
+`kind="womsoy"` it is the season of the year by the week of the month, 4 rows
+by 5 columns. A season is a block of three months named by its months,
+`dec_feb`, `mar_may`, `jun_aug`, or `sep_nov`, and the week of the month counts
+by sevens from day 1, so days 29 to 31 are week 5. The 5th and the 12th of
+January 2026 are Mondays, so the example's Monday 08 cell holds three values.
+A cell with no value has no mean, and a cell with one value has no standard
+deviation. The grid reads each timestamp's own calendar fields and converts no
+time zone.
+
 The module has five limits:
 
 - It does not draw. No SVG and no text table comes out of it.
-- The concentration diagram, the X-Y map, and the hour-of-day grid of the
-  design are not built.
+- The concentration diagram and the X-Y map of the design are not built.
 - `box_plot` takes groups that are already split.
 - A total of zero has no shares, so `pareto` and `pie` return each count with
   a share of 0.0.
@@ -284,10 +309,10 @@ digits.
   to 0.915. The samples run through the same algebra written on arrays, and a
   test holds that form to `time_to_threshold` on the first 200 samples.
 
-`tests/test_charts.py` runs the five chart checks that sections 7.5.6 and 7.5.9
-of the same design name, VG-CHT-01 to VG-CHT-05. Each expected value is worked
-by hand in the test, counted over every arrangement, or taken from numpy's
-histogram estimators:
+`tests/test_charts.py` runs six chart checks that sections 7.5.6 and 7.5.9 of
+the same design name, VG-CHT-01 to VG-CHT-05 and VG-CHT-07. Each expected value
+is worked by hand in the test, counted over every arrangement, or taken from
+numpy's histogram estimators:
 
 - The counts behind a run chart's probabilities equal what listing every
   arrangement gives, for sides of up to six and six points. The three
@@ -300,6 +325,9 @@ histogram estimators:
 - On 1,001 evenly spaced normal quantiles the Freedman-Diaconis width stands
   to the Scott width within half a percent of 0.7729, the ratio the two
   formulas give for a normal.
+- A day-by-hour grid of seven values and a season-by-week grid of thirteen
+  match hand-worked counts, means, and standard deviations. Random series are
+  held to a second sorting of the same timestamps.
 
 The three papers the design names for the histogram rules were not read. The
 design marks them unread.

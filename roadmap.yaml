@@ -1132,6 +1132,11 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
+    # The server is in the tree on stdio and serves every tool the registry
+    # holds, get_fleet_health among them. The package stays planned on what
+    # open question 23 of docs/design/ai-layer.md lists: the streamable HTTP
+    # transport, the transcript and SOP clause resources, apply_change, and
+    # the one-line uvx config.
     status: planned
   - id: WP-P3-02
     title: "Run the AI red-team suite against the MCP surface"
@@ -1440,9 +1445,11 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
-    # get_bottleneck is registered and reads the twin's three detectors. The
-    # package stays planned on get_fleet_health, which needs a fleet health
-    # producer that no package holds.
+    # Both tools are in tools.py. get_bottleneck reads the twin's three
+    # detectors, and get_fleet_health reads the fleet through a port that
+    # twinflow.fleet.FleetHealthHistory satisfies. The package stays planned on
+    # the standing rule of one eval question for each tool: the recorded run
+    # the eval suite reads has no fleet, so the suite asks no fleet question.
     status: planned
   - id: WP-P3-20
     title: "Publish the mkdocs documentation site"

@@ -238,6 +238,7 @@ def every_tool(repo_root) -> ToolRegistry:
         bottleneck=stub,
         work_in_process=stub,
         rf_whatif=stub,
+        fleet_health=stub,
     )
 
 
@@ -247,7 +248,7 @@ def test_every_advertised_schema_is_the_registry_schema_in_canonical_form(repo_r
     advertised = {tool["name"]: tool for tool in McpServer(registry).tool_definitions()}
 
     assert sorted(advertised) == list(registry.names())
-    assert len(advertised) == 8
+    assert len(advertised) == 9
     for name, tool in advertised.items():
         assert canonical_json(tool["inputSchema"]) == canonical_json(
             resolved(published[name]["args"])

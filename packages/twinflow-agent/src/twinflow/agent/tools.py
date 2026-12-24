@@ -3,13 +3,14 @@
 docs/design/ai-layer.md sections 3.3 and 5.2 own the shape here: a `ToolSpec`
 carries an args model, a result model, a minimum autonomy tier, a declared
 side-effect class, and a simulation budget where it runs experiments. This
-module ships that registry and seven of the ten tools: `query_metric`, the
+module ships that registry and eight of the ten tools: `query_metric`, the
 four Phase 2 adds, `get_findings`, `explain_finding`, `run_capability_report`,
-and `run_whatif`, then `get_bottleneck` and `get_work_in_process`. It also
-ships `run_rf_whatif`, which section 5.24 of docs/design/iot-fleet.md names.
-Each reads its producer through a port declared here (`MetricValueSource`,
-`FindingsSource`, `IncidentMemory`, `CapabilityEngine`, `ArtifactSink`,
-`WhatIfRunner`, `BottleneckSource`, `WorkInProcessSource`, `RfWhatIfRunner`),
+and `run_whatif`, then `get_bottleneck`, `get_fleet_health`, and
+`get_work_in_process`. It also ships `run_rf_whatif`, which section 5.24 of
+docs/design/iot-fleet.md names. Each reads its producer through a port
+declared here (`MetricValueSource`, `FindingsSource`, `IncidentMemory`,
+`CapabilityEngine`, `ArtifactSink`, `WhatIfRunner`, `BottleneckSource`,
+`FleetHealthSource`, `WorkInProcessSource`, `RfWhatIfRunner`),
 because the run and the statistics that produce their numbers live in sibling
 domain packages this one may not import (A1.3). An apps-layer package composes
 the real producers.
@@ -2028,6 +2029,383 @@ GET_BOTTLENECK_SPEC = ToolSpec(
 
 
 # --------------------------------------------------------------------------
+# get_fleet_health
+# --------------------------------------------------------------------------
+#
+# The fleet scores each device from the failure modes active on it, and it
+# accounts for how long its detectors take to find an injected fault. Boundary
+# rule A1.3 keeps twinflow.fleet out of reach, so the tool reads both through
+# `FleetHealthSource`. The tool selects the devices a call asks for, orders
+# them, lists the degraded and the failed, and refuses a reading that
+# contradicts itself. It scores nothing.
+
+GET_FLEET_HEALTH = "get_fleet_health"
+
+#: The lowest and the highest rating a failure mode's severity, occurrence, or
+#: detection takes.
+FMEA_RATING_MIN = 1
+FMEA_RATING_MAX = 10
+
+#: The two lifecycle states a result lists devices under: the ones a health
+#: score moves a device into.
+_DEGRADED_STATE = "degraded"
+_FAILED_STATE = "failed"
+
+#: The most devices one result lists. A selection that holds more reports its
+#: totals and says the list is cut. The devices are ordered lowest score
+#: first, so a cut drops the healthiest.
+FLEET_HEALTH_LIST_CAP = 200
+
+FleetHealthPart = Literal["time_to_detect"]
+
+#: What a result leaves out when a call narrows the devices. The time to
+#: detect is accounted over the whole fleet, and beside a list of one area's
+#: devices it would read as that area's.
+FLEET_WIDE_PARTS: tuple[FleetHealthPart, ...] = ("time_to_detect",)
+
+#: How far a reported detection rate may stand from the quotient of its two
+#: counts. A producer divides in binary floating point.
+_RATE_TOLERANCE = Decimal("1e-9")
+
+
+class FleetHealthQuery(BaseModel):
+    """The args model of `get_fleet_health`.
+
+    `area` keeps the devices of one area and `device_type` the devices of one
+    type. `min_severity` keeps the devices with an active failure mode whose
+    severity rating is at least that, on the scale from 1 to 10.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    area: str | None = Field(default=None, min_length=1)
+    device_type: str | None = Field(default=None, min_length=1)
+    min_severity: int | None = Field(default=None, ge=FMEA_RATING_MIN, le=FMEA_RATING_MAX)
+
+
+class FailureModeRating(BaseModel):
+    """One failure mode active on a device, as the fleet rated it.
+
+    `severity`, `occurrence`, and `detection` are the three ratings, each from
+    1 to 10. `rpn` is the risk priority number, their product. `confidence` is
+    the weight the health score gave the mode.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    mode_id: str = Field(min_length=1)
+    detector_id: str = Field(min_length=1)
+    severity: int = Field(ge=FMEA_RATING_MIN, le=FMEA_RATING_MAX)
+    occurrence: int = Field(ge=FMEA_RATING_MIN, le=FMEA_RATING_MAX)
+    detection: int = Field(ge=FMEA_RATING_MIN, le=FMEA_RATING_MAX)
+    rpn: int = Field(ge=FMEA_RATING_MIN**3, le=FMEA_RATING_MAX**3)
+    confidence: Decimal = Field(gt=0, le=1)
+
+
+class DeviceHealth(BaseModel):
+    """One device as the fleet scored it over the window.
+
+    `health_score` runs from 0 to 100, and a higher score is a healthier
+    device. It is None for a device the window holds no score for, and such a
+    device lists no failure mode. `lifecycle_state` is the state the fleet's
+    registry holds the device in at the end of the window.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    device_id: str = Field(min_length=1)
+    device_type: str = Field(min_length=1)
+    area: str = Field(min_length=1)
+    lifecycle_state: str = Field(min_length=1)
+    health_score: Decimal | None = Field(default=None, ge=0, le=100)
+    active_modes: tuple[FailureModeRating, ...] = ()
+
+
+class DetectionTime(BaseModel):
+    """How long the fleet's detectors took to find the faults of one class.
+
+    `n_detected` of the `n_injected` faults were found, `detection_rate` is
+    that share, and `censored_n` counts the faults nothing had found by the end
+    of the window. The four latencies are in seconds over the detected faults,
+    and each is None when no fault of the class was detected.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    fault_class: str = Field(min_length=1)
+    n_injected: int = Field(ge=1)
+    n_detected: int = Field(ge=0)
+    detection_rate: Decimal = Field(ge=0, le=1)
+    censored_n: int = Field(ge=0)
+    mttd_mean_s: Decimal | None = Field(default=None, ge=0)
+    p50_s: Decimal | None = Field(default=None, ge=0)
+    p90_s: Decimal | None = Field(default=None, ge=0)
+    max_s: Decimal | None = Field(default=None, ge=0)
+
+
+class FleetHealthReading(BaseModel):
+    """What a `FleetHealthSource` hands back for one window.
+
+    `devices` holds every device of the fleet, in any order: the tool selects
+    and orders them. `detection` holds one row for each class of fault the
+    window injected, and it is empty when the window injected none.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    devices: tuple[DeviceHealth, ...] = Field(min_length=1)
+    detection: tuple[DetectionTime, ...] = ()
+
+
+class FleetHealthResult(BaseModel):
+    """The result model of `get_fleet_health`.
+
+    `devices` is ordered lowest health score first with a tie broken by the
+    device's id, and a device with no score comes after every scored one, so
+    the device in most need of work is the first row and nobody who reads the
+    result ranks anything. `devices_selected` of the `devices_in_fleet` matched
+    the call. `degraded` and `failed` list the ids of the selected devices in
+    those two lifecycle states, in the same order, and each total counts them.
+    `truncated` is true when the selection holds more devices than the result
+    lists.
+
+    `detection` is the time to detect by fault class, over the whole fleet. A
+    call that narrows the devices gets none, and `not_reported` says so.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    window: TimeWindow
+    area: str | None = None
+    device_type: str | None = None
+    min_severity: int | None = Field(default=None, ge=FMEA_RATING_MIN, le=FMEA_RATING_MAX)
+    devices_in_fleet: int = Field(ge=1)
+    devices_selected: int = Field(ge=0)
+    devices: tuple[DeviceHealth, ...] = Field(max_length=FLEET_HEALTH_LIST_CAP)
+    truncated: bool
+    degraded_total: int = Field(ge=0)
+    degraded: tuple[str, ...] = Field(max_length=FLEET_HEALTH_LIST_CAP)
+    failed_total: int = Field(ge=0)
+    failed: tuple[str, ...] = Field(max_length=FLEET_HEALTH_LIST_CAP)
+    detection: tuple[DetectionTime, ...] = ()
+    not_reported: tuple[FleetHealthPart, ...] = ()
+    result_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _the_rows_are_one_ordered_selection(self) -> Self:
+        problem = _fleet_reading_problem(self.devices, self.detection)
+        if problem is not None:
+            raise ValueError(problem)
+        ids = [row.device_id for row in self.devices]
+        if list(self.devices) != _neediest_first(self.devices):
+            raise ValueError(f"the devices are ordered lowest health score first, and {ids} is not")
+        if not len(self.devices) <= self.devices_selected <= self.devices_in_fleet:
+            raise ValueError(
+                f"the result lists {len(self.devices)} of {self.devices_selected} selected "
+                f"devices in a fleet of {self.devices_in_fleet}"
+            )
+        if self.truncated != (self.devices_selected > len(self.devices)):
+            raise ValueError("truncated is true when the selection holds more than the list")
+        return self
+
+    @model_validator(mode="after")
+    def _the_lists_and_the_parts_agree(self) -> Self:
+        for state, listed, total in (
+            (_DEGRADED_STATE, self.degraded, self.degraded_total),
+            (_FAILED_STATE, self.failed, self.failed_total),
+        ):
+            held = tuple(row.device_id for row in self.devices if row.lifecycle_state == state)
+            if listed != held or total < len(listed) or (not self.truncated and total != len(held)):
+                raise ValueError(
+                    f"the {state} devices among the rows are {list(held)}, and the result "
+                    f"lists {list(listed)} with a total of {total}"
+                )
+        narrowed = (self.area, self.device_type, self.min_severity) != (None, None, None)
+        awaited = FLEET_WIDE_PARTS if narrowed else ()
+        if self.not_reported != awaited or (narrowed and self.detection):
+            raise ValueError(
+                "the time to detect is reported for the whole fleet, and named in "
+                "not_reported for a call that narrows the devices"
+            )
+        if [row.fault_class for row in self.detection] != sorted(
+            row.fault_class for row in self.detection
+        ):
+            raise ValueError("the fault classes are listed in order")
+        return self
+
+
+@runtime_checkable
+class FleetHealthSource(Protocol):
+    """Where `get_fleet_health` reads the fleet's scores.
+
+    The fleet scores a device each time the failure modes active on it change,
+    and it pairs the faults a run injected with the detections that found them.
+    The producer is whatever holds those events. It returns a
+    `FleetHealthReading` payload for the window: each device with its last
+    score inside the window, and the time to detect the faults injected inside
+    it.
+    """
+
+    def fleet_health(self, window: TimeWindow) -> object:
+        """Every device's health over `window`, and the time to detect by fault class."""
+
+
+def get_fleet_health(query: FleetHealthQuery, *, source: FleetHealthSource) -> FleetHealthResult:
+    """The health of the fleet's devices over a window, from the fleet's own scores.
+
+    The tool's own work is selection, ordering, counting, and refusal. It
+    refuses a reading that lists a device or a failure mode twice, one whose
+    RPN is not the product of its three ratings, one that lists failure modes
+    for a device with no score, and one whose detection counts, rate, and
+    latencies do not agree. It refuses an area or a device type no device of
+    the fleet has and names the ones the fleet holds, because a call for a
+    name the fleet lacks would otherwise read as an area with no trouble in it.
+    """
+    reading = FleetHealthReading.model_validate(_plain_item(source.fleet_health(query.window)))
+    problem = _fleet_reading_problem(reading.devices, reading.detection)
+    if problem is not None:
+        raise ToolError(f"the fleet health source contradicts itself: {problem}")
+    selected = list(reading.devices)
+    for field, wanted in (("area", query.area), ("device_type", query.device_type)):
+        if wanted is None:
+            continue
+        known = sorted({getattr(row, field) for row in reading.devices})
+        if wanted not in known:
+            raise ToolError(
+                f"no device of the fleet has the {field} {wanted!r}. The fleet holds {known}"
+            )
+        selected = [row for row in selected if getattr(row, field) == wanted]
+    floor = query.min_severity
+    if floor is not None:
+        selected = [
+            row for row in selected if any(mode.severity >= floor for mode in row.active_modes)
+        ]
+    ordered = _neediest_first(selected)
+    listed = ordered[:FLEET_HEALTH_LIST_CAP]
+    degraded = [row.device_id for row in ordered if row.lifecycle_state == _DEGRADED_STATE]
+    failed = [row.device_id for row in ordered if row.lifecycle_state == _FAILED_STATE]
+    shown = {row.device_id for row in listed}
+    narrowed = (query.area, query.device_type, query.min_severity) != (None, None, None)
+    return FleetHealthResult(
+        window=query.window,
+        area=query.area,
+        device_type=query.device_type,
+        min_severity=query.min_severity,
+        devices_in_fleet=len(reading.devices),
+        devices_selected=len(ordered),
+        devices=tuple(listed),
+        truncated=len(ordered) > len(listed),
+        degraded_total=len(degraded),
+        degraded=tuple(device for device in degraded if device in shown),
+        failed_total=len(failed),
+        failed=tuple(device for device in failed if device in shown),
+        detection=()
+        if narrowed
+        else tuple(sorted(reading.detection, key=lambda row: row.fault_class)),
+        not_reported=FLEET_WIDE_PARTS if narrowed else (),
+    )
+
+
+def _neediest_first(devices: Iterable[DeviceHealth]) -> list[DeviceHealth]:
+    """Lowest health score first, a tie broken by the device's id, and the
+    devices with no score last."""
+    return sorted(
+        devices,
+        key=lambda row: (
+            row.health_score is None,
+            row.health_score if row.health_score is not None else Decimal(0),
+            row.device_id,
+        ),
+    )
+
+
+def _fleet_reading_problem(
+    devices: Iterable[DeviceHealth], detection: Iterable[DetectionTime]
+) -> str | None:
+    """The first way a fleet health reading contradicts itself, or None."""
+    devices, detection = tuple(devices), tuple(detection)
+    for what, names in (
+        ("device", [row.device_id for row in devices]),
+        ("fault class", [row.fault_class for row in detection]),
+    ):
+        repeated = sorted(name for name, count in Counter(names).items() if count > 1)
+        if repeated:
+            return f"a {what} is listed once, and {repeated} is listed more than once"
+    for device in devices:
+        modes = [mode.mode_id for mode in device.active_modes]
+        if len(set(modes)) != len(modes):
+            return f"device {device.device_id!r} lists a failure mode twice in {modes}"
+        if device.health_score is None and modes:
+            return f"device {device.device_id!r} has no health score and lists {modes}"
+        for mode in device.active_modes:
+            product = mode.severity * mode.occurrence * mode.detection
+            if mode.rpn != product:
+                return (
+                    f"device {device.device_id!r} rates {mode.mode_id!r} {mode.severity} x "
+                    f"{mode.occurrence} x {mode.detection}, which is {product}, and reports "
+                    f"an RPN of {mode.rpn}"
+                )
+    for row in detection:
+        problem = _detection_problem(row)
+        if problem is not None:
+            return f"fault class {row.fault_class!r} {problem}"
+    return None
+
+
+def _detection_problem(row: DetectionTime) -> str | None:
+    """The first way one fault class's counts, rate, and latencies disagree."""
+    if row.n_detected > row.n_injected:
+        return f"reports {row.n_detected} detected of {row.n_injected} injected"
+    if row.censored_n != row.n_injected - row.n_detected:
+        return (
+            f"reports {row.censored_n} censored, and {row.n_injected} injected less "
+            f"{row.n_detected} detected is {row.n_injected - row.n_detected}"
+        )
+    share = Decimal(row.n_detected) / Decimal(row.n_injected)
+    if abs(row.detection_rate - share) > _RATE_TOLERANCE:
+        return (
+            f"reports a detection rate of {row.detection_rate}, and {row.n_detected} of "
+            f"{row.n_injected} is {share}"
+        )
+    latencies = (row.mttd_mean_s, row.p50_s, row.p90_s, row.max_s)
+    if row.n_detected == 0:
+        if any(value is not None for value in latencies):
+            return "detected no fault and reports a time to detect"
+        return None
+    mean, p50, p90, longest = latencies
+    if mean is None or p50 is None or p90 is None or longest is None:
+        return "detected a fault and leaves a time to detect out"
+    if not (p50 <= p90 <= longest and mean <= longest):
+        return (
+            f"reports a median of {p50} s, a 90th percentile of {p90} s, a mean of {mean} s, "
+            f"and a longest of {longest} s, which are out of order"
+        )
+    return None
+
+
+GET_FLEET_HEALTH_SPEC = ToolSpec(
+    name=GET_FLEET_HEALTH,
+    args_model=FleetHealthQuery,
+    result_model=FleetHealthResult,
+    tier=AutonomyTier.L1,
+    side_effects=SideEffect.NONE,
+    cost_class=CostClass.CHEAP,
+    sim_budget=None,
+    deadline_sim_s=30,
+    description=(
+        "Report the health of the fleet's devices, such as sensors and readers, over a "
+        "sim-time window. Returns each device's health score from 0 to 100 and its "
+        "lifecycle state, the severity, occurrence, detection, and RPN of each failure "
+        "mode active on it, the degraded and the failed devices, and how long the "
+        "detectors took to find each class of injected fault. Narrow it to one area, "
+        "one device type, or the devices with a failure mode of at least a severity."
+    ),
+    since_version="0.4.0",
+)
+
+
+# --------------------------------------------------------------------------
 # get_work_in_process
 # --------------------------------------------------------------------------
 #
@@ -2438,6 +2816,7 @@ def build_default_registry(
     bottleneck: BottleneckSource | None = None,
     work_in_process: WorkInProcessSource | None = None,
     rf_whatif: RfWhatIfRunner | None = None,
+    fleet_health: FleetHealthSource | None = None,
 ) -> ToolRegistry:
     """The registry the agent runtime, MCP, and REST all start from.
 
@@ -2456,7 +2835,7 @@ def build_default_registry(
     `capability` brings `run_capability_report` and needs `artifacts` to write
     to; `whatif` brings `run_whatif`; `bottleneck` brings `get_bottleneck`;
     `work_in_process` brings `get_work_in_process`; `rf_whatif` brings
-    `run_rf_whatif`.
+    `run_rf_whatif`; `fleet_health` brings `get_fleet_health`.
     """
     document, _diagnostics = load_metrics(metrics_path, schemas_root=schemas_root)
     declared = [m for m in document.get("metrics") or () if m.get("id")]
@@ -2501,6 +2880,9 @@ def build_default_registry(
     if rf_whatif is not None:
         portals = rf_whatif
         registry.register(RUN_RF_WHATIF_SPEC, lambda args: run_rf_whatif(args, runner=portals))
+    if fleet_health is not None:
+        fleet = fleet_health
+        registry.register(GET_FLEET_HEALTH_SPEC, lambda args: get_fleet_health(args, source=fleet))
     return registry
 
 

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- report fleet health through get_fleet_health
 - hold the eval gate with a replay at every tag
 - serve the tool registry over MCP on stdio
 - chart a master part over time and call it stable or unstable
@@ -62,6 +63,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- admit a fleet health result as retrieved text at the privacy boundary
+- mark a fleet health result as text someone wrote
 - return the usage status from the MCP entry point after a refused command line
 - refuse an oversized MCP line and survive one nested too deep to decode
 - say the recorded questions were picked by hand

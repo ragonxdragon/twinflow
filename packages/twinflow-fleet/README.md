@@ -78,6 +78,12 @@ supports a trend that never reaches the limit.
   folds repeats, flags a key that chatters, meters the rate for each role,
   groups a role's rows while it floods, and keeps the shelf with an audit
   trail.
+- `twinflow.fleet.report`: `FleetHealthHistory` holds the device events and
+  the fault events of one run and reports the fleet over any window of it.
+  A report has each device's last score inside the window, its lifecycle state
+  at the end of the window, and the time to detect the faults the window
+  injected. It is the payload the `get_fleet_health` tool of `twinflow-agent`
+  reads.
 
 ## How it is checked
 
@@ -96,6 +102,12 @@ The alarm manager has no gate. `tests/test_alarms.py` holds the four `T-ALARM`
 tests of the design. One property test asserts `P-FINDING-CONSERVATION` and
 `P-SHELF-EXPIRY` over 100 generated sequences of findings, clears, shelf
 actions, and clock moves.
+
+The report has no gate. `tests/test_report.py` compares each device's state
+with a registry replayed to the same instant, and compares the time to detect
+with the accountant's own summary. The repository's
+`tests/test_fleet_health_agent.py` hands a history to the agent's tool and
+reads the result back through the MCP server.
 
 ## Two trend models
 
@@ -228,6 +240,11 @@ lists each such rule with its reason and the number of findings it held back.
   registers a model on its own. A caller builds the events.
 - The registry holds a digest and never the artifact. It cannot tell that a
   file on disk is the model a record names until a caller hashes the file.
+- `FleetHealthHistory` keeps no checkpoint. Each report applies every event
+  before the end of its window to a new registry, so the work of one report
+  grows with the length of the run.
+- No run in this repository writes the events a history reads. A caller
+  builds them, as the tests do.
   `IsolationForestDetector.artifact` is the one model in the package that
   gives bytes to hash.
 - Two of the registry's three event subjects, `mlops.model.deployed.v1` and

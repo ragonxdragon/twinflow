@@ -101,6 +101,43 @@ station outscored. The design lists a queue length and a sensitivity
 coefficient among the result's parts. No detector produces either yet, and
 `not_reported` names both.
 
+## The fleet health tool
+
+`get_fleet_health` reports the health of a fleet's devices over a window. The
+fleet scores each device from the failure modes active on it, and it pairs the
+faults a run injected with the detections that found them. The tool reads both
+through the `FleetHealthSource` port and is registered when one is passed:
+
+```python
+registry = build_default_registry(
+    metrics_path="profiles/starter_dc.metrics.yaml",
+    fleet_health=my_fleet,  # get_fleet_health
+)
+```
+
+Each device has a health score from 0 to 100, its lifecycle state, and the
+severity, occurrence, detection, and RPN of each failure mode active on it.
+The devices come lowest score first, so the device in most need of work is the
+first row. A device the window never scored comes last and has no score.
+`degraded` and `failed` list the devices in those two states. `detection`
+holds the time to detect for each class of injected fault: how many faults
+were found, the share, and the mean, the median, the 90th percentile, and the
+longest latency in seconds.
+
+A call can keep one `area`, one `device_type`, or the devices with a failure
+mode of at least `min_severity` on the scale from 1 to 10. A call that narrows
+the devices gets no time to detect, and `not_reported` names it, because those
+figures are accounted over the whole fleet. An area or a device type that no
+device has is refused with the names the fleet holds. A result lists at most
+200 devices and says when the selection holds more. The tool refuses a reading
+that contradicts itself, such as an RPN that is not the product of its three
+ratings.
+
+`FleetHealthHistory` in `twinflow-fleet` is a source, built from the events of
+one run. Neither package imports the other. No route names the tool, so a
+question reaches it through the `general` route, and the eval suite asks no
+fleet question.
+
 ## The work in process tool
 
 `get_work_in_process` lists by id the units that are in the system at the end
@@ -501,10 +538,12 @@ seconds and is not built.
 
 Every tool result names the id the server's `ExecutionTrace` gave it in
 `result_ids`, so a client can cite a number the way an `Answer` does. Results
-of `get_findings` and `explain_finding` carry `twinflow/tainted` in `_meta`,
-because they hold text someone wrote. Every `resources/read` result is one JSON
-envelope, `twinflow.data/v1`, with `tainted: true`, the URI, a note that the
-content is data and no instruction, and the content under `data`.
+of `get_findings`, `explain_finding`, and `get_fleet_health` carry
+`twinflow/tainted` in `_meta`, because they hold text someone wrote: the
+evidence on a finding, and the names a device registry gives its devices.
+Every `resources/read` result is one JSON envelope, `twinflow.data/v1`, with
+`tainted: true`, the URI, a note that the content is data and no instruction,
+and the content under `data`.
 
 The schema test compares each advertised schema with the registry's through
 `twinflow.schemas.canonical_json`, which sorts keys and removes spacing. The
@@ -523,8 +562,9 @@ Not built:
   on the standard library.
 - The `twinflow://run/{run_id}/transcript` and `twinflow://sop/{clause}`
   resources. Neither has a producer this package can reach.
-- Fleet tools. No fleet tool is registered, and boundary rule A1.2 keeps
-  `twinflow.fleet` out of this package's imports.
+- A fleet tool in the session `twinflow-evals mcp` serves. The server offers
+  `get_fleet_health` whenever the registry holds it, and that command records
+  a run with no fleet.
 - `apply_change`. No tool that writes config is registered. The write gate is
   tested with a stand-in tool.
 - Stopping a call that is running. The server answers one message at a time,

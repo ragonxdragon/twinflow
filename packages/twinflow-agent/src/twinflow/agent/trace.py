@@ -53,6 +53,7 @@ from pydantic import BaseModel
 from twinflow.accuracy import ExecutorLike, LedgerNumeral, ResultId, SimTickWindow
 from twinflow.agent.tools import (
     BottleneckResult,
+    FleetHealthResult,
     MetricQueryResult,
     RfWhatIfResult,
     ToolCall,
@@ -426,6 +427,10 @@ def _declared_units(value: Any) -> Iterator[tuple[str, str]]:
         for measure in _RF_SHARES:
             for part in ("before", "after", "delta"):
                 yield f"{measure}.{part}", value.unit
+    if isinstance(value, FleetHealthResult):
+        for index in range(len(value.detection)):
+            for part, unit in _DETECTION_TIME_UNITS:
+                yield f"detection[{index}].{part}", unit
 
 
 #: The parts of one what-if KPI that are quantities in the KPI's unit: the
@@ -448,6 +453,18 @@ _STATION_LOAD_UNITS = (
     ("utilization", "ratio"),
     ("mean_active_period_s", "s"),
     ("caused_idle_s", "s"),
+)
+
+
+#: The quantities of one fault class in a fleet health result, each with its
+#: unit: the share of the injected faults that were found, and the four
+#: latencies. A health score and a rating are numbers with no unit.
+_DETECTION_TIME_UNITS = (
+    ("detection_rate", "ratio"),
+    ("mttd_mean_s", "s"),
+    ("p50_s", "s"),
+    ("p90_s", "s"),
+    ("max_s", "s"),
 )
 
 

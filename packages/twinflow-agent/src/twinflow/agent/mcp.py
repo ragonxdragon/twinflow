@@ -51,6 +51,7 @@ from twinflow.agent.autonomy import AutonomyTier, TierRefused
 from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     GET_FINDINGS,
+    GET_FLEET_HEALTH,
     QUERY_METRIC,
     RUN_WHATIF,
     SideEffect,
@@ -127,8 +128,9 @@ DEFAULT_SIM_BUDGET_CALLS: Final = 20
 DEFAULT_MAX_TOOL_CALLS: Final = 400
 
 #: Tools whose results carry text someone wrote, not numbers the twin
-#: computed. Their results are marked tainted, as resource content is.
-WRITTEN_TEXT_TOOLS: Final = frozenset({EXPLAIN_FINDING, GET_FINDINGS})
+#: computed: the evidence on a finding, and the names a device registry gives
+#: its devices. Their results are marked tainted, as resource content is.
+WRITTEN_TEXT_TOOLS: Final = frozenset({EXPLAIN_FINDING, GET_FINDINGS, GET_FLEET_HEALTH})
 
 ENVELOPE_KIND: Final = "twinflow.data/v1"
 ENVELOPE_NOTE: Final = (

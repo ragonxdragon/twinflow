@@ -39,6 +39,7 @@ from twinflow.agent.autonomy import TierRefused
 from twinflow.agent.tools import (
     EXPLAIN_FINDING,
     GET_FINDINGS,
+    GET_FLEET_HEALTH,
     ArtifactSink,
     StructuredOutputAdapter,
     ToolCall,
@@ -51,8 +52,9 @@ from twinflow.privacy import Boundary, Decision, Event, Origin, Sink
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 #: Tools whose results carry text someone wrote, rather than numbers the twin
-#: computed. Their results are admitted as RETRIEVED.
-RETRIEVAL_TOOLS = frozenset({EXPLAIN_FINDING, GET_FINDINGS})
+#: computed: the evidence on a finding, and the names a device registry gives
+#: its devices. Their results are admitted as RETRIEVED.
+RETRIEVAL_TOOLS = frozenset({EXPLAIN_FINDING, GET_FINDINGS, GET_FLEET_HEALTH})
 
 
 class GuardedAdapter:

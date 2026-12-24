@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- study the bias of one reference part and the linearity across five
 - correlate two paired series with a Pearson or Spearman test
 - count defects into one cell per station and defect kind
 - rank what-ifs against the current state with a Pugh matrix and a stoplight

@@ -75,7 +75,17 @@ from twinflow.lss.hypothesis import (
     equivalence,
     one_way_anova,
 )
-from twinflow.lss.msa import GageRRResult, GageStudy, MsaConfig, gage_rr
+from twinflow.lss.msa import (
+    BiasResult,
+    GageRRResult,
+    GageStudy,
+    LinearityPoint,
+    LinearityResult,
+    MsaConfig,
+    bias_study,
+    gage_rr,
+    linearity_study,
+)
 from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
 from twinflow.lss.ranking import (
     CriterionDirection,
@@ -115,6 +125,7 @@ from twinflow.lss.trend import ThresholdTime, TrendFit, TrendModel, fit_trend, t
 __version__ = "0.1.0"
 
 __all__ = [
+    "BiasResult",
     "BoxPlotGroup",
     "BoxPlotResult",
     "CONSTANTS",
@@ -142,6 +153,8 @@ __all__ = [
     "ImpactBand",
     "ImprovementPlan",
     "LimitPolicy",
+    "LinearityPoint",
+    "LinearityResult",
     "MsaConfig",
     "NonlinearFit",
     "ParetoResult",
@@ -170,6 +183,7 @@ __all__ = [
     "WhatIfRow",
     "__version__",
     "adjust",
+    "bias_study",
     "box_plot",
     "capability",
     "capability_findings",
@@ -189,6 +203,7 @@ __all__ = [
     "histogram",
     "hoddow",
     "least_squares",
+    "linearity_study",
     "nonlinear_least_squares",
     "one_way_anova",
     "pareto",

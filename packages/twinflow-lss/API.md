@@ -87,6 +87,11 @@ are the names this package owns, by module.
 | `GageStudy`               | `msa`        | class    | A balanced crossed study of parts, operators, and replicates                      |
 | `MsaConfig`               | `msa`        | class    | Error term, interaction pooling, and acceptance thresholds                        |
 | `GageRRResult`            | `msa`        | class    | ANOVA table, variance components, percent study variation, and ndc                |
+| `bias_study`              | `msa`        | function | The bias of repeated readings of one reference part, with its t test              |
+| `linearity_study`         | `msa`        | function | The line of bias against reference value, with its tests and band                 |
+| `BiasResult`              | `msa`        | class    | Bias, standard error, t test, interval, and percent of process variation          |
+| `LinearityResult`         | `msa`        | class    | Slope, intercept, their tests, linearity, and the fitted band                     |
+| `LinearityPoint`          | `msa`        | class    | One reference value with its mean bias, fitted bias, and band                     |
 | `compare`                 | `hypothesis` | function | A two-sample test chosen by the assumption checker                                |
 | `check_assumptions`       | `hypothesis` | function | Normality, equal variance, and independence checks                                |
 | `equivalence`             | `hypothesis` | function | Two one-sided tests against a margin                                              |

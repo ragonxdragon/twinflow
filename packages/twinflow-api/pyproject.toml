@@ -26,6 +26,11 @@ dependencies = [
     # contract allows the direction.
     "twinflow-agent",
     "twinflow-kernel",
+    # The jitter of a webhook retry is a draw from the stream
+    # kernel.webhook.jitter, and generator_for is the one sanctioned way to
+    # open a stream. The kernel already brings this package, so declaring it
+    # adds nothing to the installed tree.
+    "twinflow-rng",
     "twinflow-schemas",
     "twinflow-storage",
 ]
@@ -55,5 +60,6 @@ exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
 [tool.uv.sources]
 twinflow-agent = { workspace = true }
 twinflow-kernel = { workspace = true }
+twinflow-rng = { workspace = true }
 twinflow-schemas = { workspace = true }
 twinflow-storage = { workspace = true }

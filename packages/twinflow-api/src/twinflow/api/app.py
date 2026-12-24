@@ -117,7 +117,7 @@ NOT_INSTALLED: tuple[tuple[str, str], ...] = (
     ("/jobs/{job_id}", "needs the job runner"),
     ("/reports/capability", "needs the capability report generator"),
     ("/genealogy/lots/{lot_id}", "needs lot genealogy"),
-    ("/webhooks", "needs the delivery, signature, and dead-letter machinery"),
+    ("/webhooks", "needs the subscription and dead-letter routes wired to the dispatcher"),
 )
 
 _NOT_INSTALLED_METHODS = ["GET", "POST", "PATCH", "DELETE"]

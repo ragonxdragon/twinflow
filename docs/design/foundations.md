@@ -2206,6 +2206,25 @@ which makes retry timing deterministic in simulation and so testable. After `max
 the delivery lands in a dead-letter store readable at `/api/v1/webhooks/{id}/dead_letters`. Every
 delivery try emits `twinflow.integration.webhook_delivery_attempted`.
 
+Status update 2026-12-24: the delivery side is built as `twinflow.api.webhooks`, the first
+deliverable of work package WP-P3-18. It has the signature and its check, the subscription with
+its delivery settings, the retries, dedupe on `event_id`, the dead-letter store, and one record per
+try with the seven fields of the event above. The HMAC primitive reproduces test cases 1, 2, 3, 4
+and 6 of RFC 4231 section 4, which is VAL-F10, and a property test holds INV-K15.
+
+The module makes these choices where this section is silent. The delay after failed try `n` is
+`raw * (0.5 + 0.5 * u)`, with `u` one draw from `kernel.webhook.jitter` and `raw` the base delay
+shaped as `fixed`, `linear` or `exponential` and cut at a cap. The base is 1 second and the cap is
+1 hour, and both are settings this section does not list. A subject glob is shell style and is
+matched against the CloudEvents `type`. A try is `failed` when a retry is scheduled and `dropped`
+when it is the last one. A retry runs at the tick it fell due, even when the dispatcher is called
+late. The request carries `X-Twinflow-Event-Id` beside the signature.
+
+Not built: the three routes, the `filter` expression, a transport that sends over HTTP, a store that
+outlives the process, a change of subscriptions or secrets while the dispatcher runs, and the
+publishing of the delivery record, whose schema is not in `/schemas`. `VAL-GATE-WEBHOOK-001` stays
+`specified`.
+
 The same service layer backs the MCP server (E2), the EPCIS export (E35), and the agent's tools
 (component 7). Those three sections wrap `twinflow.api.services`, they do not call the HTTP surface
 and they do not reimplement the queries. That is why the service layer is a separate module from

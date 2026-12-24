@@ -45,6 +45,7 @@ from twinflow.agent.abstention import (
     confidence_signals,
 )
 from twinflow.agent.answer import (
+    ANSWER_GROUNDING,
     DESIGNED_TOOLS,
     INLINE_LIST_LIMIT,
     MAX_PLAN_STEPS,
@@ -233,6 +234,7 @@ from twinflow.agent.tools import (
     ToolResult,
     ToolSpec,
     ToolSpecError,
+    ToolUnanswerable,
     WhatIfRequest,
     WhatIfResult,
     WhatIfRunner,
@@ -264,6 +266,7 @@ from twinflow.agent.trace import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "ANSWER_GROUNDING",
     "ANTHROPIC_VERSION",
     "AbstainReason",
     "AbstentionPolicyError",
@@ -434,6 +437,7 @@ __all__ = [
     "ToolResult",
     "ToolSpec",
     "ToolSpecError",
+    "ToolUnanswerable",
     "TraceEntry",
     "TracedResult",
     "TracingExecutor",

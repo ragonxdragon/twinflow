@@ -25,6 +25,8 @@ A playbook's front matter is the route's declaration:
                  before the plan, as a comma-separated list. `metric` is the
                  one metric the question asks for. `window` is the part of
                  the run the question asks about
+    says         optional. Words, as a comma-separated list. The route is
+                 offered only for a question that says one of them
 
 `description` and `example` are what the router is shown, so they are written
 for the model that sorts the question and not for a reader browsing the folder.
@@ -33,6 +35,12 @@ question from the eval suite, which would be answering the test in the prompt. E
 declares `tools: all`. It is the fallback: the route a question takes when no
 other fits, and the route the pipeline takes when the router's own answer does
 not validate.
+
+`says` is for a route whose questions are known by a word, such as the
+bottleneck. A small model sent a question for one station's utilization to the
+bottleneck route, and no wording of the description held it off without sending
+some other question astray. A word is a rule a program applies, so the route is
+left out of the list the router reads when the question says none of its words.
 
 The table in `CONTEXT.md` is generated from the playbooks (`routing_table`),
 and a test holds the file to it, so a route is added or changed in one place.
@@ -78,6 +86,8 @@ class Route(BaseModel):
     route. `plan` is shown to the planner and to a step repair. `answer` is
     shown to the composer. `choose` names what the pipeline settles in calls
     of their own before it plans, in the order the playbook lists them.
+    `says` is the words a question has to say one of for the route to fit it,
+    and empty means any question fits.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -90,10 +100,21 @@ class Route(BaseModel):
     answer: str = Field(min_length=1)
     choose: tuple[Choice, ...] = ()
     example: str | None = Field(default=None, min_length=1)
+    says: tuple[str, ...] = ()
 
     @property
     def is_fallback(self) -> bool:
         return not self.tools
+
+    def fits(self, question: str) -> bool:
+        """True when the question says one of the route's words, or the route
+        names none. A word matches where it starts a word of the question, in
+        any case, so `bottleneck` matches `Bottlenecks`."""
+        if not self.says:
+            return True
+        return any(
+            re.search(rf"\b{re.escape(word)}", question, re.IGNORECASE) for word in self.says
+        )
 
     def tools_among(self, registered: Sequence[str]) -> tuple[str, ...]:
         """The tools this route plans over, in the registry's order."""
@@ -242,6 +263,7 @@ def _route(name: str, text: str) -> Route:
             answer=sections["Answer"],
             choose=_listed(matter.get("choose", "")),  # ty: ignore[invalid-argument-type]
             example=matter.get("example"),
+            says=_listed(matter.get("says", "")),
         )
     except ValidationError as error:
         problem = error.errors()[0]

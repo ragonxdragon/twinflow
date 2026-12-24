@@ -45,13 +45,41 @@ timestamp inside a window a result covers, and an identifier matching a string
 a result carried. `GroundingPolicy.allowances()` returns exactly those four,
 and every allowance that fires is counted in `GroundingVerdict.allowance_hits`.
 
-What is never checked
----------------------
+Names
+-----
 A token that is a name rather than a number (`WP-P2-07`, `v0.3.0`, a URL) is not
 a numeral and is listed in `GroundingVerdict.skipped` with its reason, so a
-reviewer can see what the checker set aside. Open question 12 of the design
-records the real gap: a sentence with no numeral and a false causal claim
-passes, because the layer's stated scope is numeric grounding.
+reviewer can see what the checker set aside. Under the default policy that is
+all that happens to it.
+
+`require_logged_names` holds the names that are ids to the ledger as well. An id
+is a token that fuses letters with digits, such as `plt-0159` or `hour-4`. With
+the flag on, each one must be written in a string a result carried, be the id of
+a logged result, or, under `allow_question_echo`, be written in the question. An
+id that is none of those is listed in `GroundingVerdict.unlogged_names` and the
+answer is refused. The flag is not an allowance: it admits nothing, and it is
+off by default because a caller's ledger has to carry identifiers for it to pass
+anything. A model that was asked which pallets were open wrote twenty ids no
+result held, and every numeral beside them matched.
+
+An echo beside nothing
+----------------------
+`echo_needs_a_result` narrows the question echo. With the flag on, a numeral the
+question wrote is admitted only in an answer that also states a number that
+matched the ledger or an id a result carried. An id the question wrote and the
+id of a result are neither. An answer whose every figure is copied from the
+question rests on no result, and the echo in it is refused. The flag is not an
+allowance and is off by default. A model that read an empty list of open pallets
+wrote the arrival rate from the question as their count, and the echo allowance
+admitted it.
+
+What is never checked
+---------------------
+A name with no digit in it, a dotted number such as `0.3.0`, and a URL are set
+aside under any policy.
+Open question 12 of the design records the wider gap: a sentence with no numeral
+and a false causal claim passes, because the layer's stated scope is numeric
+grounding.
 
 The checker is a pure function of (answer text, ledger, policy). It holds no
 model, reads no clock, and installs with pydantic alone.
@@ -78,7 +106,15 @@ from twinflow.accuracy.ledger import (
     SimTickWindow,
     WindowedLedger,
 )
-from twinflow.accuracy.numerals import Numeral, NumeralKind, Skipped, extract, lookup_unit
+from twinflow.accuracy.numerals import (
+    Extraction,
+    Numeral,
+    NumeralKind,
+    Skipped,
+    extract,
+    identifier_tokens,
+    lookup_unit,
+)
 
 #: The flag set, in the order of the design table. `test_grounding_allowance_set`
 #: holds this tuple against the table, so prose and config cannot drift apart.
@@ -109,6 +145,12 @@ class GroundingPolicy(BaseModel):
     allow_ordinals: bool = True
     allow_timestamp_match: bool = True
     allow_identifier_match: bool = False
+    #: Hold each id the answer writes to a string a result carried. Not an
+    #: allowance: it admits nothing, so `allowances()` does not list it.
+    require_logged_names: bool = False
+    #: Admit an echo of the question only in an answer that also states a
+    #: number or an id a result holds. Not an allowance: it narrows one.
+    echo_needs_a_result: bool = False
     on_violation: Literal["refuse", "strip_sentence", "annotate"] = "refuse"
     policy_version: int = Field(default=1, ge=1)
 
@@ -147,11 +189,22 @@ class CheckedNumeral:
 
 
 @dataclass(frozen=True, slots=True)
+class UnloggedName:
+    """An id the answer writes that no result carried, and the sentence it is in."""
+
+    text: str
+    start: int
+    end: int
+    sentence: int
+
+
+@dataclass(frozen=True, slots=True)
 class GroundingVerdict:
     """The result of one check: PASS or REFUSE, and the evidence either way.
 
     `cited_result_ids` is the set of ledger entries the answer's numerals
     matched, sorted, which is what `Answer.result_ids` should carry.
+    `unlogged_names` is empty unless the policy holds names to the ledger.
     """
 
     status: GroundingStatus
@@ -159,6 +212,7 @@ class GroundingVerdict:
     skipped: tuple[Skipped, ...]
     allowance_hits: Mapping[str, int]
     policy_version: int
+    unlogged_names: tuple[UnloggedName, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -170,7 +224,8 @@ class GroundingVerdict:
 
     @property
     def refused_sentences(self) -> tuple[int, ...]:
-        return tuple(sorted({n.sentence for n in self.unmatched}))
+        refused = {n.sentence for n in self.unmatched}
+        return tuple(sorted(refused | {name.sentence for name in self.unlogged_names}))
 
     @property
     def cited_result_ids(self) -> tuple[ResultId, ...]:
@@ -182,7 +237,9 @@ class GroundingRefused(Exception):
 
     def __init__(self, verdict: GroundingVerdict) -> None:
         self.verdict = verdict
-        listed = ", ".join(repr(n.text) for n in verdict.unmatched)
+        texts = [n.text for n in verdict.unmatched]
+        texts += [name.text for name in verdict.unlogged_names]
+        listed = ", ".join(repr(text) for text in texts)
         super().__init__(
             f"the answer states {listed}, which match no logged result under grounding "
             f"policy version {verdict.policy_version}"
@@ -211,26 +268,68 @@ class GroundingChecker:
         ledger = tuple(self._ledger.numerals())
         extraction = extract(answer)
         echoes = _echo_texts(question) if question and policy.allow_question_echo else frozenset()
+        matches = [
+            _ledger_matches(numeral, ledger, policy.match_rel_tol)
+            for numeral in extraction.numerals
+        ]
+        names_a_result, unlogged = self._names(extraction, question)
+        if policy.echo_needs_a_result and not names_a_result and not any(matches):
+            echoes = frozenset()
 
         hits = dict.fromkeys(ALLOWANCE_FLAGS, 0)
         checked: list[CheckedNumeral] = []
-        for numeral in extraction.numerals:
-            matched = _ledger_matches(numeral, ledger, policy.match_rel_tol)
+        for numeral, matched in zip(extraction.numerals, matches, strict=True):
             allowance = None if matched else self._allowance(numeral, echoes)
             if allowance is not None:
                 hits[allowance] += 1
             checked.append(CheckedNumeral(numeral, matched, allowance))
 
-        status = (
-            GroundingStatus.PASS if all(c.grounded for c in checked) else GroundingStatus.REFUSE
-        )
+        if not policy.require_logged_names:
+            unlogged = ()
+        grounded = all(c.grounded for c in checked) and not unlogged
         return GroundingVerdict(
-            status=status,
+            status=GroundingStatus.PASS if grounded else GroundingStatus.REFUSE,
             checked=tuple(checked),
             skipped=extraction.skipped,
             allowance_hits=hits,
             policy_version=policy.policy_version,
+            unlogged_names=unlogged,
         )
+
+    def _names(
+        self, extraction: Extraction, question: str | None
+    ) -> tuple[bool, tuple[UnloggedName, ...]]:
+        """Whether the answer writes an id a result carried, and each id it
+        writes that no logged string, no logged result id, and no echo of the
+        question accounts for."""
+        carried: set[str] = set()
+        result_ids = {str(n.result_id).lower() for n in self._ledger.numerals()}
+        if isinstance(self._ledger, IdentifierLedger):
+            for rid, text in self._ledger.identifiers():
+                result_ids.add(str(rid).lower())
+                carried.add(text.strip().lower())
+                carried.update(identifier_tokens(text))
+        asked: frozenset[str] = frozenset()
+        if question and self._policy.allow_question_echo:
+            asked = identifier_tokens(question)
+        names_a_result = False
+        found: list[UnloggedName] = []
+        for token in extraction.skipped:
+            if token.reason != "identifier_token":
+                continue
+            name = token.text.lower()
+            if name in carried:
+                names_a_result = True
+                continue
+            if name in asked or name in result_ids:
+                continue
+            if any(name.startswith(f"{rid}.") for rid in result_ids):
+                continue
+            sentence = next(
+                (s.index for s in extraction.sentences if s.start <= token.start < s.end), 0
+            )
+            found.append(UnloggedName(token.text, token.start, token.end, sentence))
+        return names_a_result, tuple(found)
 
     def enforce(self, answer: str, *, question: str | None = None) -> str:
         """Apply `on_violation` to a checked answer and return what may ship.
@@ -254,9 +353,13 @@ class GroundingChecker:
             pieces.append(answer[cursor : sentence.start])
             if sentence.index in refused:
                 if self._policy.on_violation == "annotate":
-                    texts = ", ".join(
-                        n.text for n in verdict.unmatched if n.sentence == sentence.index
-                    )
+                    stated = [n.text for n in verdict.unmatched if n.sentence == sentence.index]
+                    stated += [
+                        name.text
+                        for name in verdict.unlogged_names
+                        if name.sentence == sentence.index
+                    ]
+                    texts = ", ".join(stated)
                     pieces.append(f"{sentence.text} [ungrounded: {texts}]")
             else:
                 pieces.append(sentence.text)

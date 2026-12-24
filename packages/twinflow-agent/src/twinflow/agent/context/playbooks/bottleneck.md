@@ -4,6 +4,7 @@ description: The question asks for the bottleneck or the constraint by that word
 topic_type: reference
 audience: contributors
 route: bottleneck
+says: bottleneck, constraint
 example: Where is the constraint on the line, and do the detectors agree on it?
 tools: get_bottleneck
 max_steps: 1

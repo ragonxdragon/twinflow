@@ -35,6 +35,14 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- offer the bottleneck route only to a question that says bottleneck or constraint
+- describe the work-in-process route by the ids it lists and the question it answers
+- keep a count copied from the question out of an answer about an empty result
+- admit a figure echoed from the question only beside something a result holds
+- never read an answer that states a count above zero as an empty set
+- route by what a question picks out, ground ids, and redraft a refused draft
+- hold an answer's ids to the ledger and stop at a refusal no retry repairs
+- let the question decide whether an answer is a ranking, a set, or a number
 - score a ranking of the true members as the set a question asks for
 - read what a question asks for before reading the answer's form
 - mark the row a later sliced result holds for an earlier leader

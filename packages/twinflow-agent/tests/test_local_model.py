@@ -14,11 +14,13 @@ needs the daemon is marked `integration` and skips without it.
 from __future__ import annotations
 
 import ast
+import io
 import json
 import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from email.message import Message
 from pathlib import Path
 from typing import Any, Literal
 
@@ -394,6 +396,49 @@ def test_a_daemon_that_answers_with_an_http_error_is_not_retried():
         local.structured(MetricSelection, prompt_only, max_retries=2)
 
     assert len(transport.payloads) == 1
+
+
+class _AnswersHttp500:
+    """An opener whose every request meets HTTP 500 with one body."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def open(self, request: urllib.request.Request, timeout: float) -> object:
+        raise urllib.error.HTTPError(
+            request.full_url, 500, "Internal Server Error", Message(), io.BytesIO(self._body)
+        )
+
+
+def test_an_answer_the_daemon_stops_for_repeating_is_a_cut_off_answer(monkeypatch):
+    """A small model looped on one item of a list until the daemon stopped the
+    answer and answered HTTP 500. That is an answer that ran on, which a retry
+    repairs, and not a daemon that cannot serve."""
+    body = b'{"error":"prediction aborted, token repeat limit reached"}'
+    monkeypatch.setattr(local_model, "_OPENER", _AnswersHttp500(body))
+    url = "http://127.0.0.1:11434/api/chat"
+
+    with pytest.raises(OutputLimitReached, match="repeat"):
+        UrllibJsonTransport().post_json(url, {"model": "none"}, timeout_s=2.0)
+
+    monkeypatch.setattr(local_model, "_OPENER", _AnswersHttp500(b'{"error":"model not found"}'))
+    with pytest.raises(OllamaError) as raised:
+        UrllibJsonTransport().post_json(url, {"model": "none"}, timeout_s=2.0)
+    assert not isinstance(raised.value, ConstraintNotHonored)
+
+
+def test_a_stopped_answer_is_retried_asking_for_each_item_once():
+    stopped = OutputLimitReached("the daemon stopped an answer that repeated one token")
+    local, transport = adapter([stopped, *content(VALID)])
+    seen: list[str | None] = []
+
+    def emit(feedback: str | None) -> str:
+        seen.append(feedback)
+        return "select the throughput metric"
+
+    assert isinstance(local.structured(MetricSelection, emit, max_retries=1), MetricSelection)
+    assert len(transport.payloads) == 2
+    assert seen[1] is not None and "each item once" in seen[1]
 
 
 def test_the_unavailable_error_tells_the_reader_what_to_run():

@@ -192,6 +192,12 @@ every answer that reached the checker does. `retry_resolution_rate` counts the
 answers where a tool step's first attempt failed. Both come off the agent's own
 `Answer`, so they are measured rather than None whenever such answers exist.
 
+A figure the run never computed, such as an OEE with no ideal cycle time or a
+takt time with no demand, is refused as `ToolUnanswerable`. The agent does not
+retry that call, since no rewritten call returns the figure, and it abstains
+with the run's reason. The first attempt failed, so the answer counts in the
+denominator of `retry_resolution_rate` and cannot count in the numerator.
+
 ### Filling the README markers
 
 No script fills the METRIC markers in the repository README, and
@@ -218,15 +224,25 @@ Every case has a tool that reads its truth. `open-pallets` reads the units
 on a run that stored every pallet, and the answer form holds an empty set, so
 an answer that says none were open is scored as one. The form offers the empty
 set only for an answer that cites no figure other than zero, so an answer that
-states a figure is never read as naming nothing. An overloaded run leaves
+states a figure is never read as naming nothing. A bare count above zero rules
+the empty set out even when the count is echoed from the question. An agent
+whose result held no pallet wrote that 45 pallets were open, and the 45 was the
+arrival rate the question gave. That answer is not read as an empty set, so it
+is scored as a miss. The agent's grounding check refuses such a draft before it
+ships, because its one figure is the question's and nothing in it is a
+result's. An overloaded run leaves
 over a hundred pallets open. The agent's answer carries a list that long as a
 listing and states the count in its text.
 
-One call reads from the question alone whether it asks for names or for a
-number. A question for names is offered no scalar form, so a count stated
-beside the names is not scored as the answer. When the answer carries a
-listing, the set scored is the listing's members, and no model copies one of
-them. A read that fails leaves both forms open.
+One call reads from the question alone what it asks for: a number, names in no
+order, or a ranking. The question decides the kind of the form, and the read
+of the answer only copies the numeral or the names out. A question for names
+is offered the set alone, so a count stated beside the names is not scored as
+the answer. A question for a ranking is offered the ranking alone, so a
+correct ranking is not labeled a set. A name the answer does not write is
+refused, so the reader cannot add one. When the answer carries a listing, the
+set scored is the listing's members, and no model copies one of them. A read
+of the question that fails leaves every form open.
 
 `rank-skus` reads the flow time sliced by SKU. Each `whatif-*` case reads the level `run_whatif` reports
 after the change. `bottleneck-processing-time` reads two metrics sliced by

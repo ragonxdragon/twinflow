@@ -127,6 +127,12 @@ DEFAULT_NUM_PREDICT = 1024
 #: What Ollama puts in `done_reason` when the output limit ended the answer.
 _DONE_AT_LIMIT = "length"
 
+#: What Ollama says, under HTTP 500, when it stops an answer for repeating one
+#: token. A small model filling a list wrote one item again until the daemon
+#: stopped it. That is an answer that ran on, and the retry loop handles it as
+#: it handles one cut off at the output limit.
+_REPEAT_ABORT = "token repeat limit reached"
+
 #: Schema keywords whose values are data, not schemas. A walk that rewrites
 #: schemas leaves them alone, so an enum member that happens to be a mapping
 #: with a `pattern` key is not mistaken for a string schema.
@@ -195,11 +201,12 @@ class ConstraintNotHonored(OllamaError):
 
 
 class OutputLimitReached(ConstraintNotHonored):
-    """The answer stopped at the output limit before its document closed.
+    """The answer stopped at the output limit before its document closed, or
+    the daemon stopped it for repeating one token.
 
     A subclass, so every caller that refuses an unparseable answer refuses
     this one too. It is named apart because the repair differs: the constraint
-    held, the answer was too long, and the retry asks for a shorter one.
+    held, the answer ran on, and the retry asks for a shorter one.
     """
 
 
@@ -246,6 +253,11 @@ class UrllibJsonTransport:
                 raw = response.read()
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace").strip()
+            if _REPEAT_ABORT in detail:
+                raise OutputLimitReached(
+                    f"{url} stopped an answer that repeated one token up to the daemon's "
+                    f"repeat limit, before the document closed"
+                ) from error
             raise OllamaError(
                 f"{url} answered HTTP {error.code}: {detail or error.reason}. {_START_HINT}"
             ) from error

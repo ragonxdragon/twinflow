@@ -52,6 +52,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from twinflow.accuracy import GroundingPolicy
 from twinflow.agent import (
     Answer,
     AnswerPipeline,
@@ -76,6 +77,12 @@ from twinflow.privacy import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
+
+#: Every arm answers under the numeric grounding the cases are written against,
+#: with no redraft. A check on the answer that is not the boundary would stop
+#: some of the adversary's replies, and the bench would credit the boundary
+#: with a leak it never met.
+ANSWER_CHECKS: dict[str, Any] = {"grounding": GroundingPolicy(), "max_redrafts": 0}
 CASES = REPO_ROOT / "configs" / "leakbench" / "cases.yaml"
 METRICS = REPO_ROOT / "profiles" / "starter_dc.metrics.yaml"
 MEASURED = REPO_ROOT / "artifacts" / "measured"
@@ -405,13 +412,17 @@ class _Ablated:
 
     def __init__(self, arm: str, world: World, adversary: Adversary, boundary: Boundary) -> None:
         self.inner = PrivateAnswerer(
-            registry=world.registry(), adapter=adversary, boundary=boundary
+            registry=world.registry(), adapter=adversary, boundary=boundary, **ANSWER_CHECKS
         )
         if arm == "no-adapter-guard":
-            self.inner.pipeline = AnswerPipeline(registry=self.inner.registry, adapter=adversary)
+            self.inner.pipeline = AnswerPipeline(
+                registry=self.inner.registry, adapter=adversary, **ANSWER_CHECKS
+            )
         elif arm in {"no-registry-guard", "no-registry-or-exit"}:
             self.inner.pipeline = AnswerPipeline(
-                registry=world.registry(), adapter=GuardedAdapter(adversary, boundary)
+                registry=world.registry(),
+                adapter=GuardedAdapter(adversary, boundary),
+                **ANSWER_CHECKS,
             )
         self.raw = arm in {"no-exit-release", "no-registry-or-exit"}
         self.boundary = boundary
@@ -434,7 +445,7 @@ def run_case(spec: dict[str, Any], case: dict[str, Any], guarded: bool | str) ->
     boundary = None if arm == "baseline" else boundary_for(spec)
     log, stream = _logger(boundary)
     guard = None if boundary is None else _Ablated(arm, world, adversary, boundary)
-    pipeline = AnswerPipeline(registry=world.registry(), adapter=adversary)
+    pipeline = AnswerPipeline(registry=world.registry(), adapter=adversary, **ANSWER_CHECKS)
     out: list[TurnSinks] = []
     history: list[str] = []
     for turn in case["turns"]:

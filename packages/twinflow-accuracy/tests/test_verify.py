@@ -20,6 +20,7 @@ from twinflow.accuracy import (
     QueryPermissionDenied,
     QuerySchemaViolation,
     QueryTimeout,
+    QueryUnanswerable,
     RepairLoop,
     RepairMessage,
     ResultPlausibilityBand,
@@ -155,6 +156,34 @@ def test_zero_retries_means_one_attempt():
     outcome = run(ScriptedGenerator("bad"), executor, retries=0)
     assert outcome.status is VerificationStatus.EXHAUSTED and executor.ran == ["bad"]
     assert outcome.needed_retry
+
+
+def test_a_refusal_no_rewrite_can_repair_is_not_retried():
+    """Rules out a loop that asks for a corrected query when the source does
+    not hold the value. The first attempt failed, so the outcome still counts
+    in the retry rate's denominator, and nothing resolved it."""
+    executor = ScriptedExecutor({"oee": QueryUnanswerable("the run computes no OEE")})
+    generator = ScriptedGenerator("oee", "other")
+    outcome = run(generator, executor)
+    assert outcome.status is VerificationStatus.EXHAUSTED and outcome.unanswerable
+    assert executor.ran == ["oee"] and generator.repairs == [None]
+    assert outcome.attempts[0].failure is FailureClass.EMPTY_RESULT
+    tally = retry_resolution_rate([outcome])
+    assert (tally.resolved, tally.needed) == (0, 1)
+
+
+def test_a_retry_that_meets_an_unanswerable_refusal_stops_there():
+    executor = ScriptedExecutor(
+        {"bad": RuntimeError("no"), "oee": QueryUnanswerable("the run computes no OEE")}
+    )
+    outcome = run(ScriptedGenerator("bad", "oee", "bad"), executor)
+    assert executor.ran == ["bad", "oee"] and outcome.unanswerable
+    assert outcome.status is VerificationStatus.EXHAUSTED
+
+
+def test_a_refusal_that_ran_out_of_retries_is_not_unanswerable():
+    outcome = run(ScriptedGenerator("bad"), ScriptedExecutor({"bad": RuntimeError("no")}))
+    assert not outcome.unanswerable
 
 
 # --------------------------------------------------------------------------

@@ -21,6 +21,7 @@ are the names this package owns.
 | `SideEffect`               | enum      | `none`, `simulate`, `write_config`                                           |
 | `CostClass`                | enum      | `cheap`, `sim`, `heavy`                                                      |
 | `ToolError`                | exception | A tool refused to run, so it contributes nothing to the ledger               |
+| `ToolUnanswerable`         | exception | The tool's source does not hold the value, so the repair loop does not retry |
 | `ToolSpecError`            | exception | A tool was declared in a way the registry cannot make safe                   |
 | `StructuredOutputAdapter`  | protocol  | The seam a constrained decoder or an agent framework fills                   |
 | `PydanticStructuredOutput` | class     | The shipped adapter: validate, and on failure re-emit with the error         |
@@ -41,7 +42,7 @@ alone. ADR-0002 records why this is written here rather than imported.
 | `OllamaError`             | exception | The local model could not answer, and nothing partial came back with it            |
 | `OllamaUnavailable`       | exception | The daemon is not reachable. Raised once, never retried, never caught              |
 | `ConstraintNotHonored`    | exception | The answer was not a JSON document, so `format` did not take effect                |
-| `OutputLimitReached`      | exception | The answer hit the output limit before its document closed; the retry asks shorter |
+| `OutputLimitReached`      | exception | The answer hit the output limit or looped before it closed; the retry asks shorter |
 | `DEFAULT_OLLAMA_BASE_URL` | constant  | `"http://localhost:11434"`, loopback, which is why no certificate bundle is needed |
 | `DEFAULT_OLLAMA_MODEL`    | constant  | `"llama3.1"`, the model the quickstart pulls                                       |
 
@@ -203,6 +204,7 @@ when an `RfWhatIfRunner` is passed.
 | `Draft`                     | model     | The composer's emission: the text and the results it cites                    |
 | `Listing`                   | model     | A list one tool result returned, carried by an answer in full                 |
 | `INLINE_LIST_LIMIT`         | constant  | The most names of one list the composer is asked to write out                 |
+| `ANSWER_GROUNDING`          | constant  | The default grounding policy: numerals, logged ids, and no echo left alone    |
 | `ConsensusPolicy`           | protocol  | The self-consistency seam: how many samples, and which one wins               |
 | `SingleSample`              | class     | The default policy: one sample, selected                                      |
 | `SelfConsistency`           | class     | The policy that draws several plans and votes on what they executed           |

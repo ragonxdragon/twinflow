@@ -1,6 +1,6 @@
 ---
 title: Work in process playbook
-description: Which units, such as pallets, are still in the system and not yet finished at the end of the run or of a window, named by id.
+description: The ids of the pallets or units still unfinished at the end of a run or window, for a question that asks which ones and never how many.
 topic_type: reference
 audience: contributors
 route: work_in_process

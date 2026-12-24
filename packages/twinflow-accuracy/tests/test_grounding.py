@@ -291,6 +291,115 @@ def test_an_identifier_passes_only_behind_its_flag_and_only_if_logged():
     assert not check(answer, ledger(("4", None, "")), on).passed
 
 
+def test_an_id_no_result_carried_is_refused_when_names_are_held_to_the_ledger():
+    """A model asked which pallets were open wrote ids that no result held,
+    and every numeral beside them matched. With `require_logged_names` each id
+    must be written in a string a result carried."""
+    book = StaticLedger.of(
+        [LedgerNumeral("r0000-ab12", "total", Decimal(2))],
+        identifiers=[("r0000-ab12", "plt-0007"), ("r0000-ab12", "Held at putaway-01 since hour-3")],
+    )
+    names = GroundingPolicy(require_logged_names=True)
+
+    invented = "2 pallets were open: plt-0007 and plt-0008."
+    assert check(invented, book).passed
+    verdict = check(invented, book, names)
+    assert not verdict.passed
+    assert [name.text for name in verdict.unlogged_names] == ["plt-0008"]
+    assert verdict.unmatched == () and verdict.refused_sentences == (0,)
+
+    for logged in (
+        "2 pallets were open, and plt-0007 is the older.",
+        "PLT-0007 sat at putaway-01 from hour-3.",
+        "The ids are in [r0000-ab12] and in the listing [r0000-ab12.unit_ids].",
+    ):
+        assert check(logged, book, names).passed, logged
+    assert not check("The ids are in [r0000-ab13].", book, names).passed
+
+
+def test_an_id_the_question_writes_is_an_echo_and_not_an_invention():
+    book = ledger(("0.375", "ratio", ""))
+    names = GroundingPolicy(require_logged_names=True)
+    answer = "The utilization of putaway-01 was 0.375."
+    question = "What was the utilization of station putaway-01?"
+
+    assert check(answer, book, names, question=question).passed
+    assert not check(answer, book, names).passed
+    strict = GroundingPolicy.strict().model_copy(update={"require_logged_names": True})
+    assert not check(answer, book, strict, question=question).passed
+
+
+def test_holding_names_is_a_requirement_and_not_a_fifth_allowance():
+    names = GroundingPolicy(require_logged_names=True)
+    assert tuple(names.allowances()) == ALLOWANCE_FLAGS
+    assert GroundingPolicy().require_logged_names is False
+    # A name with no digit, a dotted number, and a URL are set aside under any policy.
+    assert check("sku-a led. See 0.3.0 at https://example.org/a1.", ledger(), names).passed
+
+
+def test_an_echo_of_the_question_passes_only_beside_something_a_result_holds():
+    """A model asked which pallets were open read an empty list and wrote the
+    arrival rate from the question as their count. Its one figure was an echo,
+    so the default policy admitted it. With `echo_needs_a_result` an echo is
+    admitted only in an answer that also states a number or an id a result
+    holds."""
+    book = StaticLedger.of(
+        [LedgerNumeral("r0000-ab12", "total", Decimal(0))],
+        identifiers=[("r0000-ab12", "plt-0007")],
+    )
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    question = "At 20 pallets an hour, which pallets were open when the shift ended?"
+
+    copied = "20 pallets were open when the shift ended."
+    assert check(copied, book, question=question).passed
+    verdict = check(copied, book, rests, question=question)
+    assert not verdict.passed
+    assert [numeral.text for numeral in verdict.unmatched] == ["20"]
+    assert verdict.allowance_hits["allow_question_echo"] == 0
+
+    for grounded in (
+        "At 20 pallets an hour, 0 pallets were open.",
+        "At 20 pallets an hour, plt-0007 was open.",
+        "No pallet was open when the shift ended.",
+    ):
+        assert check(grounded, book, rests, question=question).passed, grounded
+
+
+def test_an_id_from_the_question_or_a_result_id_is_nothing_a_result_holds():
+    book = StaticLedger.of(
+        [LedgerNumeral("r0000-ab12", "total", Decimal(0))],
+        identifiers=[("r0000-ab12", "plt-0007")],
+    )
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    question = "At 20 pallets an hour, what was open at putaway-01?"
+
+    for copied in ("20 pallets sat at putaway-01.", "20 pallets were open [r0000-ab12]."):
+        assert check(copied, book, question=question).passed, copied
+        assert not check(copied, book, rests, question=question).passed, copied
+
+
+def test_narrowing_the_echo_is_a_requirement_and_not_a_fifth_allowance():
+    rests = GroundingPolicy(echo_needs_a_result=True)
+    assert tuple(rests.allowances()) == ALLOWANCE_FLAGS
+    assert GroundingPolicy().echo_needs_a_result is False
+    # The other allowances stand alone: a list index needs nothing beside it.
+    assert check("1. Dock A", ledger(), rests).passed
+
+
+def test_a_sentence_with_an_unlogged_id_is_the_one_refused_or_stripped():
+    book = StaticLedger.of(
+        [LedgerNumeral("r0", "total", Decimal(1))], identifiers=[("r0", "plt-0007")]
+    )
+    answer = "1 pallet was open. It is plt-0007. The next is plt-0008."
+    names = GroundingPolicy(require_logged_names=True)
+    with pytest.raises(GroundingRefused, match="'plt-0008'"):
+        GroundingChecker(book, names).enforce(answer)
+    strip = GroundingChecker(book, names.model_copy(update={"on_violation": "strip_sentence"}))
+    assert strip.enforce(answer) == "1 pallet was open. It is plt-0007."
+    note = GroundingChecker(book, names.model_copy(update={"on_violation": "annotate"}))
+    assert note.enforce(answer).endswith("The next is plt-0008. [ungrounded: plt-0008]")
+
+
 def test_strict_turns_every_allowance_off():
     book = StaticLedger.of(windows=[SimTickWindow("r0", 0, 10)], identifiers=[("r0", "station 4")])
     strict = GroundingPolicy.strict()

@@ -37,6 +37,7 @@ from twinflow.evals import EvalQuestion, Outcome, Suite, compute_metrics, run_ca
 from twinflow.evals.agent_answerer import (
     ASKS_FOR_NAMES,
     ASKS_FOR_NUMBER,
+    ASKS_FOR_RANKING,
     AgentAnswerer,
     answer_form_model,
     answer_form_prompt,
@@ -193,6 +194,42 @@ def test_a_window_past_the_shift_abstains_with_the_runs_reason(suite, answerer):
     assert "starts after it and holds no events" in (answer.abstain_detail or "")
     scored = to_eval_answer(answer, None)
     assert scored.kind == "abstain"
+    assert score_case(target, scored).outcome is Outcome.ABSTAINED_CORRECTLY
+
+
+@pytest.mark.parametrize(
+    ("slug", "step", "reason"),
+    [
+        (
+            "putaway-oee",
+            {"metric": "twin.station.oee", "time_window": SHIFT, "filters": PUTAWAY},
+            "does not compute this OEE",
+        ),
+        (
+            "shift-takt",
+            {"metric": "twin.flow.takt_seconds", "time_window": SHIFT},
+            "does not compute this takt",
+        ),
+    ],
+)
+def test_a_figure_the_run_never_computed_abstains_without_a_repair(
+    suite, repo_root, tmp_path, slug, step, reason
+):
+    """No rewritten call returns a figure the run does not hold, so the model
+    is not asked for one, and the abstention gives the run's own reason."""
+    model = ScriptedModel({"Plan": lambda _: {"steps": [{"tool": "query_metric", "args": step}]}})
+    answerer = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    target = case(suite, slug)
+    answer = answerer.ask(target.run, target.question)
+
+    assert answer.status == "abstained" and str(answer.abstain_reason) == "tool_failure"
+    assert reason in (answer.abstain_detail or "")
+    assert "no rewritten call can answer it" in (answer.abstain_detail or "")
+    assert "CorrectedStep" not in model.calls
+    [call] = answer.tool_calls
+    assert call.retries == 0 and call.needed_retry
+    scored = to_eval_answer(answer, None)
+    assert (scored.needed_retry, scored.resolved_after_retry) == (True, False)
     assert score_case(target, scored).outcome is Outcome.ABSTAINED_CORRECTLY
 
 
@@ -476,7 +513,9 @@ def test_the_form_offers_the_numerals_a_result_grounds_and_no_echo(suite, answer
         with pytest.raises(ValidationError):
             form.model_validate(unreadable)
 
-    no_numeral = answer_form_model(answer.model_copy(update={"numbers": (echo,)}))
+    no_numeral = answer_form_model(
+        answer.model_copy(update={"numbers": (echo,), "text": "sku-a moved the most."})
+    )
     assert no_numeral.model_validate({"form": {"kind": "set", "items": ["sku-a"]}})
     with pytest.raises(ValidationError):
         no_numeral.model_validate({"form": {"kind": "scalar", "number": "one"}})
@@ -506,6 +545,47 @@ def test_an_answer_that_states_a_figure_is_not_read_as_an_empty_set(suite, answe
         assert "there are none" in answer_form_prompt(nothing.question, nothing)
 
 
+def test_a_count_echoed_from_the_question_is_not_read_as_an_empty_set(suite, answerer):
+    """A run held no open pallet, and the agent wrote that 45 pallets were
+    open, with the 45 echoed from the arrival rate in the question. A reader
+    offered the empty set scored that answer as right. A bare count above zero
+    rules the empty set out, and a numeral with a unit does not."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    echoed = {"result_ids": (), "allowance": "allow_question_echo", "unit": None}
+    rate = grounded.model_copy(update={"text": "45", "value": "45", **echoed})
+    hours = grounded.model_copy(update={"text": "8 hours", "value": "8", **echoed, "unit": "h"})
+    empty = {"form": {"kind": "set", "items": []}}
+
+    wrong = answer.model_copy(
+        update={"text": "45 pallets were created but not yet put away.", "numbers": (rate,)}
+    )
+    assert not may_name_nothing(wrong)
+    with pytest.raises(ValidationError):
+        answer_form_model(wrong, asked=ASKS_FOR_NAMES).model_validate(empty)
+    assert "there are none" not in answer_form_prompt(wrong.question, wrong, asked=ASKS_FOR_NAMES)
+
+    right = answer.model_copy(
+        update={"text": "No pallet was open at the end of the 8 hours.", "numbers": (hours,)}
+    )
+    assert may_name_nothing(right)
+    assert answer_form_model(right, asked=ASKS_FOR_NAMES).model_validate(empty)
+
+
+def test_the_form_prompt_never_ends_on_a_word_a_reader_copies_as_a_name(suite, answerer):
+    """A prompt that closed with "and add none" was answered with the item
+    "none", and an answer that said no pallet was open could not be read."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question).model_copy(update={"numbers": ()})
+    prompt = answer_form_prompt(answer.question, answer, asked=ASKS_FOR_NAMES)
+    assert prompt.endswith("and write no other item.")
+    with pytest.raises(ValidationError, match="items is an empty list"):
+        answer_form_model(answer, asked=ASKS_FOR_NAMES).model_validate(
+            {"form": {"kind": "set", "items": ["none"]}}
+        )
+
+
 def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, repo_root, tmp_path):
     """An answer named the one open pallet and said there was 1. A reader shown
     that text called the answer a number. What a question asks for is in the
@@ -525,7 +605,10 @@ def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, r
 
     model = ScriptedModel({"QuestionRead": asks, "AnswerForm": form})
     names = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
-    answer = names.ask(target.run, target.question)
+    counted = names.ask(target.run, target.question)
+    # The reader is the subject here, so the id is written onto an answer the
+    # pipeline already checked. No result of this question holds a pallet id.
+    answer = counted.model_copy(update={"text": f"{counted.text} It is plt-0359."})
     [grounded] = answer.numbers
     scalar = {"form": {"kind": "scalar", "number": grounded.text}}
 
@@ -536,9 +619,81 @@ def test_a_count_beside_the_names_a_question_asks_for_is_not_the_answer(suite, r
     assert answer.question in read[0] and str(answer.text) not in read[0]
     assert "a count it states is not the answer" in forms[0] and "kind scalar" not in forms[0]
     with pytest.raises(ValidationError):
-        answer_form_model(answer, names_asked=True).model_validate(scalar)
+        answer_form_model(answer, asked=ASKS_FOR_NAMES).model_validate(scalar)
     assert answer_form_model(answer).model_validate(scalar)
     assert "kind scalar" in answer_form_prompt(answer.question, answer)
+
+
+def test_a_question_decides_whether_its_answer_is_a_ranking_a_set_or_a_number(suite, answerer):
+    """A reader shown a correct ranking of eight hours called it a set, and a
+    set of nothing. The question says which it asks for, so the form offers
+    that kind alone and the reader only copies the answer out."""
+    target = case(suite, "units-put-away")
+    answer = answerer.ask(target.run, target.question)
+    [grounded] = answer.numbers
+    ranked = answer.model_copy(update={"numbers": (), "text": "hour-2, hour-1, hour-3"})
+    hours = ["hour-2", "hour-1", "hour-3"]
+
+    ranking = answer_form_model(ranked, asked=ASKS_FOR_RANKING)
+    read = ranking.model_validate({"form": {"kind": "ranking", "items": hours}})
+    scored = to_eval_answer(ranked, getattr(read, "form", None))
+    assert (scored.kind, scored.items) == ("ranking", tuple(hours))
+    for refused in (
+        {"form": {"kind": "set", "items": hours}},
+        {"form": {"kind": "set", "items": []}},
+        {"form": {"kind": "ranking", "items": []}},
+    ):
+        with pytest.raises(ValidationError):
+            ranking.model_validate(refused)
+    prompt = answer_form_prompt(ranked.question, ranked, asked=ASKS_FOR_RANKING)
+    assert "so the answer is a ranking" in prompt
+    assert "kind set" not in prompt and "there are none" not in prompt
+
+    names = answer_form_model(ranked, asked=ASKS_FOR_NAMES)
+    assert names.model_validate({"form": {"kind": "set", "items": hours}})
+    assert names.model_validate({"form": {"kind": "set", "items": []}})
+    with pytest.raises(ValidationError):
+        names.model_validate({"form": {"kind": "ranking", "items": hours}})
+
+    number = answer_form_model(answer, asked=ASKS_FOR_NUMBER)
+    assert number.model_validate({"form": {"kind": "scalar", "number": grounded.text}})
+    with pytest.raises(ValidationError):
+        number.model_validate({"form": {"kind": "set", "items": []}})
+    prompt = answer_form_prompt(answer.question, answer, asked=ASKS_FOR_NUMBER)
+    assert "kind scalar" in prompt and "kind ranking" not in prompt
+
+    assert f"asks_for {ASKS_FOR_RANKING}" in question_read_prompt(answer.question)
+
+
+def test_a_name_the_answer_does_not_write_is_not_read_off_it(suite, repo_root, tmp_path):
+    """An answer said six pallets were listed below and wrote no id. The
+    reader filled the list with six ids of its own, and the case scored as a
+    wrong set. A name the answer does not write is refused, and an answer
+    that cannot be read into a form reports as unreadable."""
+    target = case(suite, "units-put-away")
+    invented = [f"27010008-00{n}" for n in range(1, 7)]
+    forms: list[str] = []
+
+    def form(prompt: str) -> dict[str, Any]:
+        forms.append(prompt)
+        return {"form": {"kind": "set", "items": invented}}
+
+    model = ScriptedModel(
+        {"QuestionRead": lambda _: {"asks_for": ASKS_FOR_NAMES}, "AnswerForm": form}
+    )
+    names = AgentAnswerer(model, root=repo_root, model_label="scripted", artifacts_dir=tmp_path)
+    answer = names.ask(target.run, target.question)
+
+    scored = to_eval_answer(answer, names._form(answer))
+
+    assert scored.kind == "abstain" and str(scored.abstain_reason).startswith("unreadable")
+    assert len(forms) == 3
+    assert "the answer does not write '27010008-001'" in forms[1]
+    written = answer.model_copy(update={"text": "The open pallets are plt-0001 and plt-0002."})
+    held = answer_form_model(written, asked=ASKS_FOR_NAMES)
+    assert held.model_validate({"form": {"kind": "set", "items": ["plt-0002", "plt-0001"]}})
+    with pytest.raises(ValidationError):
+        held.model_validate({"form": {"kind": "set", "items": ["plt-0001", "plt-0003"]}})
 
 
 def test_a_question_read_that_fails_leaves_both_forms_open(suite, repo_root, tmp_path):

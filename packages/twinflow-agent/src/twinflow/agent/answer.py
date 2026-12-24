@@ -90,6 +90,7 @@ from twinflow.accuracy import (
     QueryPermissionDenied,
     QueryRefused,
     QuerySchemaViolation,
+    QueryUnanswerable,
     RepairLoop,
     RepairMessage,
     ResultPlausibilityBand,
@@ -118,6 +119,8 @@ from twinflow.agent.tools import (
     TimeWindow,
     ToolError,
     ToolRegistry,
+    ToolUnanswerable,
+    WorkInProcessResult,
 )
 from twinflow.agent.trace import ExecutionTrace, UnknownResult
 from twinflow.schemas import canonical_json
@@ -158,6 +161,19 @@ RESULT_PREVIEW_CHARS = 4000
 #: its result carries its members as the tool returned them. A small model
 #: asked to write 112 ids reached its output limit before the draft closed.
 INLINE_LIST_LIMIT = 24
+
+#: The grounding policy of a pipeline built with none. It holds each id the
+#: draft writes to a string a result carried, beside every numeral: a model
+#: asked which pallets were open wrote twenty ids that no result held. It
+#: admits a figure echoed from the question only in a draft that also states a
+#: number or an id from a result: the same model read an empty list and wrote
+#: the arrival rate from the question as the count of open pallets.
+ANSWER_GROUNDING = GroundingPolicy(require_logged_names=True, echo_needs_a_result=True)
+
+#: The most drafts a composer may write again after the grounding check
+#: refuses one. Each is checked like the first, so the bound limits cost and
+#: not what can ship.
+MAX_REDRAFTS = 2
 
 
 class AbstainReason(StrEnum):
@@ -773,7 +789,9 @@ class _RegistryExecutor:
     Satisfies `twinflow.accuracy.ExecutorLike`. A refusal is raised as the
     `QueryRefused` subclass whose failure class names it, so the repair message
     the model reads says PermissionDenied for a tier refusal and
-    SchemaViolation for an argument the registry would not bind.
+    SchemaViolation for an argument the registry would not bind. A tool that
+    says its source does not hold the value is raised as `QueryUnanswerable`,
+    which the loop does not retry.
     """
 
     def __init__(
@@ -806,6 +824,8 @@ class _RegistryExecutor:
             raise QueryPermissionDenied(str(error)) from None
         except ValidationError as error:
             raise QuerySchemaViolation(f"{tool} returned an invalid result: {error}") from None
+        except ToolUnanswerable as error:
+            raise QueryUnanswerable(str(error)) from None
         except ToolError as error:
             raise QueryRefused(str(error)) from None
         entry = self._trace.get(rid)
@@ -889,6 +909,7 @@ class AnswerPipeline:
         grounding: GroundingPolicy | None = None,
         max_repair_retries: int = DEFAULT_REPAIR_RETRIES,
         max_schema_retries: int = 2,
+        max_redrafts: int = 1,
         plausibility: Mapping[str, ResultPlausibilityBand] | None = None,
         consensus: ConsensusPolicy | None = None,
         abstention: AbstentionRule | None = None,
@@ -904,9 +925,12 @@ class AnswerPipeline:
         self._adapter = adapter
         self._tier = tier
         self._model_label = model_label
-        self._grounding = grounding or GroundingPolicy()
+        self._grounding = grounding or ANSWER_GROUNDING
         self._max_repair_retries = max_repair_retries
         self._max_schema_retries = max_schema_retries
+        if not 0 <= max_redrafts <= MAX_REDRAFTS:
+            raise ValueError(f"max_redrafts is {max_redrafts}; the bound is 0 to {MAX_REDRAFTS}")
+        self._max_redrafts = max_redrafts
         self._loop = RepairLoop(bands=plausibility)
         self._consensus: ConsensusPolicy = consensus or SingleSample()
         self._abstention: AbstentionRule = abstention or ConservativeAbstention()
@@ -925,6 +949,7 @@ class AnswerPipeline:
         self._narrowed: dict[tuple[str, str | None, TimeWindow | None], _Routed] = {}
         self._fallback = ""
         self._route_choice: type[BaseModel] | None = None
+        self._route_choices: dict[tuple[str, ...], type[BaseModel]] = {}
         self._metric_choice: type[BaseModel] | None = None
         if context is not None and registry.metric_ids:
             self._metric_choice = create_model(
@@ -948,15 +973,23 @@ class AnswerPipeline:
                 route.id: _routed(route, registry) for route in context.offered(registry.names())
             }
             self._fallback = context.fallback.id
+            self._route_choice = self._choice_among(tuple(self._routes))
+
+    def _choice_among(self, route_ids: tuple[str, ...]) -> type[BaseModel]:
+        """The route choice over `route_ids`, built once per set. A question
+        that says none of a route's words is sorted over the routes left, and
+        the schema holds those alone."""
+        if route_ids not in self._route_choices:
             # `asks_for` comes first for the reason `facts` does in a Draft:
             # the model says what the question asks for before it names a
             # route, and names the route with that in view.
-            self._route_choice = create_model(
+            self._route_choices[route_ids] = create_model(
                 "RouteChoice",
                 __config__=ConfigDict(extra="forbid", frozen=True),
                 asks_for=(str, Field(max_length=160)),
-                route=(Literal[tuple(self._routes)], ...),  # ty: ignore[invalid-type-form]
+                route=(Literal[route_ids], ...),  # ty: ignore[invalid-type-form]
             )
+        return self._route_choices[route_ids]
 
     def _narrow(
         self, held: _Routed, *, metric: str | None = None, window: TimeWindow | None = None
@@ -1059,29 +1092,29 @@ class _Turn:
         sample = samples[chosen]
         self._awaiting_check(sample)
 
-        draft = self._compose(sample)
-        if not draft.answerable:
-            raise _Abstain(
-                AbstainReason.INSUFFICIENT_DATA,
-                "the results that came back do not answer the question",
-                draft.data_needed,
-            )
-        if not draft.text.strip():
-            # A draft marked answerable with nothing written is a composer that
-            # declined without saying so. Shipped, it is an answer of no words.
-            raise _Abstain(
-                AbstainReason.INSUFFICIENT_DATA,
-                "the composer wrote no answer from the results that came back",
-                draft.data_needed,
-            )
-        problems = self._verify(sample, draft)
-        self.verification = VerificationReport(passed=not problems, problems=problems)
         # The trace holds what every sample executed. An answer is written
         # from the winner, so only the winner's results ground it.
         ledger: Any = self.trace if len(samples) == 1 else _SampleLedger(self.trace, sample)
-        verdict = GroundingChecker(ledger, self.p._grounding).check(
-            draft.text, question=self.question
-        )
+        checker = GroundingChecker(ledger, self.p._grounding)
+        draft = self._written(sample)
+        verdict = checker.check(draft.text, question=self.question)
+        for _ in range(self.p._max_redrafts):
+            if verdict.passed:
+                break
+            # The composer reads what the check refused and writes again. The
+            # new draft meets the same check, so a redraft ships nothing the
+            # first draft could not have.
+            refused = _ungrounded(verdict)
+            self.route_notes.append(
+                "redraft: the draft before stated "
+                + ", ".join(repr(text) for text in refused)
+                + ", which no result holds"
+            )
+            self.draft_retries += 1
+            draft = self._written(sample, refused)
+            verdict = checker.check(draft.text, question=self.question)
+        problems = self._verify(sample, draft)
+        self.verification = VerificationReport(passed=not problems, problems=problems)
         self.grounding = _grounding_report(verdict)
         results = sum(1 for r in sample.steps if r.result_id is not None)
         self.signals = AnswerSignals(
@@ -1152,6 +1185,13 @@ class _Turn:
                     if last.failure is FailureClass.PERMISSION_DENIED
                     else AbstainReason.TOOL_FAILURE
                 )
+                if outcome.unanswerable:
+                    raise _Abstain(
+                        reason,
+                        f"step {number} ({record.tool}) was refused, and no rewritten call "
+                        f"can answer it: {last.detail}",
+                        (f"{record.tool}: a source that holds the value asked for",),
+                    )
                 raise _Abstain(
                     reason,
                     f"step {number} ({record.tool}) failed after {outcome.retries} repair "
@@ -1263,11 +1303,14 @@ class _Turn:
         takes the fallback route, which plans over every tool, so a router
         that fails costs the narrowing and never the answer."""
         fallback = self.p._fallback
-        if len(self.p._routes) == 1 or self.p._route_choice is None:
+        fitting = [h.route for h in self.p._routes.values() if h.route.fits(self.question)]
+        if len(fitting) <= 1 or self.p._route_choice is None:
             return fallback
-        prompt = _route_prompt(self.question, [held.route for held in self.p._routes.values()])
+        prompt = _route_prompt(self.question, fitting)
         try:
-            choice, retries = self._structured(self.p._route_choice, prompt)
+            choice, retries = self._structured(
+                self.p._choice_among(tuple(route.id for route in fitting)), prompt
+            )
         except _Rejected as rejected:
             self.plan_retries += rejected.retries
             self.route_notes.append(
@@ -1347,12 +1390,34 @@ class _Turn:
 
     # -- compose and verify ---------------------------------------------------
 
-    def _compose(self, sample: Sample) -> Draft:
+    def _written(self, sample: Sample, refused: Sequence[str] = ()) -> Draft:
+        """A draft that says it answers the question and holds words. Any
+        other draft is the abstention it stands for."""
+        draft = self._compose(sample, refused)
+        if not draft.answerable:
+            raise _Abstain(
+                AbstainReason.INSUFFICIENT_DATA,
+                "the results that came back do not answer the question",
+                draft.data_needed,
+            )
+        if not draft.text.strip():
+            # A draft marked answerable with nothing written is a composer that
+            # declined without saying so. Shipped, it is an answer of no words.
+            raise _Abstain(
+                AbstainReason.INSUFFICIENT_DATA,
+                "the composer wrote no answer from the results that came back",
+                draft.data_needed,
+            )
+        return draft
+
+    def _compose(self, sample: Sample, refused: Sequence[str] = ()) -> Draft:
         guide = "" if self.routed is None else self.routed.route.answer
         self.offered = _listings(self.trace, sample)
         prompt = _compose_prompt(
             self.question, self.trace, sample, self.p._case_line, guide, self.offered
         )
+        if refused:
+            prompt = f"{prompt}\n\n{_redraft_note(refused)}"
         try:
             draft, retries = self._structured(Draft, prompt)
         except _Rejected as rejected:
@@ -1605,8 +1670,9 @@ def _route_prompt(question: str, routes: Sequence[Route]) -> str:
         "the question.\n\n"
         f"Question: {question}\n\n"
         f"Routes:\n{listed}\n\n"
-        "First write in asks_for, in a few words, what the question asks for. Then emit "
-        "the id of the route whose description fits that."
+        "First write in asks_for, in a few words, what the question asks for. When the "
+        "question picks out the one with the most or the least of something, keep those "
+        "words. Then emit the id of the route whose description fits that."
     )
 
 
@@ -1674,10 +1740,14 @@ def _compose_prompt(
         entry = trace.get(record.result_id)
         names = _row_names(entry.value, earlier)
         earlier.append((record.result_id, entry.value))
-        values = "\n".join(
-            f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}"
+        lines = [
+            (n.path, f"  {n.path}{names.get(n.path, '')} = {n.value}{_unit_suffix(n.unit)}")
             for n in entry.numerals
-        )
+        ]
+        in_words = _in_words(entry.value)
+        if in_words:
+            lines = sorted([*lines, *in_words])
+        values = "\n".join(line for _, line in lines)
         body = canonical_json(_listed_apart(_jsonable(entry.value), record.result_id, offered))
         if len(body) > RESULT_PREVIEW_CHARS:
             body = body[:RESULT_PREVIEW_CHARS] + " ...(truncated)"
@@ -1781,7 +1851,8 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
     other. The rows come highest value first, and the same model, asked to list
     them in that order, listed them backwards until each row said its rank. A
     bottleneck result's scores are named by their station, and the first
-    station is marked as the bottleneck.
+    station is marked as the bottleneck. A work-in-process result's total says
+    what it counts.
 
     `earlier` is the results that ran before this one, by id. A question
     that asks for a figure about the highest member of another metric gets
@@ -1794,6 +1865,8 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
             name = f" ({load.station}{', the bottleneck' if index == 0 else ''})"
             names.update({f"stations[{index}].{score}": name for score in DETECTOR_SCORES.values()})
         return names
+    if isinstance(value, WorkInProcessResult):
+        return {"total": " (units in the system)"}
     rows = tuple(getattr(value, "rows", None) or ())
     standings = _standings_elsewhere(rows, earlier)
     for index, row in enumerate(rows):
@@ -1810,6 +1883,16 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
             f" ({', '.join(str(m) for m in members)}, {elsewhere}{rank})"
         )
     return names
+
+
+def _in_words(value: Any) -> tuple[tuple[str, str], ...]:
+    """A Values line for what a result holds that no numeral says, by ledger
+    path. A work-in-process result with no unit holds an empty list, and a
+    small model shown `[]` beside a total of 0 wrote the arrival rate from the
+    question as the count of open pallets. The empty list is said in words."""
+    if isinstance(value, WorkInProcessResult) and not value.unit_ids:
+        return (("unit_ids", "  unit_ids = empty: the list holds no unit"),)
+    return ()
 
 
 def _members_in_order(value: Any) -> tuple[tuple[str, ...], ...]:
@@ -1912,11 +1995,18 @@ def _record(number: int, sample: int, step: Any, outcome: VerificationOutcome) -
     )
 
 
+def _ungrounded(verdict: GroundingVerdict) -> tuple[str, ...]:
+    """What the draft writes that no result holds: its unmatched numerals,
+    then the ids no result carried."""
+    numerals = tuple(n.text for n in verdict.unmatched)
+    return numerals + tuple(name.text for name in verdict.unlogged_names)
+
+
 def _grounding_report(verdict: GroundingVerdict) -> GroundingReport:
     return GroundingReport(
         status="pass" if verdict.passed else "refuse",
         numerals_checked=len(verdict.checked),
-        unmatched=tuple(n.text for n in verdict.unmatched),
+        unmatched=_ungrounded(verdict),
         allowance_hits=dict(verdict.allowance_hits),
         policy_version=verdict.policy_version,
         cited_result_ids=verdict.cited_result_ids,
@@ -1935,9 +2025,20 @@ def _citation(checked: Any) -> NumberCitation:
     )
 
 
+def _redraft_note(refused: Sequence[str]) -> str:
+    """What the composer is told when the grounding check refused its draft."""
+    listed = ", ".join(repr(text) for text in refused)
+    return (
+        f"A draft of this answer was refused. It states {listed}, and no result above "
+        f"holds that. Write the answer again. State a number or an id only as a result "
+        f"above writes it, and leave out a count or a total that no result holds. If the "
+        f"results do not answer the question, set answerable to false."
+    )
+
+
 def _why(reason: AbstainReason, problems: Sequence[str], verdict: GroundingVerdict) -> str:
     if reason is AbstainReason.GROUNDING_FAILED:
-        listed = ", ".join(repr(n.text) for n in verdict.unmatched)
+        listed = ", ".join(repr(text) for text in _ungrounded(verdict))
         return f"the draft states {listed}, which match no logged result"
     if reason is AbstainReason.VERIFICATION_FAILED:
         return "; ".join(problems) or "execution verification did not pass"

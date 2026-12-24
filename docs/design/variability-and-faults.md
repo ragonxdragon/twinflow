@@ -875,6 +875,13 @@ made past this table, the figures measured, and the signatures the class
 shares with F-NET-REORDER and F-NET-LATENCY. The auth-failure rate chart
 has no code.
 
+Status update 2026-12-24, eighth entry: a third mode that
+`docs/design/iot-fleet.md` 5.12 maps to F-DEV-CLOCKDRIFT is built in the
+same module, `sntp_unreachable`: a node that takes no resync from the onset
+to the clear, so its clock runs on at the skew of the device. 5.3 of that
+document, twenty-sixth entry, records the choices made past this table and
+the figures measured. The mode `rtc_corrupt` has no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- model an edge node that cannot reach its time server
 - stamp a reading with the time its node believes
 - tell a clock that is off from the arrivals
 - give an edge node a clock that drifts and resyncs

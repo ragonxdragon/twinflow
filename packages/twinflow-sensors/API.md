@@ -1384,6 +1384,7 @@ holds its arrivals and its checks to one time order.
 | `CLOCKDRIFT_FAULT_ID`                    | `F-DEV-CLOCKDRIFT`                                                  |
 | `CLOCK_DRIFT_MODE_ID`                    | `clock_drift_ppm`                                                   |
 | `CLOCK_STEP_MODE_ID`                     | `clock_step`                                                        |
+| `SNTP_UNREACHABLE_MODE_ID`               | `sntp_unreachable`                                                  |
 | `RESYNC_CAUSE`                           | `resync`, the `cause` of a step a resync made                       |
 | `BASELINE_SKEW_SIGMA_PPM`                | `12.0`                                                              |
 
@@ -1396,14 +1397,17 @@ with no offset, and an event at `until_s` itself is not taken.
 
 A `clock_drift_ppm` instance gives `skew_ppm`. A `clock_step` instance
 gives `jump_s`, a finite number that is not 0. Either may give
-`resync_interval_s` and `auth_tolerance_s`, both above 0. It raises
+`resync_interval_s` and `auth_tolerance_s`, both above 0. A
+`sntp_unreachable` instance gives no parameter of its own and may give
+`auth_tolerance_s`. It raises
 `ClockFaultError` for another mode, a parameter the mode does not take, an
 onset before 0 s, two instances of one id, and two instances active at one
 instant. An instance may start at the instant the one before it clears.
 
 Events at one instant are taken in this order: a fault clears, the clock
 resyncs, a fault starts. A resync of the node that falls from the onset to
-the clear of an instance with its own `resync_interval_s` is not taken.
+the clear of an instance with its own `resync_interval_s`, or of a
+`sntp_unreachable` instance, is not taken.
 
 | Member of `ClockTrajectory` | What it returns                                                   |
 | --------------------------- | ----------------------------------------------------------------- |

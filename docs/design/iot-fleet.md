@@ -2695,6 +2695,55 @@ Not built: `ingest_ts`, `replayed`, and `buffer_latency_s` on a reading. A
 `clock_epoch_id` on the JSON mirror of a session, whose `device_ts` is
 already the reading of the session clock. The `iot.device.clock.v1` event.
 
+Status update 2026-12-24, twenty-sixth entry: the mode `sntp_unreachable`
+of the clock drift class is built, in `twinflow.sensors.device_clock`.
+
+5.12 maps four device modes to F-DEV-CLOCKDRIFT, and the twenty-third entry
+built two of them. A `sntp_unreachable` instance is a node that cannot
+reach its time server. From its onset to its clear the node takes no
+resync, and its clock runs on at the skew of the device. The instance opens
+no clock epoch and changes no skew. A resync that falls on the instant of
+the onset is not taken, and one that falls on the instant of the clear is.
+
+Measured in `tests/test_clock_detection.py` on the node of the
+twenty-fourth entry, whose clock gains 18.864 parts per million and resyncs
+every hour, with an instance from hour 6 to hour 18 of the second day:
+
+- The first message stamped differently from a clean run is the message of
+  the onset, since a clean node resyncs at that instant.
+- The timestamp-delta chart alarms 1,800 s after the onset, when the clock
+  is 102 ms ahead. The mean time to detect is 1,799.99 s.
+- Two more alarms follow in the next half hour, while the offset is near
+  the limit and one long latency brings a delta back inside. The accountant
+  scores both as false positives. After them the chart stays in alarm until
+  the clear: 271 of the 582 arrivals of the day are outside the limits.
+- The clock is 883 ms ahead when the resync at the clear takes that out.
+- With an `auth_tolerance_s` of half a second the offset reaches the
+  tolerance 22,905 s after the onset, which is 21,105 s after the first
+  alarm.
+- The timestamp-order monitor raises no alarm.
+- An instance that clears after an hour, which is one missed resync, raises
+  two alarms.
+
+Three things the design leaves open, and what the module does:
+
+- 5.12 names the mode, and C.4 of
+  `docs/design/variability-and-faults.md` gives the class four parameters.
+  Neither says what a time server out of reach does to the clock. The
+  instance takes no parameter of its own: its onset and its clear say when
+  the server is out of reach. It may give `auth_tolerance_s`, and it
+  refuses `skew_ppm`, `jump_s`, and `resync_interval_s`.
+- 5.7 has the agent run SNTP with a backoff, and 6.5 gives the backoff a
+  base and a cap. Nothing here runs an SNTP client, so after the clear the
+  node takes its next resync on its own period.
+- The chart reads an offset, and the offset of a clock with no resync is
+  the offset of a skew. In the scoring its guess of `clock_drift_ppm`
+  stands for this mode as it does for `clock_step`. Without that word the
+  accountant scores the fault a miss.
+
+Not built: the mode `rtc_corrupt`. The SNTP client and its backoff. A node
+that sits in `TIME_SYNC_WAIT`.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

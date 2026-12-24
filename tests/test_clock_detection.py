@@ -34,6 +34,7 @@ from twinflow.sensors import (
     CLOCK_DRIFT_MODE_ID,
     CLOCK_STEP_MODE_ID,
     CLOCKDRIFT_FAULT_ID,
+    SNTP_UNREACHABLE_MODE_ID,
     CatalogDevice,
     CatalogEdgeNode,
     ClockTrajectory,
@@ -90,6 +91,10 @@ def _drift(skew_ppm: float, **more: float) -> FaultInstance:
 
 def _step(jump_s: float) -> FaultInstance:
     return FaultInstance(INSTANCE, CLOCK_STEP_MODE_ID, ONSET_S, CLEAR_S, (("jump_s", jump_s),))
+
+
+def _no_time_server(clear_s: float = CLEAR_S, **more: float) -> FaultInstance:
+    return FaultInstance(INSTANCE, SNTP_UNREACHABLE_MODE_ID, ONSET_S, clear_s, tuple(more.items()))
 
 
 @dataclass(frozen=True)
@@ -224,11 +229,12 @@ def _detections(alarms: tuple[TimestampDeltaAlarm, ...]) -> list[DetectedFault]:
 def _score(fault: FaultInstance, clean: Run, faulted: Run, watch: Watch):
     injected = _injected(fault, clean, faulted)
     # Leakage is fatal: an alarm before the first message the fault stamped
-    # raises. The chart reads an offset and cannot tell a skew from a step,
-    # so its one guess stands for both modes.
+    # raises. The chart reads an offset and cannot tell a skew from a step
+    # or from a resync that was not taken, so its one guess stands for each
+    # of the three modes.
     accountant = MttdAccountant(
         config=MttdConfig(grace_s=QUARTER, leakage_is_fatal=True),
-        compatible_modes={CLOCK_DRIFT_MODE_ID: [CLOCK_STEP_MODE_ID]},
+        compatible_modes={CLOCK_DRIFT_MODE_ID: [CLOCK_STEP_MODE_ID, SNTP_UNREACHABLE_MODE_ID]},
     )
     outcomes = accountant.match([injected], _detections(watch.alarms))
     (summary,) = accountant.summarize([injected], _detections(watch.alarms))
@@ -351,6 +357,67 @@ def test_the_chart_alarms_long_before_the_offset_reaches_the_tolerance(catalog, 
     assert watch.counts == TimestampDeltaCounts(582, 252, 6, False)
 
 
+def test_a_node_with_no_time_server_is_caught_half_an_hour_after_the_resync_it_missed(
+    catalog, clean, limits
+):
+    fault = _no_time_server(auth_tolerance_s=0.5)
+    faulted = _run(catalog, [fault])
+    watch = _watch(faulted, limits)
+
+    injected, kinds, summary = _score(fault, clean, faulted, watch)
+    (crossing,) = faulted.trajectory.crossings
+
+    # A clean node resyncs at the instant of the onset and this one does
+    # not, so the message of the onset keeps the 68 ms a clean one loses.
+    assert round(injected.detectable_from_sim_ts - ONSET_S, 3) == 0.015
+    # The clock runs on at the 18.864 ppm of the device. An hour and a half
+    # after its last resync it is 102 ms ahead, which is past the limit.
+    first = watch.alarms[0]
+    assert round(first.at_s - ONSET_S, 3) == 1800.006
+    assert round(first.delta_s, 4) == -0.096
+    assert round(faulted.trajectory.offset_s(ONSET_S + 1800.0), 4) == 0.1019
+    assert summary.mttd_mean_s is not None
+    assert round(summary.mttd_mean_s, 3) == 1799.99
+    # Two more alarms follow in the half hour after the first, while the
+    # offset is near the limit and one long latency brings a delta back
+    # inside. After that the chart stays in alarm until the node resyncs.
+    assert [round(alarm.at_s - ONSET_S, 3) for alarm in watch.alarms] == [
+        1800.006,
+        2700.011,
+        3600.03,
+    ]
+    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (1, 2)
+    assert watch.counts == TimestampDeltaCounts(582, 271, 3, False)
+    assert watch.order_alarms == ()
+    # Thirteen hours with no resync leave the clock 883 ms ahead, and the
+    # resync at the clear takes all of it out.
+    (resync,) = [made for made in faulted.trajectory.steps if made.at_s == CLEAR_S]
+    assert round(resync.step_s, 4) == -0.8828
+    # The answer key of the fault: half a second of offset, 22,905 s after
+    # the onset, which is 21,105 s after the first alarm.
+    assert crossing.crossed_s is not None
+    assert round(crossing.crossed_s - ONSET_S, 2) == 22905.14
+    assert round(crossing.crossed_s - first.at_s, 2) == 21105.14
+
+
+def test_one_missed_resync_is_enough_for_the_chart(catalog, clean, limits):
+    fault = _no_time_server(ONSET_S + HOUR)
+    faulted = _run(catalog, [fault])
+    watch = _watch(faulted, limits)
+
+    _, kinds, summary = _score(fault, clean, faulted, watch)
+
+    # The node misses the resync of the onset and takes the next one, an
+    # hour on, with 136 ms to take out.
+    (resync,) = [made for made in faulted.trajectory.steps if made.at_s == ONSET_S + HOUR]
+    assert round(resync.step_s, 4) == -0.1358
+    assert [round(alarm.at_s - ONSET_S, 3) for alarm in watch.alarms] == [1800.006, 2700.011]
+    assert summary.mttd_mean_s is not None
+    assert round(summary.mttd_mean_s, 3) == 1799.99
+    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (1, 1)
+    assert watch.counts == TimestampDeltaCounts(582, 7, 2, False)
+
+
 @pytest.mark.parametrize(("jump_s", "delta_s"), [(45.0, -44.9845), (-45.0, 45.0155)])
 def test_a_step_of_the_clock_is_caught_at_the_message_of_its_onset(
     catalog, clean, limits, jump_s, delta_s
@@ -392,18 +459,24 @@ def test_a_step_back_of_more_than_the_time_between_two_messages_breaks_the_order
     assert round(watch.alarms[0].delta_s, 4) == 1800.0155
 
 
-def test_the_chart_does_not_say_which_mode_it_caught(catalog, clean, limits):
-    fault = _step(45.0)
+@pytest.mark.parametrize(
+    ("fault", "false_positives"),
+    [(_step(45.0), 1), (_no_time_server(ONSET_S + HOUR), 2)],
+    ids=["clock_step", "sntp_unreachable"],
+)
+def test_the_chart_does_not_say_which_mode_it_caught(
+    catalog, clean, limits, fault, false_positives
+):
     faulted = _run(catalog, [fault])
     watch = _watch(faulted, limits)
     injected = _injected(fault, clean, faulted)
 
-    # With no word that a drift guess may stand for a step, the accountant
-    # scores the alarm a false positive and the fault a miss.
+    # With no word that a drift guess may stand for another mode, the
+    # accountant scores each alarm a false positive and the fault a miss.
     strict = MttdAccountant(config=MttdConfig(grace_s=QUARTER, leakage_is_fatal=True))
     kinds = [outcome.match_kind for outcome in strict.match([injected], _detections(watch.alarms))]
 
-    assert sorted(kinds) == ["false_positive", "miss"]
+    assert sorted(kinds) == [*["false_positive"] * false_positives, "miss"]
 
 
 def _latency_alarms(run: Run) -> tuple[LatencyCounts, list[float]]:

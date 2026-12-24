@@ -24,21 +24,23 @@ its payloads with the time the node believes. It is not a `Clock` by
 contract: the port never runs backwards, and this reading goes back at a
 resync of a clock that ran fast.
 
-Six things here are an ASSUMPTION of this module. C.4 does not say which
+Seven things here are an ASSUMPTION of this module. C.4 does not say which
 parameter belongs to which of the four modes the mapping table of 5.12
-lists, and two modes are built: `clock_drift_ppm` takes `skew_ppm`, and
-`clock_step` takes `jump_s`. The `skew_ppm` of an instance is the skew of
-the clock while the instance is active, in place of the skew of the device
-and not on top of it. The `resync_interval_s` of an instance is the resync
-period of the node while the instance is active, counted from the onset,
-in place of the period the caller gave. A resync sets the offset to zero
-exactly. The clock is in step with sim time when the run starts. And the
-skew stream is addressed with the edge node id, since the clock that stamps
-a payload is the clock of the session, which 4.1 makes one for each edge
-node.
+lists, and three modes are built: `clock_drift_ppm` takes `skew_ppm`,
+`clock_step` takes `jump_s`, and `sntp_unreachable` takes neither. While a
+`sntp_unreachable` instance is active the node takes no resync, and its
+clock runs on at the skew of the device. The `skew_ppm` of an instance is
+the skew of the clock while the instance is active, in place of the skew of
+the device and not on top of it. The `resync_interval_s` of an instance is
+the resync period of the node while the instance is active, counted from
+the onset, in place of the period the caller gave. A resync sets the offset
+to zero exactly. The clock is in step with sim time when the run starts.
+And the skew stream is addressed with the edge node id, since the clock
+that stamps a payload is the clock of the session, which 4.1 makes one for
+each edge node.
 
 Not here: the `wiener` term of B.11, which the design gives no size. The
-modes `sntp_unreachable` and `rtc_corrupt`. The draw of the stream
+mode `rtc_corrupt`. The draw of the stream
 `device.clock.<device_id>.step`, so a resync leaves no residual. The time
 gate of 5.7 and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` moves no behavior and is read for the answer key alone.
@@ -81,6 +83,7 @@ __all__ = [
     "ClockTrajectory",
     "DeviceClock",
     "RESYNC_CAUSE",
+    "SNTP_UNREACHABLE_MODE_ID",
     "TimestampDeltaAlarm",
     "TimestampDeltaCounts",
     "TimestampDeltaMonitor",
@@ -97,9 +100,10 @@ __all__ = [
 
 #: The fault class of variability-and-faults.md C.4.
 CLOCKDRIFT_FAULT_ID = "F-DEV-CLOCKDRIFT"
-#: Two modes of the clock drift row of iot-fleet.md 5.12.
+#: Three modes of the clock drift row of iot-fleet.md 5.12.
 CLOCK_DRIFT_MODE_ID = "clock_drift_ppm"
 CLOCK_STEP_MODE_ID = "clock_step"
+SNTP_UNREACHABLE_MODE_ID = "sntp_unreachable"
 #: The standard deviation of the skew a device is provisioned with, in parts
 #: per million, from the clock offset row of variability-and-faults.md B.11.
 BASELINE_SKEW_SIGMA_PPM = 12.0
@@ -107,11 +111,17 @@ BASELINE_SKEW_SIGMA_PPM = 12.0
 RESYNC_CAUSE = "resync"
 
 _PPM = 1e-6
-_REQUIRED_OF_MODE = {
+_REQUIRED_OF_MODE: dict[str, str | None] = {
     CLOCK_DRIFT_MODE_ID: "skew_ppm",
     CLOCK_STEP_MODE_ID: "jump_s",
+    SNTP_UNREACHABLE_MODE_ID: None,
 }
-_OPTIONAL = ("resync_interval_s", "auth_tolerance_s")
+_OPTIONAL_OF_MODE = {
+    CLOCK_DRIFT_MODE_ID: ("resync_interval_s", "auth_tolerance_s"),
+    CLOCK_STEP_MODE_ID: ("resync_interval_s", "auth_tolerance_s"),
+    # A node that cannot reach its time server has no resync period to state.
+    SNTP_UNREACHABLE_MODE_ID: ("auth_tolerance_s",),
+}
 # The order two events at one instant are taken in: a fault clears, then the
 # clock resyncs, then a fault starts. A step at the instant of a resync stays.
 _CLEAR, _RESYNC, _ONSET = 0, 1, 2
@@ -264,13 +274,13 @@ def _params(fault: FaultInstance) -> dict[str, float]:
             f"{', '.join(sorted(_REQUIRED_OF_MODE))}"
         )
     required = _REQUIRED_OF_MODE[fault.mode_id]
-    names = (required, *_OPTIONAL)
+    optional = _OPTIONAL_OF_MODE[fault.mode_id]
     given = dict(fault.params)
-    unknown = sorted(set(given) - set(names))
-    if unknown or required not in given:
+    unknown = sorted(set(given) - {required, *optional})
+    if unknown or (required is not None and required not in given):
         raise ClockFaultError(
-            f"a {fault.mode_id} instance takes {required} and may take "
-            f"{' and '.join(_OPTIONAL)}; {fault.instance_id} gives "
+            f"a {fault.mode_id} instance takes {required or 'no parameter of its own'} and "
+            f"may take {' and '.join(optional)}; {fault.instance_id} gives "
             f"{', '.join(sorted(given)) or 'none'}"
         )
     if fault.onset_s < 0.0:
@@ -280,11 +290,11 @@ def _params(fault: FaultInstance) -> dict[str, float]:
     read: dict[str, float] = {}
     if required == "skew_ppm":
         read[required] = _skew(fault.instance_id, given[required])
-    else:
+    elif required == "jump_s":
         read[required] = _number(fault.instance_id, required, given[required])
         if read[required] == 0.0:
             raise ClockFaultError(f"{fault.instance_id} has a jump_s of 0, which is no step")
-    for name in _OPTIONAL:
+    for name in optional:
         if name in given:
             read[name] = _positive(fault.instance_id, name, given[name])
     return read
@@ -353,10 +363,18 @@ def clock_trajectory(
 
     events: list[tuple[float, int, FaultInstance | None]] = []
     own_resync = [fault for fault in ordered if "resync_interval_s" in params[fault.instance_id]]
+    # While one of these is active the node does not take its own resyncs: an
+    # instance with a period resyncs on that, and one with no time server
+    # resyncs on nothing.
+    suspending = [
+        fault
+        for fault in ordered
+        if fault in own_resync or fault.mode_id == SNTP_UNREACHABLE_MODE_ID
+    ]
     if base_resync_s is not None:
         count = 1
         while (at_s := count * base_resync_s) < until_s:
-            if not any(fault.active(at_s) for fault in own_resync):
+            if not any(fault.active(at_s) for fault in suspending):
                 events.append((at_s, _RESYNC, None))
             count += 1
     for fault in own_resync:
@@ -384,7 +402,7 @@ def clock_trajectory(
         elif fault.mode_id == CLOCK_DRIFT_MODE_ID:
             now_ppm = params[fault.instance_id]["skew_ppm"] if kind == _ONSET else base_skew_ppm
             pieces.append(ClockPiece(at_s, before_s, now_ppm, last.epoch))
-        elif kind == _ONSET:
+        elif fault.mode_id == CLOCK_STEP_MODE_ID and kind == _ONSET:
             jump_s = params[fault.instance_id]["jump_s"]
             epoch = last.epoch + 1
             pieces.append(ClockPiece(at_s, before_s + jump_s, last.skew_ppm, epoch))

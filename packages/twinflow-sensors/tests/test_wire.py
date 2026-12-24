@@ -219,9 +219,9 @@ def test_bytes_that_are_not_a_payload_are_refused():
 
 
 def test_a_metric_with_no_datatype_is_refused_by_name():
-    """The schema puts the datatype at field 4 on every metric, aliased ones
-    included, so a metric without one cannot be written at all."""
-    with pytest.raises(WireError, match="no datatype"):
+    """The datatype says which value field a value goes in, so a metric with
+    none of its own and none given for it cannot be written."""
+    with pytest.raises(WireError, match="metric 1 carries no datatype and none is given"):
         encode_metric(Metric(value=1, alias=1))
 
 
@@ -358,3 +358,22 @@ def test_this_codec_reads_what_protobuf_writes(sample: Payload):
 
     assert restored.timestamp == 1700000000000
     assert [m.value for m in restored.metrics][1:4] == [-5, -9223372036854775808, "line-01"]
+
+
+def test_protobuf_reads_a_data_metric_that_carries_no_datatype_field():
+    """A data metric goes out with its alias and its value. protobuf finds no
+    field 4 on it and reads the value from the field the birth datatype picks."""
+    pytest.importorskip("google.protobuf", reason="a development-only cross-check")
+    data = Payload(
+        timestamp=1700000000000,
+        seq=43,
+        metrics=(Metric(value=-5, alias=2), Metric(value=12, alias=3)),
+    )
+    wire = encode_payload(data, datatypes={2: DataType.Int32, 3: DataType.Int64})
+
+    parsed = _payload_class()()
+
+    assert parsed.ParseFromString(wire) == len(wire)
+    assert [metric.HasField("datatype") for metric in parsed.metrics] == [False, False]
+    assert parsed.metrics[0].int_value == (-5 & 0xFFFFFFFF)
+    assert parsed.metrics[1].long_value == 12

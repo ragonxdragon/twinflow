@@ -1539,7 +1539,13 @@ name excluded, NDEATH registered as the will at CONNECT, DDEATH below a live
 node, and `seq` wrapping to zero after 255.
 
 `wire` encodes a payload as protobuf, from the schema the specification
-prints. The package is not certified. Gates VAL-GATE-SPARK-001 and
+prints. A data message leaves the datatype off its metrics, so the codec is
+given the datatype each alias was born with:
+`encode_payload(message.payload, datatypes=session.datatypes())` on the edge
+node, and `decode_payload(wire, datatypes=host.datatypes(group_id, edge_node_id))`
+on the host. A birth carries its datatypes and needs no table.
+
+The package is not certified. Gates VAL-GATE-SPARK-001 and
 VAL-GATE-SPARK-002 name the Eclipse Technology Compatibility Kit as their
 arbiter and that suite has not been run against this code. [API.md](API.md)
 states exactly what is claimed and what is still owed, because a package that

@@ -39,6 +39,16 @@ A null metric declares itself and carries no value. `is_null` is a field rather
 than a sentinel, which is the specification being explicit that a null is
 stated rather than implied by a zero a consumer would read as a reading.
 
+A DATA METRIC CARRIES NO DATATYPE
+
+A birth metric carries its datatype and field 4 is written from it. A metric
+in an NDATA or a DDATA carries an alias and a value, and the session leaves
+its datatype out. The value field a value goes in depends on the datatype, so
+`encode_payload` and `decode_payload` take the datatype each alias was born
+with, write and read the value by it, and keep field 4 off the wire. A whole
+number read with no datatype is refused: the schema stores a signed value in
+an unsigned field, and the bytes do not say which of the two was written.
+
 WHAT THIS IS NOT
 
 Not a conformance claim. VAL-GATE-SPARK-001 names the Eclipse Technology
@@ -51,6 +61,7 @@ of that is evidence of interoperability with a particular host application.
 from __future__ import annotations
 
 import struct
+from collections.abc import Mapping
 from typing import Any
 
 from twinflow.sensors.sparkplug import DataType, Metric, Payload, Quality
@@ -445,12 +456,30 @@ def _encode_value(field_number: int, datatype: DataType, value: Any) -> bytes:
     return _delimited(field_number, bytes(value))
 
 
-def encode_metric(metric: Metric) -> bytes:
-    """One `Metric` as the bytes it occupies inside a payload."""
-    if metric.datatype is None:
+def _label(metric: Metric) -> str:
+    return f"metric {metric.name or metric.alias!r}"
+
+
+def encode_metric(metric: Metric, *, datatype: DataType | None = None) -> bytes:
+    """One `Metric` as the bytes it occupies inside a payload.
+
+    A birth metric carries its datatype, and field 4 is written from it. A
+    metric in a data message carries none, and `datatype` is then the one it
+    was born with: it says which value field the value goes in, and field 4
+    stays off the wire. A metric with no datatype of its own and none given is
+    refused, because the value field is then unknown. A `datatype` that
+    differs from the one the metric carries is refused too.
+    """
+    kind = metric.datatype if metric.datatype is not None else datatype
+    if kind is None:
         raise WireError(
-            f"metric {metric.name or metric.alias!r} carries no datatype, and the schema "
-            f"puts it at field 4 on every metric including an aliased one"
+            f"{_label(metric)} carries no datatype and none is given for it, so the value "
+            f"field it goes in is not known. Give the datatype the metric was born with"
+        )
+    if metric.datatype is not None and datatype is not None and datatype is not metric.datatype:
+        raise WireError(
+            f"{_label(metric)} carries datatype {metric.datatype.name} and the datatype "
+            f"given for it is {datatype.name}"
         )
     out = bytearray()
     if metric.name is not None:
@@ -459,7 +488,8 @@ def encode_metric(metric: Metric) -> bytes:
         out += _uint(_METRIC_ALIAS, metric.alias)
     if metric.timestamp is not None:
         out += _uint(_METRIC_TIMESTAMP, metric.timestamp)
-    out += _uint(_METRIC_DATATYPE, int(metric.datatype))
+    if metric.datatype is not None:
+        out += _uint(_METRIC_DATATYPE, int(metric.datatype))
     if metric.properties:
         out += _delimited(_METRIC_PROPERTIES, _encode_properties(metric.properties))
 
@@ -469,22 +499,36 @@ def encode_metric(metric: Metric) -> bytes:
         out += _bool(_METRIC_IS_NULL, True)
         return bytes(out)
 
-    field_number = _VALUE_FIELD.get(metric.datatype)
+    field_number = _VALUE_FIELD.get(kind)
     if field_number is None:
         raise WireError(
-            f"datatype {metric.datatype.name} has no value field in the Metric oneof, so "
+            f"datatype {kind.name} has no value field in the Metric oneof, so "
             f"this metric would travel with no value at all"
         )
-    out += _encode_value(field_number, metric.datatype, metric.value)
+    out += _encode_value(field_number, kind, metric.value)
     return bytes(out)
 
 
-def decode_metric(data: bytes) -> Metric:
-    """The `Metric` those bytes carry."""
+def decode_metric(data: bytes, *, datatype: DataType | None = None) -> Metric:
+    """The `Metric` those bytes carry.
+
+    The datatype of the metric returned is the one field 4 carries, and None
+    when the bytes carry no field 4, as a data message's do. `datatype` is the
+    one the metric was born with, and it is used to read the value only when
+    the bytes carry none. A whole number with no datatype on the wire and none
+    given is refused: the schema stores a signed value in an unsigned field,
+    and the bytes do not say which of the two was written.
+    """
+    return _decode_metric(data, datatype, None)
+
+
+def _decode_metric(
+    data: bytes, given: DataType | None, datatypes: Mapping[int, DataType] | None
+) -> Metric:
     name: str | None = None
     alias: int | None = None
     timestamp: int | None = None
-    datatype = DataType.Unknown
+    datatype: DataType | None = None
     is_null = False
     properties: dict[str, Any] = {}
     pending: tuple[int, int] | None = None
@@ -514,7 +558,18 @@ def decode_metric(data: bytes) -> Metric:
 
     value: Any = None
     if pending is not None and not is_null:
-        value = _decode_value(pending[0], datatype, _Reader(data, pending[1]))
+        kind = datatype if datatype is not None else given
+        if kind is None and datatypes is not None and alias is not None:
+            kind = datatypes.get(alias)
+        if kind is None and pending[0] in (_INT_VALUE, _LONG_VALUE):
+            raise WireError(
+                f"metric {name or alias!r} holds a whole number with no datatype, and none "
+                f"is given for it. The field stores a signed value as an unsigned one, so "
+                f"the value cannot be read without the datatype the metric was born with"
+            )
+        value = _decode_value(
+            pending[0], DataType.Unknown if kind is None else kind, _Reader(data, pending[1])
+        )
 
     return Metric(
         value=value,
@@ -545,18 +600,31 @@ def _decode_value(field_number: int, datatype: DataType, reader: _Reader) -> Any
 # -------------------------------------------------------------------- payloads
 
 
-def encode_payload(payload: Payload) -> bytes:
-    """One `Payload` as the bytes an MQTT publish carries."""
+def encode_payload(payload: Payload, *, datatypes: Mapping[int, DataType] | None = None) -> bytes:
+    """One `Payload` as the bytes an MQTT publish carries.
+
+    `datatypes` gives the datatype each alias was born with, which
+    `EdgeNodeSession.datatypes` returns. A data message needs it, because its
+    metrics carry an alias and a value and no datatype. A birth needs none.
+    """
     out = bytearray(_uint(_PAYLOAD_TIMESTAMP, payload.timestamp))
     for metric in payload.metrics:
-        out += _delimited(_PAYLOAD_METRICS, encode_metric(metric))
+        given = None
+        if datatypes is not None and metric.alias is not None:
+            given = datatypes.get(metric.alias)
+        out += _delimited(_PAYLOAD_METRICS, encode_metric(metric, datatype=given))
     if payload.seq is not None:
         out += _uint(_PAYLOAD_SEQ, payload.seq)
     return bytes(out)
 
 
-def decode_payload(data: bytes) -> Payload:
-    """The `Payload` those bytes carry, or `WireError` if they carry none."""
+def decode_payload(data: bytes, *, datatypes: Mapping[int, DataType] | None = None) -> Payload:
+    """The `Payload` those bytes carry, or `WireError` if they carry none.
+
+    `datatypes` gives the datatype each alias was born with, which a consumer
+    holds from the births: `HostAppSession.datatypes` returns it for one edge
+    node. It is used for a metric whose bytes carry no datatype.
+    """
     timestamp = 0
     seq: int | None = None
     metrics: list[Metric] = []
@@ -567,7 +635,7 @@ def decode_payload(data: bytes) -> Payload:
         if number == _PAYLOAD_TIMESTAMP:
             timestamp = reader.varint()
         elif number == _PAYLOAD_METRICS:
-            metrics.append(decode_metric(reader.blob()))
+            metrics.append(_decode_metric(reader.blob(), None, datatypes))
         elif number == _PAYLOAD_SEQ:
             seq = reader.varint()
         elif number in (_PAYLOAD_UUID, _PAYLOAD_BODY):

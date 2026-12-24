@@ -9,7 +9,6 @@ datatype cannot carry is refused and not wrapped.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -224,28 +223,17 @@ def test_a_whole_number_message_goes_through_the_codec_and_reaches_a_host(tmp_pa
     session.connect()
     host.receive(session.node_birth())
     host.receive(session.device_birth(DEVICE))
-    names: dict[int | None, str] = {
-        alias: name for (_, name), alias in session.alias_table().items()
-    }
-    datatypes = {spec.name: spec.datatype for spec in device.metric_specs}
+    datatypes = session.datatypes()
 
     for step in range(3):
         clock.advance_to(SimInstant(step * 60_000))
         message = device.ddata(session, device.sample(_minute(step)))
         assert message is not None
-        # A data metric of the session leaves its datatype out, and the codec
-        # writes none without one, so the datatype of the birth is put back.
-        typed = dataclasses.replace(
-            message.payload,
-            metrics=tuple(
-                dataclasses.replace(metric, datatype=datatypes[names[metric.alias]])
-                for metric in message.payload.metrics
-            ),
-        )
-        decoded = decode_payload(encode_payload(typed))
-        assert [metric.value for metric in decoded.metrics] == [
-            metric.value for metric in message.payload.metrics
-        ]
+        # A data metric of the session carries no datatype, so the codec is
+        # given the datatype each alias was born with.
+        wire = encode_payload(message.payload, datatypes=datatypes)
+        decoded = decode_payload(wire, datatypes=datatypes)
+        assert decoded == message.payload
         assert all(type(metric.value) is int for metric in decoded.metrics)
         assert host.receive(message) == ()
         mirrored = {

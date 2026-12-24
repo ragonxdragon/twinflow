@@ -701,6 +701,15 @@ class EdgeNodeSession:
         """The alias every metric on this edge node is referenced by."""
         return dict(self._aliases)
 
+    def datatypes(self) -> dict[int, DataType]:
+        """The datatype of the metric behind each alias of `alias_table`.
+
+        A data message leaves the datatype off its metrics, so the wire codec
+        is given this table to write one: `encode_payload(message.payload,
+        datatypes=session.datatypes())`.
+        """
+        return {alias: self._specs[key].datatype for key, alias in self._aliases.items()}
+
     # ------------------------------------------------------------- the session
 
     @property

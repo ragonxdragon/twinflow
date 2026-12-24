@@ -48,6 +48,7 @@ import argparse
 import os
 import signal
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 from types import FrameType
 
@@ -98,17 +99,21 @@ class ConfigurationError(ValueError):
     """A setting this process cannot start without, named rather than guessed."""
 
 
-def to_frame(message: Message) -> Frame:
+def to_frame(message: Message, *, datatypes: Mapping[int, DataType] | None = None) -> Frame:
     """One Sparkplug message as a transport frame.
 
     The seam between the two packages. `Message` carries the topic and the
     delivery flags the specification fixes, and `Frame` is what the `Network`
     port takes. The payload is encoded here because the wire format belongs to
     `twinflow.sensors` and the transport does not know what it carries.
+
+    A data message needs `datatypes`, the table `EdgeNodeSession.datatypes`
+    returns, because its metrics carry no datatype. A birth and a death need
+    none.
     """
     return Frame(
         topic=message.topic,
-        payload=encode_payload(message.payload),
+        payload=encode_payload(message.payload, datatypes=datatypes),
         qos=message.qos,
         retain=message.retain,
     )

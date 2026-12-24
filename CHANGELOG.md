@@ -87,6 +87,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- encode and decode a session's data message with the birth datatypes
 - refuse an HTML tag of any name in a draft
 - refuse a link in a draft and keep a result's name on one prompt line
 - admit a fleet health result as retrieved text at the privacy boundary

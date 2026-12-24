@@ -79,6 +79,7 @@ device_death(id)     -> Message            DDEATH
 rebirth()            -> tuple[Message,...] NBIRTH + every DBIRTH, seq back to 0
 handle_node_command({...}) -> tuple[Message, ...]
 alias_table()        -> dict[(device_id | None, name), int]
+datatypes()          -> dict[int, DataType]  the datatype behind each alias
 mirror_records(msg)  -> tuple[MirrorRecord, ...]
 mirror_tombstones(id)-> tuple[MirrorRecord, ...]
 ```
@@ -191,6 +192,7 @@ takes the same injected clock and epoch an `EdgeNodeSession` takes.
 | `receive(message)`                                       | The commands to publish, which are rebirth requests                     |
 | `poll()`                                                 | The rebirth requests owed for reorder timers that ran out               |
 | `nodes()`, `node(group_id, edge_node_id)`                | Frozen snapshots of what the host holds                                 |
+| `datatypes(group_id, edge_node_id)`                      | The datatype each alias of that node was born with                      |
 | `rebirth_request(group_id, edge_node_id)`                | An NCMD writing `true` to `Node Control/Rebirth`                        |
 | `node_command(group_id, edge_node_id, writes)`           | An NCMD writing metrics the NBIRTH declared                             |
 | `device_command(group_id, edge_node_id, device, writes)` | A DCMD writing metrics the DBIRTH declared                              |
@@ -212,6 +214,49 @@ The session counts two things a caller can read: `rebirth_requests`, and
 Three behaviors are choices of this package and not of the specification: the
 two-second default reorder timeout, one outstanding rebirth request for a node
 at a time, and the refusal of a command on an undeclared metric.
+
+## Wire codec (`wire`)
+
+| Symbol                                       | What it is                                             |
+| -------------------------------------------- | ------------------------------------------------------ |
+| `encode_payload(payload, *, datatypes=None)` | A `Payload` as the bytes a publish carries             |
+| `decode_payload(data, *, datatypes=None)`    | The `Payload` those bytes carry                        |
+| `encode_metric(metric, *, datatype=None)`    | One `Metric` as the bytes it takes inside a payload    |
+| `decode_metric(data, *, datatype=None)`      | The `Metric` those bytes carry                         |
+| `to_unsigned(value, bits)`                   | A signed value as the unsigned number its field stores |
+| `to_signed(value, bits)`                     | The signed value an unsigned field stores              |
+| `WireError`                                  | A payload or a metric the codec cannot write or read   |
+
+A birth metric carries its datatype, and the codec writes it at field 4. A
+metric in a data message carries an alias and a value and no datatype, and
+the value field a value goes in depends on the datatype. `datatypes` maps an
+alias to the datatype it was born with. `EdgeNodeSession.datatypes()` returns
+that table for the node that publishes, and
+`HostAppSession.datatypes(group_id, edge_node_id)` returns it for a node whose
+births the host holds. With the table the codec writes the value in the field
+of that datatype and leaves field 4 off the wire. `datatype` is the same thing
+for one metric.
+
+```python
+table = session.datatypes()
+wire = encode_payload(message.payload, datatypes=table)
+assert decode_payload(wire, datatypes=table) == message.payload
+```
+
+`encode_metric` raises `WireError` for a metric that carries no datatype when
+none is given for it, and for a `datatype` that differs from the one the
+metric carries. `decode_metric` returns a metric whose `datatype` is the one
+on the wire, and `None` when the bytes carry none. It raises `WireError` for a
+whole number that has no datatype on the wire and none given: the schema
+stores a signed value in an unsigned field, so the bytes of minus five and of
+4,294,967,291 are the same. A value in a float, double, Boolean, or string
+field is read with no datatype, because the field says what it is.
+
+Not built: a table keyed by metric name. `HostAppSession` addresses a command
+metric by name, so a whole-number command metric with no datatype is refused
+on reading. `HostAppSession` writes the datatype on each command metric it
+sends. The conformance row `tck-id-payloads-metric-datatype-not-req` covers
+NDATA, NCMD, DDATA, and DCMD, and its check reads DDATA only.
 
 ## Sparkplug B conformance table and runner (`conformance`)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import subprocess
@@ -998,3 +999,16 @@ def test_a_version_that_is_no_string_is_malformed(server):
     )
 
     assert reply["error"]["code"] == -32602
+
+
+@pytest.mark.parametrize("argv", [["--allow-write"], ["--facility", "absent-facility.yaml"]])
+def test_a_parser_that_reports_and_returns_still_serves_nothing(argv, monkeypatch, capsys):
+    reported = []
+    monkeypatch.setattr(
+        argparse.ArgumentParser, "error", lambda self, message: reported.append(message)
+    )
+    monkeypatch.setattr(mcp, "serve_stdio", lambda server: pytest.fail("served"))
+
+    assert mcp.main(argv) == mcp.EXIT_USAGE == 2
+    assert len(reported) == 1
+    assert capsys.readouterr().out == ""

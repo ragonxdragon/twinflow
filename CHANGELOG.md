@@ -40,6 +40,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- return the usage status from the MCP entry point after a refused command line
 - refuse an oversized MCP line and survive one nested too deep to decode
 - offer the bottleneck route only to a question that says bottleneck or constraint
 - describe the work-in-process route by the ids it lists and the question it answers

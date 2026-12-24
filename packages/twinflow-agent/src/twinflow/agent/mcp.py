@@ -108,6 +108,9 @@ LIST_TTL_MS: Final = 300_000
 #: A read is stale at once: what a resource returns belongs to its producer.
 READ_TTL_MS: Final = 0
 
+#: The exit status of a command line the parser refuses, which is argparse's.
+EXIT_USAGE: Final = 2
+
 #: The longest line `serve` reads as one message. The largest request here is
 #: a what-if with its JSON Patch, which is far under this.
 MAX_LINE_BYTES: Final = 1_048_576
@@ -1045,8 +1048,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         policy = policy_from(args)
     except ValueError as error:
         parser.error(str(error))
+        # `error` exits with this status. A parser that reports and returns
+        # still serves nothing.
+        return EXIT_USAGE
     if args.facility is not None and not Path(args.facility).is_file():
         parser.error(f"--facility names no file: {args.facility}")
+        return EXIT_USAGE
     registry = build_default_registry(metrics_path=args.metrics)
     serve_stdio(McpServer(registry, policy=policy, facility_path=args.facility))
     return 0

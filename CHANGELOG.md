@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- chart a master part over time and call it stable or unstable
 - study the bias of one reference part and the linearity across five
 - correlate two paired series with a Pearson or Spearman test
 - count defects into one cell per station and defect kind

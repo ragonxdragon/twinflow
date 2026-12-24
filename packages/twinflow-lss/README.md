@@ -47,7 +47,8 @@ and `run_capability_report` tools read.
   Cpk, observed and expected PPM, and a capable, unproven, or shortfall verdict.
 - `twinflow.lss.msa`: the crossed Gage R and R ANOVA with modified large sample
   confidence intervals on each variance component, a bias study of one
-  reference part, and a linearity study across five or more.
+  reference part, a linearity study across five or more, and a stability
+  study of a master part over time.
 - `twinflow.lss.hypothesis`: an assumption checker that picks Welch, pooled,
   paired, or rank tests, plus TOST equivalence, one-way ANOVA, multiple
   comparison adjustment, and a Pearson or Spearman correlation with its
@@ -412,9 +413,42 @@ The two studies have four limits:
 - The caller supplies each reference value and the process variation. Nothing
   here derives either.
 - The tests treat the readings as independent normal draws of one variance.
-- Neither study builds a finding. The stability study and the attribute
-  agreement analysis of the same design section are not built.
+- Neither study builds a finding. The attribute agreement analysis of the
+  same design section is not built.
 - Nothing else in the workspace calls either function.
+
+## Stability
+
+`stability_study` takes repeated readings of one master part, one subgroup
+per occasion in time order. It fits an X-bar and R chart on those subgroups
+and reads the same subgroups against it.
+
+```python
+from twinflow.lss import stability_study
+
+steady = [[9.9, 10.1], [10.1, 9.9]] * 12
+result = stability_study([*steady, [12.0, 12.2]], reference=10.0)
+print(result.verdict, result.stability_violations)
+# unstable ('nelson.1', 'nelson.2', 'we.1')
+print(round(result.bias, 3), result.range_signals)
+# 0.084 ()
+```
+
+The last occasion's mean is beyond the upper limit, which fires `we.1` and
+`nelson.1`. It also lifts the center line above the 24 means before it, and
+that run on one side fires `nelson.2`. The verdict is `unstable` when one of
+the rules in `stability_rules` fires or a range is outside the range chart's
+limits, and `result.violations` carries every violation whichever rules
+decide.
+
+The study has four limits:
+
+- The limits come from the subgroups they judge. Of 250 seeded studies with
+  nothing injected, the study calls 62 unstable, so one unstable verdict is
+  weak evidence that a device drifts.
+- Under the chart's default policy it refuses fewer than 25 occasions.
+- Every occasion has the same number of readings, two or more.
+- It builds no finding, and nothing else in the workspace calls it.
 
 ## Correlation
 
@@ -572,6 +606,23 @@ was not read, so that gate stays open and the checks are these:
   with a standard error of 6.9. With a slope of 0.05 the linearity study
   flags 854. With an offset of 0.3 the bias study flags 549, and the
   linearity study flags the same 59 as with no bias.
+
+`tests/test_msa_stability.py` checks `stability_study`, for which the design
+names no gate. Its limits and rules are the control chart's, which the chart
+gates above cover. These checks cover what the study adds:
+
+- A study of four occasions is worked by hand: the center line, the limits
+  on the means and on the range, and the bias.
+- The result equals the X-bar and R chart fitted and read on the same
+  subgroups.
+- A range outside its limits makes a study unstable with no rule firing on
+  the means.
+- The counts are measured over 250 seeded studies of 30 occasions with five
+  readings each and a reading noise of 0.2. With nothing injected the study
+  calls 62 unstable, 37 by a rule on the means and 29 by a range. With a step
+  of 0.3 after occasion 20 it calls all 250 unstable, and with a drift of 0.4
+  across the study it calls all 250 unstable. With one occasion at four
+  times the spread it calls 240 unstable, 229 of them by a range.
 
 ### Nonlinear regression, dataset by dataset
 

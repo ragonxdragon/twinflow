@@ -3215,6 +3215,20 @@ builds a finding: `significant` carries the verdict that `MSA_BIAS_SIGNIFICANT` 
 `MSA_LINEARITY_SIGNIFICANT` name. The stability study of 5.6.5 and the attribute agreement
 analysis of 5.6.6 are not built.
 
+Status update 2026-12-24, later the same day: `twinflow.lss.msa` also holds `stability_study` of
+5.6.5, and `packages/twinflow-lss/tests/test_msa_stability.py` checks it. This document names no
+gate for it. The study is the X-bar and R chart of 5.1 fitted on the study's own subgroups and
+read against that fit, so the chart's gates cover its limits and rules. The checks of what the
+study adds are a four-occasion example worked by hand, equality with the chart used directly, a
+range signal with no rule firing, and counts measured over 250 seeded studies of 30 occasions:
+62 called unstable with nothing injected, all 250 with a step of 0.3, all 250 with a drift of
+0.4, and 240 with one occasion at four times the spread.
+
+These choices are the module's. The verdict follows the rule ids that decide stability in 5.5,
+`we.1`, `we.2`, `nelson.1`, and `nelson.2`, and a range outside the range chart's limits also
+makes the study unstable. The bias is the center line minus a reference the caller supplies.
+The study builds no finding. The attribute agreement analysis of 5.6.6 is not built.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

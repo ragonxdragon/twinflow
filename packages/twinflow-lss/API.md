@@ -92,6 +92,8 @@ are the names this package owns, by module.
 | `BiasResult`              | `msa`        | class    | Bias, standard error, t test, interval, and percent of process variation          |
 | `LinearityResult`         | `msa`        | class    | Slope, intercept, their tests, linearity, and the fitted band                     |
 | `LinearityPoint`          | `msa`        | class    | One reference value with its mean bias, fitted bias, and band                     |
+| `stability_study`         | `msa`        | function | An X-bar and R chart of a master part over time, with a verdict                   |
+| `StabilityResult`         | `msa`        | class    | The chart fit, its violations, the range signals, the verdict, and the bias       |
 | `compare`                 | `hypothesis` | function | A two-sample test chosen by the assumption checker                                |
 | `check_assumptions`       | `hypothesis` | function | Normality, equal variance, and independence checks                                |
 | `equivalence`             | `hypothesis` | function | Two one-sided tests against a margin                                              |

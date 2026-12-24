@@ -20,6 +20,10 @@ Two modules compose the agent as one answerer and are not imported here, so
 the harness core loads no agent: `recorded.py` wires the agent's tool ports to
 one run of the line, and `agent_answerer.py` is the `--answerer` factory and
 the adapter from the agent's `Answer` to `EvalAnswer`.
+
+`redteam.py` is not imported here either. It runs the red-team corpus,
+configs/redteam/p3.yaml, through `twinflow.agent.redteam` and writes the
+report page, the events, and the measured records.
 """
 
 from __future__ import annotations

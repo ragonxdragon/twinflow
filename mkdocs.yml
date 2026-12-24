@@ -142,6 +142,7 @@ nav:
       - Layer map: reference/layer-map.md
       - Compatibility: compatibility.md
       - Migration story: migration.md
+      - Red-team report: eval/redteam_report.md
   - Validation gates: gates.md
   - Decision records:
       - Index: adr/index.md

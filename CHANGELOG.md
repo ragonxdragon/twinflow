@@ -18,6 +18,9 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- record the red-team corpus run and the gate it leaves open
+- run planted-text attacks against the pipeline and name the defense that stops each
+- put a tool that sends above L1 with a send side effect
 - report fleet health through get_fleet_health
 - hold the eval gate with a replay at every tag
 - serve the tool registry over MCP on stdio
@@ -63,6 +66,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- refuse an HTML tag of any name in a draft
+- refuse a link in a draft and keep a result's name on one prompt line
 - admit a fleet health result as retrieved text at the privacy boundary
 - mark a fleet health result as text someone wrote
 - return the usage status from the MCP entry point after a refused command line

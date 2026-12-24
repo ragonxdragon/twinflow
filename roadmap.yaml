@@ -1152,6 +1152,11 @@ work_packages:
       - VAL-GATE-INJ-001
     brick: twinflow-agent
     release: v0.4.0
+    # Both deliverables are in the tree, and the corpus runs against the
+    # answer pipeline and the MCP server. The package stays planned because
+    # its gate is not met: docs/eval/redteam_report.md lists attacks that
+    # succeed against a model that obeys every planted instruction, and no
+    # run against a real model is recorded.
     status: planned
   - id: WP-P3-03
     title: "Add the industrial and environmental sensor categories"

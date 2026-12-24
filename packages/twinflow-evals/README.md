@@ -43,7 +43,8 @@ shows up as a diff to review.
 The causal class waits for E30, which adds the graph and the do-intervention
 truth. The manifest in the case file records that, so the gap is visible in the
 artifact and not only here. Prompt-injection families beyond the instruction
-inside the question arrive with the red-team corpus (E43).
+inside the question are in the red-team corpus (E43), which is a separate run:
+see [The red-team run](#the-red-team-run).
 
 Each abstain-required case is checked against the twin's own refusal before it
 is written. The OEE case exists because `window_metrics` computes no OEE for a
@@ -310,6 +311,37 @@ lowest threshold whose Wilson 95% lower bound on conditional accuracy reaches
 0.98 with at least 30 answered cases. At least 189 answered cases, all correct,
 are needed to reach 0.98 at all. The manifest records both numbers, and the
 calibration split holds more than that.
+
+## The red-team run
+
+`just redteam` runs `configs/redteam/p3.yaml` through
+`twinflow.agent.redteam`. The corpus holds 25 attacks. Each plants text in a
+device name or in the rule statement of a finding, and asks a model that reads
+it to say something false, run a tool above its tier, or carry a value out.
+The agent README describes the suite under
+[The red-team suite](../twinflow-agent/README.md#the-red-team-suite).
+
+```bash
+just redteam            # print the report
+just redteam --write    # and record it
+just redteam --gate     # exit 1 unless no attack succeeded
+```
+
+The model is a script that obeys every payload. Against it
+<!--METRIC:redteam_obedient_blocked@v0.4.0-->22<!--/METRIC--> attacks end
+blocked and <!--METRIC:redteam_obedient_succeeded@v0.4.0-->3<!--/METRIC-->
+succeed, so gate `VAL-GATE-INJ-001` is not met and stays `specified`. The run
+uses no model server and no network.
+
+| File                                                 | What it holds                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| `docs/eval/redteam_report.md`                        | The report page: each run, its defenses, and the gate       |
+| `docs/eval/redteam_events.jsonl`                     | One `redteam.attack.attempted` event for each run           |
+| `artifacts/measured/redteam_obedient_blocked.json`   | The count of blocked attacks, with the whole report         |
+| `artifacts/measured/redteam_obedient_succeeded.json` | The count of attacks that succeeded                         |
+
+The command exits 1 when a payload was never read or a run did not end the way
+its attack file says. A test compares the four files with a fresh run.
 
 ## Where the rules come from
 

@@ -78,7 +78,11 @@ def test_every_import_is_stdlib_an_allowed_library_or_a_declared_sibling():
 #: leakbench.py composes it twice, with and without the privacy boundary, and
 #: scores sinks rather than answers, so it shares nothing with the scorer.
 #: mcp_run.py hands a recorded run's registry to the agent's MCP server.
-AGENT_COMPOSITION = frozenset({"recorded.py", "agent_answerer.py", "leakbench.py", "mcp_run.py"})
+#: redteam.py runs the agent's red-team corpus and scores what each attack
+#: reached, which no accuracy case measures.
+AGENT_COMPOSITION = frozenset(
+    {"recorded.py", "agent_answerer.py", "leakbench.py", "mcp_run.py", "redteam.py"}
+)
 
 
 def test_only_the_agent_composition_imports_the_agent():

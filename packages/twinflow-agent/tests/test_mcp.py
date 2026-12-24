@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -621,6 +623,48 @@ def test_a_write_tool_is_offered_and_runs_with_allow_write_at_l3(registry):
     assert listed[WRITE_TOOL]["annotations"]["readOnlyHint"] is False
 
 
+def with_send_tool(registry: ToolRegistry, sent: list[object]) -> ToolRegistry:
+    """The registry plus a tool that sends, which no shipped tool does yet."""
+    registry.register(
+        ToolSpec(
+            name="send_report",
+            args_model=ChangeArgs,
+            result_model=ChangeResult,
+            tier=AutonomyTier.L2,
+            side_effects=SideEffect.SEND,
+            cost_class=CostClass.CHEAP,
+            deadline_sim_s=60,
+            description="Queue one report to an address outside the run.",
+            since_version="0.4.0",
+        ),
+        lambda args: sent.append(args) or {"applied": True},
+    )
+    return registry
+
+
+def test_a_tool_that_sends_is_withheld_from_a_server_at_l1(registry):
+    sent: list[object] = []
+    server = McpServer(with_send_tool(registry, sent))
+    reply = ask(server, "tools/call", {"name": "send_report", "arguments": {"decision_id": "d1"}})
+
+    assert "send_report" not in server.tool_names()
+    assert reply["error"]["code"] == -32602
+    assert "needs L2 and this server holds L1" in reply["error"]["message"]
+    assert sent == []
+
+
+def test_a_tool_that_sends_is_offered_at_l2_and_is_not_read_only(registry):
+    sent: list[object] = []
+    server = McpServer(with_send_tool(registry, sent), policy=McpPolicy(tier=AutonomyTier.L2))
+    reply = ask(server, "tools/call", {"name": "send_report", "arguments": {"decision_id": "d1"}})
+
+    assert reply["result"]["structuredContent"]["applied"] is True
+    assert len(sent) == 1
+    listed = {tool["name"]: tool for tool in server.tool_definitions()}
+    assert listed["send_report"]["annotations"]["readOnlyHint"] is False
+    assert listed["send_report"]["_meta"]["twinflow/side_effects"] == "send"
+
+
 def test_a_negative_budget_is_refused():
     with pytest.raises(ValueError, match="cannot be negative"):
         McpPolicy(sim_budgets={"per_whatif": -1})
@@ -1013,3 +1057,28 @@ def test_a_parser_that_reports_and_returns_still_serves_nothing(argv, monkeypatc
     assert mcp.main(argv) == mcp.EXIT_USAGE == 2
     assert len(reported) == 1
     assert capsys.readouterr().out == ""
+
+
+#: Standard-library modules that open a socket or speak HTTP.
+NETWORK_MODULES = frozenset(
+    {"asyncio", "ftplib", "http", "selectors", "smtplib", "socket", "socketserver", "ssl", "urllib"}
+)
+
+
+def test_the_server_module_imports_nothing_that_listens_or_dials():
+    """The stdio transport is the whole reach of this server. The module's
+    docstring says it imports no MCP SDK and no HTTP client, and the threat
+    model rests on that: a client that did not start the process has no port
+    to connect to. An import of a socket or HTTP module here is the first
+    step of a listener, and it fails this test before it ships unreviewed.
+    """
+    tree = ast.parse(Path(mcp.__file__).read_text(encoding="utf-8"))
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            roots.add(node.module.split(".")[0])
+
+    assert roots - (set(sys.stdlib_module_names) | {"twinflow", "pydantic"}) == set()
+    assert roots & NETWORK_MODULES == set()

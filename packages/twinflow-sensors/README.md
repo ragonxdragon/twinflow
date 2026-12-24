@@ -955,11 +955,121 @@ The session implements the v3.0.0 statements ARCHITECTURE.md section 5.1 and
 name excluded, NDEATH registered as the will at CONNECT, DDEATH below a live
 node, and `seq` wrapping to zero after 255.
 
-It does **not** encode protobuf, and it is not certified. Gate
-VAL-GATE-SPARK-001 names the Eclipse Technology Compatibility Kit as its
+`wire` encodes a payload as protobuf, from the schema the specification
+prints. The package is not certified. Gates VAL-GATE-SPARK-001 and
+VAL-GATE-SPARK-002 name the Eclipse Technology Compatibility Kit as their
 arbiter and that suite has not been run against this code. [API.md](API.md)
 states exactly what is claimed and what is still owed, because a package that
 implies conformance it has not demonstrated is worse than one that claims
 nothing.
+
+### The host application hears the edge nodes
+
+`HostAppSession` is the other end of the session: the Sparkplug Host
+Application. It says whether it is online with STATE messages, keeps the state
+of each edge node and device from what they publish, checks the order of what
+it hears, and asks for a rebirth when it cannot trust what it holds. Like the
+edge node session it holds no MQTT client. Each method returns what a client
+would send, and `receive` takes what a client was delivered.
+
+```python
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.sensors import DataType, EdgeNodeSession, HostAppSession, MetricSpec
+
+EPOCH_MS = 1_767_225_600_000  # 2026-01-01T00:00:00Z
+clock = SimClock(tick_hz=1_000)
+
+host = HostAppSession(host_id="scada-01", clock=clock, epoch_ms=EPOCH_MS)
+connect = host.connect()
+connect.will.topic, connect.will.payload
+# ('spBv1.0/STATE/scada-01', b'{"online":false,"timestamp":1767225600000}')
+host.subscribe()
+# ('spBv1.0/STATE/scada-01', 'spBv1.0/#')
+host.birth().payload
+# b'{"online":true,"timestamp":1767225600000}'
+```
+
+The session runs in the order the specification gives, and a step out of order
+raises. The will is the death certificate, stamped with the instant of the
+CONNECT. The birth is the first message the host publishes, and it repeats the
+timestamp of the will. When the host is delivered a STATE on its own topic that
+says it is offline, `receive_state` returns the birth to publish again.
+
+```python
+edge = EdgeNodeSession(
+    group_id="twinflow:dc-01:receiving",
+    edge_node_id="inbound-line-01",
+    clock=clock,
+    devices={"portal-03": (MetricSpec(name="read_rate", datatype=DataType.Float, unit="1"),)},
+    epoch_ms=EPOCH_MS,
+)
+edge.connect()
+for message in (edge.node_birth(), edge.device_birth("portal-03")):
+    host.receive(message)
+
+lost = edge.device_data("portal-03", {"read_rate": 0.91})
+late = edge.device_data("portal-03", {"read_rate": 0.97})
+host.receive(late)                       # () : held, not processed
+node = host.node("twinflow:dc-01:receiving", "inbound-line-01")
+node.held, node.reorder_deadline - EPOCH_MS
+# (1, 2000)
+
+clock.advance_to(SimInstant(2_000))
+(request,) = host.poll()
+request.topic, [(m.name, m.value) for m in request.payload.metrics]
+# ('spBv1.0/twinflow:dc-01:receiving/NCMD/inbound-line-01', [('Node Control/Rebirth', True)])
+```
+
+A message that is not the next one by `seq` is held and starts the reorder
+timer. If the missing message arrives inside the timeout, the held ones are
+taken in order and the timer stops. If the timer runs out, `poll` or the next
+`receive` returns one rebirth request, and what the node sends before its next
+NBIRTH is dropped. The host never processes a message out of order, which the
+specification leaves to the application. The two-second default is a choice of
+this package: the specification asks for a timeout that can be configured and
+fixes no value.
+
+The host also asks for a rebirth when a message arrives for a node it holds no
+NBIRTH for, for a device it holds no DBIRTH for, or naming a metric or an alias
+no birth declared.
+
+What it keeps follows the deaths it hears:
+
+| Message                                        | What the host does                                                      | Dated by                |
+| ---------------------------------------------- | ----------------------------------------------------------------------- | ----------------------- |
+| NDEATH with the `bdSeq` of the NBIRTH it holds | Node and its devices go offline; the metrics of their births go `STALE` | The host's own clock    |
+| NDEATH with another `bdSeq`, or a second one   | Nothing changes                                                         | Not applied             |
+| DDEATH                                         | That device goes offline; the metrics of its DBIRTH go `STALE`          | The payload's timestamp |
+
+An NDEATH is dated by the host because a broker may have published it on the
+node's behalf, long after the node wrote it. A DDEATH is dated by its payload
+because the edge node wrote it when the device was lost.
+
+```python
+command = host.device_command(
+    "twinflow:dc-01:receiving", "inbound-line-01", "portal-03", {"read_rate": 1.0}
+)
+command.topic, command.qos, command.retain, command.payload.seq
+# ('spBv1.0/twinflow:dc-01:receiving/DCMD/inbound-line-01/portal-03', 0, False, None)
+
+clock.advance_to(SimInstant(9_000))
+host.disconnect().payload
+# b'{"online":false,"timestamp":1767225609000}'
+```
+
+A command writes metrics a birth declared, with a value the datatype of the
+metric can hold. A name the birth did not declare is refused, which is stricter
+than the specification, where it is a SHOULD. A disconnect hands back the death
+to publish first and marks every metric the host holds stale.
+
+Gate VAL-GATE-SPARK-002 names the Eclipse compatibility kit, host application
+profile, as its arbiter, and that kit has not been run against this session.
+`run_host_application_conformance()` rules on 80 of the 87 host application
+assertions of the table and all 80 hold. The other seven need a live MQTT
+client, a second MQTT server, or a view of the whole infrastructure.
+
+Not built: a live MQTT client for either session, the Primary Host rules for
+several MQTT servers, and the edge node waiting on the STATE of its primary
+host before it publishes.
 
 The public symbols are listed in [API.md](API.md).

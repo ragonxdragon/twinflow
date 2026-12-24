@@ -7,8 +7,10 @@ this surface stays small as the device count rises.
 
 The modules are split by what each one is responsible for being right about.
 `sparkplug` owns the session, the alias table, the sequence, and the Sparkplug
-addressing of an ISA-95 point. `portal` and `temperature` own the two P1
-devices. `rf` owns the link budget of a UHF RFID read, `read_zone` owns the
+addressing of an ISA-95 point. `host` owns the other end of that session: the
+Sparkplug Host Application, the STATE it publishes, and what it keeps of the
+edge nodes it hears. `portal` and `temperature` own the two P1 devices.
+`rf` owns the link budget of a UHF RFID read, `read_zone` owns the
 geometry that fills it in and the chance a passing tag is read, `gen2` owns
 the inventory round a reader singulates tags in, `cross_read` owns the
 read a neighboring portal makes of a tag that is not its own, `regulatory`
@@ -67,8 +69,10 @@ from twinflow.sensors.conformance import (
     edge_node_coverage,
     exclusions_by_reason,
     format_report,
+    host_application_coverage,
     in_scope_assertions,
     run_edge_node_conformance,
+    run_host_application_conformance,
 )
 from twinflow.sensors.cross_read import (
     DockScene,
@@ -136,6 +140,15 @@ from twinflow.sensors.gen2 import (
     load_slot,
     load_slots,
     run_inventory,
+)
+from twinflow.sensors.host import (
+    DEFAULT_REORDER_TIMEOUT_MS,
+    HostAppSession,
+    HostConnect,
+    HostDeviceState,
+    HostMetricState,
+    HostNodeState,
+    StateMessage,
 )
 from twinflow.sensors.placement import (
     Candidate,
@@ -337,6 +350,7 @@ __all__ = [
     "ConformanceReport",
     "Coverage",
     "DEFAULT_Q",
+    "DEFAULT_REORDER_TIMEOUT_MS",
     "DERIVED_PARAMETER",
     "DIAGNOSIS_CONSTANTS",
     "DataType",
@@ -364,6 +378,11 @@ __all__ = [
     "FrameOutcome",
     "GROUP_DELIMITER",
     "HALF_WAVE_DIPOLE_GAIN_DBI",
+    "HostAppSession",
+    "HostConnect",
+    "HostDeviceState",
+    "HostMetricState",
+    "HostNodeState",
     "InventoryAccumulator",
     "InventoryRun",
     "Level",
@@ -448,6 +467,7 @@ __all__ = [
     "SignalModelRegistry",
     "Span",
     "SparkplugIds",
+    "StateMessage",
     "TYPICAL_RSSI_BAND_DBM",
     "TagModel",
     "TagPose",
@@ -500,6 +520,7 @@ __all__ = [
     "format_report",
     "frame_outcome",
     "free_space_path_loss_db",
+    "host_application_coverage",
     "in_scope_assertions",
     "linear_polarization_loss_db",
     "link_terms",
@@ -531,6 +552,7 @@ __all__ = [
     "rician_survival",
     "round_supply",
     "run_edge_node_conformance",
+    "run_host_application_conformance",
     "run_inventory",
     "sample_read_rates",
     "search",

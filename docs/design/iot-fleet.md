@@ -1917,6 +1917,69 @@ scenario declares a departure on `tck-id-payloads-ddata-qos`, publishes DDATA at
 asserts that `ConformanceMatrix` marks the run non-conformant and names the rule. Exercising QoS 1
 and claiming Sparkplug conformance at the same time is the mistake that arm exists to catch.
 
+Status update 2026-12-24: the host side of the session is built in
+`twinflow.sensors.host`.
+
+`HostAppSession` is the class 2.4 lists as "STATE publication and primary-host tracking". No
+`twinflow-sparkplug` package is in the tree, so it sits in `twinflow-sensors` beside
+`EdgeNodeSession`, at the path WP-P3-04 names. Like the edge node session it holds no MQTT
+client: each method returns what a client sends, and `receive` takes what a client was delivered.
+
+The steps above are the edge node's. The host's rules were read from chapters 4, 5, and 6 of the
+Sparkplug B v3.0.0 specification source, in the eclipse-sparkplug repository at tag `v3.0.0`,
+retrieved 2026-12-24. No prose of the specification is in the repository. The session does this:
+
+1. `connect` returns the CONNECT with the STATE death certificate as its will: JSON with the keys
+   `online` and `timestamp`, `online` false, QoS 1, retain true, stamped with the instant of the
+   CONNECT.
+2. `subscribe` returns the host's own STATE topic and then the namespace filters.
+3. `birth` returns the STATE birth, `online` true, with the timestamp of the will. It is the first
+   message the host publishes, and each step is refused out of this order.
+4. A STATE on the host's own topic that says it is offline is answered with the birth again.
+5. An NBIRTH puts a node online. An NDEATH with the `bdSeq` of that NBIRTH puts the node and its
+   devices offline and marks their metrics stale at the host's own clock. A DDEATH does the same
+   for one device at the timestamp of its payload.
+6. A message that is not the next one by `seq` is held and starts the reorder timer. The missing
+   message arriving in time stops the timer. The timer running out draws one rebirth request, an
+   NCMD writing true to `Node Control/Rebirth`.
+7. `node_command` and `device_command` write metrics through NCMD and DCMD at QoS 0, retain false,
+   with the instant sent and no sequence number.
+8. `disconnect` returns the STATE death, stamped with the instant of the disconnect.
+
+Eight choices go past the specification and this document. They are recorded here so a reader
+does not take them for requirements:
+
+- The reorder timeout defaults to 2000 ms. The specification asks for a timeout that can be
+  configured and fixes no value.
+- A message is never processed out of order. The specification leaves that to the application.
+- One rebirth request is outstanding for a node at a time, and what the node sends before its
+  next NBIRTH is dropped.
+- A message for a node with no NBIRTH, for a device with no DBIRTH, or naming a metric or alias no
+  birth declared draws a rebirth request. The specification allows the request and does not
+  demand it.
+- An NBIRTH with no sequence number is not taken as a birth.
+- A command on a metric the birth did not declare is refused. The specification recommends a
+  declared name and does not demand one.
+- A host that connects again holds every node to a new NBIRTH before it takes that node's data.
+- A command is addressed to whatever group id the host heard. The three-level ISA-95 group id of
+  4.1 is a rule for the edge nodes of this repository, and the host does not impose it on others.
+
+`twinflow.sensors.conformance` now rules on the host application profile as well. Its table
+holds 87 host application assertions. 80 are in scope and all 80 hold. Seven are out of scope,
+each with its reason: the two clean-session flags of the CONNECT and the DISCONNECT packet that
+may follow a death, which need a live MQTT client; the three Primary Host rules for several MQTT
+servers; and the uniqueness of a host id across an infrastructure. A mutation library in
+`tests/test_host_conformance.py` breaks the session 35 ways, and no passing check survives all of
+them.
+
+That table is this repository's own reading of the assertion identifiers. Gate VAL-GATE-SPARK-002
+names the Eclipse compatibility kit as its arbiter, the kit has not been run, and no result file
+is under `artifacts/tck/`. The gate stays `specified`.
+
+Not built: a live MQTT client for either session; the primary-host tracking 2.4 names, which is
+the edge node reading the STATE of its primary host before it publishes; the Primary Host rules
+for several MQTT servers; and `ConformanceMatrix`.
+
 ### 5.5 UNS path algebra
 
 One value object, two renderings, proven equal by round trip. `UnsPath` validates each segment

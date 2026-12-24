@@ -29,6 +29,7 @@ twin state the reading was taken in, and nothing else (5.12).
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Mapping, Sequence
 from statistics import NormalDist
@@ -1366,6 +1367,29 @@ class IsolationForestDetector:
         right = self._grow(data[~goes_left], depth + 1, height, rng, nodes)
         nodes[index] = (feature, split, left, right, int(data.shape[0]))
         return index
+
+    def artifact(self) -> bytes:
+        """The fitted forest as bytes: the same bytes for the same seed and rows.
+
+        Each split is written in the hexadecimal form of its float, so no
+        digit is rounded on the way out. The model registry pins the sha256
+        of these bytes.
+        """
+        if not self._trees:
+            raise PdmError("artifact needs a fitted forest")
+        body = {
+            "n_trees": self.n_trees,
+            "subsample": self.subsample,
+            "size": self._size,
+            "trees": [
+                [
+                    [feature, float(split).hex(), left, right, size]
+                    for feature, split, left, right, size in tree
+                ]
+                for tree in self._trees
+            ],
+        }
+        return json.dumps(body, sort_keys=True, separators=(",", ":")).encode("ascii")
 
     def score(self, rows: FloatRows) -> tuple[float, ...]:
         """The anomaly score of each row, in (0, 1). Higher is more unusual."""

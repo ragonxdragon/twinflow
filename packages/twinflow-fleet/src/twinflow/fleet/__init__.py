@@ -3,8 +3,10 @@
     registry.py   DeviceRegistry, the projection of device and fleet events
     health.py     HealthScorer and MttdAccountant: the score, and time to detect
     pdm.py        the trend on a corrected signal and the time to a limit
+    model_registry.py   ModelRegistry: each model version, and its lineage
 
-docs/design/iot-fleet.md sections 3.3, 3.4, 5.13, and 5.14 hold the design.
+docs/design/iot-fleet.md sections 3.3, 3.4, 5.13, and 5.14 hold the design,
+and docs/design/ai-layer.md 5.12 holds the model registry's.
 """
 
 from __future__ import annotations
@@ -35,6 +37,20 @@ from twinflow.fleet.health import (
     RatingBand,
     health_product,
     rpn_collisions,
+)
+from twinflow.fleet.model_registry import (
+    DeploymentLineage,
+    LineageNode,
+    ModelDeployed,
+    ModelLineage,
+    ModelRecord,
+    ModelRegistered,
+    ModelRegistry,
+    ModelRegistryError,
+    ModelRegistryEvent,
+    PredictionBatchRecorded,
+    artifact_digest,
+    feature_spec_hash,
 )
 from twinflow.fleet.pdm import (
     PREDICTION_SUBJECT,
@@ -107,6 +123,7 @@ __all__ = [
     "CertRenewed",
     "CertRevoked",
     "ComplianceViolation",
+    "DeploymentLineage",
     "DetectedFault",
     "DetectionHistory",
     "DetectionPrior",
@@ -142,9 +159,17 @@ __all__ = [
     "IsolationForestDetector",
     "LeakageError",
     "LifecycleState",
+    "LineageNode",
     "MannKendall",
     "MannKendallResult",
     "MissingPriorError",
+    "ModelDeployed",
+    "ModelLineage",
+    "ModelRecord",
+    "ModelRegistered",
+    "ModelRegistry",
+    "ModelRegistryError",
+    "ModelRegistryEvent",
     "Mttd",
     "MttdAccountant",
     "MttdConfig",
@@ -160,6 +185,7 @@ __all__ = [
     "PdmPrediction",
     "PdmRampPrediction",
     "PowerRamp",
+    "PredictionBatchRecorded",
     "RampAssessment",
     "RampFit",
     "RatedMode",
@@ -173,11 +199,13 @@ __all__ = [
     "TimeToThresholdInterval",
     "TrendAssessment",
     "__version__",
+    "artifact_digest",
     "assess",
     "assess_ramp",
     "bakeoff",
     "band_energies",
     "extract_features",
+    "feature_spec_hash",
     "harmonic_bands",
     "health_product",
     "predict",

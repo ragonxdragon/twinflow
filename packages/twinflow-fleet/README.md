@@ -1,6 +1,6 @@
 ---
 title: twinflow-fleet
-description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, and predictive maintenance.
+description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, predictive maintenance, and a registry of the models it trains.
 topic_type: concept
 audience: contributors
 ---
@@ -67,6 +67,13 @@ supports a trend that never reaches the limit.
   speed up, with its own onset, and `assess_ramp` runs it behind the same
   alarm. `IsolationForestDetector` is the learned detector, and `bakeoff`
   scores every detector on the same labeled incidents.
+- `twinflow.fleet.model_registry`: `ModelRegistry` keeps one `ModelRecord` per
+  model version. The record pins the dataset card, the feature spec, the code
+  commit, the seed, and the SHA-256 of the artifact. `lineage` reads forward
+  from a model to its deployments and prediction batches, and `why` reads back
+  from a prediction batch to the data that trained the model. A reference
+  names a version, as in `pdm-iforest@1.2.0`, and a reference with no version
+  is refused.
 
 ## How it is checked
 
@@ -75,6 +82,11 @@ property tests in `tests/test_pdm.py`. The fourth clause is the seeded bearing
 scenario in the repository's `tests/test_bearing_trend.py`. It plays a motor
 with `twinflow-sensors`, predicts with this package, and scores the prediction
 against a crossing time computed from the fault's own parameters.
+
+The model registry has no gate. `tests/test_model_registry.py` trains an
+isolation forest, registers it, trains it again from the recorded seed, and
+compares the two artifact digests. It also replays the same events in a
+shuffled order and compares the two registries.
 
 ## Two trend models
 
@@ -132,6 +144,17 @@ tests in `tests/test_health.py` and `tests/test_registry.py`.
   curve sits at either end.
 - No caller picks between the two models. A work order raised from either is
   not published, because `maintenance.workorder.requested.v1` is not built.
+- The model registry records models and does nothing else with them. Drift
+  monitors, shadow scoring, promotion, rollback, and retraining triggers are
+  not built, so every record has status `candidate`. No code in this package
+  registers a model on its own. A caller builds the events.
+- The registry holds a digest and never the artifact. It cannot tell that a
+  file on disk is the model a record names until a caller hashes the file.
+  `IsolationForestDetector.artifact` is the one model in the package that
+  gives bytes to hash.
+- Two of the registry's three event subjects, `mlops.model.deployed.v1` and
+  `mlops.prediction.batch.v1`, are defined here and are not in the design's
+  event inventory.
 - The default rating tables are defined by this repository. They come from no
   published table, and an adopting organization replaces them.
 - The Action Priority rating method is not built, and `HealthConfig` refuses

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- register models with versions and lineage
 - predict the crossing of a fault that accelerates with a ramp model
 - hold the nonlinear solver to 14 NIST datasets and mark a rank-deficient stop
 - publish the sensor reading subject and measure the historian's stored bytes

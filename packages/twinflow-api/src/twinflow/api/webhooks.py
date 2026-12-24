@@ -29,11 +29,12 @@ which `webhook_jitter` opens. The same seed gives the same delays.
 
 The design leaves these open, and this module chooses:
 
-- The delay before the retry after failed try `n` is `raw * (0.5 + 0.5 * u)`,
-  with `u` the draw. `raw` is `base_delay_s` for `fixed`, `base_delay_s * n`
-  for `linear`, and `base_delay_s * 2 ** (n - 1)` for `exponential`, cut at
-  `max_delay_s`. The design names the three shapes and no formula, no base and
-  no cap.
+- The delay before the retry after failed try `n` is `raw * u`, with `u` the
+  draw. `raw` is `base_delay_s` for `fixed`, `base_delay_s * n` for `linear`,
+  and `base_delay_s * 2 ** (n - 1)` for `exponential`, cut at `max_delay_s`.
+  This is the full-jitter form that docs/design/iot-fleet.md 5.8 chooses for
+  a device's reconnects, with its source. Section 5.13 names the three shapes
+  and no formula, no base and no cap. A retry waits one tick at the least.
 - A subject glob is shell style, matched by `fnmatch.fnmatchcase` against the
   event's CloudEvents `type`.
 - The outcome of a try is `delivered` for a 2xx answer inside the timeout,
@@ -183,7 +184,7 @@ def backoff_delay_s(policy: DeliveryPolicy, failed_attempt: int, draw: float) ->
         raw = policy.base_delay_s * failed_attempt
     else:
         raw = policy.base_delay_s * 2.0 ** (failed_attempt - 1)
-    return min(raw, policy.max_delay_s) * (0.5 + 0.5 * draw)
+    return min(raw, policy.max_delay_s) * draw
 
 
 class WebhookSubscription(_Frozen):

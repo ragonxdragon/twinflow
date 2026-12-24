@@ -2213,8 +2213,9 @@ try with the seven fields of the event above. The HMAC primitive reproduces test
 and 6 of RFC 4231 section 4, which is VAL-F10, and a property test holds INV-K15.
 
 The module makes these choices where this section is silent. The delay after failed try `n` is
-`raw * (0.5 + 0.5 * u)`, with `u` one draw from `kernel.webhook.jitter` and `raw` the base delay
-shaped as `fixed`, `linear` or `exponential` and cut at a cap. The base is 1 second and the cap is
+`raw * u`, with `u` one draw from `kernel.webhook.jitter` and `raw` the base delay shaped as
+`fixed`, `linear` or `exponential` and cut at a cap. That is the full-jitter form section 5.8 of
+[iot-fleet.md](iot-fleet.md) chooses for a device's reconnects. The base is 1 second and the cap is
 1 hour, and both are settings this section does not list. A subject glob is shell style and is
 matched against the CloudEvents `type`. A try is `failed` when a retry is scheduled and `dropped`
 when it is the last one. A retry runs at the tick it fell due, even when the dispatcher is called

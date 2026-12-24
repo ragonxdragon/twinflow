@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- draw a webhook retry delay as full jitter
 - sign, retry and dead-letter webhook deliveries
 - fold, meter, group and shelve alarms in one manager
 - queue maintenance work orders and price each day of deferral

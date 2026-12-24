@@ -142,8 +142,8 @@ It prints the three tries and the tick of each:
 
 ```text
 1 failed 0
-2 failed 830525
-3 delivered 2549257
+2 failed 661050
+3 delivered 2098514
 ```
 
 - The signature header is `X-Twinflow-Signature: t=<unix_seconds>,v1=<hex>`.
@@ -164,8 +164,13 @@ a request over a network.
 Not built: the routes, the `filter` expression of a subscription, a store that
 outlives the process, a change of subscriptions or secrets while the
 dispatcher runs, and the publishing of the delivery record as an event. Gate
-`VAL-GATE-WEBHOOK-001` stays `specified` for that reason. The delay formula is
-this module's own, because the design names the three shapes and no formula.
+`VAL-GATE-WEBHOOK-001` stays `specified` for that reason.
+
+The delay is full jitter: the draw times the shaped delay. Foundations section
+5.13 names the three shapes and no formula. The form is the one
+[docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 5.8 chooses
+for a device's reconnects. The base of 1 second and the cap of 1 hour are this
+module's own.
 
 ## Determinism
 

@@ -218,13 +218,14 @@ def test_the_three_backoff_shapes_and_the_cap() -> None:
         policy = DeliveryPolicy.model_validate({"backoff": shape, "base_delay_s": 2.0})
         return [backoff_delay_s(policy, failed, draw) for failed in (1, 2, 3, 4)]
 
-    assert delays("fixed", 0.0) == [1.0, 1.0, 1.0, 1.0]
-    assert delays("linear", 0.0) == [1.0, 2.0, 3.0, 4.0]
-    assert delays("exponential", 0.0) == [1.0, 2.0, 4.0, 8.0]
-    assert delays("exponential", 0.5) == [1.5, 3.0, 6.0, 12.0]
+    assert delays("fixed", 0.5) == [1.0, 1.0, 1.0, 1.0]
+    assert delays("linear", 0.5) == [1.0, 2.0, 3.0, 4.0]
+    assert delays("exponential", 0.5) == [1.0, 2.0, 4.0, 8.0]
+    assert delays("exponential", 0.25) == [0.5, 1.0, 2.0, 4.0]
+    assert delays("exponential", 0.0) == [0.0, 0.0, 0.0, 0.0]
 
     capped = DeliveryPolicy(base_delay_s=2.0, max_delay_s=5.0)
-    assert backoff_delay_s(capped, 10, 0.0) == 2.5
+    assert backoff_delay_s(capped, 10, 0.5) == 2.5
     assert backoff_delay_s(capped, 10, 0.999) < 5.0
 
     with pytest.raises(WebhookError, match=r"outside \[0, 1\)"):
@@ -407,8 +408,8 @@ def test_at_seed_42_two_failures_put_the_tries_at_three_pinned_ticks() -> None:
     run_out(target)
     assert [(each.attempt_number, each.outcome, each.sim_ts) for each in target.attempts] == [
         (1, "failed", 0),
-        (2, "failed", 830_525),
-        (3, "delivered", 2_549_257),
+        (2, "failed", 661_050),
+        (3, "delivered", 2_098_514),
     ]
 
 
@@ -419,8 +420,21 @@ def test_the_jitter_stream_is_kernel_webhook_jitter() -> None:
     assert [draws() for _ in range(5)] == [float(expected.random()) for _ in range(5)]
 
 
-def test_with_a_draw_of_zero_the_default_retries_wait_half_of_one_two_four_eight_sixteen() -> None:
-    target = dispatcher(Consumer(lambda _: WebhookResponse(status_code=500)), jitter=lambda: 0.0)
+def test_a_draw_of_zero_still_waits_one_tick() -> None:
+    target = dispatcher(
+        Consumer(lambda _: WebhookResponse(status_code=500)),
+        subscription(max_attempts=3),
+        jitter=lambda: 0.0,
+    )
+    target.offer(event(1), now_ticks=40)
+    run_out(target)
+    assert [each.sim_ts for each in target.attempts] == [40, 41, 42]
+
+
+def test_with_a_draw_of_one_half_the_default_retries_wait_half_of_one_two_four_eight_sixteen() -> (
+    None
+):
+    target = dispatcher(Consumer(lambda _: WebhookResponse(status_code=500)), jitter=lambda: 0.5)
     target.offer(event(1), now_ticks=0)
     run_out(target)
     assert [each.sim_ts for each in target.attempts] == [

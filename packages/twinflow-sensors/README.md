@@ -1727,9 +1727,43 @@ first alarms 6,300 s after the fault could be seen. It alarms five times,
 and the accountant gives the fault one alarm and scores the other four as
 false positives.
 
-Not built: one path with both a reorder fault and a latency fault. A ramp
-in the parameters of an instance. A monitor that corrects for a source clock
-that is off.
+Not built: a ramp in the parameters of an instance. A monitor that corrects
+for a source clock that is off.
+
+### The two paths chain
+
+A `ReorderPath` and a `LatencyPath` stand in a row with no code between
+them. Each delivery of the first is sent through the second at the instant
+the first released it.
+
+```python
+for held in reorder_path.send(at_s, message):
+    arrived = latency_path.send(held.arrived_s, held.message)
+```
+
+`packages/twinflow-sensors/tests/test_transport_chain.py` runs the day of
+six sensors through both, at seed 11, with the two faults and the two
+monitors of the sections above.
+
+| Day           | Out of order | Slowed | Reorder alarms       | Latency alarms         |
+| ------------- | ------------ | ------ | -------------------- | ---------------------- |
+| No fault      | 0            | 0      | none                 | none                   |
+| Reorder fault | 63           | 0      | hour 6.5 and hour 14 | none                   |
+| Latency fault | 0            | 288    | none                 | one, in the onset step |
+| Both faults   | 63           | 288    | hour 6.5 and hour 14 | one, in the onset step |
+
+With both faults, each monitor reads what it reads of its own fault alone.
+Latency moves an arrival and not its place, so the same messages are out of
+order. The latency path draws once a send, and the messages of one step
+carry one timestamp, so the latencies of a step are the same set whichever
+message takes which. Each path keeps its own answer key.
+
+A message the reorder path holds is late by the hold. Flushed at the end of
+its step, a held message is released at the instant it was sent, and a
+listener reads no latency in it. Carried to the next step, it waits a
+quarter of an hour. On the day with the reorder fault alone and nothing
+flushed, 33 messages do, and the latency monitor alarms seven times with no
+latency fault acting.
 
 ## An edge node loses its connection
 

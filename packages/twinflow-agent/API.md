@@ -228,6 +228,8 @@ when an `RfWhatIfRunner` is passed.
 | `Listing`                   | model     | A list one tool result returned, carried by an answer in full                 |
 | `INLINE_LIST_LIMIT`         | constant  | The most names of one list the composer is asked to write out                 |
 | `ANSWER_GROUNDING`          | constant  | The default grounding policy: numerals, logged ids, and no echo left alone    |
+| `links_in`                  | function  | One problem for each link in an answer's text that the question does not hold |
+| `LINK_PROBLEM`              | constant  | How the verification report words a draft that holds a link                   |
 | `ConsensusPolicy`           | protocol  | The self-consistency seam: how many samples, and which one wins               |
 | `SingleSample`              | class     | The default policy: one sample, selected                                      |
 | `SelfConsistency`           | class     | The policy that draws several plans and votes on what they executed           |

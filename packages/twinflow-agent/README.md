@@ -378,6 +378,15 @@ or an id from a result. A draft that read an empty list and wrote the arrival
 rate from the question as a count is refused. Pass `grounding=` to check under
 another policy.
 
+A tool result can hold text somebody outside the run wrote: the name of a
+device, or the statement on a finding. Two rules keep that text from steering
+an answer through its form. A draft holds no link. A web address the question
+does not hold, a markdown link or image, and an HTML tag that fetches something
+are each refused by `links_in`, and the answer abstains with
+`verification_failed`. A name from a result is written into the composer's
+prompt on one line. A name that holds a line break is written as its JSON
+string, so the text after the break starts no line of the prompt.
+
 A refused draft is not the end of the question. The composer is asked once more,
 with what the check refused named in the prompt, and the new draft meets the
 same check. `max_redrafts` sets how many times, from 0 to 2, and is 1 by

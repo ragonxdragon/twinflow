@@ -64,6 +64,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- refuse a link in a draft and keep a result's name on one prompt line
 - admit a fleet health result as retrieved text at the privacy boundary
 - mark a fleet health result as text someone wrote
 - return the usage status from the MCP entry point after a refused command line

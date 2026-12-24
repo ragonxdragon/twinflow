@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- serve the tool registry over MCP on stdio
 - chart a master part over time and call it stable or unstable
 - study the bias of one reference part and the linearity across five
 - correlate two paired series with a Pearson or Spearman test
@@ -60,6 +61,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- return the usage status from the MCP entry point after a refused command line
+- refuse an oversized MCP line and survive one nested too deep to decode
 - say the recorded questions were picked by hand
 - offer the bottleneck route only to a question that says bottleneck or constraint
 - describe the work-in-process route by the ids it lists and the question it answers

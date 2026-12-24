@@ -236,6 +236,31 @@ The routes a question is sorted into before it is planned. The folder is
 | `ContextError`  | exception | The folder breaks a rule: the message names the file and the rule      |
 | `routing_table` | function  | The routing table `CONTEXT.md` holds, generated from the playbooks     |
 
+## The MCP server
+
+These names live in `twinflow.agent.mcp` and are imported from there. The
+package root does not re-export them, so `python -m twinflow.agent.mcp` runs
+the module once.
+
+| Symbol                | Kind      | What it is                                                                          |
+| --------------------- | --------- | ----------------------------------------------------------------------------------- |
+| `McpServer`           | class     | One registry behind the Model Context Protocol, driven by `handle` or `handle_line` |
+| `McpPolicy`           | dataclass | The held tier, the simulate and write switches, and the call counts                 |
+| `McpResource`         | dataclass | One readable resource at a fixed URI                                                |
+| `McpResourceTemplate` | dataclass | A family of resources, matched by a pattern over the URI                            |
+| `McpPrompt`           | dataclass | A prompt template and the tools its text names                                      |
+| `McpPromptArgument`   | dataclass | One prompt argument and the pattern its value has to match                          |
+| `McpError`            | exception | A request refused at the protocol level, as one JSON-RPC error                      |
+| `LimitSpent`          | exception | A call count the server holds is used up                                            |
+| `inline_refs`         | function  | A schema with every local `$ref` replaced by the definition it names                |
+| `default_resources`   | function  | The fixed resources whose producers this package reaches                            |
+| `serve`               | function  | Answer lines from a reader on a writer until the reader ends                        |
+| `serve_stdio`         | function  | `serve` on the process streams, with stray prints sent to stderr                    |
+| `DEFAULT_PROMPTS`     | constant  | `investigate_finding`, `shift_handover`, `investment_roadmap`                       |
+| `MODERN_VERSION`      | constant  | `"2026-07-28"`, served with the version on every request                            |
+| `LEGACY_VERSION`      | constant  | `"2025-11-25"`, served after an `initialize` handshake                              |
+| `SUPPORTED_VERSIONS`  | constant  | The two, newest first                                                               |
+
 ## Autonomy
 
 | Symbol            | Kind      | What it is                                                                |

@@ -28,6 +28,9 @@ Two modules, one each for the two halves:
     guard.py         the data boundary on the pipeline's seams: the question,
                      every prompt and emission, every tool call and result,
                      report files, the reply, and the stored record
+    mcp.py           the MCP server over the registry, on stdio and the
+                     standard library; imported from its module, and not
+                     re-exported here
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before

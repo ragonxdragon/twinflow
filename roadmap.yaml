@@ -1110,6 +1110,12 @@ work_packages:
     brick: twinflow-agent
     release: v0.3.0
     status: done
+  # Planned, with the stdio server built: twinflow.agent.mcp serves every
+  # registered tool, three resources, and three prompts under MCP revisions
+  # 2026-07-28 and 2025-11-25. E2 is covered in full here, so the package
+  # stays planned until the rest lands: the streamable HTTP transport, the run
+  # transcript and SOP resources, fleet tools, and apply_change. Open
+  # questions 20 to 23 of docs/design/ai-layer.md hold the detail.
   - id: WP-P3-01
     title: "Serve the MCP server over the twin, fleet, and LSS tools"
     phase: P3

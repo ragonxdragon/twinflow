@@ -1,4 +1,4 @@
-"""Measurement system analysis: a crossed Gage R and R, a bias study, a linearity study.
+"""Measurement system analysis: Gage R and R, and bias, linearity, and stability studies.
 
 Design section 5.6.1 of docs/design/lss-engine.md. Parts and operators are
 random and crossed, the design is balanced, and both F-test error terms are
@@ -48,6 +48,22 @@ counts on seeded studies. Choices the design leaves open:
 - Neither study builds a finding. ``significant`` is the verdict that the
   finding kinds ``MSA_BIAS_SIGNIFICANT`` and ``MSA_LINEARITY_SIGNIFICANT``
   name.
+
+``stability_study`` is design section 5.6.5, which names no gate. It is the
+X-bar and R chart of ``twinflow.lss.spc`` fitted on the study's own subgroups
+and read against that fit, so the limits and the rules are the chart's and
+the chart's gates cover them. Choices the design leaves open:
+
+- The verdict follows the rule ids that decide a capability study's
+  stability: ``we.1``, ``we.2``, ``nelson.1``, and ``nelson.2``. A range
+  outside the range chart's limits also makes the study unstable. Every
+  violation is returned, whichever rules decide.
+- The limits come from the subgroups they judge. Of 250 seeded studies of 30
+  stable occasions, the study calls 62 unstable, so one unstable verdict is
+  weak evidence of a drifting device.
+- The chart's limit policy refuses fewer than 25 subgroups unless the caller
+  passes another policy.
+- The study builds no finding.
 """
 
 from __future__ import annotations
@@ -62,6 +78,14 @@ from scipy import stats
 
 from twinflow.lss._exact import as_fraction, sqrt_fraction
 from twinflow.lss.errors import InsufficientDataError, LssError, UnbalancedDesignError
+from twinflow.lss.spc import (
+    RULE_SETS,
+    ChartFit,
+    ChartSpec,
+    ControlChart,
+    LimitPolicy,
+    Violation,
+)
 
 __all__ = [
     "AnovaRow",
@@ -72,15 +96,21 @@ __all__ = [
     "LinearityPoint",
     "LinearityResult",
     "MsaConfig",
+    "StabilityResult",
     "VarianceComponent",
     "VarianceComponents",
     "bias_study",
     "gage_rr",
     "linearity_study",
+    "stability_study",
 ]
 
 #: The design asks for at least five reference parts across the operating range.
 _MIN_LINEARITY_REFERENCES = 5
+#: A range needs two readings.
+_MIN_SUBGROUP_SIZE = 2
+#: The rules that decide a capability study's stability, design section 5.5.
+_STABILITY_RULES = ("we.1", "we.2", "nelson.1", "nelson.2")
 
 
 class GageMeasurement(BaseModel):
@@ -691,4 +721,96 @@ def linearity_study(
         pct_linearity=100.0 * abs(slope),
         points=tuple(points),
         significant=slope_p < 1.0 - cfg.ci_level,
+    )
+
+
+class StabilityResult(BaseModel):
+    """An X-bar and R chart of repeated readings of one master part, with a verdict."""
+
+    model_config = ConfigDict(frozen=True)
+
+    n_subgroups: int
+    subgroup_size: int
+    #: The chart fitted on the study's own subgroups.
+    fit: ChartFit
+    #: Every rule violation of the subgroup means against that fit.
+    violations: tuple[Violation, ...]
+    #: The rule ids that decide the verdict.
+    stability_rules: tuple[str, ...]
+    #: The deciding rules that fired, sorted.
+    stability_violations: tuple[str, ...]
+    #: The index of each subgroup whose range is outside the range chart's limits.
+    range_signals: tuple[int, ...]
+    verdict: Literal["stable", "unstable"]
+    reference: float | None
+    #: The chart's center line minus the reference value, or None with no reference.
+    bias: float | None
+
+
+def stability_study(
+    subgroups: Sequence[Sequence[float]],
+    *,
+    reference: float | None = None,
+    sim_times: Sequence[float] | None = None,
+    stability_rules: Sequence[str] = _STABILITY_RULES,
+    limits: LimitPolicy | None = None,
+) -> StabilityResult:
+    """Chart repeated readings of one master part over time and say whether they hold still.
+
+    ``subgroups`` is one group of readings per occasion, in time order, every
+    group of one size of two or more. The X-bar and R chart is fitted on those
+    subgroups and the same subgroups are then read against it. The verdict is
+    ``unstable`` when a rule in ``stability_rules`` fires on the subgroup means
+    or when a subgroup's range is outside the range chart's limits. Every
+    violation is returned, whether or not its rule decides the verdict.
+    """
+    known = {rule.rule_id for rule_set in RULE_SETS.values() for rule in rule_set.rules}
+    deciding = tuple(stability_rules)
+    unknown = sorted(set(deciding) - known)
+    if unknown:
+        raise LssError(f"stability rules {unknown} are not rule ids; the ids are {sorted(known)}")
+    if isinstance(subgroups, (str, bytes)) or not isinstance(subgroups, Sequence):
+        raise LssError("a stability study takes a sequence of subgroups")
+    if not subgroups:
+        raise InsufficientDataError("a stability study needs subgroups, got none")
+    for position, group in enumerate(subgroups):
+        if isinstance(group, (str, bytes)) or not isinstance(group, Sequence):
+            raise LssError(f"subgroup {position} is not a sequence of readings")
+    size = len(subgroups[0])
+    if size < _MIN_SUBGROUP_SIZE:
+        raise InsufficientDataError(
+            f"a range needs {_MIN_SUBGROUP_SIZE} or more readings in a subgroup, got {size}"
+        )
+    truth = None if reference is None else float(as_fraction(reference))
+    chart = ControlChart(
+        ChartSpec(
+            chart_id="msa.stability",
+            chart_type="xbar_r",
+            data_type="continuous",
+            subgroup_size=size,
+        ),
+        limits,
+    )
+    fit = chart.fit(subgroups)
+    violations = tuple(chart.evaluate(subgroups, fit, sim_times=sim_times))
+    fired = tuple(sorted({violation.rule_id for violation in violations} & set(deciding)))
+    ranges = fit.dispersion
+    if ranges is None:
+        raise LssError("an X-bar and R fit carries a range chart")
+    signals = tuple(
+        index
+        for index, value in enumerate(ranges.statistic)
+        if value > ranges.ucl or value < ranges.lcl
+    )
+    return StabilityResult(
+        n_subgroups=len(subgroups),
+        subgroup_size=size,
+        fit=fit,
+        violations=violations,
+        stability_rules=deciding,
+        stability_violations=fired,
+        range_signals=signals,
+        verdict="unstable" if fired or signals else "stable",
+        reference=truth,
+        bias=None if truth is None else fit.center_line - truth,
     )

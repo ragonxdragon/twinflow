@@ -82,9 +82,11 @@ from twinflow.lss.msa import (
     LinearityPoint,
     LinearityResult,
     MsaConfig,
+    StabilityResult,
     bias_study,
     gage_rr,
     linearity_study,
+    stability_study,
 )
 from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
 from twinflow.lss.ranking import (
@@ -168,6 +170,7 @@ __all__ = [
     "RankingCriterion",
     "RunChartResult",
     "SpecLimits",
+    "StabilityResult",
     "Stoplight",
     "StoplightRule",
     "SubjectRef",
@@ -215,6 +218,7 @@ __all__ = [
     "select_chart",
     "sigma_level",
     "sort_findings",
+    "stability_study",
     "summarize",
     "time_to_threshold",
     "violation_findings",

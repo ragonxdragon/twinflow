@@ -152,6 +152,63 @@ What an outage leaves out:
 - A run with no horizon lasts until the last repair, even after the last
   pallet is stored.
 
+## The ERP stub
+
+`twinflow.twin.erp_stub` issues an advance ship notice and checks what arrived
+against it. The notice is a hierarchy of pallets, cartons, and items, so a
+shortage is reported against the pallet it was expected on. Each expected line
+is compared with two counts, one from the RFID portal and one from the vision
+channel, and gets exactly one of ten classes. The first row that holds decides:
+
+| Class                | Counts, with E expected, r by RFID, c by vision | What follows                                        |
+| -------------------- | ----------------------------------------------- | --------------------------------------------------- |
+| `match`              | r = E and c = E                                 | The receipt is posted                               |
+| `not_arrived_yet`    | r = 0 and c = 0, window open                    | The partial-arrival timer runs                      |
+| `missing`            | r = 0 and c = 0, window closed                  | The line is escalated                               |
+| `read_failure`       | r < E and c = E                                 | A read-zone finding, and no supplier report         |
+| `genuine_short`      | r < E and c = r                                 | A supplier nonconformance report                    |
+| `cv_count_failure`   | r = E and c differs                             | A vision finding, and no supplier report            |
+| `overship`           | r > E and c = r                                 | A minor supplier report and an inventory adjustment |
+| `cross_read`         | r > E and c = E                                 | A cross-read finding at the next portal             |
+| `unexpected_receipt` | The notice does not list the line               | An exception on the notice                          |
+| `channels_disagree`  | Anything else                                   | A portal finding and a vision finding               |
+
+```python
+from twinflow.twin import ChannelReliability, classify_receipt_line
+
+reliability = ChannelReliability(rfid=0.9, cv=0.95)
+variance, confidence = classify_receipt_line(40, 38, 40, reliability=reliability)
+print(variance, round(confidence, 2))  # read_failure 0.68
+```
+
+`simulate_receipt` plays a shipment with named faults, so the cause of each
+discrepancy is known. A receipt with one fault on a line is given that fault's
+class every time, and `tests/test_erp_stub.py` holds that for seven kinds of
+fault. `BookLedger` posts only what a reconciliation accepted. A notice
+reconciled again after a late pallet arrives posts the difference.
+
+The module makes choices the design does not state:
+
+- Confidence comes from two numbers a caller supplies, the probability that
+  each channel counted a line correctly. The channels are taken to err
+  independently, and competing explanations start at even odds.
+- With no vision count, a short line is a `read_failure` when the portal is at
+  most as likely right as wrong, and a `genuine_short` otherwise.
+- A line classed `unexpected_receipt` or `channels_disagree` is held for a
+  count by hand, and nothing of it reaches the book.
+
+What the stub leaves out:
+
+- No code reads a control chart to set the portal's reliability.
+- The notice is never wrong about what was ordered. The error rates of
+  `erp.asn_accuracy` and the lead time of `erp.asn_lead_time_s` are not built.
+- Two faults on one line are tested once, and they land in the residual class.
+  No confusion matrix over pairs of faults is published.
+- The vision count comes from the simulator. No vision channel exists yet.
+- The records are returned to the caller. Nothing publishes them, and no JSON
+  Schema file describes them.
+- The maintenance queue of the same design section is not built.
+
 ## What this package does not do yet
 
 The metric engine, the bottleneck detector, and the value-stream summary of

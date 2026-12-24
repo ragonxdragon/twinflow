@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -1055,3 +1057,28 @@ def test_a_parser_that_reports_and_returns_still_serves_nothing(argv, monkeypatc
     assert mcp.main(argv) == mcp.EXIT_USAGE == 2
     assert len(reported) == 1
     assert capsys.readouterr().out == ""
+
+
+#: Standard-library modules that open a socket or speak HTTP.
+NETWORK_MODULES = frozenset(
+    {"asyncio", "ftplib", "http", "selectors", "smtplib", "socket", "socketserver", "ssl", "urllib"}
+)
+
+
+def test_the_server_module_imports_nothing_that_listens_or_dials():
+    """The stdio transport is the whole reach of this server. The module's
+    docstring says it imports no MCP SDK and no HTTP client, and the threat
+    model rests on that: a client that did not start the process has no port
+    to connect to. An import of a socket or HTTP module here is the first
+    step of a listener, and it fails this test before it ships unreviewed.
+    """
+    tree = ast.parse(Path(mcp.__file__).read_text(encoding="utf-8"))
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            roots.add(node.module.split(".")[0])
+
+    assert roots - (set(sys.stdlib_module_names) | {"twinflow", "pydantic"}) == set()
+    assert roots & NETWORK_MODULES == set()

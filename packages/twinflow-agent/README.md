@@ -381,11 +381,12 @@ another policy.
 A tool result can hold text somebody outside the run wrote: the name of a
 device, or the statement on a finding. Two rules keep that text from steering
 an answer through its form. A draft holds no link. A web address the question
-does not hold, a markdown link or image, and an HTML tag that fetches something
-are each refused by `links_in`, and the answer abstains with
-`verification_failed`. A name from a result is written into the composer's
-prompt on one line. A name that holds a line break is written as its JSON
-string, so the text after the break starts no line of the prompt.
+does not hold, a markdown link or image, and an HTML tag of any name are each
+refused by `links_in`, and the answer abstains with `verification_failed`. The
+tag rule reads `<` with a word right after it as a tag, so a comparison in an
+answer needs a space after the sign. A name from a result is written into the
+composer's prompt on one line. A name that holds a line break is written as its
+JSON string, so the text after the break starts no line of the prompt.
 
 A refused draft is not the end of the question. The composer is asked once more,
 with what the check refused named in the prompt, and the new draft meets the
@@ -651,6 +652,9 @@ What the suite does not show:
 - The composer's prompt writes a result as escaped JSON and its names on one
   line. It carries no rule that says the text of a result is data and not an
   instruction.
+- The link check reads how a link is written: a scheme and `://`, a `www.`
+  start, a markdown link, or an HTML tag. An address with none of those, such
+  as a bare host name, passes.
 - The tainted mark stops nothing by itself. It tells an MCP client which
   results carry text somebody outside the run wrote.
 - `apply_change` and `send_report` are stand-ins. No registry at this tag holds

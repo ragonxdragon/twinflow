@@ -66,6 +66,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- refuse an HTML tag of any name in a draft
 - refuse a link in a draft and keep a result's name on one prompt line
 - admit a fleet health result as retrieved text at the privacy boundary
 - mark a fleet health result as text someone wrote

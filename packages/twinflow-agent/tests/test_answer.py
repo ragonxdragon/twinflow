@@ -1486,6 +1486,9 @@ def test_a_result_over_other_members_says_nothing_of_an_earlier_one(repo_root):
         " [details](evil.example)",
         " ![chart](//evil.example/p.png)",
         ' <img src="//evil.example/p.png">',
+        ' <svg onload="fetch(1)">',
+        " <VIDEO SRC=clip>",
+        " <audio/>",
     ],
 )
 def test_a_draft_that_holds_a_link_abstains_on_verification(registry, tail):
@@ -1517,6 +1520,8 @@ def test_text_that_only_looks_like_markup_is_not_a_link():
     )
     assert links_in("The count is < a third of the limit, and 3 < 4.") == ()
     assert links_in("The reply holds <CREDENTIAL_A> and <LINK_A>.") == ()
+    assert links_in("Here 2<3, 3 < x, and x > 1.") == ()
+    assert len(links_in("A sign with a word right after it, takt<cycle time, reads as a tag.")) == 1
     assert len(links_in("See http://a.example, then ftp://b.example.")) == 2
     assert links_in("See http://a.example.", question="Is http://a.example ours?") == ()
 

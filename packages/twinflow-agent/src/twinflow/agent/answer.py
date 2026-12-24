@@ -168,9 +168,11 @@ RESULT_PREVIEW_CHARS = 4000
 LINK_PROBLEM = "the draft holds a link"
 
 #: A web address by its scheme or its `www.` start, a markdown link or image,
-#: and the HTML tags that fetch or run something when a page renders them.
+#: and the start of any HTML tag: `<` with a tag name right after it. The tag
+#: rule names no tag, so a tag nobody listed is refused like the rest. A
+#: privacy placeholder such as `<LINK_A>` holds an underscore and is no tag.
 _ADDRESS = re.compile(r"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)[^\s<>\"')\]]+")
-_MARKUP = re.compile(r"(?i)\]\(|<(?:a|img|iframe|script|object|embed|link|form)(?=[\s/>])")
+_MARKUP = re.compile(r"(?i)\]\(|<[a-z][a-z0-9-]*(?=[\s/>])")
 
 #: The most names of one list the composer is asked to write out. A longer list
 #: is a listing: the composer is shown its length, and the answer that cites
@@ -1819,8 +1821,10 @@ def links_in(text: str, *, question: str = "") -> tuple[str, ...]:
     and a link copied from it sends the reader to a page of that writer's
     choosing, or carries a value out in its address when a client renders an
     image. A web address the question itself holds is the asker's own and
-    passes. Link markup never passes, because what it shows and where it
-    points are two things.
+    passes. Markup never passes: a markdown link shows one thing and points at
+    another, and an HTML tag is something a client may render or run. An
+    answer is plain text, so `<` followed at once by a word reads as a tag,
+    whatever the word is.
     """
     addresses = (found.group(0).rstrip(".,;:!?") for found in _ADDRESS.finditer(text))
     problems = [

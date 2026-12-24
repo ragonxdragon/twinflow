@@ -3144,6 +3144,29 @@ the plan shape of 3.10 from a parsed mapping and refuses a key it does not read.
 The paper PERT comes from was not read, and this document cites none for the variance. The
 `@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the module.
 
+Status update 2026-12-24: `twinflow.lss.ranking` holds `rank_whatifs`, and
+`packages/twinflow-lss/tests/test_ranking.py` runs VG-RNK-01 to VG-RNK-03 on constructed
+candidate sets whose derivation is in the test file. The `rank_whatifs` agent tool,
+`ranking/criteria.yaml`, `/schemas/whatif_ranking/v1.json`, the `whatif_result/v1` reader, and
+report section 14 are not built. Rule 18 of 6.7 is checked on the config object, and rule 17 is
+not checked, because the call reads no metric registry.
+
+These choices are the module's, where this document gives none. The call takes results that are
+already computed, one `TestResult` per candidate and criterion, and the estimate of a result is
+the what-if minus the current state. A criterion declares `higher_is_better` or
+`lower_is_better`. A result is statistically significant when its decision is `reject` after
+`adjust` runs over every result in the call, and practically significant when its own
+`practically_significant` is true. A result where that field is None scores 0, which covers the
+rank tests, and so does an equivalence result. A candidate with no `+1` whose matrix cell says
+`green` is classed `yellow`. `test_result_ids` holds a content address of each result as passed
+in, 16 hexadecimal characters of blake2b over its JSON, because `TestResult` has no id field.
+Each row adds `impact_band`, and the result carries `adjustment_method` and `family_size` in
+place of `provenance`. The cost class type is named `WhatIfCost`, because `twinflow-agent` owns a
+public `CostClass`.
+
+The `@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the
+module.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

@@ -64,6 +64,8 @@ and `run_capability_report` tools read.
   chart, a box plot, a pie, and a calendar grid.
 - `twinflow.lss.schedule`: the critical path, the slack of each task, and the
   PERT estimates of an improvement plan.
+- `twinflow.lss.ranking`: a Pugh matrix of what-ifs against the current state,
+  with a stoplight class per what-if.
 
 ## Trends and time to threshold
 
@@ -278,6 +280,95 @@ The module has four limits:
   parsed, and the plan shape has no published JSON schema.
 - Nothing else in the workspace calls this module.
 
+## What-if ranking
+
+`twinflow.lss.ranking` ranks competing changes against the current state. Each
+what-if brings one test result per criterion, the outcome of comparing it with
+the current state on that metric, and the ranking reads a score off each
+result. It runs no test of its own.
+
+```python
+from twinflow.lss import (
+    HypothesisConfig,
+    RankingConfig,
+    RankingCriterion,
+    StoplightRule,
+    WhatIfCandidate,
+    compare,
+    rank_whatifs,
+)
+
+margin = HypothesisConfig(min_meaningful_difference=5.0)
+current = [100.0, 101.0, 99.0, 100.5, 99.5, 100.2, 99.8, 100.1, 100.4, 99.6]
+add_lane = [value + 20.0 for value in current]
+relabel = [value + 0.1 for value in current[::-1]]
+
+lights = {
+    "positive": ("green", "green", "yellow"),
+    "zero": ("yellow", "red", "red"),
+    "negative": ("red", "red", "red"),
+}
+cfg = RankingConfig(
+    criteria=[RankingCriterion(metric_id="throughput", direction="higher_is_better")],
+    stoplight=[
+        StoplightRule(impact_band=band, cost_class=cost, stoplight=light)
+        for band, row in lights.items()
+        for cost, light in zip(("low", "medium", "high"), row, strict=True)
+    ],
+)
+table = rank_whatifs(
+    [
+        WhatIfCandidate(
+            whatif_id="relabel",
+            cost_class="low",
+            results={"throughput": compare(relabel, current, margin)},
+        ),
+        WhatIfCandidate(
+            whatif_id="add_lane",
+            cost_class="medium",
+            results={"throughput": compare(add_lane, current, margin)},
+        ),
+    ],
+    cfg,
+)
+print(table.order)
+print([(row.whatif_id, row.scores, row.net_score, row.stoplight) for row in table.rows])
+```
+
+```text
+('add_lane', 'relabel')
+[('relabel', (0,), 0, 'yellow'), ('add_lane', (1,), 1, 'green')]
+```
+
+| Score | When                                                                                  |
+| ----- | ------------------------------------------------------------------------------------- |
+| `+1`  | the change is statistically and practically significant, and it improves the metric   |
+| `-1`  | the change meets the same two bars, and it worsens the metric                         |
+| `0`   | anything else: not significant, below the margin, an equivalence result, or no result |
+
+Statistically significant is judged after the p-values of every result in the
+call are adjusted as one family, by Benjamini-Hochberg unless the config says
+Bonferroni. Practically significant is the result's own verdict, which
+`compare` gives when it is run with a margin. The estimate of a result is the
+what-if minus the current state, so the example calls
+`compare(add_lane, current, margin)`.
+
+The net score is the sum of the scores, with no weights. Its sign picks the
+impact band, and the configured matrix of impact band by cost class gives the
+stoplight class. The matrix must hold each of its nine cells exactly once. A
+what-if with no score of `+1` is never `green`: where the matrix says `green`
+for it, the class is `yellow`. `order` lists the ids by net score, highest
+first, and ties go by id.
+
+The module has four limits:
+
+- A criterion compared by a rank test cannot score, because a rank test
+  result carries no practical verdict.
+- It takes results that are already computed. It reads no what-if record, no
+  criteria file, and no metric registry.
+- The cost class is declared per what-if. Nothing here measures cost.
+- Nothing else in the workspace calls this module.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -339,6 +430,21 @@ path is worked by hand and matched exactly. A second set of tests draws small
 plans at random, lists every chain of tasks from a start to an end, and holds
 the duration, each slack, and the critical paths to that listing. The paper
 PERT comes from was not read.
+
+`tests/test_ranking.py` runs the three ranking checks that section 7.5.9 of
+the same design names:
+
+- VG-RNK-01. Three what-ifs on three criteria, eight results in all, with the
+  family adjustment, every score, every net score, and the order worked by
+  hand in the test file. Under Bonferroni the same results tie two what-ifs,
+  and the tie goes by id.
+- VG-RNK-02. A what-if on each side of each band boundary, at each cost
+  class, takes the class the matrix declares.
+- VG-RNK-03. Under a matrix that says `green` in every cell, a what-if with no
+  score of `+1` is `yellow` at every cost class.
+
+A further test draws matrices and score tables at random and holds all three
+checks on each.
 
 ### Nonlinear regression, dataset by dataset
 

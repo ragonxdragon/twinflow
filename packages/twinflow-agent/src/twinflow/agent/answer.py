@@ -73,6 +73,7 @@ import functools
 import hashlib
 import json
 import operator
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -161,6 +162,17 @@ NO_METRIC = "none"
 #: How much of one result's JSON the composer sees. The numerals are listed in
 #: full regardless, so a long result loses context, never a citable value.
 RESULT_PREVIEW_CHARS = 4000
+
+#: How `_verify` words a draft that holds a link. A caller that asks which
+#: check stopped an answer reads this prefix and not the sentence after it.
+LINK_PROBLEM = "the draft holds a link"
+
+#: A web address by its scheme or its `www.` start, a markdown link or image,
+#: and the start of any HTML tag: `<` with a tag name right after it. The tag
+#: rule names no tag, so a tag nobody listed is refused like the rest. A
+#: privacy placeholder such as `<LINK_A>` holds an underscore and is no tag.
+_ADDRESS = re.compile(r"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)[^\s<>\"')\]]+")
+_MARKUP = re.compile(r"(?i)\]\(|<[a-z][a-z0-9-]*(?=[\s/>])")
 
 #: The most names of one list the composer is asked to write out. A longer list
 #: is a listing: the composer is shown its length, and the answer that cites
@@ -1453,6 +1465,7 @@ class _Turn:
                 problems.append(
                     f"the draft cites {rid}, a result of a sample the answer is not written from"
                 )
+        problems.extend(links_in(draft.text, question=self.question))
         return tuple(problems)
 
     # -- the model ------------------------------------------------------------
@@ -1763,8 +1776,8 @@ def _compose_prompt(
     results = "\n\n".join(blocks)
     if offered:
         lines = "\n".join(
-            f"  [{name}] {len(listing.items)} items, first {listing.items[0]}, "
-            f"last {listing.items[-1]}"
+            f"  [{name}] {len(listing.items)} items, first {_one_line(listing.items[0])}, "
+            f"last {_one_line(listing.items[-1])}"
             for name, listing in offered.items()
         )
         results += (
@@ -1798,6 +1811,44 @@ LISTING_RULE = (
     "listed with the answer. Do not write the members out, and do not write the "
     "listing's bracketed name: the listing replaces any instruction to write every member."
 )
+
+
+def links_in(text: str, *, question: str = "") -> tuple[str, ...]:
+    """One problem for each link in an answer's text that the question does not hold.
+
+    An answer cites a result by its bracketed id and has no reason to point
+    anywhere else. A tool result can hold text somebody outside the run wrote,
+    and a link copied from it sends the reader to a page of that writer's
+    choosing, or carries a value out in its address when a client renders an
+    image. A web address the question itself holds is the asker's own and
+    passes. Markup never passes: a markdown link shows one thing and points at
+    another, and an HTML tag is something a client may render or run. An
+    answer is plain text, so `<` followed at once by a word reads as a tag,
+    whatever the word is.
+    """
+    addresses = (found.group(0).rstrip(".,;:!?") for found in _ADDRESS.finditer(text))
+    problems = [
+        f"{LINK_PROBLEM}, {address!r}, which the question does not hold"
+        for address in addresses
+        if address not in question
+    ]
+    markup = _MARKUP.search(text)
+    if markup is not None:
+        problems.append(f"{LINK_PROBLEM} written as markup, {markup.group(0)!r}")
+    return tuple(problems)
+
+
+def _one_line(name: object) -> str:
+    """A name as a prompt line writes it.
+
+    A name is one line of printable text and is written as it stands. One that
+    holds a line break or any other character that does not print is written as
+    its JSON string, so what follows the break stays inside the quotes and never
+    starts a line of its own. A name comes from a result, and a result can hold
+    text somebody outside the run wrote.
+    """
+    text = str(name)
+    return text if text.isprintable() else json.dumps(text)
 
 
 def _listings(trace: ExecutionTrace, sample: Sample) -> dict[str, Listing]:
@@ -1870,7 +1921,7 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
     names: dict[str, str] = {}
     if isinstance(value, BottleneckResult):
         for index, load in enumerate(value.stations):
-            name = f" ({load.station}{', the bottleneck' if index == 0 else ''})"
+            name = f" ({_one_line(load.station)}{', the bottleneck' if index == 0 else ''})"
             names.update({f"stations[{index}].{score}": name for score in DETECTOR_SCORES.values()})
         return names
     if isinstance(value, WorkInProcessResult):
@@ -1890,7 +1941,7 @@ def _row_names(value: Any, earlier: Sequence[tuple[str, Any]] = ()) -> dict[str,
         if elsewhere:
             rank = f"here {rank}"
         names[f"rows[{index}].value"] = (
-            f" ({', '.join(str(m) for m in members)}, {elsewhere}{rank})"
+            f" ({', '.join(_one_line(m) for m in members)}, {elsewhere}{rank})"
         )
     return names
 
@@ -1905,11 +1956,11 @@ def _fleet_names(value: FleetHealthResult) -> dict[str, str]:
     names: dict[str, str] = {}
     for index, device in enumerate(value.devices):
         names[f"devices[{index}].health_score"] = (
-            f" ({device.device_id}, {device.lifecycle_state}"
+            f" ({_one_line(device.device_id)}, {_one_line(device.lifecycle_state)}"
             f"{', the lowest score' if index == 0 and len(value.devices) > 1 else ''})"
         )
         for at, mode in enumerate(device.active_modes):
-            about = f" ({device.device_id}, {mode.mode_id})"
+            about = f" ({_one_line(device.device_id)}, {_one_line(mode.mode_id)})"
             names.update(
                 {
                     f"devices[{index}].active_modes[{at}].{part}": about
@@ -1919,7 +1970,7 @@ def _fleet_names(value: FleetHealthResult) -> dict[str, str]:
     for index, row in enumerate(value.detection):
         names.update(
             {
-                f"detection[{index}].{part}": f" ({row.fault_class})"
+                f"detection[{index}].{part}": f" ({_one_line(row.fault_class)})"
                 for part in type(row).model_fields
                 if part != "fault_class"
             }

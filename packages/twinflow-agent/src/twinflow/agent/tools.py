@@ -116,10 +116,18 @@ class ToolSpecError(Exception):
 
 
 class SideEffect(StrEnum):
-    """What a call changes outside the run. Not the same axis as authority."""
+    """What a call changes outside the run. Not the same axis as authority.
+
+    `send` is a call that carries something out of the run to a reader the
+    session does not choose: mail, a ticket, a webhook. It changes no config,
+    and it cannot be taken back, so it sits above L1, where a person approves
+    it. A result can hold text somebody outside the run wrote, and at L1
+    nothing that text asks for leaves the run.
+    """
 
     NONE = "none"
     SIMULATE = "simulate"
+    SEND = "send"
     WRITE_CONFIG = "write_config"
 
 
@@ -155,7 +163,8 @@ class ToolSpec(BaseModel):
 
     @model_validator(mode="after")
     def _side_effects_agree_with_tier_and_budget(self) -> Self:
-        """The three invariants of section 3.3, stated as one refusal each."""
+        """The three invariants of section 3.3 and the one for a tool that
+        sends, stated as one refusal each."""
         if self.side_effects is SideEffect.WRITE_CONFIG:
             if self.tier is not AutonomyTier.L3:
                 raise ValueError(
@@ -177,6 +186,15 @@ class ToolSpec(BaseModel):
                     f"{self.name!r} consumes compute, which is a budget question. A simulate "
                     f"tool with no sim_budget cannot be denied on exhaustion"
                 )
+        elif self.side_effects is SideEffect.SEND:
+            if self.tier is AutonomyTier.L1:
+                raise ValueError(
+                    f"{self.name!r} sends something out of the run, so it is L2 or L3. "
+                    f"At L1 a call that text in a result asked for would carry data out "
+                    f"with nobody approving it"
+                )
+            if self.sim_budget is not None:
+                raise ValueError(f"{self.name!r} sends and runs no experiment")
         elif self.tier is not AutonomyTier.L1 or self.sim_budget is not None:
             raise ValueError(
                 f"{self.name!r} has no side effects, so it is L1 and carries no sim_budget"

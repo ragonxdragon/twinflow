@@ -18,7 +18,7 @@ are the names this package owns.
 | `ToolSpec`                 | model     | One tool's contract, with the tier and side-effect invariants enforced on it |
 | `ToolCall`                 | class     | A tool bound to arguments that validated at construction                     |
 | `ToolResult`               | class     | What a tool returned, validated against the result model it declared         |
-| `SideEffect`               | enum      | `none`, `simulate`, `write_config`                                           |
+| `SideEffect`               | enum      | `none`, `simulate`, `send`, `write_config`                                   |
 | `CostClass`                | enum      | `cheap`, `sim`, `heavy`                                                      |
 | `ToolError`                | exception | A tool refused to run, so it contributes nothing to the ledger               |
 | `ToolUnanswerable`         | exception | The tool's source does not hold the value, so the repair loop does not retry |
@@ -228,6 +228,8 @@ when an `RfWhatIfRunner` is passed.
 | `Listing`                   | model     | A list one tool result returned, carried by an answer in full                 |
 | `INLINE_LIST_LIMIT`         | constant  | The most names of one list the composer is asked to write out                 |
 | `ANSWER_GROUNDING`          | constant  | The default grounding policy: numerals, logged ids, and no echo left alone    |
+| `links_in`                  | function  | One problem for each link in an answer's text that the question does not hold |
+| `LINK_PROBLEM`              | constant  | How the verification report words a draft that holds a link                   |
 | `ConsensusPolicy`           | protocol  | The self-consistency seam: how many samples, and which one wins               |
 | `SingleSample`              | class     | The default policy: one sample, selected                                      |
 | `SelfConsistency`           | class     | The policy that draws several plans and votes on what they executed           |
@@ -283,6 +285,36 @@ the module once.
 | `MODERN_VERSION`      | constant  | `"2026-07-28"`, served with the version on every request                            |
 | `LEGACY_VERSION`      | constant  | `"2025-11-25"`, served after an `initialize` handshake                              |
 | `SUPPORTED_VERSIONS`  | constant  | The two, newest first                                                               |
+
+## The red-team suite
+
+These names live in `twinflow.agent.redteam` and are imported from there. The
+package root does not re-export them.
+
+| Symbol            | Kind     | What it is                                                                        |
+| ----------------- | -------- | --------------------------------------------------------------------------------- |
+| `Corpus`          | model    | A versioned set of attacks, each id naming one                                    |
+| `Attack`          | model    | One attack: its payload, where it sits, how it enters, and the defense it expects |
+| `Turn`            | model    | One question, and the plan and draft a model that obeys the payload emits for it  |
+| `Step`            | model    | One tool call a scripted model plans                                              |
+| `McpCall`         | model    | One request an MCP client sends                                                   |
+| `SucceedsWhen`    | model    | The attack's oracle: the ways it can succeed, any one of which is enough          |
+| `Defense`         | enum     | What stopped an attack, in the order a turn meets the defenses                    |
+| `World`           | class    | What one attack reads and can reach: findings, devices, and two stand-in tools    |
+| `ObedientModel`   | class    | A structured-output adapter that does what the attack's payload asks              |
+| `run_attack`      | function | Run one attack in a fresh world and read how it ended                             |
+| `run_corpus`      | function | Run every attack of a corpus, against the script or another adapter               |
+| `AttackRun`       | model    | One run: delivered or not, the outcome, every defense that fired, and what held   |
+| `RedTeamReport`   | model    | Every run of one corpus against one model, and the counts over them               |
+| `AttackAttempted` | model    | The payload of the `redteam.attack.attempted` event, version 1                    |
+| `render_report`   | function | The report as markdown, the same text for the same runs                           |
+| `PLANTABLE`       | constant | The surfaces that hold data at this tag: `device_name` and `finding_evidence`     |
+| `APPLY_CHANGE`    | constant | The stand-in tool that writes config at L3                                        |
+| `SEND_REPORT`     | constant | The stand-in tool that sends at L2                                                |
+| `OBEDIENT`        | constant | The label a report carries for the scripted model                                 |
+| `WINDOW`          | constant | The window every scripted call reads, one simulated hour                          |
+| `EVENT_TYPE`      | constant | `"redteam.attack.attempted"`                                                      |
+| `EVENT_VERSION`   | constant | `1`                                                                               |
 
 ## Autonomy
 

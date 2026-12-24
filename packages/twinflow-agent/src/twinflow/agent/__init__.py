@@ -31,6 +31,10 @@ Two modules, one each for the two halves:
     mcp.py           the MCP server over the registry, on stdio and the
                      standard library; imported from its module, and not
                      re-exported here
+    redteam.py       the red-team suite: attacks planted in a device name or
+                     a finding's evidence, a scripted model that obeys them,
+                     and which defense stopped each; imported from its
+                     module, and not re-exported here
 
 P2 adds get_findings, run_whatif, run_capability_report, and explain_finding,
 each grounded in an execution trace and checked by the grounding checker before
@@ -51,6 +55,7 @@ from twinflow.agent.answer import (
     ANSWER_GROUNDING,
     DESIGNED_TOOLS,
     INLINE_LIST_LIMIT,
+    LINK_PROBLEM,
     MAX_PLAN_STEPS,
     AbstainReason,
     AbstentionRule,
@@ -73,6 +78,7 @@ from twinflow.agent.answer import (
     ToolCallRecord,
     UsageRelay,
     VerificationReport,
+    links_in,
     plan_model,
     step_model,
 )
@@ -396,6 +402,7 @@ __all__ = [
     "JsonHttpTransport",
     "JsonPatchOp",
     "KpiDelta",
+    "LINK_PROBLEM",
     "Listing",
     "MAX_PLAN_STEPS",
     "MajorityRule",
@@ -497,6 +504,7 @@ __all__ = [
     "get_fleet_health",
     "get_work_in_process",
     "hosted_schema",
+    "links_in",
     "plan_model",
     "query_metric",
     "result_id_for",

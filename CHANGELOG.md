@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- fold, meter, group and shelve alarms in one manager
 - queue maintenance work orders and price each day of deferral
 - inject an unplanned outage into a run of the station line
 - issue the ship notice and classify what arrived against it

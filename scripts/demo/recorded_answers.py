@@ -76,7 +76,7 @@ CONTEXT = (
     "These are recorded answers. A small language model, Qwen3.5 4B, answered each question "
     "once on one computer, and this page plays the answers back. No model runs here. The "
     "answers cover the whole shift, including findings the playhead has not reached. The "
-    "questions were picked to show answers and a refusal, so they do not measure accuracy."
+    "questions were picked by hand, so they do not measure accuracy."
 )
 
 

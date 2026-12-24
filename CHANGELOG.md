@@ -50,6 +50,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- say the recorded questions were picked by hand
 - offer the bottleneck route only to a question that says bottleneck or constraint
 - describe the work-in-process route by the ids it lists and the question it answers
 - keep a count copied from the question out of an answer about an empty result

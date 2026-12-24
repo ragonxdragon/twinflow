@@ -3,7 +3,7 @@
 docs/design/iot-fleet.md 3.3 and 4.1. The first tests hold one node against
 the rules of its session: what it is built from, the order of its births,
 and what a step samples and publishes. The fleet tests place fifty devices
-of the two shipped types below five edge nodes, give two of them a fault
+of two of the shipped types below five edge nodes, give two of them a fault
 from a schedule, run a day, and deliver every message to a host application
 session. The last test is `test_catalog_entry_needs_no_code` of 3.2: a type
 written into a catalog at run time publishes on the UNS topic its entry

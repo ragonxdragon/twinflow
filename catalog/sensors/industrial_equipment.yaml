@@ -1,8 +1,8 @@
 # Sensor types of the industrial_equipment category (docs/design/iot-fleet.md 3.1).
 #
 # An entry is here when code in this repository produces its signal and other
-# code consumes it. Section 3.2 plans twelve types for this category. The two
-# below are the ones whose model and consumer both exist.
+# code consumes it. Section 3.2 plans twelve types for this category. The
+# three below are the ones whose model and consumer both exist.
 #
 # Every number in this file is a modeling assumption of this repository. No
 # measured machine and no standard is behind any of them.
@@ -138,3 +138,92 @@
         A reading held at a rail is outside the plausibility band, so
         twinflow.sensors.TemperatureSensor marks it bad, derives nothing
         from it, and publishes the raw value unchanged.
+
+- type_id: rotary_encoder_incremental
+  display_name: Incremental rotary encoder
+  category: industrial_equipment
+  status: implemented
+  phase: P3
+  attaches_to: "*.*.*.motor"
+  # No section of the design gives this type a tier. Tier 0 is the tier of
+  # the vibration entry, which sits on the same shaft.
+  edge_tier_default: 0
+  capability_unlocks:
+    - shaft_speed_from_counts
+  physics_note: >
+    The encoder gives 1024 pulses for each turn of the shaft, the figure of
+    row 8 of docs/design/sensor-catalog.md B.1, and adds them up in a
+    register that goes back to zero when it is full. The shaft turns at one
+    speed while the motor runs and stands still while it idles, and the
+    register gains pulses at the rate that speed gives.
+    tests/test_encoder_entry.py holds the two channels to one figure of
+    pulses a turn, and holds the speed that twinflow.sensors.CounterRateMeter
+    takes from the register equal to the speed channel, through a wrap of
+    the register. Row 8 also describes an index pulse, slip against it, and
+    the direction of rotation. None of the three is modeled. The running
+    speed of 90 turns a minute and the register width of 32 bits are modeling
+    assumptions of this repository.
+  channels:
+    - channel_id: pulse_count
+      measurand: rotation
+      unit: "1"
+      # docs/design/sensor-catalog.md D.3.2 gives a monotone counter UInt64.
+      datatype: UInt64
+      uns_parameter: encoder_pulse_count
+      publish_policy: { kind: periodic, interval_s: 60 }
+      # One count is one pulse.
+      resolution: 1
+      signal_model:
+        kind: counter
+        params: { rollover: 4294967296 }
+        # Pulses a second: 90 turns a minute at 1024 pulses a turn.
+        baseline: { kind: by_state, running: 1536, idle: 0 }
+        noise: { kind: none }
+      drift:
+        kind: none
+        why: >
+          A register holds a count and does not drift.
+          docs/design/variability-and-faults.md B.11 gives this type
+          quantization only.
+      msa:
+        msa_note: >
+          No variance components are declared, because no gauge study in this
+          repository reads this channel.
+    - channel_id: speed
+      measurand: rotational_speed
+      unit: "/min"
+      datatype: Double
+      uns_parameter: shaft_speed_rpm
+      publish_policy: { kind: periodic, interval_s: 60 }
+      signal_model:
+        kind: duty_cycled
+        baseline: { kind: by_state, running: 90, idle: 0 }
+        # B.11 gives the noise of this row as 0.004 m/s of belt speed. The
+        # design gives no roller diameter to turn that into turns a minute,
+        # so the channel carries no noise.
+        noise: { kind: none }
+      drift:
+        kind: none
+        why: >
+          docs/design/variability-and-faults.md B.11 gives this type
+          quantization only.
+      msa:
+        msa_note: >
+          No variance components are declared, because no gauge study in this
+          repository reads this channel.
+  # Row 8 lists missed counts, loss of the index pulse, coupling slip, and a
+  # reversed direction, and no transform in twinflow.sensors.faults produces
+  # any of them. The mode below is the one a transform produces and a check in
+  # this repository catches, and tests/test_encoder_entry.py holds its
+  # signature.
+  failure_modes:
+    - mode_id: register_stalled
+      catalog_id: F-DEV-STUCK
+      kind: stuck_at
+      params: { mode: last }
+      target_channel: pulse_count
+      detection_signature: >
+        The register gains nothing over an interval in which the speed
+        channel reports a turning shaft. twinflow.sensors.register_stalled
+        tells so from one rate of the register and the speed reported, and
+        tells nothing while the shaft stands still.

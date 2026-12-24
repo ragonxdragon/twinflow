@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- ship an incremental rotary encoder entry and the rate of its register
 - publish a catalog channel as a whole-number datatype
 - add the monitor that detects out-of-order delivery from the arrivals
 - add the counter signal model, a register that accumulates a rate and wraps

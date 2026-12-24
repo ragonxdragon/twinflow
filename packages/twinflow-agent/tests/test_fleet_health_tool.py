@@ -21,18 +21,22 @@ from twinflow.agent import (
     FMEA_RATING_MIN,
     GET_FLEET_HEALTH,
     GET_FLEET_HEALTH_SPEC,
+    RETRIEVAL_TOOLS,
     AutonomyTier,
     ExecutionTrace,
     FleetHealthQuery,
     FleetHealthReading,
     FleetHealthResult,
     FleetHealthSource,
+    GuardedRegistry,
     SideEffect,
     ToolError,
     build_default_registry,
     get_fleet_health,
 )
 from twinflow.agent.answer import _row_names
+from twinflow.agent.mcp import WRITTEN_TEXT_TOOLS
+from twinflow.privacy import Boundary, Origin
 
 METRICS = "profiles/starter_dc.metrics.yaml"
 WINDOW = {"start_sim_ticks": 0, "end_sim_ticks": 3_600_000_000}
@@ -448,3 +452,26 @@ def test_the_composer_is_shown_what_each_number_is_about():
     assert names["detection[0].p90_s"] == " (F-MECH-BEARING)"
     assert names["detection[1].n_injected"] == " (F-RF-VSWR)"
     assert "detection[0].fault_class" not in names
+
+
+def test_a_fleet_result_is_text_someone_wrote_at_the_privacy_boundary_and_over_mcp(repo_root):
+    """A device registry names its devices. A name that holds private text is
+    retrieved text: the boundary replaces it and records where it came from,
+    and the MCP server marks the same tools' results."""
+    named = reading(
+        devices=[device("m-01", "motor", "ops@example.org", "healthy", "100.0")], detection=[]
+    )
+    boundary = Boundary()
+    registry = GuardedRegistry(
+        build_default_registry(metrics_path=repo_root / METRICS, fleet_health=FakeFleet(named)),
+        boundary,
+    )
+    result = registry.invoke(
+        registry.bind(GET_FLEET_HEALTH, {"window": WINDOW}), tier=AutonomyTier.L1
+    )
+
+    assert result.value.devices[0].area == "<EMAIL_A>"
+    entry = boundary.vault.get("<EMAIL_A>")
+    assert entry is not None and entry.origins == frozenset({Origin.RETRIEVED})
+    assert GET_FLEET_HEALTH in RETRIEVAL_TOOLS
+    assert WRITTEN_TEXT_TOOLS == RETRIEVAL_TOOLS

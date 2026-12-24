@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- tell a slow uplink from the arrivals of a listener
 - give a path a latency and the fault that inflates it
 - ship an incremental rotary encoder entry and the rate of its register
 - publish a catalog channel as a whole-number datatype

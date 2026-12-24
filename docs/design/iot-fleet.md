@@ -2350,6 +2350,51 @@ Not built: the two detectors C.4 names for F-NET-LATENCY. One path with a
 reorder fault and a latency fault. `buffer_overflow`, the third mode of the
 transport degradation row.
 
+Status update 2026-12-24, nineteenth entry: the two detectors C.4 names for
+F-NET-LATENCY are built, in `twinflow.sensors.transport`.
+
+`LatencyMonitor` reads the instant each message arrives and the source
+timestamp the message carries, and no answer key. For each edge node it
+keeps the last `window` latencies. The percentile monitor reads the
+`quantile` of them by nearest rank, and the latency SLO chart reads the
+share of them at or under `limit_s`. Once a window is full, one alarm is
+raised when the percentile goes over the limit, and no other until the
+percentile is back at or under it.
+
+Measured at seed 11. Over 20,000 sends a second apart, with a window of 500
+arrivals, a monitor of the median with a limit of 20 ms and a monitor of the
+99th percentile with a limit of 150 ms raise no alarm on a clean path. An
+instance with a `median_multiplier` of 1 and a `sigma_log_delta` of 0.6
+raises no alarm from the median monitor and one from the 99th percentile
+monitor, 96.4 s after its onset. An instance with a multiplier of 4 and a
+delta of 0 raises one from each, 124.0 s and 60.2 s after its onset. On the
+day of six vibration sensors of the eighteenth entry, a monitor that holds
+nine in ten of a window of 30 arrivals to 150 ms alarms once, 0.423 s after
+the first slowed message arrives, and `twinflow.fleet.MttdAccountant` scores
+the alarm a true positive. A clean day raises no alarm.
+`packages/twinflow-sensors/tests/test_latency_monitor.py` and
+`tests/test_latency_detection.py` hold the figures.
+
+Four things the design leaves open, and what the module does:
+
+- C.4 names the two detectors and gives no window, no percentile, and no
+  limit. B.3 says the latency feeds the ingest SLO chart and states no
+  objective. The caller gives all three.
+- Nothing says how the SLO chart and the percentile monitor differ. Here
+  both hold a window to one objective: a share `quantile` of the arrivals
+  have a latency of at most `limit_s`. With the percentile read by nearest
+  rank, it is over the limit exactly when the share within the limit is
+  below `quantile`, so the two are one alarm read two ways.
+- Nothing says which clock a latency is read on. The monitor takes the edge
+  node and the listener to read one clock, as they do in the simulator.
+- Nothing says which messages the detectors judge. An NDEATH is left out,
+  since a server may publish it long after the node composed it. STATE
+  messages and commands are left out, since no edge node sends them.
+
+Not built: one path with a reorder fault and a latency fault.
+`buffer_overflow`, the third mode of the transport degradation row. A
+`fleet.fault.detected.v1` event for an alarm.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

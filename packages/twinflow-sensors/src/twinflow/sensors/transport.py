@@ -58,17 +58,22 @@ own for the latency (R6), so a run with a fault and a run without are paired
 message by message (A.5). Only a `duty_cycle` below 1 draws from the stream
 of the instance.
 
+A `LatencyMonitor` is the other side of that path: the two detectors C.4
+names for the class, a latency SLO chart and a percentile monitor. It reads
+the instant a message arrives and the source timestamp the message carries,
+and no answer key.
+
 Not here: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. The two
-detectors C.4 names for F-NET-LATENCY. One path with both faults. A
-transport fault in the fault schedule file, whose modes are the channel
-modes of a catalog entry. A path that keeps the order of one topic while it
-changes the order between topics.
+that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. One path with
+both faults. A transport fault in the fault schedule file, whose modes are
+the channel modes of a catalog entry. A path that keeps the order of one
+topic while it changes the order between topics.
 """
 
 from __future__ import annotations
 
 import math
+from bisect import bisect_left, bisect_right, insort
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -84,6 +89,10 @@ __all__ = [
     "INGEST_LATENCY_SIGMA_LOG",
     "LATENCY_FAULT_ID",
     "LATENCY_MODE_ID",
+    "LatencyAlarm",
+    "LatencyCounts",
+    "LatencyMonitor",
+    "LatencyObservation",
     "LatencyPath",
     "REORDER_FAULT_ID",
     "REORDER_MODE_ID",
@@ -832,3 +841,237 @@ def _inflation(fault: FaultInstance) -> _Inflation:
             "and at most 1"
         )
     return _Inflation(fault, median_multiplier, sigma_log_delta, duty_cycle)
+
+
+# The detectors of the latency fault.
+
+
+@dataclass(frozen=True, slots=True)
+class LatencyAlarm:
+    """The latency percentile of one edge node went over the limit of its monitor."""
+
+    #: Sim time of the arrival that took the percentile over the limit, seconds.
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: The percentile of the window, seconds.
+    percentile_s: float
+    #: The share of the window that arrived within the limit.
+    within: float
+    #: How many arrivals the window holds.
+    window: int
+    quantile: float
+    limit_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class LatencyObservation:
+    """What a monitor made of one arrival."""
+
+    #: Place of the arrival among those observed from its edge node, from zero.
+    arrival: int
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: The instant of the arrival less the source timestamp, seconds.
+    latency_s: float
+    #: The percentile of the latencies the window holds, this one among them.
+    #: The point the percentile monitor plots.
+    percentile_s: float
+    #: The share of those latencies at or under the limit. The point the
+    #: latency SLO chart plots.
+    within: float
+    #: The alarm this arrival raised. None for an arrival that raised none.
+    alarm: LatencyAlarm | None
+
+
+@dataclass(frozen=True, slots=True)
+class LatencyCounts:
+    """What a monitor has counted for one edge node."""
+
+    arrivals: int
+    #: Arrivals whose own latency was over the limit.
+    over_limit: int
+    alarms: int
+    in_alarm: bool
+
+
+class _Timed:
+    __slots__ = ("alarms", "arrivals", "in_alarm", "ordered", "over_limit", "window")
+
+    def __init__(self, window: int) -> None:
+        self.arrivals = 0
+        self.over_limit = 0
+        self.alarms = 0
+        self.in_alarm = False
+        #: The latencies of the window in the order they arrived.
+        self.window: deque[float] = deque(maxlen=window)
+        #: The same latencies, least first.
+        self.ordered: list[float] = []
+
+
+def _rank(quantile: float, count: int) -> int:
+    """The nearest rank of a quantile among `count` values.
+
+    It is the least `r` for which `r / count` is at least `quantile`, by the
+    division the share within the limit is found with, so the percentile and
+    that share never disagree about an alarm.
+    """
+    rank = max(1, math.ceil(quantile * count))
+    while rank > 1 and (rank - 1) / count >= quantile:
+        rank -= 1
+    while rank / count < quantile:
+        rank += 1
+    return rank
+
+
+class LatencyMonitor:
+    """The two detectors C.4 names for F-NET-LATENCY, on the arrivals of one listener.
+
+    The monitor reads what a listener has: the topic and the source timestamp
+    of each message, and the instant it arrives. It reads no answer key. The
+    latency of an arrival is that instant less the source timestamp. A source
+    timestamp is a whole number of milliseconds, so the latency is exact to
+    the millisecond the edge node stamped.
+
+    For each edge node the monitor keeps the last `window` latencies and
+    reads them two ways. The percentile monitor reads their `quantile` by
+    nearest rank: the least of them that a share `quantile` of the window is
+    at or under, so a `quantile` of 0.99 gives the 99th percentile. The
+    latency SLO chart reads the share of them at or under `limit_s`. Both
+    hold the window to one objective: a share `quantile` of the arrivals have
+    a latency of at most `limit_s`. The percentile is over the limit exactly
+    when the share within the limit is below `quantile`, so the two raise one
+    alarm.
+
+    Once a window is full, an alarm is raised when the percentile goes over
+    `limit_s`, and no other is raised until the percentile is back at or
+    under it. C.4 names the two detectors and gives no window, no percentile,
+    and no limit, so the caller gives all three.
+
+    `epoch_ms` is the wall clock time of sim time zero, in milliseconds, as
+    the edge node has it. A source timestamp after the arrival gives a
+    latency below zero, which the monitor keeps as it reads.
+
+    The edge node and the listener are taken to read one clock, as they do
+    in the simulator. That is an ASSUMPTION of this class: a source clock
+    that is off moves every latency by the offset.
+    """
+
+    def __init__(self, *, window: int, quantile: float, limit_s: float, epoch_ms: int = 0) -> None:
+        if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+            raise TransportFaultError(
+                f"a latency monitor has a window of 1 arrival or more, and got {window!r}"
+            )
+        if (
+            isinstance(quantile, bool)
+            or not isinstance(quantile, int | float)
+            or not 0.0 < quantile <= 1.0
+        ):
+            raise TransportFaultError(
+                f"a latency monitor reads a quantile above 0 and at most 1, and got {quantile!r}"
+            )
+        if (
+            isinstance(limit_s, bool)
+            or not isinstance(limit_s, int | float)
+            or not math.isfinite(limit_s)
+            or limit_s <= 0.0
+        ):
+            raise TransportFaultError(
+                f"a latency monitor has a finite limit above 0 seconds, and got {limit_s!r}"
+            )
+        if isinstance(epoch_ms, bool) or not isinstance(epoch_ms, int):
+            raise TransportFaultError(
+                f"an epoch is a whole number of milliseconds, and got {epoch_ms!r}"
+            )
+        self._window = window
+        self._quantile = float(quantile)
+        self._limit_s = float(limit_s)
+        self._epoch_ms = epoch_ms
+        self._full_rank = _rank(self._quantile, window)
+        self._nodes: dict[tuple[str, str], _Timed] = {}
+        self._last_s: float | None = None
+
+    @property
+    def window(self) -> int:
+        return self._window
+
+    @property
+    def quantile(self) -> float:
+        return self._quantile
+
+    @property
+    def limit_s(self) -> float:
+        return self._limit_s
+
+    def observe(self, at_s: float, message: Message) -> LatencyObservation | None:
+        """Take one arrival, and say what it shows.
+
+        None for a message that is not judged: a STATE message or a command,
+        which no edge node sends, and an NDEATH, which a server may publish
+        on a node's behalf long after the node composed it.
+        """
+        if not math.isfinite(at_s):
+            raise TransportFaultError(f"an arrival is at a finite instant, and got {at_s}")
+        if self._last_s is not None and at_s < self._last_s:
+            raise TransportFaultError(
+                f"an arrival at {at_s:g} s follows one at {self._last_s:g} s; a monitor takes "
+                "its arrivals in time order"
+            )
+        self._last_s = at_s
+        kind = message.message_type
+        if kind in (MessageType.STATE, MessageType.NCMD, MessageType.DCMD):
+            return None
+        parts = message.topic.split("/")
+        if len(parts) < 4:
+            raise TransportFaultError(f"{message.topic!r} is not the topic of a {kind}")
+        if kind is MessageType.NDEATH:
+            return None
+        key = (parts[1], parts[3])
+        node = self._nodes.setdefault(key, _Timed(self._window))
+
+        latency_s = at_s - (message.payload.timestamp - self._epoch_ms) / 1_000
+        if len(node.window) == self._window:
+            del node.ordered[bisect_left(node.ordered, node.window[0])]
+        node.window.append(latency_s)
+        insort(node.ordered, latency_s)
+        held = len(node.ordered)
+        rank = self._full_rank if held == self._window else _rank(self._quantile, held)
+        percentile_s = node.ordered[rank - 1]
+        within = bisect_right(node.ordered, self._limit_s) / held
+        arrival = node.arrivals
+        node.arrivals += 1
+        node.over_limit += latency_s > self._limit_s
+        return LatencyObservation(
+            arrival=arrival,
+            at_s=at_s,
+            group_id=key[0],
+            edge_node_id=key[1],
+            latency_s=latency_s,
+            percentile_s=percentile_s,
+            within=within,
+            alarm=self._alarm(node, key, at_s, percentile_s, within),
+        )
+
+    def counts(self, group_id: str, edge_node_id: str) -> LatencyCounts:
+        """What the monitor has counted for one edge node, all zero for one it has not heard."""
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            return LatencyCounts(0, 0, 0, False)
+        return LatencyCounts(node.arrivals, node.over_limit, node.alarms, node.in_alarm)
+
+    def _alarm(
+        self, node: _Timed, key: tuple[str, str], at_s: float, percentile_s: float, within: float
+    ) -> LatencyAlarm | None:
+        if len(node.window) < self._window:
+            return None
+        if percentile_s <= self._limit_s:
+            node.in_alarm = False
+            return None
+        if node.in_alarm:
+            return None
+        node.in_alarm = True
+        node.alarms += 1
+        return LatencyAlarm(
+            at_s, key[0], key[1], percentile_s, within, self._window, self._quantile, self._limit_s
+        )

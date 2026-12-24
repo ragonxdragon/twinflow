@@ -1660,9 +1660,76 @@ parameters, the median and the `sigma_log` that held while it acted, and the
 place in the send order of each message it acted on. A delivery carries the
 message that was sent and no label.
 
-Not built: the two detectors C.4 names for the class, a latency SLO chart
-and a percentile monitor. One path with both a reorder fault and a latency
-fault. A ramp in the parameters of an instance.
+### A monitor tells a slow uplink from the arrivals
+
+C.4 names two detectors for the class: a latency SLO chart and a percentile
+monitor. A `LatencyMonitor` is both. It reads what a listener has, the topic
+and the source timestamp of each message and the instant it arrives, and it
+reads no answer key. The latency of an arrival is that instant less the
+source timestamp.
+
+```python
+from twinflow.sensors import LatencyMonitor
+
+monitor = LatencyMonitor(window=30, quantile=0.9, limit_s=0.150)
+
+delivery = path.send(at_s, message)
+seen = monitor.observe(delivery.arrived_s, delivery.message)
+seen.latency_s  # the arrival less the source timestamp
+seen.percentile_s  # the 90th percentile of the window, by nearest rank
+seen.within  # the share of the window at or under the limit
+seen.alarm  # a LatencyAlarm when the percentile goes over the limit
+
+monitor.counts("twinflow:dc-01:conveyance", "line-01")
+```
+
+For each edge node the monitor keeps the last `window` latencies and reads
+them two ways. The percentile monitor reads their `quantile` by nearest
+rank: the least of them that a share `quantile` of the window is at or
+under. The SLO chart reads the share of them at or under `limit_s`. Both
+hold the window to one objective, that a share `quantile` of the arrivals
+have a latency of at most `limit_s`. The percentile is over the limit
+exactly when the share within the limit is below `quantile`, so the two
+raise one alarm. Once a window is full the monitor raises it when the
+percentile goes over the limit, and raises no other until the percentile is
+back at or under it. C.4 gives the detectors no window, no percentile, and
+no limit, so the caller gives all three.
+
+The monitor takes the edge node and the listener to read one clock, as they
+do in the simulator. It is a modeling assumption: a source clock that is off
+moves every latency by the offset.
+
+`packages/twinflow-sensors/tests/test_latency_monitor.py` sends 20,000
+messages a second apart through a path, at seed 11, to two monitors with a
+window of 500 arrivals. One reads the median against a limit of 20 ms, and
+the other reads the 99th percentile against a limit of 150 ms. The fault
+acts from second 5,000 to second 15,000.
+
+| Run                                          | Median monitor            | 99th percentile monitor   |
+| -------------------------------------------- | ------------------------- | ------------------------- |
+| No fault                                     | no alarm, at most 16.6 ms | no alarm, at most 98.5 ms |
+| `median_multiplier` 1, `sigma_log_delta` 0.6 | no alarm, at most 17.2 ms | alarm 96.4 s after onset  |
+| `median_multiplier` 4, `sigma_log_delta` 0   | alarm 124.0 s after onset | alarm 60.2 s after onset  |
+
+The second row is the signature C.4 gives the class. A fault of the tail
+alone leaves the median where it was, and a monitor of the median has
+nothing to alarm on.
+
+`tests/test_latency_detection.py`, at the root of the repository, hands the
+alarms to the accountant of `twinflow.fleet` for the day of six sensors
+above, with the fault from hour 6 to hour 18. With a window of 30 arrivals,
+the monitor holds nine arrivals in ten to 150 ms. The first slowed message
+arrives 31 ms after the onset, and the alarm follows 0.423 s after that: the
+six messages of the onset step wait on one another, and four of them take
+longer than the limit. It is the one alarm of the day and a true positive.
+A clean day raises no alarm. A monitor of the median at the same limit
+first alarms 6,300 s after the fault could be seen. It alarms five times,
+and the accountant gives the fault one alarm and scores the other four as
+false positives.
+
+Not built: one path with both a reorder fault and a latency fault. A ramp
+in the parameters of an instance. A monitor that corrects for a source clock
+that is off.
 
 ## Determinism
 

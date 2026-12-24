@@ -220,3 +220,22 @@ def test_a_grounding_record_carries_the_run_and_the_counts(measure, monkeypatch)
     assert {"seed", "run_id", "tool", "commit", "method"} <= set(record)
     assert record["models"] == ["local:fixture"]
     assert (measure.REPO_ROOT / record["tool"]).is_file()
+
+
+@pytest.mark.slow
+def test_the_committed_grounding_record_is_what_the_built_bundle_counts(measure, monkeypatch):
+    path = measure.ARTIFACT_DIR / "replay_ungrounded_numeric_sentences.json"
+    committed = json.loads(path.read_text(encoding="utf-8"))
+    monkeypatch.setattr(measure, "clean_commit", lambda: committed["commit"])
+
+    fresh = measure.grounding()
+
+    stale = "the transcript changed; run `just measure-replay grounding` from a clean commit"
+    assert fresh["transcript_sha256"] == committed["transcript_sha256"], stale
+    assert fresh == committed, stale
+    # docs/prd/e1-hosted-replay-demo.md section 5 prints these figures.
+    assert committed["value"] == 0
+    assert (committed["turns"], committed["sentences"]) == (4, 7)
+    assert (committed["numeric_sentences"], committed["numerals"]) == (5, 9)
+    assert committed["numerals_with_logged_result_id"] == 9
+    assert committed["numerals_admitted_by_allowance"] == 0

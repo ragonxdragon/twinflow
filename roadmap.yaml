@@ -1481,8 +1481,10 @@ work_packages:
     status: planned
   # The v0.3.0 bundle has no Parquet and no in-browser query engine, so parity
   # has nothing to measure until this work package adds them. It carries four
-  # recorded agent turns, and the grounding count over them is not yet written as
-  # a measured record (docs/prd/e1-hosted-replay-demo.md).
+  # recorded agent turns, and tools/measure_replay.py grounding writes the count
+  # over them as a measured record (docs/prd/e1-hosted-replay-demo.md). The
+  # package stays planned: query parity is unmeasured and VAL-GATE-E1-001 is
+  # specified.
   - id: WP-P3-23
     title: "Query the replay bundle in the browser and publish a grounded transcript"
     phase: P3

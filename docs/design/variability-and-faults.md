@@ -831,6 +831,12 @@ node, in `twinflow.sensors.transport`. `docs/design/iot-fleet.md` 5.3,
 thirteenth entry, records the mechanics the two parameters are given and
 what the answer key holds. The other F-NET rows of this table have no code.
 
+Status update 2026-12-24, second entry: F-NET-LATENCY is built for the
+messages of one edge node, in the same module. `docs/design/iot-fleet.md`
+5.3, eighteenth entry, records what the three parameters do, the choices
+made past this table, and the figures measured. F-NET-BROKER,
+F-NET-BUFOVERFLOW, and F-NET-REDELIVER have no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

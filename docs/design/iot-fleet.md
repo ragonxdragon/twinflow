@@ -2299,6 +2299,57 @@ Not built: a table keyed by metric name, which reading a command metric
 with no datatype takes. The device entry point publishes no data message,
 so only a test calls `to_frame` with the table.
 
+Status update 2026-12-24, eighteenth entry: the second network fault of the
+mapping table is built, in `twinflow.sensors.transport`.
+
+`LatencyPath` gives every message of one edge node a latency and keeps the
+order of the messages. The latency is the lognormal of
+variability-and-faults.md B.1 with the median and the `sigma_log` of the
+publish-to-historian row of B.3, 15 ms and 0.7. The mapping table of 5.12
+lists `uplink_latency_inflation` as the mode of F-NET-LATENCY, and C.4 gives
+the class `median_multiplier`, `sigma_log_delta`, and `duty_cycle`. An
+instance multiplies the median and adds to the `sigma_log` of the messages
+it acts on. `packages/twinflow-sensors/tests/test_latency_path.py` reads the
+three rows and holds the module to them.
+
+Measured at seed 11. Over 20,000 sends a second apart the median latency is
+14.87 ms, the mean 19.04 ms, and the 99th percentile 77.4 ms. C.4 says the
+mean may move less than the 99th percentile: an instance with a
+`median_multiplier` of 1 and a `sigma_log_delta` of 0.3 raises the mean by a
+factor of 1.289 and the 99th percentile by a factor of 2.02, where the
+closed forms give 1.290 and 2.010. On a day of six vibration sensors below
+one node, 583 messages, an instance with a multiplier of 4 and a delta of
+0.3 from hour 6 to hour 18 acts on 288 messages and takes their median
+latency from 29.1 ms to 154.4 ms. The host hears every message in order and
+asks for no rebirth.
+
+Five things the design leaves open, and what the module does:
+
+- Nothing says whether latency can change the order of two messages. Here a
+  message never arrives before one sent earlier, as on one connection. Six
+  messages sent at one instant each wait for the one before, which is why
+  the median on the node's day is 29.1 ms and not 15 ms.
+- C.4 gives the onset as a ramp or intermittent and names no ramp
+  parameter. The parameters of an instance hold from its onset to its
+  clear.
+- C.4 names `duty_cycle` and no run length. Each send in the window is
+  decided alone, by one draw from the stream of the instance. The channel
+  faults of 5.3 take a `burst_len_mean` for runs, and this fault does not.
+- A.2 gives the grammar of a stream name and no name for this latency. The
+  stream is `telemetry.ingest.<entity_id>.latency`.
+- C.4 gives the answer key as the instance plus the true latency
+  parameters. The record also lists the place in the send order of each
+  message the instance acted on, which a `duty_cycle` below 1 makes a
+  subset of its window.
+
+A fault takes no draw for the latency. It scales the draw the message has
+with no fault, so a run with a fault and a run without are paired message
+by message (A.5).
+
+Not built: the two detectors C.4 names for F-NET-LATENCY. One path with a
+reorder fault and a latency fault. `buffer_overflow`, the third mode of the
+transport degradation row.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

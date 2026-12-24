@@ -62,7 +62,7 @@ an in-process property.
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -161,8 +161,12 @@ class StationState(StrEnum):
     idle. A station holding a finished pallet it cannot hand on is constrained
     by its downstream neighbor, and reporting it as running would credit the
     downstream constraint to this station's utilization.
+
+    Down beats all three. An outage stops every server of the station at once,
+    so no server is running while the station is down.
     """
 
+    DOWN_UNPLANNED = "DOWN_UNPLANNED"
     IDLE_BLOCKED = "IDLE_BLOCKED"
     IDLE_NO_WORK = "IDLE_NO_WORK"
     IDLE_STARVED = "IDLE_STARVED"
@@ -299,6 +303,28 @@ class StationSpec(BaseModel):
         return StationState.IDLE_STARVED
 
 
+class StationOutage(BaseModel):
+    """One unplanned stop of a whole station, injected into a run.
+
+    From `start_tick` the station starts no pallet, and a pallet in service
+    stops where it is. After `duration_ticks` the station is repaired and each
+    stopped pallet takes the service time it had left. No draw is taken for
+    the stop or for the repair, so a run with an outage and a run without one
+    read the same values from every stream.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    station_id: str = Field(pattern=IDENTIFIER)
+    start_tick: int = Field(ge=0)
+    duration_ticks: int = Field(ge=1)
+    failure_mode: str = Field(pattern=IDENTIFIER)
+
+    @property
+    def end_tick(self) -> int:
+        return self.start_tick + self.duration_ticks
+
+
 class StationLineSpec(BaseModel):
     """The whole modeled line: two stations and the buffer between them."""
 
@@ -401,6 +427,8 @@ class StationRun:
     #: arithmetic, which is what makes a utilization denominator checkable.
     traces: dict[str, tuple[StateSpell, ...]]
     max_staged_pallets: int
+    #: The outages injected into this run, in the order they began.
+    outages: tuple[StationOutage, ...] = ()
 
 
 class _Tape:
@@ -451,8 +479,17 @@ class _StationRuntime:
         self.state = spec.idle_state
         self.spell_start = 0
         self.spells: list[StateSpell] = []
+        self.down = False
+        #: Triggered when the outage in force ends. Replaced at each outage.
+        self.repaired: simpy.Event | None = None
+        #: Processes an outage has to stop: those in service, and putaway
+        #: servers waiting on the staging buffer. Insertion order, so the
+        #: order of interruption is the same on every run.
+        self.interruptible: dict[simpy.Process, None] = {}
 
     def observed(self) -> StationState:
+        if self.down:
+            return StationState.DOWN_UNPLANNED
         if self.blocked:
             return StationState.IDLE_BLOCKED
         if self.busy:
@@ -471,8 +508,10 @@ class _Line:
         replication_index: int,
         run_id: str,
         clock: SimulationClock,
+        outages: tuple[StationOutage, ...] = (),
     ) -> None:
         self.spec = spec
+        self.outages = outages
         self.seed = seed
         self.clock = clock
         self.run_id = run_id
@@ -588,6 +627,76 @@ class _Line:
         payload.update(extra)
         self._emit(event_type, pallet_id, payload)
 
+    def _until_repaired(self, station: _StationRuntime) -> Generator[simpy.Event, Any, None]:
+        """Wait until the station is up, through back-to-back outages too."""
+        while station.down and station.repaired is not None:
+            yield station.repaired
+
+    def _serve(self, station: _StationRuntime, ticks: int) -> Generator[simpy.Event, Any, None]:
+        """Hold a server for `ticks` of work, stopping while the station is down.
+
+        With no outage this yields one timeout, which is the event the model
+        scheduled before outages existed, so the tape of such a run is the
+        same byte for byte.
+        """
+        process = self.env.active_process
+        remaining = ticks
+        while True:
+            yield from self._until_repaired(station)
+            started = int(self.env.now)
+            if process is not None:
+                station.interruptible[process] = None
+            try:
+                yield self.env.timeout(remaining)
+                return
+            except simpy.Interrupt:
+                remaining -= int(self.env.now) - started
+            finally:
+                if process is not None:
+                    del station.interruptible[process]
+
+    def _outage_process(
+        self, station: _StationRuntime, outages: tuple[StationOutage, ...]
+    ) -> Generator[simpy.Event, None, None]:
+        """Take one station down and bring it back, once per declared outage."""
+        resource_id = station.spec.station_id
+        for outage in outages:
+            wait = outage.start_tick - int(self.env.now)
+            if wait > 0:
+                yield self.env.timeout(wait)
+
+            station.down = True
+            station.repaired = self.env.event()
+            self._emit(
+                "twinflow.twin.resource_failed",
+                resource_id,
+                {
+                    "resource_id": resource_id,
+                    "failure_mode": outage.failure_mode,
+                    "telemetry_signature_ref": None,
+                    "expected_ttr_s": outage.duration_ticks / self.spec.tick_hz,
+                },
+            )
+            self._refresh(station)
+            for process in tuple(station.interruptible):
+                process.interrupt()
+
+            yield self.env.timeout(outage.duration_ticks)
+
+            station.down = False
+            self._emit(
+                "twinflow.twin.resource_repaired",
+                resource_id,
+                {
+                    "resource_id": resource_id,
+                    "failure_mode": outage.failure_mode,
+                    "ttr_s": outage.duration_ticks / self.spec.tick_hz,
+                    "parts_used": [],
+                },
+            )
+            self._refresh(station)
+            station.repaired.succeed()
+
     # -- the two SimPy processes -------------------------------------------
 
     def _pallet_process(self, arrival: PalletArrival) -> Generator[simpy.Event, None, None]:
@@ -612,13 +721,14 @@ class _Line:
 
         with self.unload_servers.request() as slot:
             yield slot
+            yield from self._until_repaired(self.receiving)
             self.receiving.busy += 1
             self._refresh(self.receiving)
             self._transition(arrival.pallet_id, PalletState.UNLOADING)
             self._activity("twinflow.twin.activity_started", arrival.pallet_id, self.receiving)
 
             ticks = self._service_ticks(self.receiving)
-            yield self.env.timeout(ticks)
+            yield from self._serve(self.receiving, ticks)
 
             self._activity(
                 "twinflow.twin.activity_completed",
@@ -656,8 +766,25 @@ class _Line:
     # binds it.
     def _putaway_server(self) -> Generator[simpy.Event, Any, None]:
         """One putaway server, pulling the staging buffer first in, first out."""
+        process = self.env.active_process
         while True:
-            pallet_id = yield self.staging.get()
+            yield from self._until_repaired(self.putaway)
+            request = self.staging.get()
+            if process is not None:
+                self.putaway.interruptible[process] = None
+            try:
+                pallet_id = yield request
+            except simpy.Interrupt:
+                # An outage began while this server waited. A request the
+                # buffer has not answered is withdrawn, so a down station
+                # takes no pallet out of staging.
+                if not request.triggered:
+                    request.cancel()
+                    continue
+                pallet_id = str(request.value)
+            finally:
+                if process is not None:
+                    del self.putaway.interruptible[process]
             arrival = self.pallets[pallet_id]
 
             self.units_staged -= arrival.qty_units
@@ -667,7 +794,7 @@ class _Line:
             self._activity("twinflow.twin.activity_started", pallet_id, self.putaway)
 
             ticks = self._service_ticks(self.putaway)
-            yield self.env.timeout(ticks)
+            yield from self._serve(self.putaway, ticks)
 
             self._transition(pallet_id, PalletState.STORED)
             self.units_in_system -= arrival.qty_units
@@ -699,6 +826,13 @@ class _Line:
                 "staging_capacity": self.spec.staging_capacity,
             },
         )
+
+        # Outage processes start first, so at its start tick an outage is the
+        # first thing the scheduler runs and no pallet moves ahead of it.
+        for station in (self.receiving, self.putaway):
+            own = tuple(o for o in self.outages if o.station_id == station.spec.station_id)
+            if own:
+                self.env.process(self._outage_process(station, own))
 
         for arrival in self.spec.arrivals:
             self.env.process(self._pallet_process(arrival))
@@ -733,6 +867,7 @@ class _Line:
             ),
             traces=traces,
             max_staged_pallets=self.max_staged_pallets,
+            outages=self.outages,
         )
 
 
@@ -744,6 +879,7 @@ def run_station_line(
     horizon_ticks: int | None = None,
     clock: SimulationClock | None = None,
     run_id: str | None = None,
+    outages: Sequence[StationOutage] = (),
 ) -> StationRun:
     """Run one receiving and putaway line and return its tape and end state.
 
@@ -751,7 +887,25 @@ def run_station_line(
     inputs. The clock defaults to a fresh SimClock at the line's tick rate;
     passing one is how a caller running several models on one timeline keeps
     them on the same clock.
+
+    `outages` are injected into this run and are no part of the line, so a run
+    with an outage and a run without one carry the same facility hash and
+    write the same tape up to the first outage.
     """
+    stations = {spec.receiving.station_id, spec.putaway.station_id}
+    ordered = tuple(sorted(outages, key=lambda o: (o.start_tick, o.station_id)))
+    last_end: dict[str, int] = {}
+    for outage in ordered:
+        if outage.station_id not in stations:
+            raise ValueError(
+                f"an outage names station {outage.station_id!r}, "
+                f"and the line has {sorted(stations)}"
+            )
+        if outage.start_tick < last_end.get(outage.station_id, 0):
+            raise ValueError(
+                f"two outages of {outage.station_id!r} overlap at tick {outage.start_tick}"
+            )
+        last_end[outage.station_id] = outage.end_tick
     identity = run_id if run_id is not None else f"{spec.line_id}-{seed}"
     timekeeper: SimulationClock = clock if clock is not None else SimClock(tick_hz=spec.tick_hz)
     if timekeeper.tick_hz != spec.tick_hz:
@@ -765,5 +919,6 @@ def run_station_line(
         replication_index=replication_index,
         run_id=identity,
         clock=timekeeper,
+        outages=ordered,
     )
     return line.run(horizon_ticks=horizon_ticks)

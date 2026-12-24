@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- inject an unplanned outage into a run of the station line
 - issue the ship notice and classify what arrived against it
 - register models with versions and lineage
 - predict the crossing of a fault that accelerates with a ramp model

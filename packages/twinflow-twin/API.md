@@ -18,6 +18,7 @@ are the names this package owns.
 | `DistributionSpec`       | class    | A named distribution family and its parameters, scaled in seconds      |
 | `PalletArrival`          | class    | One line of the exogenous arrival trace                                |
 | `StationRun`             | class    | One execution: tape, ledger, state traces, end tick, and facility hash |
+| `StationOutage`          | class    | One unplanned stop of a whole station, injected into a run             |
 | `MaterialLedger`         | class    | The INV-TWIN-01 conservation ledger at the end of a run                |
 | `StateSpell`             | class    | One uninterrupted spell of a resource in one state, in integer ticks   |
 | `PalletState`            | enum     | The pallet states a receiving and putaway line can reach               |
@@ -49,6 +50,8 @@ canonical `(sim_ts, producer_id, seq)` order of doctrine D-07.
 | `twinflow.twin.activity_started`   | Case id, activity, resource, and the pallet quantity         |
 | `twinflow.twin.activity_completed` | The same, plus the service duration in ticks and in seconds  |
 | `twinflow.twin.resource_state`     | The spell that closed, its length, and the state that opened |
+| `twinflow.twin.resource_failed`    | The failure mode and the expected time to repair             |
+| `twinflow.twin.resource_repaired`  | The failure mode and the time the repair took                |
 | `twinflow.twin.wip_sampled`        | Units in system and units queued in the staging buffer       |
 
 One sample of `wip_sampled` lands on every change rather than on a timer, so a
@@ -69,6 +72,13 @@ A full staging buffer blocks the receiving station rather than growing an
 unbounded queue. The blocked spell is recorded as `IDLE_BLOCKED`, a distinct
 state from `RUNNING`. A six-big-losses reader can then attribute the loss to
 the downstream constraint that caused it.
+
+`run_station_line` takes `outages`, a list of `StationOutage`. An outage stops
+a whole station: it starts no pallet, and a pallet in service stops where it
+is and takes its remaining service time after the repair. The spell is
+recorded as `DOWN_UNPLANNED`, which outranks every other state. An outage is
+no part of the line, so the facility hash is the same with and without it, and
+the tape is the same up to the tick the outage starts.
 
 `StationRun.traces` holds one spell list per station, and the spells partition
 `[0, end_tick]` with no gap and no overlap. That closure is INV-TWIN-09, it

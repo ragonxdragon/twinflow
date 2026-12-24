@@ -35,6 +35,8 @@ that hosts such devices on one session, and the nodes of a fleet.
 hears it, the fault that delivers its messages out of order, the monitor
 that tells so from the arrivals, the latency of the path with the fault
 that inflates it, and the monitor that tells that from the arrivals.
+`connection` owns the stretches an edge node has no connection, for a link
+that flaps and for a crash loop, and the node driven through them.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -86,6 +88,17 @@ from twinflow.sensors.conformance import (
     in_scope_assertions,
     run_edge_node_conformance,
     run_host_application_conformance,
+)
+from twinflow.sensors.connection import (
+    CRASHLOOP_FAULT_ID,
+    DROP_FAULT_ID,
+    LINK_FLAP_MODE_ID,
+    WATCHDOG_RESET_MODE_ID,
+    ConnectionChange,
+    ConnectionFaultError,
+    DownWindow,
+    DroppingEdgeNode,
+    down_windows,
 )
 from twinflow.sensors.counter_rate import (
     CounterRate,
@@ -416,6 +429,7 @@ __all__ = [
     "BearingGroundTruth",
     "BoundChannel",
     "BufferCounters",
+    "CRASHLOOP_FAULT_ID",
     "Candidate",
     "CatalogBlock",
     "CatalogCapability",
@@ -432,6 +446,8 @@ __all__ = [
     "ChannelSample",
     "Compliance",
     "ConformanceReport",
+    "ConnectionChange",
+    "ConnectionFaultError",
     "CounterRate",
     "CounterRateError",
     "CounterRateMeter",
@@ -440,6 +456,7 @@ __all__ = [
     "DEFAULT_REORDER_TIMEOUT_MS",
     "DERIVED_PARAMETER",
     "DIAGNOSIS_CONSTANTS",
+    "DROP_FAULT_ID",
     "DataType",
     "DeadbandDecision",
     "DeadbandError",
@@ -452,6 +469,8 @@ __all__ = [
     "DipolePattern",
     "Disposition",
     "DockScene",
+    "DownWindow",
+    "DroppingEdgeNode",
     "EPC",
     "EPC_LENGTH",
     "EdgeNodeSession",
@@ -487,6 +506,7 @@ __all__ = [
     "InventoryRun",
     "LATENCY_FAULT_ID",
     "LATENCY_MODE_ID",
+    "LINK_FLAP_MODE_ID",
     "LatencyAlarm",
     "LatencyCounts",
     "LatencyMonitor",
@@ -599,6 +619,7 @@ __all__ = [
     "VibrationError",
     "VibrationSeries",
     "Vote",
+    "WATCHDOG_RESET_MODE_ID",
     "Weights",
     "WhatIf",
     "WillRegistration",
@@ -624,6 +645,7 @@ __all__ = [
     "diagnose",
     "diagnose_portal",
     "dipole_pattern_db",
+    "down_windows",
     "draw_hearings",
     "draw_passes",
     "draw_reads",

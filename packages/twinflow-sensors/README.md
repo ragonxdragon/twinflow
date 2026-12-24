@@ -1731,6 +1731,133 @@ Not built: one path with both a reorder fault and a latency fault. A ramp
 in the parameters of an instance. A monitor that corrects for a source clock
 that is off.
 
+## An edge node loses its connection
+
+Two fault classes of `docs/design/variability-and-faults.md` C.4 take the
+connection of an edge node away. F-DEV-DROP is a device that loses its
+connection: a sample gap, an NDEATH from the will, and no NBIRTH until the
+node returns. F-DEV-CRASHLOOP is a device that reboots over and over: an
+NBIRTH after each boot, with a `bdSeq` that goes up on each CONNECT and
+starts again after 255.
+
+`down_windows` turns one instance into the stretches its edge node has no
+connection. It runs before the clock starts, and every draw the instance
+takes is taken there.
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import (
+    LINK_FLAP_MODE_ID,
+    WATCHDOG_RESET_MODE_ID,
+    FaultInstance,
+    down_windows,
+)
+
+
+def streams(stream):
+    return generator_for(stream, base_seed=11)
+
+
+flap = FaultInstance(
+    "F-DEV-DROP.0001",
+    LINK_FLAP_MODE_ID,
+    6 * 3600.0,
+    18 * 3600.0,
+    (("mean_down_s", 1800.0), ("mean_up_s", 3600.0)),
+)
+windows = down_windows(flap, streams, until_s=24 * 3600.0)
+[(round(window.down_s), round(window.up_s)) for window in windows]
+# [(21600, 24015), (38179, 41101), (45158, 45398),
+#  (51612, 53006), (55565, 57832), (58077, 60639)]
+
+loop = FaultInstance(
+    "F-DEV-CRASHLOOP.0001",
+    WATCHDOG_RESET_MODE_ID,
+    0.0,
+    None,
+    (("boot_time_s", 45.0), ("crash_period_s", 600.0), ("jitter_s", 30.0)),
+)
+crashes = down_windows(loop, streams, until_s=1800.0)
+[(round(window.down_s), round(window.up_s)) for window in crashes]
+# [(16, 61), (622, 667), (1202, 1247)]
+```
+
+A `link_flap` instance is F-DEV-DROP. The node loses its connection at the
+onset, stays down for an exponential time with the mean `mean_down_s`, stays
+up for one with the mean `mean_up_s`, and so on until the instance clears. A
+`watchdog_reset` instance is F-DEV-CRASHLOOP. Crash `k` falls at the onset
+plus `k` times `crash_period_s`, plus a jitter from zero to `jitter_s`, and
+the node is back `boot_time_s` later. No window starts at or after
+`until_s`, and a window still open when its instance clears ends there.
+
+A `DroppingEdgeNode` drives one `CatalogEdgeNode` through the windows. The
+caller owns the clock, sets it to `next_change_s`, and calls `change`.
+
+```python
+from twinflow.sensors import DroppingEdgeNode
+
+driver = DroppingEdgeNode(node, windows)
+heard = list(driver.start())  # the NBIRTH and each DBIRTH
+
+while driver.next_change_s is not None and driver.next_change_s <= at_s:
+    clock.advance_to(SimInstant(int(driver.next_change_s * 1_000)))
+    change = driver.change()
+    change.up  # False for a loss, True for a return
+    heard.extend(change.messages)
+
+taken = driver.sample(context)  # None while the node is down
+driver.ground_truth()
+```
+
+On a loss the session closes with nothing published, and `change` hands
+back the will the session registered at its last CONNECT. That will is the
+NDEATH a server publishes for the node, and it carries the `bdSeq` of the
+NBIRTH before it. On a return the node connects again, which takes the next
+`bdSeq`, and `change` hands back its birth certificates. While the node is
+down `sample` returns `None` and takes no draw, since nothing here stores a
+sample for later.
+
+`packages/twinflow-sensors/tests/test_connection_faults.py` holds the
+figures below, at seed 11.
+
+- Over 30 days, a link with a `mean_up_s` of 3,600 and a `mean_down_s` of
+  300 is down for 691 windows that last 292.2 s on average. That is 7.79% of
+  the month, where the two means give 7.69%.
+- A day of six vibration sensors below one node, sampled each quarter of an
+  hour, with the link of the example above. The six windows cover 13 of the
+  96 steps. A host application hears 498 DDATA where a clean day has 576,
+  and 6 NDEATH, 7 NBIRTH, and 42 DBIRTH. It marks the node offline at each
+  death and online at each birth, ignores no death, asks for no rebirth, and
+  ends the day holding `bdSeq` 6.
+- A crash loop of 300 crashes, with the parameters of the example above.
+  The node connects 301 times. Its NBIRTH carry `bdSeq` 0 to 255 and then 0
+  again, and each NDEATH carries the `bdSeq` of the NBIRTH before it. The
+  host ignores no death and ends holding 44, which is 300 less 256.
+
+The last figure is the behavior row VG-VAR-10 of the design's validation
+table names. The row stays `PENDING`: the test runs on the session model
+with no broker, and the test delivers the will.
+
+A sample that is not taken takes no draw. Each sample takes the next draw of
+its stream, so a sample after a window reads what the clean day read some
+steps earlier. On the day above, every DDATA before the first window is the
+one a clean day has, and no DDATA after it is.
+
+Five things here are modeling assumptions of this package. The design's
+mapping table lists five modes and three classes in its dropped connections
+row and does not pair them, and `link_flap` is taken as a mode of
+F-DEV-DROP. A link that flaps is down from the onset of its instance. The
+jitter of a crash is uniform. The will is published at the instant the
+connection is lost, with no wait for a server to notice. A window still
+open when its instance clears ends at the clear.
+
+Not built: `n_devices` and `correlated`, the two parameters that spread one
+F-DEV-DROP instance over a fleet. The step onset of F-DEV-DROP. The uptime
+and the configuration a reboot resets, since a node publishes neither. The
+deadband memory of a device, which a reboot would lose and the driver
+keeps. A node with a primary host application. The detectors C.4 names for
+the two classes.
+
 ## Determinism
 
 Two runs at one seed are byte-identical, and the properties that make that true

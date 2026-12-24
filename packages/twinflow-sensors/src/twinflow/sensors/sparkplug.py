@@ -863,6 +863,18 @@ class EdgeNodeSession:
         self._close()
         return message
 
+    def connection_lost(self) -> None:
+        """Close the session with nothing published: the connection went.
+
+        A node that falls off the network has no chance to publish its own
+        death. The server publishes the will that `connect()` returned, which
+        carries the `bdSeq` of this session, so a caller that models the
+        server keeps that will and delivers it now. The next `connect()`
+        takes the next `bdSeq`.
+        """
+        self._require_connected()
+        self._close()
+
     def _close(self) -> None:
         self._connected = False
         self._node_born = False

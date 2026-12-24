@@ -76,6 +76,7 @@ device_birth(id)     -> Message            DBIRTH, alias table
 node_data({...})     -> Message            NDATA, by alias
 device_data(id, {})  -> Message            DDATA, by alias
 device_death(id)     -> Message            DDEATH
+connection_lost()    -> None               closes, nothing published
 rebirth()            -> tuple[Message,...] NBIRTH + every DBIRTH, seq back to 0
 handle_node_command({...}) -> tuple[Message, ...]
 alias_table()        -> dict[(device_id | None, name), int]
@@ -1240,6 +1241,68 @@ its node, from zero), `at_s`, `group_id`, `edge_node_id`, `latency_s`,
 the share of the window at or under it is at least `quantile`. `within` is
 the share of them at or under `limit_s`. Before the window is full both are
 read over the arrivals it holds, and no alarm is raised.
+
+## Connection faults (`connection`)
+
+| Symbol                                     | What it is                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `down_windows(fault, streams, *, until_s)` | The stretches one instance leaves its edge node with no connection |
+| `DownWindow`                               | One such stretch: `instance_id`, `mode_id`, `down_s`, `up_s`       |
+| `DroppingEdgeNode`                         | One `CatalogEdgeNode` driven through its down windows              |
+| `ConnectionChange`                         | One instant the connection changed, and what a listener hears      |
+| `ConnectionFaultError`                     | A `ValueError`: an instance, a window, or a step that is refused   |
+| `DROP_FAULT_ID`                            | `F-DEV-DROP`                                                       |
+| `CRASHLOOP_FAULT_ID`                       | `F-DEV-CRASHLOOP`                                                  |
+| `LINK_FLAP_MODE_ID`                        | `link_flap`, a mode of F-DEV-DROP                                  |
+| `WATCHDOG_RESET_MODE_ID`                   | `watchdog_reset`, a mode of F-DEV-CRASHLOOP                        |
+
+`down_windows` takes a `FaultInstance` of one of the two modes and returns a
+tuple of `DownWindow` in time order. A `link_flap` instance gives
+`mean_up_s` and `mean_down_s`, both above 0. A `watchdog_reset` instance
+gives `crash_period_s` and `boot_time_s`, both above 0, and `jitter_s`, at
+least 0, with `boot_time_s` plus `jitter_s` less than `crash_period_s`. No
+window starts at or after `until_s` or the clear of the instance, and no
+window ends after the clear. The draws come from
+`fault_stream("F-DEV-DROP", instance_id)` or
+`fault_stream("F-DEV-CRASHLOOP", instance_id)`: two a window for a link, the
+time down and then the time up, and one a crash for a crash loop, with none
+when `jitter_s` is 0.
+
+It raises `ConnectionFaultError` for another mode, for a missing or unknown
+parameter, for a parameter that is not a finite number in its range, and
+for an `until_s` that is not finite. `DownWindow` raises it for another
+mode, for an instant that is not finite, and for an `up_s` that is not after
+its `down_s`. `DownWindow.fault_id` is the class of its mode.
+
+`DroppingEdgeNode(node, windows)` sorts the windows by time and raises
+`ConnectionFaultError` for two that overlap and for a node with a primary
+host application.
+
+| Member             | What it is                                                             |
+| ------------------ | ---------------------------------------------------------------------- |
+| `start()`          | Opens the first session and returns the NBIRTH and each DBIRTH         |
+| `next_change_s`    | The next instant the connection changes, or `None`                     |
+| `change()`         | Performs that change and returns a `ConnectionChange`                  |
+| `sample(contexts)` | `CatalogEdgeNode.sample` while the node is up, `None` while it is down |
+| `ground_truth()`   | One record an instance, with its windows                               |
+| `is_up`            | Whether the node holds a connection                                    |
+| `connects`         | How many sessions the node has opened                                  |
+| `losses`           | How many times the node has lost its connection                        |
+| `node`, `windows`  | The node, and its windows in time order                                |
+
+`change()` expects the clock of the node at `next_change_s`. On a loss it
+calls `EdgeNodeSession.connection_lost()` and returns the will of the
+session as the one message. On a return it calls `connect()` and returns the
+birth certificates. `ConnectionChange` has `at_s`, `instance_id`, `up`, and
+`messages`.
+
+`start()`, `change()`, and `sample()` raise `ConnectionFaultError` out of
+order: a second `start()`, a `change()` or a `sample()` before the first, a
+`change()` when the connection does not change again, and a `sample()` at or
+after `next_change_s`.
+
+Each record of `ground_truth()` has `fault_id`, `mode_id`, `instance_id`,
+`edge_node_id`, and `windows`, a tuple of `(down_s, up_s)`.
 
 ## Counter rate (`counter_rate`)
 

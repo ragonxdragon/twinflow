@@ -1980,6 +1980,57 @@ Not built: a live MQTT client for either session; the primary-host tracking 2.4 
 the edge node reading the STATE of its primary host before it publishes; the Primary Host rules
 for several MQTT servers; and `ConformanceMatrix`.
 
+Status update 2026-12-24, second entry: the edge node watches its primary host, in
+`twinflow.sensors.sparkplug`.
+
+This is the primary-host tracking 2.4 names. `EdgeNodeSession` takes a `primary_host_id` and a
+connection list, `servers`. The rules were read from chapter 5 of the Sparkplug B v3.0.0
+specification source, in the eclipse-sparkplug repository at tag `v3.0.0`, retrieved 2026-12-24.
+No prose of the specification is in the repository. A session with a primary host does this:
+
+1. After `connect` it names the STATE topic of its host in `state_subscription`, and it refuses
+   NBIRTH, DBIRTH, and a rebirth until `receive_state` has taken an online STATE message.
+2. It reads a STATE message only when the last token of the topic is the configured host id.
+3. It takes an online message whose timestamp is not older than the newest STATE message the
+   server delivered.
+4. It takes an offline message whose timestamp is not older than the last online message of the
+   server. It then returns its NDEATH to publish, closes, and its next `connect` opens the next
+   server of the list.
+5. It counts an older offline message in `ignored_states` and stays. That message is the death of
+   a host session that a newer one replaced.
+6. The first STATE message it hears on a server is taken as its flag says.
+
+A session with no `primary_host_id` behaves as it did before this entry.
+
+Five choices go past the specification and this document:
+
+- The timestamps are kept for each server apart. The specification compares a STATE message with
+  "the previous" one and does not say whether that memory spans servers. A host stamps each
+  server with the time it connected there, so one memory across servers reads a server the host
+  joined earlier as stale. On one server the two readings are the same.
+- A session that leaves before any NBIRTH publishes no NDEATH. The specification asks for an
+  NDEATH before an edge node closes its connection, and it also makes a birth certificate the
+  first message an edge node publishes. The second rule is the one kept.
+- After the last server of the list the walk opens the first again. A list of one server comes
+  back to that server.
+- A STATE payload that is not a JSON object with a boolean `online` and an integer `timestamp` is
+  counted and changes nothing.
+- `receive_state` raises on a session that is not connected.
+
+The conformance table moves eleven edge-node assertions into scope, the ones that constrain an
+edge node with a Primary Host. The edge-node runner now rules on 156 of the 201 edge-node
+assertions and all 156 hold. 45 stay out of scope, each with its reason. Seven mutations in
+`tests/test_conformance.py` break the watch one way at a time, and each of the eleven checks
+fails under one or more of them. Three Primary Host assertions stay out of scope. They constrain
+a host application that holds sessions with several MQTT servers at once.
+
+That table is this repository's own reading of the assertion identifiers. Gate VAL-GATE-SPARK-001
+names the Eclipse compatibility kit as its arbiter, the kit has not been run, and the gate stays
+`specified`.
+
+Not built: a live MQTT client, which is also what moves a node off a server it cannot reach; a
+host application that holds sessions with several MQTT servers at once; and `ConformanceMatrix`.
+
 ### 5.5 UNS path algebra
 
 One value object, two renderings, proven equal by round trip. `UnsPath` validates each segment

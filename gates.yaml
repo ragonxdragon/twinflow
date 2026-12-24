@@ -1389,8 +1389,8 @@ gates:
     # Stays specified, and the reason is the arbiter rather than the result. A
     # clean-room table of the specification's own tck-testable ids runs against
     # the session model in the test below and every in-scope assertion passes:
-    # 145 of the 201 edge-node assertions, 0 failing. That is not conformance.
-    # 56 edge-node assertions sit outside this package's scope, the Eclipse
+    # 156 of the 201 edge-node assertions, 0 failing. That is not conformance.
+    # 45 edge-node assertions sit outside this package's scope, the Eclipse
     # compatibility kit this gate names has not been run, and doctrine D-11
     # rule 1 refuses this repository as a reference for itself. A green table
     # this repository wrote is evidence about the subset it chose to measure.

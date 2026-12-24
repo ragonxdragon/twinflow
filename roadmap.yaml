@@ -1197,7 +1197,8 @@ work_packages:
     # faults.py is in the tree with the transforms of one channel: drift,
     # stuck-at, calibration loss, noise rise, and dropout. fault_schedule.py
     # holds the schedule those transforms read, from a file or from a seed.
-    # host.py is in the tree with the Sparkplug host application session.
+    # host.py is in the tree with the Sparkplug host application session,
+    # and the edge node session holds its births for its primary host.
     # The package stays planned: the device and network faults and the fifty
     # devices are not built, and the compatibility kit the gate names has
     # not run. docs/design/iot-fleet.md 5.3 and 5.4 list what each module

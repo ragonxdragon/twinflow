@@ -147,6 +147,10 @@ class Problem:
 class Outcome:
     """How one fit stopped and how many digits of the certified values it holds."""
 
+    #: ``converged``, or the label the solver gives a failure. Which of its
+    #: two tests a converged run stops on turns on its last digits: MGH09
+    #: from start 1 stops on the gradient test on Windows and on the step
+    #: test on Linux.
     stop: str
     converged: bool
     #: The smallest log relative error over the parameters.
@@ -205,7 +209,7 @@ def _digits(computed: float, certified: float) -> float:
 def outcome(reference: Problem, start: int) -> Outcome:
     result = fit(reference, start)
     return Outcome(
-        stop=result.termination,
+        stop="converged" if result.converged else result.termination,
         converged=result.converged,
         parameter_digits=min(
             _digits(computed, certified)
@@ -277,10 +281,17 @@ def test_nist_004_the_published_table_holds_every_run_from_both_starts() -> None
     published = published_table()
 
     assert list(published) == DATASETS
-    for name in DATASETS:
-        fresh = table_row(problem(name))
-        for column, (was, now) in enumerate(zip(published[name], fresh, strict=True)):
-            assert _cell_holds(was, now), f"{name} column {column}: published {was}, fresh {now}"
+    # Every cell is compared before the verdict, so one run on a new platform
+    # shows all of what differs there.
+    differing = [
+        f"{name} column {column}: published {was}, fresh {now}"
+        for name in DATASETS
+        for column, (was, now) in enumerate(
+            zip(published[name], table_row(problem(name)), strict=True)
+        )
+        if not _cell_holds(was, now)
+    ]
+    assert differing == []
 
 
 def test_nist_004_a_start_1_miss_is_published_as_a_miss() -> None:

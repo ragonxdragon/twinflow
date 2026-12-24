@@ -83,24 +83,24 @@ A digit count is the log relative error against the certified value. It is
 capped at 11, because a certified value is printed to 11 digits. The parameter
 column is the smallest count over the dataset's parameters, the residual
 column is the count for the residual sum of squares, and `none` means under
-one digit.
+one digit. A stop is `converged`, or the label the solver gives a failure.
 
 | Dataset    | NIST difficulty | Start 1 stop     | Start 1 parameter digits | Start 1 residual digits | Start 2 stop | Start 2 parameter digits | Start 2 residual digits |
 | ---------- | --------------- | ---------------- | ------------------------ | ----------------------- | ------------ | ------------------------ | ----------------------- |
-| `Misra1a`  | lower           | `gradient`       | 10.9                     | 10.5                    | `gradient`   | 11.0                     | 10.5                    |
-| `Chwirut1` | lower           | `gradient`       | 10.1                     | 11.0                    | `gradient`   | 10.3                     | 11.0                    |
-| `Chwirut2` | lower           | `gradient`       | 10.3                     | 11.0                    | `gradient`   | 10.6                     | 11.0                    |
-| `Gauss1`   | lower           | `gradient`       | 10.6                     | 11.0                    | `gradient`   | 10.6                     | 11.0                    |
-| `Gauss2`   | lower           | `gradient`       | 10.3                     | 10.6                    | `gradient`   | 10.3                     | 10.6                    |
-| `Gauss3`   | average         | `gradient`       | 10.5                     | 11.0                    | `gradient`   | 10.5                     | 11.0                    |
-| `Thurber`  | higher          | `gradient`       | 9.8                      | 11.0                    | `gradient`   | 8.9                      | 11.0                    |
-| `BoxBOD`   | higher          | `rank_deficient` | none                     | none                    | `gradient`   | 11.0                     | 10.4                    |
-| `Rat42`    | higher          | `gradient`       | 11.0                     | 11.0                    | `gradient`   | 11.0                     | 11.0                    |
-| `Rat43`    | higher          | `gradient`       | 9.3                      | 11.0                    | `gradient`   | 9.3                      | 11.0                    |
-| `MGH09`    | higher          | `gradient`       | 10.0                     | 11.0                    | `gradient`   | 9.3                      | 11.0                    |
-| `MGH10`    | higher          | `max_iterations` | none                     | none                    | `gradient`   | 9.6                      | 11.0                    |
-| `Bennett5` | higher          | `gradient`       | 8.1                      | 11.0                    | `gradient`   | 7.6                      | 11.0                    |
-| `Eckerle4` | higher          | `gradient`       | 9.8                      | 10.7                    | `gradient`   | 9.8                      | 10.7                    |
+| `Misra1a`  | lower           | `converged`      | 10.9                     | 10.5                    | `converged`  | 11.0                     | 10.5                    |
+| `Chwirut1` | lower           | `converged`      | 10.1                     | 11.0                    | `converged`  | 10.3                     | 11.0                    |
+| `Chwirut2` | lower           | `converged`      | 10.3                     | 11.0                    | `converged`  | 10.6                     | 11.0                    |
+| `Gauss1`   | lower           | `converged`      | 10.6                     | 11.0                    | `converged`  | 10.6                     | 11.0                    |
+| `Gauss2`   | lower           | `converged`      | 10.3                     | 10.6                    | `converged`  | 10.3                     | 10.6                    |
+| `Gauss3`   | average         | `converged`      | 10.5                     | 11.0                    | `converged`  | 10.5                     | 11.0                    |
+| `Thurber`  | higher          | `converged`      | 9.8                      | 11.0                    | `converged`  | 8.9                      | 11.0                    |
+| `BoxBOD`   | higher          | `rank_deficient` | none                     | none                    | `converged`  | 11.0                     | 10.4                    |
+| `Rat42`    | higher          | `converged`      | 11.0                     | 11.0                    | `converged`  | 11.0                     | 11.0                    |
+| `Rat43`    | higher          | `converged`      | 9.3                      | 11.0                    | `converged`  | 9.3                      | 11.0                    |
+| `MGH09`    | higher          | `converged`      | 10.0                     | 11.0                    | `converged`  | 9.3                      | 11.0                    |
+| `MGH10`    | higher          | `max_iterations` | none                     | none                    | `converged`  | 9.6                      | 11.0                    |
+| `Bennett5` | higher          | `converged`      | 8.1                      | 11.0                    | `converged`  | 7.6                      | 11.0                    |
+| `Eckerle4` | higher          | `converged`      | 9.8                      | 10.7                    | `converged`  | 9.8                      | 10.7                    |
 
 From start 2 every dataset reaches its certified parameters, and the gate's
 floor of 4 digits holds on each. `Bennett5` has the smallest count.
@@ -124,7 +124,7 @@ asks whether a published shortfall counts as validated, and it is open.
 The table was measured on 2026-12-24 on Windows 11 with Python 3.12,
 numpy 2.5.2, and scipy 1.18.1. The last digits of a converged estimate move
 with the linear algebra library underneath. `tests/test_validation_strd_nonlinear.py`
-runs all 28 fits again, holds each stop label exactly, and holds each digit
-count to within one digit.
+runs all 28 fits again, holds each stop exactly, and holds each digit count to
+within one digit.
 
 The public symbols are listed in [API.md](API.md).

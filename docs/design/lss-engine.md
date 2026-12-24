@@ -3123,6 +3123,15 @@ none. Each cell also carries its mean. The grid reads each timestamp's own calen
 converts no time zone. The call takes a sequence of `(timestamp, value)` pairs and a `kind`
 keyword, and no `cfg` object.
 
+Status update 2026-12-24, a third the same day: `twinflow.lss.charts` also holds
+`concentration`, and `test_charts.py` runs VG-CHT-06 on defects injected at known stations and of
+known kinds, on three seeds. `xy_map` and rendering are still not built, so VG-CHT-08 is not run.
+The call takes `(station_id, defect_kind)` pairs and the layout as an ordered list of station
+ids, and no `cfg` object. The defect kinds are the ones the events hold, sorted, unless the
+caller declares them. An event at a station the layout lacks, or of a kind the caller did not
+declare, is refused, which this document does not settle. No producer of defect positions
+exists, so the injected counts are the test's own.
+
 Status update 2026-12-24: `twinflow.lss.schedule` holds `cpm`, and
 `packages/twinflow-lss/tests/test_schedule.py` runs VG-CPM-01 on two hand-constructed networks
 whose derivation is in the test file. `build_gantt`, the `run_cpm` agent tool,

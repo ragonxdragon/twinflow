@@ -7,7 +7,8 @@ each module's docstring). Rule violations, capability shortfalls, and gage
 failures become uniform ``Finding`` records, the stream the agent tools read.
 Trend fits and the time at which a trend reaches a threshold are in
 ``twinflow.lss.trend``, the numbers behind a Pareto chart, a histogram, a run
-chart, a box plot, a pie, and a calendar grid are in ``twinflow.lss.charts``,
+chart, a box plot, a pie, a calendar grid, and a concentration diagram are in
+``twinflow.lss.charts``,
 the critical path and PERT estimates of an improvement plan are in
 ``twinflow.lss.schedule``, and the ranking of what-ifs against the current
 state is in ``twinflow.lss.ranking``. Each of those four docstrings names its
@@ -31,6 +32,7 @@ from twinflow.lss.capability import (
 from twinflow.lss.charts import (
     BoxPlotGroup,
     BoxPlotResult,
+    ConcentrationResult,
     GridKind,
     HistogramResult,
     HistogramRule,
@@ -41,6 +43,7 @@ from twinflow.lss.charts import (
     QuantileMethod,
     RunChartResult,
     box_plot,
+    concentration,
     histogram,
     hoddow,
     pareto,
@@ -117,6 +120,7 @@ __all__ = [
     "CapabilityResult",
     "ChartFit",
     "ChartSpec",
+    "ConcentrationResult",
     "ControlChart",
     "CpmResult",
     "CriterionDirection",
@@ -170,6 +174,7 @@ __all__ = [
     "check_assumptions",
     "compare",
     "compare_many",
+    "concentration",
     "cpm",
     "cycle_time_findings",
     "dpmo",

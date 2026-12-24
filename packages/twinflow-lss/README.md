@@ -61,7 +61,7 @@ and `run_capability_report` tools read.
   core, a Weibull hazard fit by maximum likelihood, and the time at which a
   fitted trend reaches a threshold, with an interval.
 - `twinflow.lss.charts`: the numbers behind a Pareto chart, a histogram, a run
-  chart, a box plot, a pie, and a calendar grid.
+  chart, a box plot, a pie, a calendar grid, and a concentration diagram.
 - `twinflow.lss.schedule`: the critical path, the slack of each task, and the
   PERT estimates of an improvement plan.
 - `twinflow.lss.ranking`: a Pugh matrix of what-ifs against the current state,
@@ -168,14 +168,15 @@ print(grid.counts[monday][eight], grid.means[monday][eight], grid.dispersion[mon
 3 12.0 2.0
 ```
 
-| Call        | What it returns                                                                    |
-| ----------- | ---------------------------------------------------------------------------------- |
-| `pareto`    | categories by descending count, ties by name, each with its cumulative share       |
-| `histogram` | equal bins whose count comes from `sturges`, `freedman_diaconis`, or `scott`       |
-| `run_chart` | runs about the median, the expected count, the longest run, and two verdicts       |
-| `box_plot`  | each group's five numbers, Tukey fences, whisker ends, and the ids outside them    |
-| `pie`       | each count as a share of the whole, refused past six slices unless the limit moves |
-| `hoddow`    | counts, means, and standard deviations over a day-by-hour or season-by-week grid   |
+| Call            | What it returns                                                                    |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `pareto`        | categories by descending count, ties by name, each with its cumulative share       |
+| `histogram`     | equal bins whose count comes from `sturges`, `freedman_diaconis`, or `scott`       |
+| `run_chart`     | runs about the median, the expected count, the longest run, and two verdicts       |
+| `box_plot`      | each group's five numbers, Tukey fences, whisker ends, and the ids outside them    |
+| `pie`           | each count as a share of the whole, refused past six slices unless the limit moves |
+| `hoddow`        | counts, means, and standard deviations over a day-by-hour or season-by-week grid   |
+| `concentration` | defect counts and shares, one cell per station and defect kind                     |
 
 A run chart's two verdicts are exact. Under no pattern, every arrangement of
 the points above and below the median is equally likely. The series above has
@@ -200,10 +201,17 @@ A cell with no value has no mean, and a cell with one value has no standard
 deviation. The grid reads each timestamp's own calendar fields and converts no
 time zone.
 
+`concentration` counts defects into one cell per station and defect kind, and
+gives each cell its share of all defects. The stations come from a layout, in
+its order, so a station with no defect keeps its row of zeros:
+`concentration([("pack", "torn"), ("pick", "wrong_item")], ["receive", "pick", "pack"])`
+has the counts `((0, 0), (0, 1), (1, 0))` under the kinds `torn` and
+`wrong_item`. It refuses a defect at a station the layout lacks.
+
 The module has five limits:
 
 - It does not draw. No SVG and no text table comes out of it.
-- The concentration diagram and the X-Y map of the design are not built.
+- The X-Y map of the design is not built.
 - `box_plot` takes groups that are already split.
 - A total of zero has no shares, so `pareto` and `pie` return each count with
   a share of 0.0.
@@ -400,10 +408,10 @@ digits.
   to 0.915. The samples run through the same algebra written on arrays, and a
   test holds that form to `time_to_threshold` on the first 200 samples.
 
-`tests/test_charts.py` runs six chart checks that sections 7.5.6 and 7.5.9 of
-the same design name, VG-CHT-01 to VG-CHT-05 and VG-CHT-07. Each expected value
-is worked by hand in the test, counted over every arrangement, or taken from
-numpy's histogram estimators:
+`tests/test_charts.py` runs seven chart checks that sections 7.5.6 and 7.5.9
+of the same design name, VG-CHT-01 to VG-CHT-07. Each expected value is worked
+by hand in the test, counted over every arrangement, taken from numpy's
+histogram estimators, or injected by the test:
 
 - The counts behind a run chart's probabilities equal what listing every
   arrangement gives, for sides of up to six and six points. The three
@@ -419,6 +427,8 @@ numpy's histogram estimators:
 - A day-by-hour grid of seven values and a season-by-week grid of thirteen
   match hand-worked counts, means, and standard deviations. Random series are
   held to a second sorting of the same timestamps.
+- Defects injected at known stations and of known kinds, on three seeds and
+  in shuffled order, come back with every cell equal to its injected count.
 
 The three papers the design names for the histogram rules were not read. The
 design marks them unread.

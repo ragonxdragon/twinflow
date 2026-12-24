@@ -112,6 +112,46 @@ queues, and exact state-trace closure each have a Hypothesis test in
 `tests/test_station_invariants.py`. A clamp would hide a wrong distribution
 behind plausible output, and an assertion names it.
 
+## Outages
+
+A run takes a list of outages, and each one stops a whole station for a
+declared span:
+
+```python
+from twinflow.twin import StationOutage, run_station_line
+
+outage = StationOutage(
+    station_id="put-01", start_tick=600_000, duration_ticks=1_800_000, failure_mode="bearing"
+)
+healthy = run_station_line(line, seed=42)
+failed = run_station_line(line, seed=42, outages=[outage])
+```
+
+The two runs are a matched pair. The outage is injected into the run and is no
+part of the line, so both carry one facility hash and write the same tape up
+to the tick the outage starts. Neither the stop nor the repair takes a draw,
+so both runs read the same values from both streams, and a pallet stopped in
+service takes exactly the service time it was dealt. What differs between the
+two is the outage and what follows from it.
+
+While a station is down it starts no pallet, and a down putaway station takes
+nothing out of staging, so the buffer fills and receiving blocks behind it.
+The spell is recorded as `DOWN_UNPLANNED`. `window_metrics` counts it against
+OEE availability. The active-period bottleneck detector counts it as active,
+following the rule this package already states: a station is inactive only
+while it waits, for work or for room downstream.
+
+What an outage leaves out:
+
+- The caller declares when a station fails. No failure is sampled from a mean
+  time between failures.
+- An outage takes the whole station. One server of several cannot fail alone.
+- The repair needs no operator and no part, and `telemetry_signature_ref` on
+  the failure event is always null.
+- A pallet due to finish on the tick an outage starts finishes at the repair.
+- A run with no horizon lasts until the last repair, even after the last
+  pallet is stored.
+
 ## What this package does not do yet
 
 The metric engine, the bottleneck detector, and the value-stream summary of

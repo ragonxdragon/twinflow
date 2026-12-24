@@ -473,6 +473,13 @@ window length exactly (integer arithmetic on sim-time ticks, not floats). Sim ti
 count of ticks; `facility.tick_ns` is a facility-level constant (default 1e6 ns, that is 1 ms
 resolution). This removes float drift from every duration test.
 
+Status update 2026-12-24: the station line of `twinflow.twin.station` records `DOWN_UNPLANNED` for
+an outage that a caller injects into a run, and writes `twinflow.twin.resource_failed` and
+`twinflow.twin.resource_repaired`. The outage stops a whole station and takes no draw, so a run
+with it and a run without it are a matched pair. No failure is sampled from `FailureSpec`. The
+active-period detector of 5.5 counts a down spell as active. This document does not rule on that,
+and the choice follows the rule in `twinflow.twin.flow_metrics` that only waiting is inactive.
+
 **`Operator`**: consumed from E6 (`twinflow-workforce`). The twin holds a reference
 (`operator_id`, `skills: tuple[str, ...]` sorted alphabetically at load, `station_assignment`,
 `fatigue_index`) and reads `fatigue_index` to modulate service time and error rate. The twin does not

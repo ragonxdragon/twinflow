@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the sensor reading subject and measure the historian's stored bytes
 - fit a nonlinear model by Levenberg-Marquardt from a start value
 - add twinflow-fleet with a device registry, health scoring, and predictive maintenance
 - play a conveyor motor's vibration with a bearing fault and its answer key

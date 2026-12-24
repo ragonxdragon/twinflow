@@ -45,7 +45,7 @@ owns.
 | `Column`                   | class    | One column, its Arrow type, and where its value comes from |
 | `rows_for`                 | function | The rows for a log, in the canonical total order           |
 | `STORED_BYTES_METRIC`      | constant | The name of the metric marker this brick owes              |
-| `STORED_BYTES_PER_READING` | constant | `None` until measured, never an estimate                   |
+| `STORED_BYTES_PER_READING` | constant | The measured figure, or `None`, and never an estimate      |
 | `STORED_BYTES_MEASURED_ON` | constant | The run the number above was measured on                   |
 
 ## Counterfactual replay

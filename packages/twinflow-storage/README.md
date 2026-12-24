@@ -163,10 +163,18 @@ reached with snapshots to the state a fold from the first event reaches.
 
 ## The number this brick owes
 
-Stored bytes per sensor reading is not measured yet, so
-`STORED_BYTES_PER_READING` is `None` rather than a plausible integer, and
-`STORED_BYTES_MEASURED_ON` names no run. A test asserts that the constant and
-the metric marker in the design documents agree about whether the number
-exists, so neither can be filled alone.
+Stored bytes per sensor reading is measured. `STORED_BYTES_PER_READING` is
+28.31235 and `STORED_BYTES_MEASURED_ON` names the run:
+`run_6187ed0d06c24eaf2d58bf92e7db13e6`. The figure is the Parquet data bytes of
+20,000 readings of one motor temperature channel, written as the `EVENT_TABLE`
+Delta table under zstd level 3 by `tools/measure_row_bytes.py`. It is for that
+scenario, and it falls as the row count rises.
+
+The writer is the `delta` extra, `deltalake` and `pyarrow`. No module of this
+package imports it, so a base install still carries no driver.
+
+A test holds the two constants, the `x-twinflow-stored-bytes` keyword on the
+subject schema, and the metric marker in the design documents to the record in
+`artifacts/measured/`, so none of them can be filled alone.
 
 The public symbols are listed in [API.md](API.md).

@@ -1443,7 +1443,7 @@ work_packages:
     gates: []
     brick: twinflow-storage
     release: v0.4.0
-    status: planned
+    status: done
   # Moderated sessions with first-time readers, against the page WP-P2-12
   # deploys. The participants, the script, and the time limit are a study to
   # run rather than a build step, so the number arrives a release after the

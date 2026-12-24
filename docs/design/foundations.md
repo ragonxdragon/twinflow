@@ -1647,27 +1647,30 @@ claim. The reading count is arithmetic over the config, recomputed in the messag
 check it against the two config values named on the line above. The byte figure is a measurement,
 so the template carries no literal at all: `{STORED_BYTES}` is read from
 `x-twinflow-stored-bytes` on the subject schema, `{VOLUME}` is the product, and `{RUN_ID}` is the
-profile run the constant was measured on. `just measure-row-bytes` writes all three, and
-`tools/check_measured_claims.py` fails the build when `x-twinflow-stored-bytes` changes without its
-run reference changing.
+profile run the constant was measured on. `just measure-row-bytes` measures them into
+`artifacts/measured/`, tests hold the schema keyword and the constants in `twinflow.storage` to that
+record, and `tools/check_measured_claims.py` fails the build when `x-twinflow-stored-bytes` carries
+no run reference.
 
-Until that measurement exists, the field is absent and the message degrades to the reading count
+Where that measurement is absent, the field is absent and the message degrades to the reading count
 plus `historian volume not yet measured, run just measure-row-bytes`. An unattributed round number
 in operator-facing output is the same defect as an unattributed round number in the README, and it
-is caught by the same lint. The current unfilled value is
-<!--METRIC:historian_stored_bytes_per_sensor_reading@v0.4.0-->TBD<!--/METRIC-->, which the release gate
+is caught by the same lint. The measured value is
+<!--METRIC:historian_stored_bytes_per_sensor_reading@v0.4.0-->28.31235<!--/METRIC--> bytes per reading.
 
-refuses to tag from v0.4.0 onward while it still reads TBD. The tag it names is the one its
-producer arrives at: foundations 5.5 places `twinflow.telemetry.sensor_reading` at `since_phase: 3`,
-which `roadmap.yaml` maps to v0.4.0, and the Delta writer `EVENT_TABLE` names is the `delta` extra
-of 2.7 rather than a base install. A marker owed at a tag whose producer does not exist is a claim
-no measurement can discharge, and the three exits the gate offers are to measure it, to drop the
-claim, or to name the tag it arrives at. Dropping it would delete a number the plan owes, which
-ENGINEERING rule 4 refuses, so it names the tag. `tools/measure_row_bytes.py` fills it, and today it
-refuses. It prints the two reasons rather than assuming them. `twinflow.telemetry.sensor_reading` is
-absent from `schemas/registry.yaml`, so nothing fixes the payload whose bytes would be counted. The
-writer `EVENT_TABLE` names is not installed, so there is no Delta table to measure. A Parquet byte
-count belongs to the encoder that produced it, and a substitute encoder measures itself.
+It is the Parquet data bytes of 20,000 readings of one motor temperature channel, from run
+`run_6187ed0d06c24eaf2d58bf92e7db13e6` of scenario `SCN-ROWBYTES-2` at seed 20260813. The
+`_delta_log` commit is not counted, because it is paid once a commit. The figure is for that
+scenario: one device at a fixed cadence. It falls as the row count rises, because the rows of a
+file share its footer, so the row count is part of the run id. The marker names v0.4.0 because that
+is the tag its producer arrives at: foundations 5.5 places `twinflow.telemetry.sensor_reading` at
+`since_phase: 3`, which `roadmap.yaml` maps to v0.4.0, and the Delta writer `EVENT_TABLE` names is
+the `delta` extra of 2.7 and not a base install. `tools/measure_row_bytes.py` fills the marker, and
+it refuses where either precondition is absent. It checks both and assumes neither: the subject is
+in `schemas/registry.yaml`, so a published schema fixes the payload whose bytes are counted, and the
+writer `EVENT_TABLE` names is importable. A Parquet byte count belongs to the encoder that produced
+it, and a substitute encoder measures itself. The artifact records the writer's version for that
+reason.
 
 JSON format is the same content under `{"errors": [...], "warnings": [...]}` for CI and editor
 integration. Exit codes: 0 clean, 1 errors present, 2 warnings present with `--strict-warnings`,

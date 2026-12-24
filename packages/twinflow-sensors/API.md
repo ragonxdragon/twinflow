@@ -482,6 +482,30 @@ motor above its alarm limit is a real motor in trouble; a motor at -270 C is a
 broken sensor. Only the second belongs here, so the band is wide enough to
 contain every alarm the twin might raise.
 
+## Motor vibration (`vibration`)
+
+| Symbol                        | What it is                                                        |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `MotorVibration`              | One vibration RMS channel on a motor                              |
+| `VibrationChannelConfig`      | The two levels, the noise, the window period, and the alarm limit |
+| `BearingFault`                | The F-MECH-BEARING ramp of one fault instance                     |
+| `BearingGroundTruth`          | The answer key of one fault, which a detector never reads         |
+| `VibrationSeries`             | What one run observed, with the answer key beside it              |
+| `shift_schedule`              | A run of twin states whose daily running hours change             |
+| `VIBRATION_PARAMETER`         | `"vibration_rms_mm_s"`                                            |
+| `BEARING_FAULT_ID`            | `"F-MECH-BEARING"`                                                |
+| `MOTOR_RUNNING`, `MOTOR_IDLE` | `"running"`, `"idle"`                                             |
+| `VibrationError`              | A channel or a fault that cannot be simulated as given            |
+
+The channel reads one level while the motor runs and another while it idles,
+so a longer shift raises the raw series with nothing wrong. The fault is the
+power-law ramp of `docs/design/variability-and-faults.md` C.5. The levels, the
+noise, and the alarm limit are defaults this repository defines. They are
+modeling assumptions and come from no measured motor.
+
+`MotorVibration.ground_truth` computes the answer key from the fault's own
+parameters. Nothing in the run reads it.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

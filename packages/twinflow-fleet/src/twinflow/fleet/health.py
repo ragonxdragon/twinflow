@@ -58,7 +58,7 @@ class LeakageError(HealthError):
     """A detection came before its fault could be detected from the signal."""
 
 
-# -- configuration --------------------------------------------------------------
+# Configuration.
 
 
 class HealthConfig(BaseModel):
@@ -95,7 +95,7 @@ class HealthConfig(BaseModel):
         return self
 
 
-# -- rating tables ----------------------------------------------------------------
+# Rating tables.
 
 
 class RatingBand(BaseModel):
@@ -224,7 +224,7 @@ class DetectionPrior(BaseModel):
         )
 
 
-# -- the score ----------------------------------------------------------------------
+# The score.
 
 
 class OccurrenceHistory(BaseModel):
@@ -400,7 +400,7 @@ def rpn_collisions() -> dict[int, int]:
     return dict(sorted(counts.items()))
 
 
-# -- time to detect -------------------------------------------------------------------
+# Time to detect.
 
 
 class InjectedFault(BaseModel):

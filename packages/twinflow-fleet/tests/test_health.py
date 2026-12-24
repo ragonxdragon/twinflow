@@ -286,7 +286,7 @@ def test_rpn_collides_on_ordered_triples():
     assert counts[100] > 1
 
 
-# -- time to detect ---------------------------------------------------------------------
+# Time to detect.
 
 
 def _fault(instance: int, device: str, inject: float, *, detectable: float, clear=None):

@@ -127,7 +127,7 @@ class DeviceRecord(BaseModel):
         return self.hold_until is not None and now < self.hold_until
 
 
-# -- events ---------------------------------------------------------------------
+# Events.
 
 
 class _Event(BaseModel):

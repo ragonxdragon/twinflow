@@ -120,7 +120,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-OTIF-001`        | P3e         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-OTSEC-001`       | OTDRILL     | invariant    | no       | declared    | docs/design/iot-fleet.md                  |
 | `VAL-GATE-P2P-001`         | 6a13        | invariant    | no       | declared    | docs/design/back-office.md                |
-| `VAL-GATE-PDM-001`         | P3          | invariant    | no       | specified   | docs/design/iot-fleet.md                  |
+| `VAL-GATE-PDM-001`         | P3          | invariant    | no       | implemented | docs/design/iot-fleet.md                  |
 | `VAL-GATE-PERF-001`        | P3          | budget       | yes      | specified   | docs/design/repo-craft.md                 |
 | `VAL-GATE-PERFORD-001`     | 6a12        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-PM-001`          | P3c         | ground_truth | no       | declared    | docs/design/lss-engine.md                 |
@@ -689,6 +689,8 @@ Declared at 6a13, owned by docs/design/back-office.md. Its assertion is specifie
 **Asserts.** INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval contains its point estimate and is unbounded exactly when the Theil-Sen slope interval straddles zero; the duty-cycle-corrected residual of a fault-free series has a sample mean of zero to 1e-9 relative; and the bearing defect frequencies are positive with BPFI above BPFO, FTF below half the shaft rate, and BPFO equal to the ball count times FTF. Under the seeded F-MECH-BEARING scenario S-IOT-08, pdm.prediction.v1 carries a time-to-threshold interval that contains the true crossing time recorded in the ground truth.
 
 **Falsified by.** One violated PDM invariant, or a seeded bearing-fault run whose predicted interval excludes the recorded crossing time.
+
+**Runs.** `uv run pytest tests/test_bearing_trend.py packages/twinflow-fleet/tests/test_pdm.py -q -k 'val_gate_pdm_001 or inv_pdm'`, tested by `tests/test_bearing_trend.py`.
 
 ### `VAL-GATE-PERF-001`
 

@@ -49,6 +49,17 @@ are the names this package owns, by module.
 | `CpmResult`               | `schedule`   | class    | Every task's schedule, the duration, and the critical paths                       |
 | `TaskSchedule`            | `schedule`   | class    | One task's estimate, earliest and latest times, and slack                         |
 | `PathEstimate`            | `schedule`   | class    | One critical path with its mean and variance                                      |
+| `rank_whatifs`            | `ranking`    | function | Pugh scores, net scores, stoplight classes, and the order of the what-ifs         |
+| `RankingConfig`           | `ranking`    | class    | The criteria, the stoplight matrix, and the family adjustment                     |
+| `RankingCriterion`        | `ranking`    | class    | One metric and which way is better                                                |
+| `StoplightRule`           | `ranking`    | class    | One cell of the stoplight matrix                                                  |
+| `WhatIfCandidate`         | `ranking`    | class    | One what-if: its cost class and its test result per criterion                     |
+| `WhatIfRanking`           | `ranking`    | class    | The Pugh table and the ranked ids                                                 |
+| `WhatIfRow`               | `ranking`    | class    | One what-if's scores, net score, impact band, and stoplight class                 |
+| `CriterionDirection`      | `ranking`    | type     | The two directions a criterion can improve in                                     |
+| `ImpactBand`              | `ranking`    | type     | The three signs of a net score                                                    |
+| `WhatIfCost`              | `ranking`    | type     | The three cost classes                                                            |
+| `Stoplight`               | `ranking`    | type     | The three stoplight classes                                                       |
 | `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
 | `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
 | `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |

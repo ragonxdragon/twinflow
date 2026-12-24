@@ -8,8 +8,10 @@ failures become uniform ``Finding`` records, the stream the agent tools read.
 Trend fits and the time at which a trend reaches a threshold are in
 ``twinflow.lss.trend``, the numbers behind a Pareto chart, a histogram, a run
 chart, a box plot, a pie, and a calendar grid are in ``twinflow.lss.charts``,
-and the critical path and PERT estimates of an improvement plan are in
-``twinflow.lss.schedule``. Each of those three docstrings names its own checks.
+the critical path and PERT estimates of an improvement plan are in
+``twinflow.lss.schedule``, and the ranking of what-ifs against the current
+state is in ``twinflow.lss.ranking``. Each of those four docstrings names its
+own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -70,6 +72,19 @@ from twinflow.lss.hypothesis import (
 )
 from twinflow.lss.msa import GageRRResult, GageStudy, MsaConfig, gage_rr
 from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
+from twinflow.lss.ranking import (
+    CriterionDirection,
+    ImpactBand,
+    RankingConfig,
+    RankingCriterion,
+    Stoplight,
+    StoplightRule,
+    WhatIfCandidate,
+    WhatIfCost,
+    WhatIfRanking,
+    WhatIfRow,
+    rank_whatifs,
+)
 from twinflow.lss.schedule import (
     CpmResult,
     ImprovementPlan,
@@ -104,6 +119,7 @@ __all__ = [
     "ChartSpec",
     "ControlChart",
     "CpmResult",
+    "CriterionDirection",
     "CycleTimeStandard",
     "EvidenceWindow",
     "Finding",
@@ -116,6 +132,7 @@ __all__ = [
     "HistogramRule",
     "HoddowResult",
     "HypothesisConfig",
+    "ImpactBand",
     "ImprovementPlan",
     "LimitPolicy",
     "MsaConfig",
@@ -127,8 +144,12 @@ __all__ = [
     "PlanTask",
     "QuantileMethod",
     "RULE_SETS",
+    "RankingConfig",
+    "RankingCriterion",
     "RunChartResult",
     "SpecLimits",
+    "Stoplight",
+    "StoplightRule",
     "SubjectRef",
     "TaskSchedule",
     "TestResult",
@@ -136,6 +157,10 @@ __all__ = [
     "TrendFit",
     "TrendModel",
     "Violation",
+    "WhatIfCandidate",
+    "WhatIfCost",
+    "WhatIfRanking",
+    "WhatIfRow",
     "__version__",
     "adjust",
     "box_plot",
@@ -161,6 +186,7 @@ __all__ = [
     "pie",
     "plan_from_mapping",
     "polynomial_fit",
+    "rank_whatifs",
     "run_chart",
     "select_chart",
     "sigma_level",

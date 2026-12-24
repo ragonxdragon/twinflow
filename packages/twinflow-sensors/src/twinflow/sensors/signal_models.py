@@ -81,7 +81,7 @@ step 3 and those act on the sample this module returns. It rounds to the
 nearest multiple of `resolution`, to the even one on a tie, and it does not
 clip to `range`: B.10 says a reading is never clipped.
 
-Not here: the deadband of step 5. The
+The deadband of step 5 is `twinflow.sensors.deadband`. The
 entry-point group of 5.3 is not read, so a model registers through
 `register_signal_model` only.
 """

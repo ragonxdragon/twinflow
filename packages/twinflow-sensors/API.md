@@ -780,6 +780,43 @@ and `apply` with each one it is active on. `value` is `None` once a sample is
 dropped. `detectable_from(threshold, level)` returns the instant the effect
 passes `threshold`, or `None`.
 
+## Deadband (`deadband`)
+
+| Symbol             | What it is                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `DeadbandPolicy`   | `kind`, `value`, `max_publish_interval_s`: how far a value has to move and how long silence lasts |
+| `DeadbandKind`     | `NONE`, `ABSOLUTE`, `PERCENT`                                                                     |
+| `DeadbandFilter`   | The deadband of one channel of one device: `offer`, `band`, `policy`, `counters`                  |
+| `DeadbandDecision` | One sample and whether it is published: `at_s`, `value`, `published`, `reason`, `reference`       |
+| `BufferCounters`   | `generated`, `published`, `dropped`, `buffered`, `deadbanded`, `balanced`, `suppression_rate`     |
+| `deadband_for`     | The filter of one catalog channel, with the span its `range` declares                             |
+| `DeadbandError`    | A deadband that cannot be applied as declared, or a sample it cannot take. A `ValueError`         |
+
+`DeadbandPolicy(kind=DeadbandKind.NONE, value=0.0, max_publish_interval_s=None)`
+takes a kind as the enum or as its text. `DeadbandPolicy.from_mapping(block)`
+reads the keys `kind`, `value`, and `max_publish_interval_s`, and refuses any
+other key by name. `band(span=None)` returns the width in the unit of the
+channel: the value for `absolute`, and `value / 100 * span` for `percent`.
+
+`DeadbandFilter(policy, *, span=None, counters=None)` keeps its own
+`BufferCounters` unless it is handed the device's. `offer(at_s, value)` takes
+samples in time order and returns a `DeadbandDecision`. Its `reason` is
+`no_deadband`, `first`, `change`, or `interval` for a published sample and
+`inside_band` for a suppressed one, decided in that order. `reference` is the
+last value published before the sample.
+
+`offer` raises `DeadbandError` for a sample earlier than the one before it and
+for a value that is not a number type, such as the `None` of a dropped sample.
+A policy raises it for an unknown kind, a value that is not above 0 for
+`absolute` and `percent`, a value other than 0 for `none`, a percent above
+100, and a heartbeat that is not above 0. `deadband_for` raises it for a
+`percent` policy on a channel that declares no `range`.
+
+`BufferCounters.balanced` is INV-SF-1 of `docs/design/iot-fleet.md`:
+`generated == published + dropped + buffered + deadbanded`. The filter moves
+`generated`, `published`, and `deadbanded`. Nothing in this package moves
+`dropped` or `buffered`.
+
 ## Fault schedule (`fault_schedule`)
 
 | Symbol                       | What it is                                                                                                       |

@@ -687,7 +687,7 @@ The parameter names are this package's. The design says a kind's parameters
 are validated by its model and does not list them.
 
 Not built: the other nine kinds, the other noise and drift families of B.1,
-the deadband, and the entry-point group for a model outside this repository.
+and the entry-point group for a model outside this repository.
 No shipped entry declares a `unit_offset_sigma` or a
 `resolution`, because the design fixes no value for either. `bind_channel` refuses
 a channel that declares a noise or a drift of another kind, or a degradation
@@ -828,6 +828,79 @@ network, which act on a session and not on a sample. A fault that changes the
 twin, such as the bearing wear of the
 vibration entry, is not a transform: `MotorVibration` applies it. A transform
 registers through `register_fault_mode`.
+
+## A device publishes a sample when it says something
+
+A device samples a channel on a cadence and does not publish every sample. The
+deadband is the last step of the chain, after the faults and the rounding: a
+sample goes out when the value moved past a band, or when the channel has been
+silent for as long as its heartbeat allows. A sample held back is counted.
+
+```python
+from twinflow.sensors import DeadbandFilter, DeadbandPolicy
+
+policy = DeadbandPolicy.from_mapping(
+    {"kind": "absolute", "value": 1.0, "max_publish_interval_s": 180}
+)
+deadband = DeadbandFilter(policy)
+samples = [(0.0, 20.0), (60.0, 20.4), (120.0, 20.8), (180.0, 21.2),
+           (240.0, 21.3), (300.0, 21.3), (360.0, 21.3)]
+for at_s, value in samples:
+    decision = deadband.offer(at_s, value)
+    decision.at_s, decision.value, decision.published, decision.reason
+# (0.0, 20.0, True, 'first')
+# (60.0, 20.4, False, 'inside_band')
+# (120.0, 20.8, False, 'inside_band')
+# (180.0, 21.2, True, 'change')
+# (240.0, 21.3, False, 'inside_band')
+# (300.0, 21.3, False, 'inside_band')
+# (360.0, 21.3, True, 'interval')
+deadband.counters
+# BufferCounters(generated=7, published=3, dropped=0, buffered=0, deadbanded=4)
+deadband.counters.balanced, deadband.counters.suppression_rate
+# (True, 0.5714285714285714)
+```
+
+The value at 180 s is 1.2 from the last one published, though it is 0.4 from
+the sample before it. The comparison is with the last value published. Against
+the last sample, a channel creeping by less than the band is never published
+and its drift never leaves the device.
+
+| Kind       | `value` is                                        | Published when                         |
+| ---------- | ------------------------------------------------- | -------------------------------------- |
+| `none`     | not read                                          | always                                 |
+| `absolute` | a width in the unit of the channel                | the value is more than the width away  |
+| `percent`  | a percentage of the span of the channel's `range` | the value is more than that share away |
+
+`BufferCounters` carries the five terms of the design's INV-SF-1:
+`generated == published + dropped + buffered + deadbanded`. The filter moves
+three of them. `dropped` and `buffered` belong to store-and-forward, which is
+not built, and stay at zero. A decision carries the value of a suppressed
+sample, so the caller can still write it to the ground-truth stream.
+
+The suppression rate is measured and not read off the configuration. On one
+healthy `rtd_pt100` in still air at 18 C, sampled hourly for 90 days with one
+seed, with a heartbeat of six hours:
+
+| Band, in multiples of the 0.35 C noise | Samples | Published | Suppressed |
+| -------------------------------------- | ------- | --------- | ---------- |
+| 1                                      | 2,160   | 1,057     | 51.1%      |
+| 2                                      | 2,160   | 543       | 74.9%      |
+| 3                                      | 2,160   | 402       | 81.4%      |
+
+`tests/test_deadband.py` holds those counts. The design's default heartbeat is
+60 s. Both shipped channels sample less often than that, so at the default a
+sample is due every time and nothing is suppressed, which the same file
+asserts.
+
+Four rules are this package's and not the design's. A move of exactly the band
+is suppressed. A percent band is a percentage of the span of the channel's
+`range`, and `deadband_for` refuses one on a channel that declares no range,
+which is both shipped channels. A change between a number and not-a-number is
+always published. A sample the device did not report is not offered.
+
+Not built: store-and-forward, the aggregation of tier 1, the configuration
+block that names a default policy, and the event that publishes the counters.
 
 ## The faults of a run are fixed before the clock starts
 

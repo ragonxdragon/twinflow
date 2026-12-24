@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add the tier-0 deadband and count the samples it holds back
 - let a dropout and a noise rise act in runs or on a share of samples
 - hold an edge node's births for its primary host and walk its servers
 - add the Sparkplug host application session and rule on its assertions

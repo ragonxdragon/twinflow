@@ -1875,6 +1875,46 @@ Not built: `channel_mute` as its own mode id, which is a `dropout` with no
 which is why no shipped entry declares a dropout; and the `quality` of a
 reading.
 
+Status update 2026-12-24, ninth entry: the deadband of 5.2 step 5 is built in
+`twinflow.sensors.deadband`. No `twinflow-buffer` package is in the tree, so
+`DeadbandPolicy` and `BufferCounters` sit in `twinflow-sensors`, beside the
+chain they end.
+
+A `DeadbandPolicy` is of kind `none`, `absolute`, or `percent`, with a
+`max_publish_interval_s`, as 2.6 lists it. A `DeadbandFilter` holds the state
+of one channel of one device and decides each sample in this order: published
+with no deadband; published as the first; published when the value is past
+the band from the last value published; published when the heartbeat is due;
+suppressed otherwise. `BufferCounters` carries the five terms of INV-SF-1.
+The filter moves `generated`, `published`, and `deadbanded`, and a decision
+carries the value of a suppressed sample for the ground-truth stream.
+
+`tests/test_deadband.py` measures the suppression rate on one healthy
+`rtd_pt100` in still air at 18 C: 2,160 hourly samples, one seed, a heartbeat
+of six hours. A band of one noise deviation, 0.35 C, suppresses 51.1 percent
+of the samples. Two deviations suppress 74.9 percent and three suppress 81.4
+percent.
+
+Five things the design leaves open, and what the module does:
+
+- 6.3 gives the default `{ kind: percent, value: 0.5 }` and does not say what
+  the percentage is of. It is read as a percentage of the span of the
+  channel's `range`. Neither shipped channel declares a range, so a percent
+  deadband is refused on both, with the channel named.
+- The default heartbeat is 60 s. The shipped channels sample every 900 s and
+  every 3600 s, so at the default a sample is due every time and the
+  deadband suppresses nothing. The test asserts that for `rtd_pt100`.
+- A value has to move by more than the band. A move of exactly the band is
+  suppressed.
+- A change between a number and not-a-number is always published.
+- A sample the device did not report is not offered to the filter, so a
+  dropout is not a generated record.
+
+Not built: `StoreAndForward` and its drop policy, which move `dropped` and
+`buffered`; `AggregationPolicy`; the configuration block that names the
+default policy; `iot.device.buffer.v1`; and the wiring of a published sample
+into a DDATA.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

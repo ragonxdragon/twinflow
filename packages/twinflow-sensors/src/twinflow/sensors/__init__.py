@@ -23,7 +23,9 @@ that refuses a type that breaks a rule of the catalog. `signal_models` owns
 the models a catalog channel is sampled by, one per signal-model kind, and
 the registry that finds the model of a kind. `faults` owns the
 faults that change what a channel reports, one transform per fault kind, and
-the injector that applies the instances of a schedule. Nothing here
+the injector that applies the instances of a schedule. `deadband` owns the
+last step of the sampling chain: which samples a device publishes, and the
+count of the ones it holds back. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -81,6 +83,15 @@ from twinflow.sensors.cross_read import (
     cross_read_candidates,
     draw_hearings,
     portal_hearings,
+)
+from twinflow.sensors.deadband import (
+    BufferCounters,
+    DeadbandDecision,
+    DeadbandError,
+    DeadbandFilter,
+    DeadbandKind,
+    DeadbandPolicy,
+    deadband_for,
 )
 from twinflow.sensors.diagnose import (
     DIAGNOSIS_CONSTANTS,
@@ -336,6 +347,7 @@ __all__ = [
     "BearingFault",
     "BearingGroundTruth",
     "BoundChannel",
+    "BufferCounters",
     "Candidate",
     "CatalogBlock",
     "CatalogCapability",
@@ -354,6 +366,11 @@ __all__ = [
     "DERIVED_PARAMETER",
     "DIAGNOSIS_CONSTANTS",
     "DataType",
+    "DeadbandDecision",
+    "DeadbandError",
+    "DeadbandFilter",
+    "DeadbandKind",
+    "DeadbandPolicy",
     "Diagnosis",
     "DipolePattern",
     "DockScene",
@@ -496,6 +513,7 @@ __all__ = [
     "circular_to_linear_loss_db",
     "correlation",
     "cross_read_candidates",
+    "deadband_for",
     "decode_metric",
     "decode_payload",
     "default_slot_budget",

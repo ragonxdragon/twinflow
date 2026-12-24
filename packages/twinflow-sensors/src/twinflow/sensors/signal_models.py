@@ -45,7 +45,9 @@ down except where it wraps, which is why a counter channel declares no
 noise, no drift, and no unit offset, and is refused at bind when it does.
 The design gives the kind as a "monotone non-decreasing accumulator with
 rollover" and no more, so the rate, the hold, and the size of a count are
-ASSUMPTIONS of this module.
+ASSUMPTIONS of this module. The count is kept in a float, which holds every
+whole number up to 2^53, so a `rollover` or a `start` above 2^53 counts is
+refused, and so is a register with no rollover once it passes that many.
 
 The parameter names below are this module's. The design says a kind's
 parameters are validated by its model and does not list them.
@@ -671,6 +673,10 @@ class _FirstOrderLag:
 #: under 1, and a register that showed 0 for them would be one count behind.
 _COUNT_SLACK = 1e-9
 
+#: A float holds every whole number up to this many counts and not beyond, so
+#: a register is exact up to here.
+_EXACT_COUNTS = 2**53
+
 
 @register_signal_model("counter")
 class _Counter:
@@ -744,7 +750,16 @@ class _Counter:
         if self._last_s is not None:
             gap = _gap(self._owner, self._last_s, ctx.at_s)
             self._counts += rate * gap / self._step
+            if self._modulus is not None:
+                # Kept below the rollover, so the count stays exact however
+                # long the run is.
+                self._counts %= self._modulus
         self._last_s = ctx.at_s
+        if self._counts >= _EXACT_COUNTS:
+            raise SignalModelError(
+                f"{self._owner} holds {self._counts:g} counts at {ctx.at_s:g} s, and a "
+                "register is exact up to 2^53 counts; give the channel a rollover"
+            )
         whole = math.floor(self._counts + _COUNT_SLACK)
         if self._modulus is not None:
             whole %= self._modulus
@@ -780,5 +795,10 @@ class _Counter:
             raise SignalModelError(
                 f"{self._owner} has a {name} of {value:g}; it is a whole number of counts of "
                 f"{self._step:g}, and {minimum} of them or more"
+            )
+        if whole > _EXACT_COUNTS:
+            raise SignalModelError(
+                f"{self._owner} has a {name} of {value:g}, which is above 2^53 counts; a "
+                "register is exact up to there"
             )
         return whole

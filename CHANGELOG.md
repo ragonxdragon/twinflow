@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish a catalog channel as a whole-number datatype
 - add the monitor that detects out-of-order delivery from the arrivals
 - add the counter signal model, a register that accumulates a rate and wraps
 - add the delivery path that sends the messages of an edge node out of order

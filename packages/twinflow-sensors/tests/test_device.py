@@ -223,8 +223,13 @@ def test_a_device_needs_a_device_id(tmp_path):
         CatalogDevice(_entry(tmp_path), node, Streams())
 
 
-def test_a_channel_that_is_not_a_float_or_a_double_is_refused_by_name(tmp_path):
-    with pytest.raises(CatalogDeviceError, match=r"test_type\.value is of datatype Int32"):
+def test_a_channel_whose_datatype_is_not_a_number_is_refused_by_name(tmp_path):
+    with pytest.raises(CatalogDeviceError, match=r"test_type\.value is of datatype Boolean"):
+        _device(_entry(tmp_path, datatype="Boolean"))
+
+
+def test_a_whole_number_channel_with_a_fraction_for_a_resolution_is_refused(tmp_path):
+    with pytest.raises(CatalogDeviceError, match="Int32 with a resolution of 0.1"):
         _device(_entry(tmp_path, datatype="Int32"))
 
 

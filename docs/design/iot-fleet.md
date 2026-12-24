@@ -2183,6 +2183,39 @@ Not built: a monitor that follows `seq` across a rebirth it did not see, or
 tells a message more than 127 behind. The detectors of the other network
 faults. A `fleet.fault.detected.v1` event for an alarm.
 
+Status update 2026-12-24, sixteenth entry: a catalog device publishes a
+channel of a whole-number datatype, in `twinflow.sensors.device`.
+
+`docs/design/sensor-catalog.md` D.3.2 gives a monotone counter the datatype
+`UInt64` and a count in a window `UInt32`. `CatalogDevice` now takes a
+channel of any of the eight datatypes from `Int8` to `UInt64`. The reading
+and the Sparkplug metric of such a channel carry an `int`.
+`packages/twinflow-sensors/tests/test_device_whole_numbers.py` runs a
+register that wraps at 2^32 through a device, an edge node session, and a
+host session, and puts each metric through the wire codec.
+
+Three things the design leaves open, and what the module does:
+
+- Nothing says what a whole-number channel does with a value that is not
+  whole. The channel declares a `resolution` that is a whole number, so the
+  rounding of 5.2 step 4 leaves one, and a channel with another resolution
+  is refused when the device is built.
+- Nothing says what becomes of a value the datatype cannot carry, such as a
+  negative one on an unsigned channel. The sample is refused with an error.
+  Nothing wraps the value or holds it at a limit, which is the rule the
+  temperature sensor of P1 follows for a reading outside its band.
+- The counter model keeps its count in a float, which holds every whole
+  number up to 2^53. A `rollover` above 2^53 counts is refused, so a
+  register of the full width of `UInt64` has no model.
+
+Found and not changed here: a data metric of `EdgeNodeSession` leaves its
+datatype out, and `encode_payload` refuses a metric with none, so a DDATA
+or an NDATA of a session does not go through the codec as the session
+builds it. The test puts the datatype of the birth back before it encodes.
+
+Not built: a channel of a datatype that is not a number, such as `Boolean`
+or `String`. A shipped entry of a whole-number datatype.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

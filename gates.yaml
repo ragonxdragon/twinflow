@@ -106,7 +106,7 @@ gates:
     owner_section: "docs/design/repo-craft.md"
   VAL-GATE-AGT-001:
     kind: invariant
-    status: specified
+    status: implemented
     first_phase: P2
     standing: true
     owner_section: "docs/design/ai-layer.md"
@@ -116,6 +116,8 @@ gates:
     falsified_by: >-
       A tag whose release notes carry no eval figures, or accuracy above the abstention threshold
       below 0.98.
+    test_path: packages/twinflow-evals/tests/test_gate_agt_001.py
+    command: "uv run pytest packages/twinflow-evals/tests/test_gate_agt_001.py -q"
   VAL-GATE-ATP-001:
     kind: invariant
     status: declared

@@ -1034,8 +1034,12 @@ work_packages:
     # The suite has run in full and the four metrics are measured, in
     # docs/eval/latest.json. On that run the fitted policy answers 238 of the
     # 361 test questions and all 238 are right, above the 0.98 that
-    # VAL-GATE-AGT-001 asks for. The package stays planned until that gate
-    # has a test: the gate is at specified.
+    # VAL-GATE-AGT-001 asks for. The gate's test replays the published
+    # cassette, so it fails when a change moves a recorded answer's score.
+    # The package stays planned for a reason outside it: it is the last open
+    # package of P2, and marking it done opens P3. The roadmap then asks each
+    # P3b work package for its deliverables and two P3b gates for their
+    # assertions, and those are not written.
     status: planned
   - id: WP-P2-09
     title: "Count tokens and cost per answered question"

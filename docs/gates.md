@@ -35,7 +35,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-ABSENT-SEAM-001` | 6a14        | invariant    | no       | declared    | docs/design/human-sustain.md              |
 | `VAL-GATE-ACT-001`         | P1          | policy       | yes      | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-ADOPT-001`       | P5          | invariant    | no       | declared    | docs/design/repo-craft.md                 |
-| `VAL-GATE-AGT-001`         | P2          | invariant    | yes      | specified   | docs/design/ai-layer.md                   |
+| `VAL-GATE-AGT-001`         | P2          | invariant    | yes      | implemented | docs/design/ai-layer.md                   |
 | `VAL-GATE-ATP-001`         | 6a12        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-AUTON-001`       | P6-W4       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-BATCH-001`       | P3i         | invariant    | no       | declared    | docs/design/production-quality.md         |
@@ -211,6 +211,8 @@ Declared at P5, owned by docs/design/repo-craft.md. Its assertion is specified o
 **Asserts.** From v0.3.0 onward the E27 eval suite runs at every tag, accuracy and the abstention rate are recorded in the release notes, and accuracy above the abstention threshold is at least 0.98.
 
 **Falsified by.** A tag whose release notes carry no eval figures, or accuracy above the abstention threshold below 0.98.
+
+**Runs.** `uv run pytest packages/twinflow-evals/tests/test_gate_agt_001.py -q`, tested by `packages/twinflow-evals/tests/test_gate_agt_001.py`.
 
 ### `VAL-GATE-ATP-001`
 

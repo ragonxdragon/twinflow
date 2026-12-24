@@ -5,11 +5,15 @@
     twinflow-evals run --answerer MODULE:FACTORY [--transport live|record] [--cassette PATH]
     twinflow-evals run --cassette PATH            (replay)
     twinflow-evals ask --variant VARIANT [--seed SEED] [--model local|hosted] QUESTION
+    twinflow-evals notes [--latest PATH]
 
 `ask` asks the agent one question about one run of the suite's line: the
 arrival-rate variant and the seed name the run, exactly as a case's `run`
 names it. It prints the agent's `Answer` as JSON on stdout. An answer exits 0,
 an abstention exits 5, and a model that cannot be reached exits 4.
+
+`notes` prints the eval paragraph of a tag's release notes from the published
+run, which is how gate VAL-GATE-AGT-001 gets its figures into every release.
 
 `run` with no answerer and no cassette exits 2 and writes nothing. The four
 metrics are measurements of an answerer, so a run with none has nothing to
@@ -39,6 +43,7 @@ from twinflow.evals.answer import (
     TransportMode,
 )
 from twinflow.evals.cases import Suite
+from twinflow.evals.gate import release_notes
 from twinflow.evals.generate import SuiteSpec, generate_suite
 from twinflow.evals.metrics import compute_metrics, split
 from twinflow.evals.runner import run_cases, select, to_record
@@ -53,6 +58,7 @@ POLICY = Path("configs/abstention_policy.json")
 #: Read when --answerer is not passed, so a CI job can name one without a flag.
 ANSWERER_ENV = "TWINFLOW_EVAL_ANSWERER"
 
+EXIT_NO_RUN = 1
 EXIT_NO_ANSWERER = 2
 EXIT_MODEL_UNAVAILABLE = 4
 EXIT_ABSTAINED = 5
@@ -299,6 +305,15 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return status
 
 
+def _cmd_notes(args: argparse.Namespace) -> int:
+    latest = Path(args.root) / args.latest
+    if not latest.is_file():
+        print(f"twinflow-evals: no run document at {latest}", file=sys.stderr)
+        return EXIT_NO_RUN
+    sys.stdout.write(release_notes(json.loads(latest.read_text(encoding="utf-8"))))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="twinflow-evals", description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default=".", help="the repository root (default: .)")
@@ -351,6 +366,10 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--ollama-url", help="http://localhost:11434 by default")
     ask.add_argument("--artifacts", help="where reports are written (default: a temp dir)")
     ask.set_defaults(func=_cmd_ask)
+
+    notes = commands.add_parser("notes", help="print the eval paragraph of the release notes")
+    notes.add_argument("--latest", default=str(LATEST), help="the run document to read")
+    notes.set_defaults(func=_cmd_notes)
     return parser
 
 

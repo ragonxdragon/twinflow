@@ -508,6 +508,29 @@ class HostAppSession:
             self.node(group_id, edge_node_id) for group_id, edge_node_id in sorted(self._nodes)
         )
 
+    def datatypes(self, group_id: str, edge_node_id: str) -> dict[int, DataType]:
+        """The datatype each alias of one edge node was born with.
+
+        A data message leaves the datatype off its metrics, so the wire codec
+        is given this table to read one: `decode_payload(wire,
+        datatypes=host.datatypes(group_id, edge_node_id))`. The table is the
+        one the births the host holds gave, and it is empty for a node whose
+        NBIRTH the host has not heard.
+        """
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            raise KeyError(f"the host has heard nothing from {group_id}/{edge_node_id}")
+        table: dict[int, DataType] = {}
+        for alias, (device_id, name) in node.aliases.items():
+            if device_id is None:
+                held = node.metrics.get(name)
+            else:
+                device = node.devices.get(device_id)
+                held = None if device is None else device.metrics.get(name)
+            if held is not None and held.datatype is not None:
+                table[alias] = held.datatype
+        return table
+
     def node(self, group_id: str, edge_node_id: str) -> HostNodeState:
         """What the host holds for one edge node."""
         node = self._nodes.get((group_id, edge_node_id))

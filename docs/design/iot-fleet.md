@@ -2216,6 +2216,39 @@ builds it. The test puts the datatype of the birth back before it encodes.
 Not built: a channel of a datatype that is not a number, such as `Boolean`
 or `String`. A shipped entry of a whole-number datatype.
 
+Status update 2026-12-24, seventeenth entry: a data message of a session
+goes through the wire codec, in `twinflow.sensors.wire`.
+
+The sixteenth entry found that `encode_payload` refused a DDATA or an NDATA
+as `EdgeNodeSession` builds it, because a data metric carries no datatype.
+The codec now takes the datatype each alias was born with.
+`EdgeNodeSession.datatypes()` returns that table on the edge node, and
+`HostAppSession.datatypes(group_id, edge_node_id)` returns it from the births
+a host holds. The value is written in the field of that datatype, and field
+4, the datatype, stays off the wire.
+`packages/twinflow-sensors/tests/test_wire_data_messages.py` sends a DDATA
+of six datatypes from a session to a host as bytes.
+
+Three things the module does that the design does not state:
+
+- A metric decoded from bytes with no field 4 has no datatype. Before this
+  entry it came back as `Unknown`, so a data message did not decode to the
+  payload the session built.
+- A whole number with no datatype on the wire and none given is refused on
+  reading. The schema stores a signed value in an unsigned field, so the
+  bytes of minus five on an `Int32` metric are the bytes of 4,294,967,291.
+- A table that disagrees with the datatype a metric carries is refused on
+  writing. On reading, the datatype on the wire is the one used.
+
+Found and not changed here: `HostAppSession` writes the datatype on each
+command metric it sends. The conformance row
+`tck-id-payloads-metric-datatype-not-req` covers NDATA, NCMD, DDATA, and
+DCMD, and its check reads DDATA only.
+
+Not built: a table keyed by metric name, which reading a command metric
+with no datatype takes. The device entry point publishes no data message,
+so only a test calls `to_frame` with the table.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

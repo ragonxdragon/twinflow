@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from twinflow.kernel import Frame, InMemoryBus, SimClock
-from twinflow.sensors import MessageType, decode_payload
+from twinflow.sensors import MessageType, WireError, decode_payload
 from twinflow.sensors.__main__ import (
     DEVICE_METRICS,
     ConfigurationError,
@@ -144,6 +144,27 @@ def test_a_frame_carries_the_messages_own_delivery_flags(bus: InMemoryBus):
 
     assert (frame.qos, frame.retain) == (message.qos, message.retain)
     assert frame.topic == message.topic
+
+
+def test_a_data_message_becomes_a_frame_with_the_datatypes_of_the_session(bus: InMemoryBus):
+    """A data metric carries no datatype, so the frame is built with the
+    datatype each alias was born with, and a reader with the same table gets
+    the reading back."""
+    session, _ = played(bus)
+    message = session.device_data(EQUIPMENT, {"temperature_c": 21.5})
+
+    frame = to_frame(message, datatypes=session.datatypes())
+
+    assert frame.topic == message.topic
+    assert decode_payload(frame.payload, datatypes=session.datatypes()) == message.payload
+
+
+def test_a_data_message_with_no_datatypes_is_refused(bus: InMemoryBus):
+    session, _ = played(bus)
+    message = session.device_data(EQUIPMENT, {"temperature_c": 21.5})
+
+    with pytest.raises(WireError, match="carries no datatype and none is given"):
+        to_frame(message)
 
 
 # ----------------------------------------------------------------- the refusals

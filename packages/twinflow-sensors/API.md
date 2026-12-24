@@ -938,21 +938,31 @@ none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
 | `FAULT_SCHEDULE_FILE`     | `fault_schedule.json`, below a run directory                                                   |
 | `FAULT_GROUND_TRUTH_FILE` | `ground_truth/faults.jsonl`, below a run directory                                             |
 | `READING_SCHEMA`          | `telemetry/sensor_reading/v1.json`, below the schemas root                                     |
+| `reading_order_key`       | The key that orders the readings of one channel: device, clock epoch, device time              |
 
-`reading_record(observed, *, device_id, channel_id, uns_path, seq, edge_node_id=None)`
+`reading_record(observed, *, device_id, channel_id, uns_path, seq, edge_node_id=None, stamp=None)`
 returns `device_id`, `channel_id`, `uns_path`, `observed_value`, `unit`,
 `quality`, `device_ts`, and `seq`, with `edge_node_id` when one is given.
-`device_ts` is `observed.at_s`. A value that is not finite gives
-`observed_value` null and `quality` `bad`, and any other value gives `good`.
-It raises `ValueError` when `observed.observed_value` is `None`, and when
-`seq` is not an integer of zero or more.
+`device_ts` is `observed.at_s`. With a `ClockStamp` as `stamp`, `device_ts`
+is the time of the stamp and the record has a `clock_epoch_id`. A value
+that is not finite gives `observed_value` null and `quality` `bad`, and any
+other value gives `good`. It raises `ValueError` when
+`observed.observed_value` is `None`, and when `seq` is not an integer of
+zero or more.
 
-`ground_truth_record(observed, *, device_id, channel_id, disposition=Disposition.PUBLISHED, seq=None)`
+`ground_truth_record(observed, *, device_id, channel_id, disposition=Disposition.PUBLISHED, seq=None, stamp=None)`
 returns `device_id`, `channel_id`, `device_ts`, `seq`, `disposition`,
-`clean_value`, `fault_tags`, and `fault_instance_ids`. `disposition` is a
+`clean_value`, `fault_tags`, and `fault_instance_ids`. With a `stamp`,
+`device_ts` is the time of the stamp, and the record also has
+`clock_epoch_id` and `sim_ts`, which is `observed.at_s`. `disposition` is a
 `Disposition` or its text. It raises `ValueError` when a `published` sample
 has no `seq`, when another disposition has one, when a `dropped` sample has
 a reported value, and when another disposition has none.
+
+`reading_order_key(record)` returns `(device_id, epoch, device_ts)`, where
+`epoch` is the whole number after the last colon of `clock_epoch_id`, and 0
+for a record with none. It raises `ValueError` for a `clock_epoch_id` that
+does not end in a count.
 
 `label_leaks(document, *, labels=())` returns a tuple of findings, each
 `field <name> at <path>` or `label <label> at <path>`, with the path written
@@ -1016,9 +1026,10 @@ reports a value its datatype cannot carry. It raises `SignalModelError`,
 taken no sample yet, and after that once its `interval_s` has passed since
 its last sample. A channel whose policy is `event` is never returned.
 
-`sample(ctx, channels=None)` returns one `ChannelOutcome` for each channel,
-in the order the entry declares them. `channels` names the channels to
-sample, and a channel not named takes no sample and no draw. It raises
+`sample(ctx, channels=None, *, stamp=None)` returns one `ChannelOutcome` for
+each channel, in the order the entry declares them. `channels` names the
+channels to sample, and a channel not named takes no sample and no draw.
+`stamp` is a `ClockStamp`, and the two records of each sample take it. It raises
 `CatalogDeviceError` for a channel the entry does not declare, and for an
 instant earlier than the last sample of a channel it would sample. That
 check is made for every channel before one is sampled.
@@ -1066,9 +1077,12 @@ sample. For each device it samples the channels `device.due(ctx.at_s)`
 returns and calls `device.ddata`. `NodeStep.outcomes` is a tuple of
 `(device_id, ChannelOutcome)` in order of device id and then of channel.
 `NodeStep.messages` holds one DDATA for each device that published, in order
-of device id. It raises `RuntimeError` when the session is not born, before
-any sample is taken, and `CatalogDeviceError` when the mapping names a
-device the node does not host.
+of device id. A node whose clock is a `DeviceClock` passes
+`clock.stamp(device_id)` to `device.sample`, so the records of the sample
+carry the time the session writes on the DDATA. It raises `RuntimeError`
+when the session is not born, before any sample is taken, and
+`CatalogDeviceError` when the mapping names a device the node does not
+host.
 
 `catalog_fleet(catalog, group_id, placements, streams, *, clock, epoch_ms=0, schedule=None, deadband=None, primary_host_id=None, servers=())`
 returns the nodes in order of edge node id. `streams` is the callable
@@ -1362,6 +1376,7 @@ holds its arrivals and its checks to one time order.
 | `ClockStep`                              | One step: `at_s`, `step_s`, `epoch`, `cause`, `instance_id`         |
 | `ToleranceCrossing`                      | The answer key of one fault: `auth_tolerance_s` and `crossed_s`     |
 | `DeviceClock(clock, trajectory)`         | The clock an edge node believes, in the shape of the `Clock` port   |
+| `ClockStamp`                             | What a clock gives one record: `device_ts` and `clock_epoch_id`     |
 | `provision_skew_ppm(streams, device_id)` | One draw of `normal(0, 12)` parts per million                       |
 | `clock_skew_stream(device_id)`           | `provision.device.<device_id>.clock_skew_ppm`                       |
 | `clock_epoch_id(device_id, epoch)`       | `<device_id>:<epoch>`                                               |
@@ -1411,6 +1426,7 @@ offset is at least `auth_tolerance_s`, and None when there is none.
 | `offset_s()`            | The offset now, seconds, before rounding                        |
 | `epoch()`               | The clock epoch now                                             |
 | `clock`, `trajectory`   | What it was built from                                          |
+| `stamp(device_id)`      | A `ClockStamp`: `now()` in seconds, and `<device_id>:<epoch>`   |
 
 `now()` raises `ClockFaultError` for a reading before tick zero and for an
 instant past the end of the trajectory.

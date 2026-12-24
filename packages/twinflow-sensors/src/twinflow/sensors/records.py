@@ -34,10 +34,12 @@ Three choices are this module's. The design joins the companion to its
 reading by `reading_event_id`, the id of an event envelope, and nothing at
 this layer makes an envelope. The join key here is the device, the channel,
 and the `seq` of the reading. A sample with no reading has a null `seq` and
-is found by its `device_ts`. The quality `uncertain`, which 5.2 step 4 gives
-a clipped reading, is not produced: whether a reading is clipped at all is an
-open conflict between that step and variability-and-faults.md B.10. And
-`device_ts` is the sim time of the sample, since no clock fault is modeled.
+is found by its `device_ts`, and by its `clock_epoch_id` too when its clock
+has one, since a clock stepped back reads one time twice. The quality
+`uncertain`, which 5.2 step 4 gives a clipped reading, is not produced:
+whether a reading is clipped at all is an open conflict between that step
+and variability-and-faults.md B.10. And `device_ts` is the sim time of the
+sample unless the record is given the stamp of a device clock.
 
 Not here: the event envelope and the subject that carry a reading, the
 ground-truth Delta root of 5.12 and the agent session that cannot reach it,
@@ -57,19 +59,21 @@ from pathlib import Path
 from typing import Any
 
 from twinflow.sensors.catalog import SensorCatalog
+from twinflow.sensors.device_clock import ClockStamp
 from twinflow.sensors.fault_schedule import SensorFaultSchedule
 from twinflow.sensors.faults import ObservedSample
 
 __all__ = [
     "ANSWER_KEY_FIELDS",
+    "Disposition",
     "FAULT_GROUND_TRUTH_FILE",
     "FAULT_SCHEDULE_FILE",
-    "READING_SCHEMA",
-    "Disposition",
     "FaultRunFiles",
+    "READING_SCHEMA",
     "ground_truth_record",
     "label_leaks",
     "read_fault_ground_truth",
+    "reading_order_key",
     "reading_record",
     "schedule_labels",
     "write_fault_run_files",
@@ -114,11 +118,15 @@ def reading_record(
     uns_path: str,
     seq: int,
     edge_node_id: str | None = None,
+    stamp: ClockStamp | None = None,
 ) -> dict[str, Any]:
     """The payload of one reading, as the published schema fixes it.
 
     `seq` is the number of the reading on its channel, counted from zero. The
-    record holds no field of the answer key.
+    record holds no field of the answer key. `stamp` is what the clock of the
+    device gives the record: with one, `device_ts` is the time the clock
+    believes and the record names its `clock_epoch_id`. With none,
+    `device_ts` is the sim time of the sample.
     """
     value = observed.observed_value
     if value is None:
@@ -141,7 +149,30 @@ def reading_record(
     }
     if edge_node_id is not None:
         record["edge_node_id"] = edge_node_id
+    if stamp is not None:
+        record["device_ts"] = float(stamp.device_ts)
+        record["clock_epoch_id"] = stamp.clock_epoch_id
     return record
+
+
+def reading_order_key(record: Mapping[str, Any]) -> tuple[str, int, float]:
+    """The key iot-fleet.md 4.4 orders the readings of one channel by.
+
+    It is the device, the clock epoch, and the device time. A
+    `clock_epoch_id` ends in the count of the epoch after its last colon,
+    and the key holds that count as a number: as text, epoch 10 sorts ahead
+    of epoch 9. A record with no `clock_epoch_id` is in epoch zero.
+    """
+    epoch_id = record.get("clock_epoch_id")
+    epoch = 0
+    if epoch_id is not None:
+        count = str(epoch_id).rpartition(":")[2]
+        if not count.isascii() or not count.isdigit():
+            raise ValueError(
+                f"the clock_epoch_id {epoch_id!r} does not end in the count of its epoch"
+            )
+        epoch = int(count)
+    return str(record["device_id"]), epoch, float(record["device_ts"])
 
 
 def ground_truth_record(
@@ -151,11 +182,15 @@ def ground_truth_record(
     channel_id: str,
     disposition: Disposition = Disposition.PUBLISHED,
     seq: int | None = None,
+    stamp: ClockStamp | None = None,
 ) -> dict[str, Any]:
     """The answer key of one sample. It goes to the ground-truth store only.
 
     `seq` is the `seq` of the reading the record joins, and is given exactly
-    when the sample was published.
+    when the sample was published. `stamp` is the stamp the reading took.
+    With one, the record carries the `device_ts` and the `clock_epoch_id`
+    of the reading, and `sim_ts`, the sim time of the sample, beside them:
+    how far the clock was off is part of the answer key.
     """
     disposition = Disposition(disposition)
     if (seq is None) == (disposition is Disposition.PUBLISHED):
@@ -169,7 +204,7 @@ def ground_truth_record(
             f"reported value is {observed.observed_value!r}; a dropped sample is the one with "
             "no reported value"
         )
-    return {
+    record: dict[str, Any] = {
         "device_id": device_id,
         "channel_id": channel_id,
         "device_ts": float(observed.at_s),
@@ -179,6 +214,11 @@ def ground_truth_record(
         "fault_tags": list(observed.fault_tags),
         "fault_instance_ids": list(observed.fault_instance_ids),
     }
+    if stamp is not None:
+        record["device_ts"] = float(stamp.device_ts)
+        record["clock_epoch_id"] = stamp.clock_epoch_id
+        record["sim_ts"] = float(observed.at_s)
+    return record
 
 
 def schedule_labels(schedule: SensorFaultSchedule) -> tuple[str, ...]:

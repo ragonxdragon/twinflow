@@ -2050,6 +2050,53 @@ time gate, and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` is read for the answer key alone. The
 `iot.device.clock.v1` event.
 
+### A record carries the time its node believes
+
+`docs/design/iot-fleet.md` 4.4 gives a reading two fields for a clock that
+drifts: `device_ts`, the device's own clock, and `clock_epoch_id`, the
+stretch between two resyncs. An edge node whose clock is a `DeviceClock`
+writes both. `DeviceClock.stamp(device_id)` returns the time the clock
+reads now and the clock epoch under the id of the device, and the node
+hands that stamp to each device it samples.
+
+```python
+stamp = believed.stamp("m01-vib")
+# ClockStamp(device_ts=904.5, clock_epoch_id="m01-vib:0")
+reading = reading_record(
+    observed, device_id="m01-vib", channel_id="velocity", uns_path=path, seq=0, stamp=stamp
+)
+```
+
+The time of the stamp is the timestamp the session writes on the DDATA at
+that instant, so the record and the message agree. The answer-key record of
+the sample takes the same stamp and adds `sim_ts`, the sim time the sample
+was taken at: how far the clock was off is part of the answer key and is
+in no reading. The model is still sampled at sim time. A clock that is off
+moves what a record says and not what was measured.
+
+A node on the clock of the run stamps nothing, and its records carry sim
+time and no `clock_epoch_id`.
+
+`reading_order_key` is the key 4.4 orders the readings of one channel by:
+the device, the clock epoch, and the device time. Two things make it more
+than a sort on `device_ts`:
+
+- A clock stepped back reads one time twice. On a day with a step back of
+  1,800 s at hour 6 and a resync at hour 12, the 96 readings of one sensor
+  carry 94 distinct times, and a sort on the time alone puts them out of
+  the order they were taken in. The key keeps that order.
+- A `clock_epoch_id` is text that ends in a count. As text, epoch 10 sorts
+  straight after epoch 1. The key reads the count as a number.
+
+`packages/twinflow-sensors/tests/test_clock_records.py` holds these, and
+holds INV-CLK-1 and INV-CLK-2 of the design over drawn clocks: `device_ts`
+never goes back inside one clock epoch, and a step between two readings
+puts them in two epochs.
+
+Not built: `ingest_ts`, `replayed`, and `buffer_latency_s`, which a gateway
+and a buffer write. INV-CLK-3, which is about a record held through an
+outage. A `clock_epoch_id` on the JSON mirror of a session.
+
 ### Two monitors tell a clock that is off from the arrivals
 
 C.4 names three detectors for F-DEV-CLOCKDRIFT: a timestamp-delta control

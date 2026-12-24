@@ -71,6 +71,7 @@ from twinflow.sensors.deadband import (
     DeadbandPolicy,
     deadband_for,
 )
+from twinflow.sensors.device_clock import ClockStamp
 from twinflow.sensors.faults import (
     FAULT_TRANSFORMS,
     FaultInjector,
@@ -309,13 +310,22 @@ class CatalogDevice:
     # ---------------------------------------------------------------- sampling
 
     def sample(
-        self, ctx: SampleContext, channels: Sequence[str] | None = None
+        self,
+        ctx: SampleContext,
+        channels: Sequence[str] | None = None,
+        *,
+        stamp: ClockStamp | None = None,
     ) -> tuple[ChannelOutcome, ...]:
         """One sample of each channel at `ctx`, in the order the entry declares them.
 
         `channels` names the channels that are due at this instant, for an
         entry whose channels differ in cadence. A channel not named takes no
         sample and no draw. Samples of one channel go in time order.
+
+        `stamp` is what the clock of the device reads at this instant. With
+        one, the reading and the answer-key record of each sample carry its
+        time and its clock epoch. The model is still sampled at `ctx.at_s`:
+        a clock that is off moves what a record says, not what was measured.
         """
         if channels is None:
             due = list(self._channels)
@@ -331,7 +341,7 @@ class CatalogDevice:
                     f"{self._entry.type_id}.{channel_id} of {self.device_id} is sampled at "
                     f"{ctx.at_s:g} s after {last_s:g} s; samples go in time order"
                 )
-        return tuple(self._sample(channel_id, ctx) for channel_id in due)
+        return tuple(self._sample(channel_id, ctx, stamp) for channel_id in due)
 
     def ddata(self, session: EdgeNodeSession, outcomes: Sequence[ChannelOutcome]) -> Message | None:
         """The DDATA of the readings among `outcomes`, or None when there is none.
@@ -344,7 +354,9 @@ class CatalogDevice:
 
     # --------------------------------------------------------------- internals
 
-    def _sample(self, channel_id: str, ctx: SampleContext) -> ChannelOutcome:
+    def _sample(
+        self, channel_id: str, ctx: SampleContext, stamp: ClockStamp | None
+    ) -> ChannelOutcome:
         channel = self._channels[channel_id]
         channel.last_s = ctx.at_s
         observed = channel.injector.apply(
@@ -359,6 +371,7 @@ class CatalogDevice:
                 channel_id=channel_id,
                 disposition=disposition,
                 seq=seq,
+                stamp=stamp,
             )
 
         if observed.observed_value is None:
@@ -393,6 +406,7 @@ class CatalogDevice:
             uns_path=channel.path.topic,
             seq=seq,
             edge_node_id=self._ids.edge_node_id,
+            stamp=stamp,
         )
         if channel.whole is not None and reading["observed_value"] is not None:
             # The reading is the metric value of the DDATA, and a whole-number

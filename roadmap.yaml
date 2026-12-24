@@ -1208,7 +1208,9 @@ work_packages:
     # for each.
     # device_clock.py holds the clock an edge node believes, its skew and
     # resyncs, two modes of the clock drift fault with the instant the
-    # offset reaches a tolerance, and two monitors that detect it.
+    # offset reaches a tolerance, and two monitors that detect it. A node
+    # on such a clock stamps its readings with the believed time and the
+    # clock epoch.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

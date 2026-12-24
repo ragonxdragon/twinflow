@@ -44,6 +44,11 @@ gate of 5.7 and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` moves no behavior and is read for the answer key alone.
 The `iot.device.clock.v1` event.
 
+`DeviceClock.stamp` is what a record takes from the clock: the time the
+node believes and the clock epoch, under the id of the device the record is
+of. An edge node whose clock is a `DeviceClock` stamps the readings of its
+devices with it.
+
 Two monitors are the other side. C.4 names a timestamp-delta control chart,
 an auth-failure rate chart, and the monotone-clock invariant on ingest
 order for the class. `TimestampDeltaMonitor` is the first and
@@ -71,6 +76,7 @@ __all__ = [
     "CLOCK_STEP_MODE_ID",
     "ClockFaultError",
     "ClockPiece",
+    "ClockStamp",
     "ClockStep",
     "ClockTrajectory",
     "DeviceClock",
@@ -195,6 +201,16 @@ class ClockTrajectory:
     def epoch(self, at_s: float) -> int:
         """The clock epoch `at_s` is in. At a step, the epoch it opens."""
         return self._piece(at_s).epoch
+
+
+@dataclass(frozen=True, slots=True)
+class ClockStamp:
+    """What a device clock gives one record: the time it believes and its clock epoch."""
+
+    #: What the clock reads, in sim seconds, to the tick.
+    device_ts: float
+    #: The `clock_epoch_id` of iot-fleet.md 4.4.
+    clock_epoch_id: str
 
 
 def clock_skew_stream(device_id: str) -> str:
@@ -440,6 +456,16 @@ class DeviceClock:
     def timeout(self, duration: int) -> SimInstant:
         """The instant, on this clock, a timeout of `duration` ticks expires."""
         return SimInstant(int(self.now()) + int(duration))
+
+    def stamp(self, device_id: str) -> ClockStamp:
+        """The time and the clock epoch a record of `device_id` taken now carries.
+
+        The time is `now` in seconds, so it is the payload timestamp a
+        session reading this clock writes at the same instant.
+        """
+        return ClockStamp(
+            int(self.now()) / self._clock.tick_hz, clock_epoch_id(device_id, self.epoch())
+        )
 
 
 def _node_of(message: Message) -> tuple[str, str]:

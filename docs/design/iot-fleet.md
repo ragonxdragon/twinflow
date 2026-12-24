@@ -2649,6 +2649,52 @@ Six things the design leaves open, and what the module does:
 Not built: the auth-failure rate chart. Limits the chart sets for itself. A
 `fleet.fault.detected.v1` event for an alarm.
 
+Status update 2026-12-24, twenty-fifth entry: a reading carries the time its
+node believes and its clock epoch.
+
+4.4 gives a reading `device_ts`, the device's own clock, and
+`clock_epoch_id`, the stretch between two resyncs, and orders the readings
+of a channel by the device, the clock epoch, and the device time.
+`DeviceClock.stamp` returns both for a record taken now, and an edge node
+whose clock is a `DeviceClock` hands the stamp to each device it samples.
+The reading takes it. The answer-key record takes it too and adds `sim_ts`,
+the sim time of the sample. `reading_order_key` is the ordering key. A node
+on the clock of the run stamps nothing and its records are as they were.
+
+`packages/twinflow-sensors/tests/test_clock_records.py` holds INV-CLK-1 and
+INV-CLK-2 over the readings this package writes, on drawn clocks with skews
+of either sign, resyncs, and steps forward and back: `device_ts` never goes
+back inside one `clock_epoch_id`, and a step between two readings puts them
+in two. Both are held on `reading_record` with the stamp of a clock, not on
+a historian: no code outside this package reads `clock_epoch_id`. INV-CLK-3
+is not held: it is about a record buffered through an outage, and nothing
+here buffers.
+
+Measured on a day of two vibration sensors with a step back of 1,800 s at
+hour 6 and a resync at hour 12: the 96 readings of one sensor carry 94
+distinct times, a sort on `device_ts` alone puts them out of the order they
+were taken in, and the key keeps it.
+
+Four things the design leaves open, and what the module does:
+
+- The examples of 4.4 write a `clock_epoch_id` as the device id, a colon,
+  and a count. The clock is the clock of the edge node, as the
+  twenty-third entry records, so every device below one node shares the
+  count and each id carries its own device id.
+- The id is text. As text, epoch 10 sorts ahead of epoch 9, so the key
+  reads the count as a number. The design says the key and not how the id
+  is compared.
+- Nothing says where the sim time of a stamped sample goes. It goes to the
+  answer-key record as `sim_ts` and to no reading, since the offset of a
+  clock is what a detector is asked to find.
+- A sample with no reading was found by its `device_ts`, as the tenth
+  entry records. A clock stepped back reads one time twice, so it is found
+  by its `clock_epoch_id` and its `device_ts`.
+
+Not built: `ingest_ts`, `replayed`, and `buffer_latency_s` on a reading. A
+`clock_epoch_id` on the JSON mirror of a session, whose `device_ts` is
+already the reading of the session clock. The `iot.device.clock.v1` event.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

@@ -121,7 +121,7 @@ def _levels(channel: BoundChannel, contexts: list[SampleContext]) -> list[float]
 
 
 def test_the_kinds_built_here_are_registered_in_the_order_the_design_lists_them():
-    assert SIGNAL_MODELS.kinds() == ("steady_state", "first_order_lag", "duty_cycled")
+    assert SIGNAL_MODELS.kinds() == ("steady_state", "first_order_lag", "duty_cycled", "counter")
 
 
 def test_a_kind_has_one_provider_and_the_refusal_names_both():
@@ -147,14 +147,14 @@ def test_a_name_outside_the_twelve_kinds_cannot_be_registered():
 
 
 def test_a_kind_with_no_model_is_refused_with_the_kinds_that_have_one(tmp_path):
-    signal = STEADY.replace("kind: steady_state", "kind: counter")
+    signal = STEADY.replace("kind: steady_state", "kind: event_stream")
     entry = _entry(tmp_path, signal)
 
     with pytest.raises(SignalModelError) as caught:
         bind_channel(entry, "value")
 
-    assert "test_type.value uses the kind 'counter', which has no model" in str(caught.value)
-    assert "steady_state, first_order_lag, duty_cycled" in str(caught.value)
+    assert "test_type.value uses the kind 'event_stream', which has no model" in str(caught.value)
+    assert "steady_state, first_order_lag, duty_cycled, counter" in str(caught.value)
 
 
 def test_bind_reads_the_registry_it_is_handed(tmp_path):

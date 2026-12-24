@@ -23,17 +23,29 @@ declares a drift of a kind nothing here samples, or a degradation rate, or a
 unit offset the caller gave no value for, is refused at bind, since sampling
 it without that term would give a series the entry does not describe.
 
-Three of the twelve kinds of section 3.2 are registered here:
+Four of the twelve kinds of section 3.2 are registered here:
 
     steady_state     the baseline, with no dynamics
     duty_cycled      a level chosen by the twin state, approached with a
                      settling time constant
     first_order_lag  dx/dt = (x_env - x) / tau + k * load
+    counter          a register that accumulates a rate and wraps at its
+                     rollover
 
 `duty_cycled` and `first_order_lag` step exactly. Between two samples the
 state, the load, and the environment are taken as constant at the values of
 the later sample, and the level moves by the closed-form solution over the
 gap. Two steps of half the gap land where one step of the whole gap does.
+
+`counter` takes the same view of a gap: the rate of the later sample holds
+over it. Its baseline is a rate, in units of the channel a second, and its
+level is the register: the whole counts accumulated so far, each the size of
+the channel's `resolution`, wrapped at `rollover`. The register never goes
+down except where it wraps, which is why a counter channel declares no
+noise, no drift, and no unit offset, and is refused at bind when it does.
+The design gives the kind as a "monotone non-decreasing accumulator with
+rollover" and no more, so the rate, the hold, and the size of a count are
+ASSUMPTIONS of this module.
 
 The parameter names below are this module's. The design says a kind's
 parameters are validated by its model and does not list them.
@@ -43,6 +55,11 @@ parameters are validated by its model and does not list them.
                      params   {settling_s}, default 0
     first_order_lag  baseline {kind: constant, value} or {kind: environment}
                      params   {tau_s, gain_per_load}, gain default 0
+    counter          baseline {kind: constant, value} or
+                              {kind: by_state, <state>: rate, ...}
+                     params   {rollover, start, rate_per_load}; no rollover
+                              by default, start and rate_per_load default 0
+                     the channel declares a resolution, the size of a count
     noise            {kind: gaussian, sigma}, {kind: ar1, phi, sigma},
                      or {kind: none}
     drift            {kind: wiener, per_day, sigma_per_sqrt_day}
@@ -648,3 +665,120 @@ class _FirstOrderLag:
                 f"{self._owner} follows the environment, and the sample at {ctx.at_s:g} s has none"
             )
         return environment + self._gain * ctx.load * self._tau_s
+
+
+#: A count this close to complete is counted. Ten sums of 0.1 come to a hair
+#: under 1, and a register that showed 0 for them would be one count behind.
+_COUNT_SLACK = 1e-9
+
+
+@register_signal_model("counter")
+class _Counter:
+    """A register that accumulates a rate and wraps at its rollover."""
+
+    def __init__(self, channel: CatalogChannel, owner: str) -> None:
+        baseline = channel.baseline
+        if baseline.kind == "constant":
+            _only(baseline.params, ("value",), owner, "baseline")
+            self._rates: tuple[tuple[str | None, float], ...] = (
+                (None, _required(baseline, "value", owner, "baseline")),
+            )
+        elif baseline.kind == "by_state":
+            if not baseline.params:
+                raise SignalModelError(f"{owner} baseline of kind 'by_state' names no state")
+            self._rates = tuple(
+                (state, _number(rate, state, owner, "baseline")) for state, rate in baseline.params
+            )
+        else:
+            raise SignalModelError(
+                f"{owner} is a counter with a baseline of kind {baseline.kind!r}; its "
+                "baseline is its rate, constant or by_state with one rate per state"
+            )
+        for state, rate in self._rates:
+            if rate < 0:
+                where = "" if state is None else f" in the state {state!r}"
+                raise SignalModelError(
+                    f"{owner} has a rate of {rate:g}{where}; a counter does not count down"
+                )
+        _only(
+            channel.signal_params,
+            ("rate_per_load", "rollover", "start"),
+            owner,
+            "signal_model.params",
+        )
+        if channel.noise.kind != "none" or channel.drift.kind != "none":
+            raise SignalModelError(
+                f"{owner} is a counter with noise of kind {channel.noise.kind!r} and drift of "
+                f"kind {channel.drift.kind!r}; either would make its register go down, so a "
+                "counter declares none of both"
+            )
+        if channel.unit_offset_sigma:
+            raise SignalModelError(
+                f"{owner} is a counter with a unit_offset_sigma of "
+                f"{channel.unit_offset_sigma:g}; a register starts at its start value"
+            )
+        if channel.resolution is None or not channel.resolution > 0:
+            raise SignalModelError(
+                f"{owner} is a counter with a resolution of {channel.resolution}; the "
+                "resolution is the size of one count, and a counter needs one above 0"
+            )
+        self._owner = owner
+        self._step = float(channel.resolution)
+        self._gain = _param(channel.signal_params, "rate_per_load", owner, default=0.0)
+        if self._gain < 0:
+            raise SignalModelError(
+                f"{owner} has a rate_per_load of {self._gain:g}; a counter does not count down"
+            )
+        self._modulus = self._whole(channel.signal_params, "rollover", minimum=1)
+        start = self._whole(channel.signal_params, "start", minimum=0)
+        self._counts = float(start or 0)
+        if self._modulus is not None and self._counts >= self._modulus:
+            raise SignalModelError(
+                f"{owner} starts at {self._counts * self._step:g}, which is not below its "
+                f"rollover of {self._modulus * self._step:g}"
+            )
+        self._last_s: float | None = None
+
+    def level(self, ctx: SampleContext) -> float:
+        rate = self._rate(ctx)
+        if self._last_s is not None:
+            gap = _gap(self._owner, self._last_s, ctx.at_s)
+            self._counts += rate * gap / self._step
+        self._last_s = ctx.at_s
+        whole = math.floor(self._counts + _COUNT_SLACK)
+        if self._modulus is not None:
+            whole %= self._modulus
+        return whole * self._step
+
+    def _rate(self, ctx: SampleContext) -> float:
+        """Units a second under one context: the rate of its state, and the load's share."""
+        rate = self._gain * ctx.load
+        for state, base in self._rates:
+            if state is None or state == ctx.state:
+                rate += base
+                break
+        else:
+            states = ", ".join(str(state) for state, _ in self._rates)
+            raise SignalModelError(
+                f"{self._owner} has no rate for the state {ctx.state!r}; its states are {states}"
+            )
+        if not rate >= 0 or not math.isfinite(rate):
+            raise SignalModelError(
+                f"{self._owner} has a rate of {rate:g} at {ctx.at_s:g} s under a load of "
+                f"{ctx.load:g}; a counter does not count down"
+            )
+        return rate
+
+    def _whole(self, pairs: Sequence[tuple[str, Any]], name: str, *, minimum: int) -> int | None:
+        """A parameter given in the channel's unit, as a whole number of counts."""
+        if all(key != name for key, _ in pairs):
+            return None
+        value = _param(pairs, name, self._owner)
+        counts = value / self._step
+        whole = round(counts)
+        if abs(counts - whole) > _COUNT_SLACK or whole < minimum:
+            raise SignalModelError(
+                f"{self._owner} has a {name} of {value:g}; it is a whole number of counts of "
+                f"{self._step:g}, and {minimum} of them or more"
+            )
+        return whole

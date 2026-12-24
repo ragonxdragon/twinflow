@@ -2107,6 +2107,37 @@ connections, clock drift, crash loops, and lifecycle failures rows have no
 code. The two detectors C.4 names for F-NET-REORDER. A transport fault in
 the fault schedule file or in `ground_truth/faults.jsonl`.
 
+Status update 2026-12-24, fourteenth entry: the `counter` kind of 3.2 has a
+model, in `twinflow.sensors.signal_models`. Four of the twelve kinds are
+built.
+
+3.2 gives the kind as a "monotone non-decreasing accumulator with rollover".
+The model is a register. Its baseline is a rate, constant or one for each
+twin state, and its level is the whole counts accumulated since the first
+sample, wrapped at `rollover`.
+`packages/twinflow-sensors/tests/test_counter_model.py` holds the register
+against hand-computed values, and a property test holds that it never goes
+down except where it wraps.
+
+Five things the design leaves open, and what the model does:
+
+- The design names no parameter of the kind. The baseline block carries the
+  rate, and the parameters are `rollover`, `start`, and `rate_per_load`.
+- Nothing says which rate holds between two samples. The rate of the later
+  sample holds over the gap that ends at it, which is the rule the
+  `duty_cycled` and `first_order_lag` models follow.
+- A count is the size of the channel's `resolution`, and the register shows
+  whole counts. A channel with no `resolution` is refused.
+- B.10 adds a unit offset, a drift, and noise to every reading. A counter
+  channel that declares any of the three is refused at bind, since each
+  would let the register go down.
+- A register with no `rollover` does not wrap.
+
+Not built: an integer datatype for a sampled channel, so a counter channel
+is published as `Float` or `Double` and not as the `UInt64` that
+`docs/design/sensor-catalog.md` gives a monotone counter. A shipped entry
+that uses the kind. An unwrapped total in the answer key.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

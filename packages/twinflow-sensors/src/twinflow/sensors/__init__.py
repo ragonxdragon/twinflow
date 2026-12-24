@@ -15,7 +15,9 @@ read a neighboring portal makes of a tag that is not its own, `regulatory`
 owns the ceiling on what an antenna may radiate, `placement` owns the
 search for where an antenna goes, and `diagnose` owns the rule that puts a
 fallen read rate down to the air or to the hardware. `vibration` owns a
-motor's vibration channel and the bearing fault that degrades it. Nothing here
+motor's vibration channel and the bearing fault that degrades it. `catalog`
+owns the sensor catalog: the YAML that declares a sensor type, and the load
+that refuses a type that breaks a rule of the catalog. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -28,6 +30,24 @@ never restates it, so the publish side and the historian cannot drift.
 
 from __future__ import annotations
 
+from twinflow.sensors.catalog import (
+    FAULT_CATALOG_IDS,
+    SENSOR_CAPABILITIES_SCHEMA,
+    SENSOR_CATALOG_SCHEMA,
+    SENSOR_CATEGORIES,
+    SIGNAL_MODEL_KINDS,
+    CatalogBlock,
+    CatalogCapability,
+    CatalogChannel,
+    CatalogDegradation,
+    CatalogEntry,
+    CatalogFailureMode,
+    CatalogMsa,
+    ResourceSelector,
+    SelectorError,
+    SensorCatalog,
+    load_sensor_catalog,
+)
 from twinflow.sensors.conformance import (
     ASSERTIONS,
     SPEC_ASSERTION_COUNT,
@@ -260,6 +280,13 @@ __all__ = [
     "BearingFault",
     "BearingGroundTruth",
     "Candidate",
+    "CatalogBlock",
+    "CatalogCapability",
+    "CatalogChannel",
+    "CatalogDegradation",
+    "CatalogEntry",
+    "CatalogFailureMode",
+    "CatalogMsa",
     "Cause",
     "Compliance",
     "ConformanceReport",
@@ -277,6 +304,7 @@ __all__ = [
     "EpcPrefixFilter",
     "Evaluation",
     "Exclusion",
+    "FAULT_CATALOG_IDS",
     "FrameOutcome",
     "GROUP_DELIMITER",
     "HALF_WAVE_DIPOLE_GAIN_DBI",
@@ -337,13 +365,20 @@ __all__ = [
     "Region",
     "RegulatoryError",
     "RegulatoryLimit",
+    "ResourceSelector",
     "RfError",
     "RoundSupply",
+    "SENSOR_CAPABILITIES_SCHEMA",
+    "SENSOR_CATALOG_SCHEMA",
+    "SENSOR_CATEGORIES",
     "SEQUENCE_MODULUS",
+    "SIGNAL_MODEL_KINDS",
     "SLOT_COUNTER_BITS",
     "SPEC_ASSERTION_COUNT",
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
+    "SelectorError",
+    "SensorCatalog",
     "Setting",
     "Shield",
     "Signal",
@@ -400,6 +435,7 @@ __all__ = [
     "in_scope_assertions",
     "linear_polarization_loss_db",
     "link_terms",
+    "load_sensor_catalog",
     "load_slot",
     "load_slots",
     "majority",

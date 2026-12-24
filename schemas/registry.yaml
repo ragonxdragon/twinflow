@@ -45,6 +45,34 @@ subjects:
         since: "0.1.0"
         parallel_until: null
 
+  config/sensor_catalog:
+    description: >-
+      One category file of the sensor catalog, a list of sensor types. It is
+      the CatalogEntry of docs/design/iot-fleet.md section 3.1: the channels a
+      type publishes, the signal model of each, the ways the type fails, and
+      the capabilities it unlocks. The rules that span two keys or two entries
+      are in twinflow.sensors.catalog.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: config/sensor_catalog/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
+  config/sensor_capabilities:
+    description: >-
+      The capability registry of docs/design/iot-fleet.md section 3.9: every
+      capability a sensor type may claim, with the code that realizes it and
+      the test that proves it.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: config/sensor_capabilities/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
   config/facility:
     description: >-
       The bring-your-own-facility contract (A2). One of these describes a site:

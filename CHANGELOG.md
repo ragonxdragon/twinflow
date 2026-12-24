@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add twinflow-fleet with a device registry, health scoring, and predictive maintenance
 - play a conveyor motor's vibration with a bearing fault and its answer key
 - publish the shift desk, an open agentic website over the recorded shift
 - answer questions about the recorded shift by phone through the voice desk

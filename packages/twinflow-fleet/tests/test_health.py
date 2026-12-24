@@ -1,0 +1,411 @@
+"""Health scoring and time to detect: INV-HS-1 to INV-HS-5, INV-HS-7, and INV-MTTD-1.
+
+docs/design/iot-fleet.md 7.2 states the invariants and 5.13 the rules behind
+them. INV-HS-6, the bounded transition count, is a property of the registry's
+lifecycle and is held in test_registry.py.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from twinflow.fleet import (
+    DetectedFault,
+    DetectionHistory,
+    DetectionPrior,
+    DetectionPriorEntry,
+    DetectionTable,
+    FmeaMode,
+    HealthConfig,
+    HealthError,
+    HealthScorer,
+    InjectedFault,
+    LeakageError,
+    MissingPriorError,
+    MttdAccountant,
+    MttdConfig,
+    OccurrenceHistory,
+    OccurrencePrior,
+    OccurrencePriorEntry,
+    OccurrenceTable,
+    RatingBand,
+    health_product,
+    rpn_collisions,
+)
+
+MODES = ["bearing_wear", "belt_slip", "junction_open", "winding_hot"]
+
+
+def _scorer(**config) -> HealthScorer:
+    return HealthScorer(
+        config=HealthConfig(**config),
+        occurrence_prior=OccurrencePrior(
+            entries=tuple(
+                OccurrencePriorEntry(
+                    mode_id=mode, device_type="motor", rating=4, basis="repo-defined test prior"
+                )
+                for mode in MODES
+            )
+        ),
+        detection_prior=DetectionPrior(
+            entries=tuple(
+                DetectionPriorEntry(
+                    detector_id="pdm.trend", mode_id=mode, rating=5, basis="repo-defined test prior"
+                )
+                for mode in MODES
+            )
+        ),
+    )
+
+
+def _measured(mode_id: str, severity: int, confidence: float, *, o_rate: float, d_ratio: float):
+    return FmeaMode(
+        mode_id=mode_id,
+        detector_id="pdm.trend",
+        severity=severity,
+        confidence=confidence,
+        occurrence_history=OccurrenceHistory(device_hours=1000.0, incidents=round(o_rate * 1000)),
+        detection_history=DetectionHistory(
+            matched_detections=12, mttd_p90_s=d_ratio * 1000.0, pf_interval_s=1000.0
+        ),
+    )
+
+
+rated = st.tuples(st.integers(1, 1000), st.floats(min_value=1e-6, max_value=1.0))
+factor_lists = st.lists(rated, min_size=0, max_size=6).map(
+    lambda items: [(f"mode-{i:02d}", rpn, c) for i, (rpn, c) in enumerate(items)]
+)
+
+
+@pytest.mark.property
+@given(factors=factor_lists)
+def test_inv_hs_1_the_score_lies_in_0_to_100(factors):
+    assert 0.0 <= health_product(factors) <= 100.0
+
+
+@pytest.mark.property
+@given(factors=factor_lists.filter(bool), data=st.data())
+def test_inv_hs_2_the_score_never_rises_with_an_rpn_or_a_confidence(factors, data):
+    index = data.draw(st.integers(0, len(factors) - 1))
+    mode_id, rpn, confidence = factors[index]
+    worse_rpn = data.draw(st.integers(rpn, 1000))
+    worse_confidence = data.draw(st.floats(min_value=confidence, max_value=1.0))
+    base = health_product(factors)
+
+    higher_rpn = [*factors[:index], (mode_id, worse_rpn, confidence), *factors[index + 1 :]]
+    higher_c = [*factors[:index], (mode_id, rpn, worse_confidence), *factors[index + 1 :]]
+
+    assert health_product(higher_rpn) <= base
+    assert health_product(higher_c) <= base
+
+
+@pytest.mark.property
+@given(factors=factor_lists, data=st.data())
+def test_inv_hs_3_the_score_does_not_depend_on_the_order_modes_were_raised_in(factors, data):
+    shuffled = data.draw(st.permutations(factors))
+
+    assert health_product(shuffled) == health_product(factors)
+
+
+def test_inv_hs_3_holds_through_the_scorer_for_every_order_of_four_modes():
+    modes = [
+        _measured("bearing_wear", 7, 0.9, o_rate=0.002, d_ratio=0.3),
+        _measured("belt_slip", 4, 0.6, o_rate=0.02, d_ratio=0.04),
+        _measured("junction_open", 8, 0.8, o_rate=0.0002, d_ratio=0.6),
+        _measured("winding_hot", 6, 0.7, o_rate=0.05, d_ratio=0.15),
+    ]
+    scorer = _scorer()
+
+    scores = {
+        scorer.score("conv-02-motor", "motor", order).health_score
+        for order in itertools.permutations(modes)
+    }
+
+    assert len(scores) == 1
+
+
+def test_inv_hs_4_clearing_a_mode_restores_the_score_from_before_it_was_raised():
+    scorer = _scorer()
+    standing = [
+        _measured("belt_slip", 4, 0.6, o_rate=0.02, d_ratio=0.04),
+        _measured("winding_hot", 6, 0.7, o_rate=0.05, d_ratio=0.15),
+    ]
+    before = scorer.score("conv-02-motor", "motor", standing).health_score
+
+    raised = scorer.score(
+        "conv-02-motor",
+        "motor",
+        [*standing, _measured("bearing_wear", 7, 0.9, o_rate=0.002, d_ratio=0.3)],
+    ).health_score
+    after = scorer.score("conv-02-motor", "motor", standing).health_score
+
+    assert raised < before
+    assert abs(after - before) <= math.ulp(before)
+
+
+@pytest.mark.property
+@given(first=rated, second=rated)
+def test_inv_hs_5_two_active_modes_score_no_higher_than_either_alone(first, second):
+    a = ("mode-a", *first)
+    b = ("mode-b", *second)
+
+    both = health_product([a, b])
+
+    assert both <= health_product([a])
+    assert both <= health_product([b])
+
+
+def test_inv_hs_7_a_device_with_no_history_has_a_score_and_names_its_priors():
+    scorer = _scorer()
+    mode = FmeaMode(mode_id="bearing_wear", detector_id="pdm.trend", severity=7, confidence=0.8)
+
+    score = scorer.score("conv-02-motor", "motor", [mode])
+
+    # S 7, prior O 4, prior D 5: RPN 140. Confidence 0.8 cut by the 0.5 penalty.
+    assert score.prior_used == ("detection", "occurrence")
+    assert score.active_modes[0].rpn == 140
+    assert score.active_modes[0].confidence == pytest.approx(0.4)
+    assert score.health_score == pytest.approx(100 * (1 - 0.14 * 0.4))
+    assert 0.0 <= score.health_score <= 100.0
+
+
+def test_a_device_with_no_active_mode_scores_100_and_used_no_prior():
+    score = _scorer().score("conv-02-motor", "motor", [])
+
+    assert (score.health_score, score.prior_used, score.active_modes) == (100.0, (), ())
+
+
+def test_measured_ratings_replace_the_priors_once_there_is_enough_history():
+    mode = _measured("bearing_wear", 7, 0.8, o_rate=0.002, d_ratio=0.3)
+
+    score = _scorer().score("conv-02-motor", "motor", [mode])
+
+    # 0.002 incidents per device-hour is band 6, and a ratio of 0.3 is band 6.
+    rated_mode = score.active_modes[0]
+    assert (rated_mode.s, rated_mode.o, rated_mode.d, rated_mode.rpn) == (7, 6, 6, 252)
+    assert rated_mode.prior_used == ()
+    assert rated_mode.confidence == 0.8
+    assert score.health_score == pytest.approx(100 * (1 - 0.252 * 0.8))
+
+
+def test_history_short_of_the_minimum_still_uses_the_prior():
+    mode = FmeaMode(
+        mode_id="bearing_wear",
+        detector_id="pdm.trend",
+        severity=7,
+        confidence=0.8,
+        occurrence_history=OccurrenceHistory(device_hours=167.0, incidents=3),
+        detection_history=DetectionHistory(
+            matched_detections=9, mttd_p90_s=10.0, pf_interval_s=1000.0
+        ),
+    )
+
+    score = _scorer().score("conv-02-motor", "motor", [mode])
+
+    assert score.prior_used == ("detection", "occurrence")
+    assert (score.active_modes[0].o, score.active_modes[0].d) == (4, 5)
+
+
+def test_a_mode_with_no_history_and_no_prior_is_refused():
+    mode = FmeaMode(mode_id="seal_leak", detector_id="pdm.trend", severity=5, confidence=0.5)
+
+    with pytest.raises(MissingPriorError, match="no occurrence prior"):
+        _scorer().score("conv-02-motor", "motor", [mode])
+
+
+def test_a_mode_listed_twice_is_refused():
+    mode = FmeaMode(mode_id="bearing_wear", detector_id="pdm.trend", severity=7, confidence=0.8)
+
+    with pytest.raises(HealthError, match="more than once"):
+        _scorer().score("conv-02-motor", "motor", [mode, mode])
+
+
+def test_the_detection_rating_is_a_function_of_the_ratio_alone():
+    table = DetectionTable.default()
+
+    # VG-IOT-06: two devices with the same ratio rate the same.
+    assert table.rate(30.0 / 3000.0) == table.rate(2.0 / 200.0) == 1
+    assert table.rate(0.0100001) == 2
+    assert table.rate(1.0) == 9
+    assert table.rate(1.5) == 10
+    assert [table.rate(v) for v in (0.0, 0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75)] == [
+        1, 2, 3, 4, 5, 6, 7, 8,
+    ]  # fmt: skip
+
+
+def test_the_occurrence_table_rises_with_the_incident_rate():
+    table = OccurrenceTable.default()
+
+    rates = [0.0, 5e-6, 5e-5, 2e-4, 5e-4, 2e-3, 5e-3, 2e-2, 5e-2, 0.5]
+    assert [table.rate(rate) for rate in rates] == list(range(1, 11))
+
+
+def test_a_rating_table_must_rise_and_end_open():
+    # A rule broken inside a model reaches the caller as pydantic's
+    # ValidationError, which is a ValueError carrying the rule's message.
+    with pytest.raises(ValueError, match="no upper bound"):
+        OccurrenceTable(bands=(RatingBand(upper=1.0, rating=1),))
+    with pytest.raises(ValueError, match="must rise"):
+        OccurrenceTable(bands=(RatingBand(upper=2.0, rating=1), RatingBand(upper=1.0, rating=2)))
+    with pytest.raises(ValueError, match="never rate lower"):
+        OccurrenceTable(
+            bands=(RatingBand(upper=1.0, rating=5), RatingBand(upper=math.inf, rating=2))
+        )
+
+
+def test_the_recovery_threshold_is_tied_to_the_hysteresis_band():
+    with pytest.raises(ValueError, match="recovered_above must equal"):
+        HealthConfig(degraded_below=70.0, recovered_above=80.0)
+    with pytest.raises(ValueError, match="failed_below must be below"):
+        HealthConfig(failed_below=70.0)
+    assert HealthConfig(degraded_below=60.0, recovered_above=68.0, hysteresis_band=8.0)
+
+
+def test_the_action_priority_method_is_refused_by_name():
+    with pytest.raises(ValueError, match="'action_priority' is not built"):
+        HealthConfig(method="action_priority")
+
+
+def test_rpn_collides_on_ordered_triples():
+    counts = rpn_collisions()
+
+    # 1000 ordered triples land on 120 distinct products. A product of 100 is
+    # shared by 10 x 2 x 5, 2 x 10 x 5, and seven more.
+    assert sum(counts.values()) == 1000
+    assert len(counts) == 120
+    assert counts[1] == 1
+    assert counts[1000] == 1
+    assert counts[100] == sum(
+        1 for s in range(1, 11) for o in range(1, 11) for d in range(1, 11) if s * o * d == 100
+    )
+    assert counts[100] > 1
+
+
+# -- time to detect ---------------------------------------------------------------------
+
+
+def _fault(instance: int, device: str, inject: float, *, detectable: float, clear=None):
+    return InjectedFault(
+        instance_id=f"F-MECH-BEARING.{instance:04d}",
+        fault_id="F-MECH-BEARING",
+        device_id=device,
+        mode_id="bearing_wear",
+        inject_sim_ts=inject,
+        detectable_from_sim_ts=detectable,
+        clear_sim_ts=clear,
+    )
+
+
+def _detection(event: str, device: str, at: float, mode: str = "bearing_wear"):
+    return DetectedFault(
+        event_id=event, detector_id="pdm.trend", device_id=device, mode_id_guess=mode,
+        detect_sim_ts=at,
+    )  # fmt: skip
+
+
+def test_inv_mttd_1_every_summary_carries_the_detection_rate_and_the_censored_count():
+    faults = [
+        _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0),
+        _fault(2, "motor-02", 2000.0, detectable=6000.0, clear=90000.0),
+        _fault(3, "motor-03", 3000.0, detectable=7000.0, clear=90000.0),
+    ]
+    detections = [_detection("d1", "motor-01", 4600.0), _detection("d2", "motor-02", 9000.0)]
+
+    (summary,) = MttdAccountant().summarize(faults, detections)
+
+    assert summary.fault_class == "F-MECH-BEARING"
+    assert (summary.n_injected, summary.n_detected, summary.censored_n) == (3, 2, 1)
+    assert summary.detection_rate == pytest.approx(2 / 3)
+    assert summary.mttd_mean_s == pytest.approx((600.0 + 3000.0) / 2)
+    assert (summary.p50_s, summary.max_s) == (pytest.approx(1800.0), 3000.0)
+
+
+def test_inv_mttd_1_holds_when_nothing_was_detected():
+    (summary,) = MttdAccountant().summarize([_fault(1, "motor-01", 0.0, detectable=10.0)], [])
+
+    assert summary.detection_rate == 0.0
+    assert summary.censored_n == 1
+    assert summary.mttd_mean_s is None
+
+
+def test_a_detection_matches_the_earliest_open_fault_on_its_device_and_only_once():
+    faults = [
+        _fault(1, "motor-01", 1000.0, detectable=2000.0, clear=50000.0),
+        _fault(2, "motor-01", 3000.0, detectable=4000.0, clear=50000.0),
+    ]
+    detections = [
+        _detection("d1", "motor-01", 5000.0),
+        _detection("d2", "motor-01", 6000.0),
+        _detection("d3", "motor-01", 7000.0),
+        _detection("d4", "motor-09", 5000.0),
+    ]
+
+    outcomes = MttdAccountant().match(faults, detections)
+
+    assert [(o.detected_event_id, o.match_kind, o.injected_fault_id) for o in outcomes] == [
+        ("d1", "true_positive", "F-MECH-BEARING.0001"),
+        ("d4", "false_positive", None),
+        ("d2", "true_positive", "F-MECH-BEARING.0002"),
+        ("d3", "false_positive", None),
+    ]
+    assert outcomes[0].latency_s == 3000.0
+
+
+def test_a_fault_that_never_clears_closes_its_window_after_the_match_window():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0)
+    accountant = MttdAccountant(config=MttdConfig(match_window_s=3600.0))
+
+    inside = accountant.match([fault], [_detection("d1", "motor-01", 4600.0)])
+    outside = accountant.match([fault], [_detection("d1", "motor-01", 4601.0)])
+
+    assert [o.match_kind for o in inside] == ["true_positive"]
+    assert [o.match_kind for o in outside] == ["false_positive", "miss"]
+
+
+def test_a_cleared_fault_is_matched_through_the_grace_period_and_not_after():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=5000.0)
+
+    late = MttdAccountant().match([fault], [_detection("d1", "motor-01", 5300.0)])
+    too_late = MttdAccountant().match([fault], [_detection("d1", "motor-01", 5301.0)])
+
+    assert late[0].match_kind == "true_positive"
+    assert too_late[0].match_kind == "false_positive"
+
+
+def test_a_guess_matches_another_mode_only_where_the_rule_says_so():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0)
+    detection = _detection("d1", "motor-01", 2000.0, mode="vibration_high")
+
+    strict = MttdAccountant().match([fault], [detection])
+    mapped = MttdAccountant(compatible_modes={"vibration_high": ["bearing_wear"]}).match(
+        [fault], [detection]
+    )
+
+    assert strict[0].match_kind == "false_positive"
+    assert mapped[0].match_kind == "true_positive"
+
+
+def test_a_detection_before_the_fault_could_be_detected_is_leakage_and_fails_the_run():
+    fault = _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0)
+    early = _detection("d1", "motor-01", 2500.0)
+
+    with pytest.raises(LeakageError, match="1500.0 s before"):
+        MttdAccountant().match([fault], [early])
+
+    recorded = MttdAccountant(config=MttdConfig(leakage_is_fatal=False)).match([fault], [early])
+    assert [o.match_kind for o in recorded] == ["leakage", "miss"]
+    assert recorded[0].latency_s == -1500.0
+
+
+def test_ground_truth_that_contradicts_itself_is_refused():
+    with pytest.raises(ValueError, match="detectable before it is injected"):
+        _fault(1, "motor-01", 1000.0, detectable=500.0)
+    with pytest.raises(HealthError, match="share an instance id"):
+        MttdAccountant().match(
+            [_fault(1, "m-1", 0.0, detectable=1.0), _fault(1, "m-2", 0.0, detectable=1.0)], []
+        )

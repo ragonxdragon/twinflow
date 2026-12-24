@@ -8,6 +8,8 @@ counting every arrangement, or from numpy's histogram estimators.
 from __future__ import annotations
 
 import math
+import statistics
+from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 from itertools import combinations, groupby
 
@@ -19,7 +21,7 @@ from scipy import stats
 
 from twinflow.lss import charts
 from twinflow.lss.capability import SpecLimits
-from twinflow.lss.charts import box_plot, histogram, pareto, pie, run_chart
+from twinflow.lss.charts import box_plot, histogram, hoddow, pareto, pie, run_chart
 from twinflow.lss.errors import InsufficientDataError, LssError
 from twinflow.rng import StreamRegistry
 
@@ -512,3 +514,237 @@ def test_a_result_is_the_same_on_a_second_run() -> None:
     assert histogram(sample, rule="scott") == histogram(sample, rule="scott")
     assert run_chart(sample) == run_chart(sample)
     assert box_plot({"a": sample}) == box_plot({"a": sample})
+
+
+# VG-CHT-07
+
+# 5 January 2026 is a Monday, so the 6th is a Tuesday, the 10th a Saturday, the
+# 11th a Sunday, and the 12th a Monday again.
+#
+#   when                  value   cell
+#   Mon 5 Jan   08:15     10      mon, 08
+#   Mon 5 Jan   08:45     14      mon, 08
+#   Mon 12 Jan  08:00     12      mon, 08
+#   Tue 6 Jan   08:30     7       tue, 08
+#   Sat 10 Jan  23:59:59  1       sat, 23
+#   Sun 11 Jan  00:00     5       sun, 00
+#   Sun 11 Jan  00:30     9       sun, 00
+#
+# mon, 08: three values, mean (10 + 14 + 12) / 3 = 12, deviations -2, 2, 0,
+#   variance (4 + 4 + 0) / 2 = 4, standard deviation 2.
+# tue, 08 and sat, 23: one value each, so a mean and no standard deviation.
+# sun, 00: two values, mean 7, variance (4 + 4) / 1 = 8, standard deviation sqrt(8).
+HOURLY = [
+    (datetime(2026, 1, 5, 8, 15), 10),
+    (datetime(2026, 1, 5, 8, 45), 14),
+    (datetime(2026, 1, 12, 8, 0), 12),
+    (datetime(2026, 1, 6, 8, 30), 7),
+    (datetime(2026, 1, 10, 23, 59, 59), 1),
+    (datetime(2026, 1, 11, 0, 0), 5),
+    (datetime(2026, 1, 11, 0, 30), 9),
+]
+
+#   when          value   season    week of the month, (day - 1) // 7 + 1
+#   1 Dec 2025    4       dec_feb   1
+#   7 Dec 2025    6       dec_feb   1
+#   8 Dec 2025    3       dec_feb   2
+#   28 Feb 2026   2       dec_feb   4
+#   29 Jan 2026   10      dec_feb   5
+#   29 Feb 2028   20      dec_feb   5
+#   1 Mar 2026    1       mar_may   1
+#   31 Mar 2026   8       mar_may   5
+#   15 Jun 2026   5       jun_aug   3
+#   31 Aug 2026   7       jun_aug   5
+#   1 Sep 2026    9       sep_nov   1
+#   28 Nov 2026   11      sep_nov   4
+#   30 Nov 2026   13      sep_nov   5
+#
+# dec_feb, week 1: mean 5, variance (1 + 1) / 1 = 2, standard deviation sqrt(2).
+# dec_feb, week 5: mean 15, variance (25 + 25) / 1 = 50, standard deviation sqrt(50).
+# Every other filled cell holds one value.
+SEASONAL = [
+    (datetime(2025, 12, 1, 9), 4),
+    (datetime(2025, 12, 7, 9), 6),
+    (datetime(2025, 12, 8, 9), 3),
+    (datetime(2026, 2, 28, 9), 2),
+    (datetime(2026, 1, 29, 9), 10),
+    (datetime(2028, 2, 29, 9), 20),
+    (datetime(2026, 3, 1, 9), 1),
+    (datetime(2026, 3, 31, 9), 8),
+    (datetime(2026, 6, 15, 9), 5),
+    (datetime(2026, 8, 31, 9), 7),
+    (datetime(2026, 9, 1, 9), 9),
+    (datetime(2026, 11, 28, 9), 11),
+    (datetime(2026, 11, 30, 9), 13),
+]
+
+
+def _filled(grid: tuple[tuple, ...]) -> dict[tuple[int, int], object]:
+    """The cells of a grid that are not zero and not None, by (row, column)."""
+    return {
+        (row, column): value
+        for row, values in enumerate(grid)
+        for column, value in enumerate(values)
+        if value not in (0, None)
+    }
+
+
+def test_vg_cht_07_the_hoddow_grid_matches_the_hand_values() -> None:
+    assert datetime(2026, 1, 5).isoweekday() == 1
+
+    result = hoddow(HOURLY)
+
+    assert result.kind == "hoddow"
+    assert result.n == 7
+    assert result.row_labels == ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    assert result.column_labels == tuple(f"{hour:02d}" for hour in range(24))
+    assert _filled(result.counts) == {(0, 8): 3, (1, 8): 1, (5, 23): 1, (6, 0): 2}
+    assert _filled(result.means) == {(0, 8): 12.0, (1, 8): 7.0, (5, 23): 1.0, (6, 0): 7.0}
+    assert _filled(result.dispersion) == {(0, 8): 2.0, (6, 0): math.sqrt(8.0)}
+
+
+def test_vg_cht_07_the_womsoy_grid_matches_the_hand_values() -> None:
+    result = hoddow(SEASONAL, kind="womsoy")
+
+    assert result.kind == "womsoy"
+    assert result.n == 13
+    assert result.row_labels == ("dec_feb", "mar_may", "jun_aug", "sep_nov")
+    assert result.column_labels == ("1", "2", "3", "4", "5")
+    assert result.counts == (
+        (2, 1, 0, 1, 2),
+        (1, 0, 0, 0, 1),
+        (0, 0, 1, 0, 1),
+        (1, 0, 0, 1, 1),
+    )
+    assert result.means == (
+        (5.0, 3.0, None, 2.0, 15.0),
+        (1.0, None, None, None, 8.0),
+        (None, None, 5.0, None, 7.0),
+        (9.0, None, None, 11.0, 13.0),
+    )
+    assert _filled(result.dispersion) == {(0, 0): math.sqrt(2.0), (0, 4): math.sqrt(50.0)}
+
+
+def test_a_grid_of_nothing_has_every_cell_and_no_values() -> None:
+    hourly, seasonal = hoddow([]), hoddow([], kind="womsoy")
+
+    assert hourly.n == 0
+    assert hourly.counts == ((0,) * 24,) * 7
+    assert hourly.means == ((None,) * 24,) * 7
+    assert hourly.dispersion == ((None,) * 24,) * 7
+    assert seasonal.counts == ((0,) * 5,) * 4
+
+
+def test_a_grid_reads_a_timestamp_by_its_own_calendar_fields() -> None:
+    ahead = timezone(timedelta(hours=5))
+    # 08:30 at five hours ahead of UTC is 03:30 UTC. The grid files it under 08.
+    result = hoddow([(datetime(2026, 1, 5, 8, 30, tzinfo=ahead), 1.0)])
+
+    assert _filled(result.counts) == {(0, 8): 1}
+
+
+def test_a_grid_mean_is_exact_for_decimal_values() -> None:
+    result = hoddow([(datetime(2026, 1, 5, 8), value) for value in (0.1, 0.2, 0.3)])
+
+    assert result.means[0][8] == 0.2
+    assert result.dispersion[0][8] == 0.1
+
+
+stamps = st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 12, 31))
+stamped = st.lists(st.tuples(stamps, st.integers(min_value=-1000, max_value=1000)), max_size=40)
+
+_SEASON_OF_MONTH = {12: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 2, 7: 2, 8: 2, 9: 3, 10: 3, 11: 3}
+
+
+@pytest.mark.property
+@settings(max_examples=100, deadline=None)
+@given(series=stamped, kind=st.sampled_from(["hoddow", "womsoy"]))
+def test_vg_cht_07_every_cell_matches_a_second_sorting(
+    series: list[tuple[datetime, int]], kind: charts.GridKind
+) -> None:
+    result = hoddow(series, kind=kind)
+    cells: dict[tuple[int, int], list[int]] = {}
+    for when, value in series:
+        if kind == "hoddow":
+            key = (when.isoweekday() - 1, int(when.strftime("%H")))
+        else:
+            key = (_SEASON_OF_MONTH[when.month], math.ceil(when.day / 7) - 1)
+        cells.setdefault(key, []).append(value)
+
+    assert result.n == len(series) == sum(sum(row) for row in result.counts)
+    assert _filled(result.counts) == {key: len(values) for key, values in cells.items()}
+    for row, row_means in enumerate(result.means):
+        for column, mean in enumerate(row_means):
+            values = cells.get((row, column), [])
+            spread = result.dispersion[row][column]
+            if not values:
+                assert mean is None
+                assert spread is None
+                continue
+            assert mean == float(Fraction(sum(values), len(values)))
+            if len(values) < 2:
+                assert spread is None
+            else:
+                assert spread == pytest.approx(statistics.stdev(values), rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.property
+@settings(max_examples=100, deadline=None)
+@given(series=stamped, data=st.data())
+def test_a_grid_does_not_depend_on_the_order_of_the_series(
+    series: list[tuple[datetime, int]], data: st.DataObject
+) -> None:
+    shuffled = data.draw(st.permutations(series))
+
+    assert hoddow(shuffled) == hoddow(series)
+    assert hoddow(shuffled, kind="womsoy") == hoddow(series, kind="womsoy")
+
+
+@pytest.mark.property
+@settings(max_examples=100, deadline=None)
+@given(series=stamped, weeks=st.integers(min_value=-52, max_value=52))
+def test_a_whole_number_of_weeks_later_is_the_same_hoddow_grid(
+    series: list[tuple[datetime, int]], weeks: int
+) -> None:
+    later = [(when + timedelta(weeks=weeks), value) for when, value in series]
+
+    assert hoddow(later) == hoddow(series)
+
+
+@pytest.mark.parametrize(
+    ("series", "kwargs", "message"),
+    [
+        ([(datetime(2026, 1, 5), 1.0)], {"kind": "weekly"}, "not one of hoddow, womsoy"),
+        ("2026-01-05", {}, "sequence of"),
+        ({datetime(2026, 1, 5): 1.0}, {}, "sequence of"),
+        ([datetime(2026, 1, 5)], {}, "entry 0 of the series is not a"),
+        ([(datetime(2026, 1, 5), 1.0, 2.0)], {}, "entry 0 of the series is not a"),
+        ([(datetime(2026, 1, 5), 1.0), "ab"], {}, "entry 1 of the series is not a"),
+        ([("2026-01-05T08:00", 1.0)], {}, "where a datetime is needed"),
+        ([(date(2026, 1, 5), 1.0)], {}, "where a datetime is needed"),
+        ([(datetime(2026, 1, 5), float("nan"))], {}, "finite"),
+        ([(datetime(2026, 1, 5), True)], {}, "must hold numbers"),
+        ([(datetime(2026, 1, 5), "3")], {}, "must hold numbers"),
+    ],
+)
+def test_a_grid_refuses_what_is_not_a_timestamped_series(series, kwargs, message: str) -> None:
+    with pytest.raises(LssError, match=message):
+        hoddow(series, **kwargs)
+
+
+def test_the_readme_grid_example_prints_what_the_readme_shows() -> None:
+    picks = [
+        (datetime(2026, 1, 5, 8, 15), 10),
+        (datetime(2026, 1, 5, 8, 45), 14),
+        (datetime(2026, 1, 12, 8, 0), 12),
+        (datetime(2026, 1, 6, 8, 30), 7),
+    ]
+
+    grid = hoddow(picks)
+    monday, eight = grid.row_labels.index("mon"), grid.column_labels.index("08")
+
+    assert (
+        grid.counts[monday][eight],
+        grid.means[monday][eight],
+        grid.dispersion[monday][eight],
+    ) == (3, 12.0, 2.0)

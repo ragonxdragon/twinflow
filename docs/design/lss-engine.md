@@ -3109,6 +3109,20 @@ Freedman-Diaconis bins to numpy's estimators of the same names, and hold the two
 ratio their formulas give on a normal sample. The `@val_gate` decorator of 7.5.4 is not built,
 and nothing else in the workspace calls the module.
 
+Status update 2026-12-24, later the same day: `twinflow.lss.charts` also holds `hoddow`, and
+`test_charts.py` runs VG-CHT-07 on one hand-constructed series for each grid. `concentration`,
+`xy_map`, and rendering are still not built, so VG-CHT-06 and VG-CHT-08 are not run.
+
+These choices are the module's, where 3.10 says "cell counts, per-cell dispersion" and no more.
+The HODDOW grid has 7 rows, the days `mon` to `sun`, and 24 columns, the hours `00` to `23`. The
+WOMSOY grid has 4 rows, the seasons, and 5 columns, the weeks of the month. A season is a block
+of three months named by its months, `dec_feb`, `mar_may`, `jun_aug`, or `sep_nov`, because
+winter and summer swap between hemispheres. The week of the month is `(day - 1) // 7 + 1`. The
+dispersion is the sample standard deviation on `n - 1`, and a cell of fewer than two values has
+none. Each cell also carries its mean. The grid reads each timestamp's own calendar fields and
+converts no time zone. The call takes a sequence of `(timestamp, value)` pairs and a `kind`
+keyword, and no `cfg` object.
+
 Status update 2026-12-24: `twinflow.lss.schedule` holds `cpm`, and
 `packages/twinflow-lss/tests/test_schedule.py` runs VG-CPM-01 on two hand-constructed networks
 whose derivation is in the test file. `build_gantt`, the `run_cpm` agent tool,

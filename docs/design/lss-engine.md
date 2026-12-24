@@ -2973,6 +2973,31 @@ implemented correctly together, which is where implementations usually diverge.
 | VG-CHT-02 | histogram bin-count rules                                                                                                     | Sturges, "The Choice of a Class Interval", _Journal of the American Statistical Association_ 21(153), 1926; Freedman and Diaconis, "On the Histogram as a Density Estimator", _Zeitschrift fur Wahrscheinlichkeitstheorie und verwandte Gebiete_ 57(4), 1981; Scott, "On Optimal and Data-Based Histograms", _Biometrika_ 66(3), 1979 | published_formula     | each rule's bin width or bin count matches its published formula evaluated on a constructed sample to a relative tolerance of 1e-12. Falsified by any rule differing. `retrieved_by_author: false` on all three papers; the formulas are checked against each other's published relation on a normal sample                                                                                                                                              |
 | VG-BAT-01 | golden-batch score                                                                                                            | a batch profile generated with a known deviation from the golden profile                                                                                                                                                                                                                                                              | ground_truth_recovery | the score ranks the injected deviations in the injected order and the perfect-match case scores exactly 1.0. Falsified by a ranking inversion or by a perfect match scoring anything else                                                                                                                                                                                                                                                                |
 
+Status update 2026-12-24: `twinflow.lss.trend` holds `fit_trend` and `time_to_threshold`, and
+`packages/twinflow-lss/tests/test_trend.py` runs VG-TRD-01, VG-TRD-02, and VG-TRD-03. VG-TRD-01
+runs on `Norris` at a floor of 10 digits. Of the 11 linear datasets of VG-NUM-03, `Norris` is the
+one whose model is a straight line with an intercept. No certified dataset is exponential, so the
+exponential check fits `Norris` with each level replaced by `exp(level / 1000)` and compares the
+result with the certified line divided by 1,000. VG-TRD-02 measures a coverage of 0.950 for the
+shape and 0.930 for the scale over 200 seeded samples. It reads "materially below nominal" as more
+than three standard errors of the proportion below 0.95. VG-TRD-03 measures 0.9025. Its 20,000
+samples run through the interval algebra written on arrays, and a test holds that form to
+`time_to_threshold` on the first 200 samples.
+
+These choices are the module's, where this document gives none. `time_to_threshold` returns a
+`ThresholdTime` and not the `Interval` of 2.3. It carries the point estimate, the two ends, and a
+status. The interval is the set of times whose prediction interval contains the threshold. That
+set is one bounded interval only when the slope differs from zero at the stated level. Otherwise
+the status is `unbounded` and the result carries no ends. The `weibull_hazard` model takes failure
+times with no censoring, its two intervals are profile likelihood intervals, and it has no time to
+threshold. Draper and Smith was not read, so the reference keeps `retrieved_by_author: false`. The
+tests check each end of an interval against the prediction band it is derived from.
+
+Not built: the `@val_gate` decorator and `test_every_public_statistic_has_a_gate` of 7.5.4, a
+`FLEET_HEALTH_DEGRADED` finding made from a trend, and the `get_pdm_trend` tool. Nothing else in
+the workspace calls the module. `twinflow.fleet.pdm` computes its own time to threshold, because a
+domain package may not import another.
+
 #### 7.5.7 Hypothesis gates
 
 | Gate      | Statistic                                                                | Reference                                                                                                                                                                                                                                 | Class               | Tolerance and falsifier                                                                                                                                                                                                                                                                                                                                                                                                                          |

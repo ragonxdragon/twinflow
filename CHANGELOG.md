@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- fit a trend and give the time it reaches a threshold
 - draw a webhook retry delay as full jitter
 - sign, retry and dead-letter webhook deliveries
 - fold, meter, group and shelve alarms in one manager

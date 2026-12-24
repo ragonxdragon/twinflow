@@ -20,6 +20,11 @@ are the names this package owns, by module.
 | `LeastSquaresFit`         | `core`       | class    | Coefficients, standard errors, residual standard deviation, and R squared         |
 | `nonlinear_least_squares` | `nonlinear`  | function | A nonlinear fit by Levenberg-Marquardt from a start value                         |
 | `NonlinearFit`            | `nonlinear`  | class    | Parameters, standard errors, the residual sum of squares, and how the run stopped |
+| `fit_trend`               | `trend`      | function | A linear, exponential, or Weibull hazard trend fit                                |
+| `time_to_threshold`       | `trend`      | function | When a fitted line reaches a threshold, with an interval                          |
+| `TrendFit`                | `trend`      | class    | The fitted line or the Weibull shape and scale, with what an interval needs       |
+| `ThresholdTime`           | `trend`      | class    | The point estimate, the two ends, and whether the interval is bounded             |
+| `TrendModel`              | `trend`      | type     | The three model names                                                             |
 | `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
 | `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
 | `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |

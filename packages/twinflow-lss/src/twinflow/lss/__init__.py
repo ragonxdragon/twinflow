@@ -5,6 +5,8 @@ capability, crossed Gage R and R, and hypothesis testing with an assumption
 checker, each validated against a published reference (see the gates named in
 each module's docstring). Rule violations, capability shortfalls, and gage
 failures become uniform ``Finding`` records, the stream the agent tools read.
+Trend fits and the time at which a trend reaches a threshold are in
+``twinflow.lss.trend``, whose docstring names its own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -56,6 +58,7 @@ from twinflow.lss.spc import (
     Violation,
     select_chart,
 )
+from twinflow.lss.trend import ThresholdTime, TrendFit, TrendModel, fit_trend, time_to_threshold
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
 __version__ = "0.1.0"
@@ -82,6 +85,9 @@ __all__ = [
     "SpecLimits",
     "SubjectRef",
     "TestResult",
+    "ThresholdTime",
+    "TrendFit",
+    "TrendModel",
     "Violation",
     "__version__",
     "adjust",
@@ -94,6 +100,7 @@ __all__ = [
     "cycle_time_findings",
     "dpmo",
     "equivalence",
+    "fit_trend",
     "gage_rr",
     "gage_rr_findings",
     "least_squares",
@@ -104,5 +111,6 @@ __all__ = [
     "sigma_level",
     "sort_findings",
     "summarize",
+    "time_to_threshold",
     "violation_findings",
 ]

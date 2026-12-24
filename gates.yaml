@@ -1007,8 +1007,9 @@ gates:
     # exponent. At the exponent of the catalog's example record, 2.1, the
     # straight-line interval of iot-fleet.md 5.14 falls entirely after the true
     # crossing at all 20 seeds, and tests/test_bearing_trend.py pins that
-    # result beside the gate test. The clause is unmet on an accelerating
-    # fault until a curved trend model exists (iot-fleet.md 9.21).
+    # result beside the gate test. The ramp model of iot-fleet.md 9.24 holds
+    # the true crossing at 19 of 20 seeds on both shapes, and the same file
+    # tests the clause with it at the standing seed.
     assertion: >-
       INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval
       contains its point estimate and is unbounded exactly when the Theil-Sen slope interval

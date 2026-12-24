@@ -480,6 +480,9 @@ gates:
     # capability. The gate therefore checks the published formulas and the
     # published F table rather than a printed result; ROADMAP.md section 7 lists
     # the missing example as an open question.
+    # packages/twinflow-lss/tests/test_multivariate.py holds each limit to its
+    # published formula. The F table is not in the tree, so no test reads it
+    # and the gate stays specified.
     reference: >-
       NIST/SEMATECH e-Handbook of Statistical Methods, sections 6.5.4.3.1 and 6.5.4.3.2, the
       Hotelling T-squared Phase I and Phase II upper control limit formulas, and section 1.3.6.7.3,

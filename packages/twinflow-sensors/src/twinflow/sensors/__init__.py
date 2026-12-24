@@ -38,6 +38,8 @@ that inflates it, and the monitor that tells that from the arrivals.
 `connection` owns the stretches an edge node has no connection, for a link
 that flaps and for a crash loop, the node driven through them, and the two
 monitors that tell a silent node and a node born too often from the arrivals.
+`device_clock` owns the clock an edge node believes: its skew, its resyncs,
+the clock drift fault, and the instant the offset reaches a tolerance.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -138,6 +140,23 @@ from twinflow.sensors.device import (
     CatalogDeviceError,
     ChannelOutcome,
     changed_metrics,
+)
+from twinflow.sensors.device_clock import (
+    BASELINE_SKEW_SIGMA_PPM,
+    CLOCK_DRIFT_MODE_ID,
+    CLOCK_STEP_MODE_ID,
+    CLOCKDRIFT_FAULT_ID,
+    RESYNC_CAUSE,
+    ClockFaultError,
+    ClockPiece,
+    ClockStep,
+    ClockTrajectory,
+    DeviceClock,
+    ToleranceCrossing,
+    clock_epoch_id,
+    clock_skew_stream,
+    clock_trajectory,
+    provision_skew_ppm,
 )
 from twinflow.sensors.diagnose import (
     DIAGNOSIS_CONSTANTS,
@@ -428,6 +447,7 @@ __all__ = [
     "Antenna",
     "Assertion",
     "AssertionResult",
+    "BASELINE_SKEW_SIGMA_PPM",
     "BDSEQ_METRIC",
     "BEARING_FAULT_ID",
     "Band",
@@ -441,6 +461,9 @@ __all__ = [
     "BirthRateMonitor",
     "BoundChannel",
     "BufferCounters",
+    "CLOCKDRIFT_FAULT_ID",
+    "CLOCK_DRIFT_MODE_ID",
+    "CLOCK_STEP_MODE_ID",
     "CRASHLOOP_FAULT_ID",
     "Candidate",
     "CatalogBlock",
@@ -456,6 +479,10 @@ __all__ = [
     "Cause",
     "ChannelOutcome",
     "ChannelSample",
+    "ClockFaultError",
+    "ClockPiece",
+    "ClockStep",
+    "ClockTrajectory",
     "Compliance",
     "ConformanceReport",
     "ConnectionChange",
@@ -476,6 +503,7 @@ __all__ = [
     "DeadbandKind",
     "DeadbandPolicy",
     "DeliveredMessage",
+    "DeviceClock",
     "DevicePlacement",
     "Diagnosis",
     "DipolePattern",
@@ -579,6 +607,7 @@ __all__ = [
     "REGULATORY_LIMITS",
     "REORDER_FAULT_ID",
     "REORDER_MODE_ID",
+    "RESYNC_CAUSE",
     "RF_CONSTANTS",
     "ReadAggregate",
     "ReadRateSamples",
@@ -627,6 +656,7 @@ __all__ = [
     "TemperatureReading",
     "TemperatureSensor",
     "TemperatureSensorConfig",
+    "ToleranceCrossing",
     "TransportFaultError",
     "VIBRATION_PARAMETER",
     "Vec3",
@@ -650,6 +680,9 @@ __all__ = [
     "check_antenna",
     "check_zone",
     "circular_to_linear_loss_db",
+    "clock_epoch_id",
+    "clock_skew_stream",
+    "clock_trajectory",
     "correlation",
     "cross_read_candidates",
     "deadband_for",
@@ -702,6 +735,7 @@ __all__ = [
     "path_loss_db",
     "portal_hearings",
     "pose_read_probabilities",
+    "provision_skew_ppm",
     "provision_unit_offsets",
     "qos_and_retain_for",
     "read_fault_ground_truth",

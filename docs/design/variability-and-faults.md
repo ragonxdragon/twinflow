@@ -856,6 +856,16 @@ classes is built in the same module, the message-gap monitor as
 made past this table and the figures measured. The heartbeat timeout, the
 uptime monitor, and the configuration compliance audit have no code.
 
+Status update 2026-12-24, sixth entry: F-DEV-CLOCKDRIFT is built for the
+clock of one edge node, in `twinflow.sensors.device_clock`, as the modes
+`clock_drift_ppm` and `clock_step`. The answer key this table asks for, the
+computed time at which the skew crosses `auth_tolerance_s`, is a
+`ToleranceCrossing`. `docs/design/iot-fleet.md` 5.3, twenty-third entry,
+records which parameter each mode takes, the choices made past this table,
+and the figures measured. The token, certificate, and historian failures of
+the signature have no code, and neither do the three detectors this table
+names for the class.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

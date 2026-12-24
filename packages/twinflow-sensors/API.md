@@ -1072,13 +1072,16 @@ device the node does not host.
 
 `catalog_fleet(catalog, group_id, placements, streams, *, clock, epoch_ms=0, schedule=None, deadband=None, primary_host_id=None, servers=())`
 returns the nodes in order of edge node id. `streams` is the callable
-`CatalogDevice` takes. `schedule` is a `SensorFaultSchedule`, and each
-device takes `schedule.for_device` of its id. `deadband` is one
-`DeadbandPolicy` for every channel of every device, or a mapping from
-`type_id` to policy. It raises `CatalogDeviceError` when two placements
-share a device id, when a placement names a type the catalog does not hold,
-when a scheduled fault is on a device the fleet does not hold or holds as
-another type, and when `deadband` names a type no placement is of.
+`CatalogDevice` takes. `clock` is one clock for every edge node, or a
+mapping from edge node id to the clock of that node. `schedule` is a
+`SensorFaultSchedule`, and each device takes `schedule.for_device` of its
+id. `deadband` is one `DeadbandPolicy` for every channel of every device,
+or a mapping from `type_id` to policy. It raises `CatalogDeviceError` when
+two placements share a device id, when a placement names a type the catalog
+does not hold, when a scheduled fault is on a device the fleet does not
+hold or holds as another type, when `deadband` names a type no placement is
+of, and when a mapping of clocks leaves an edge node out or names one no
+placement is on.
 
 ## Delivery path and reorder fault (`transport`)
 
@@ -1348,6 +1351,69 @@ Both monitors raise `ConnectionFaultError` for a limit or a window out of
 range, for an instant that is not finite, for one before the last instant
 taken, and for a topic too short to name an edge node. The gap monitor
 holds its arrivals and its checks to one time order.
+
+## Device clock (`device_clock`)
+
+| Symbol                                   | What it is                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------- |
+| `clock_trajectory(*, until_s, ...)`      | The offset of one clock from sim time over a run                    |
+| `ClockTrajectory`                        | That offset: `pieces`, `steps`, `crossings`, `until_s`              |
+| `ClockPiece`                             | One stretch: `start_s`, `offset_s`, `skew_ppm`, `epoch`             |
+| `ClockStep`                              | One step: `at_s`, `step_s`, `epoch`, `cause`, `instance_id`         |
+| `ToleranceCrossing`                      | The answer key of one fault: `auth_tolerance_s` and `crossed_s`     |
+| `DeviceClock(clock, trajectory)`         | The clock an edge node believes, in the shape of the `Clock` port   |
+| `provision_skew_ppm(streams, device_id)` | One draw of `normal(0, 12)` parts per million                       |
+| `clock_skew_stream(device_id)`           | `provision.device.<device_id>.clock_skew_ppm`                       |
+| `clock_epoch_id(device_id, epoch)`       | `<device_id>:<epoch>`                                               |
+| `ClockFaultError`                        | A `ValueError`: a clock, an instance, or an instant that is refused |
+| `CLOCKDRIFT_FAULT_ID`                    | `F-DEV-CLOCKDRIFT`                                                  |
+| `CLOCK_DRIFT_MODE_ID`                    | `clock_drift_ppm`                                                   |
+| `CLOCK_STEP_MODE_ID`                     | `clock_step`                                                        |
+| `RESYNC_CAUSE`                           | `resync`, the `cause` of a step a resync made                       |
+| `BASELINE_SKEW_SIGMA_PPM`                | `12.0`                                                              |
+
+`clock_trajectory(*, until_s, skew_ppm=0.0, resync_interval_s=None, faults=())`
+builds the trajectory of one clock from 0 s to `until_s`. `skew_ppm` is the
+skew of the device, between -1,000,000 and 1,000,000. `resync_interval_s`
+is the resync period of the node, counted from 0 s, and None is a node that
+never resyncs. `faults` is a sequence of `FaultInstance`. The clock starts
+with no offset, and an event at `until_s` itself is not taken.
+
+A `clock_drift_ppm` instance gives `skew_ppm`. A `clock_step` instance
+gives `jump_s`, a finite number that is not 0. Either may give
+`resync_interval_s` and `auth_tolerance_s`, both above 0. It raises
+`ClockFaultError` for another mode, a parameter the mode does not take, an
+onset before 0 s, two instances of one id, and two instances active at one
+instant. An instance may start at the instant the one before it clears.
+
+Events at one instant are taken in this order: a fault clears, the clock
+resyncs, a fault starts. A resync of the node that falls from the onset to
+the clear of an instance with its own `resync_interval_s` is not taken.
+
+| Member of `ClockTrajectory` | What it returns                                                   |
+| --------------------------- | ----------------------------------------------------------------- |
+| `offset_s(at_s)`            | The clock minus sim time, seconds. At a step, the offset after it |
+| `device_s(at_s)`            | What the clock reads, seconds                                     |
+| `epoch(at_s)`               | The clock epoch. At a step, the epoch it opens                    |
+| `steps`                     | Every resync and every step of a fault, in time order             |
+| `crossings`                 | One `ToleranceCrossing` for each fault with a tolerance, by onset |
+
+Each of the three methods raises `ClockFaultError` for an instant before
+0 s or after `until_s`. `ToleranceCrossing.crossed_s` is the first instant,
+from the onset to the clear or the end of the run, at which the size of the
+offset is at least `auth_tolerance_s`, and None when there is none.
+
+| Member of `DeviceClock` | What it returns                                                 |
+| ----------------------- | --------------------------------------------------------------- |
+| `now()`                 | The reading of `clock` moved by the offset, to the nearest tick |
+| `timeout(duration)`     | `now()` plus `duration` ticks                                   |
+| `tick_hz`               | The `tick_hz` of `clock`                                        |
+| `offset_s()`            | The offset now, seconds, before rounding                        |
+| `epoch()`               | The clock epoch now                                             |
+| `clock`, `trajectory`   | What it was built from                                          |
+
+`now()` raises `ClockFaultError` for a reading before tick zero and for an
+instant past the end of the trajectory.
 
 ## Counter rate (`counter_rate`)
 

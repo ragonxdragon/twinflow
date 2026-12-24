@@ -574,6 +574,50 @@ def test_one_deadband_policy_covers_every_device_of_the_fleet(catalog):
     assert node.counters.deadbanded == 10
 
 
+def test_a_clock_for_each_edge_node_reaches_the_session_of_that_node(catalog):
+    first, second = SimClock(tick_hz=1_000), SimClock(tick_hz=1_000)
+    placements = [
+        DevicePlacement("m01-temp", RTD, "line-01"),
+        DevicePlacement("m02-temp", RTD, "line-02"),
+    ]
+    nodes = catalog_fleet(
+        catalog,
+        GROUP,
+        placements,
+        Streams(),
+        clock={"line-02": second, "line-01": first},
+        epoch_ms=EPOCH_MS,
+    )
+    _advance(second, 60.0)
+
+    stamps = []
+    for node in nodes:
+        node.session.connect()
+        stamps.append(node.births()[0].payload.timestamp - EPOCH_MS)
+
+    assert [node.ids.edge_node_id for node in nodes] == ["line-01", "line-02"]
+    assert stamps == [0, 60_000]
+
+
+def test_a_clock_is_given_for_each_edge_node_and_for_no_other(catalog):
+    clock = SimClock(tick_hz=1_000)
+    placements = [
+        DevicePlacement("m01-temp", RTD, "line-01"),
+        DevicePlacement("m02-temp", RTD, "line-02"),
+    ]
+
+    with pytest.raises(CatalogDeviceError, match="without one: line-02; on no placement: none"):
+        catalog_fleet(catalog, GROUP, placements, Streams(), clock={"line-01": clock})
+    with pytest.raises(CatalogDeviceError, match="without one: none; on no placement: line-09"):
+        catalog_fleet(
+            catalog,
+            GROUP,
+            placements,
+            Streams(),
+            clock={"line-01": clock, "line-02": clock, "line-09": clock},
+        )
+
+
 # A type written at run time.
 
 

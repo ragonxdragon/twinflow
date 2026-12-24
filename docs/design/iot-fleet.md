@@ -2511,6 +2511,73 @@ alone and nothing flushed, 33 messages do, and the latency monitor alarms
 seven times with no latency fault acting. The design does not say which
 class such an alarm is scored against.
 
+Status update 2026-12-24, twenty-third entry: the clock of an edge node and
+two modes of F-DEV-CLOCKDRIFT are built, in `twinflow.sensors.device_clock`.
+
+`clock_trajectory` turns a skew, a resync period, and the clock faults of
+one node into the offset of its clock from sim time, before the run starts.
+The offset is a line between two events. A resync sets it to zero and opens
+the next clock epoch of 4.4. `provision_skew_ppm` takes the one draw of a
+clock, `normal(0, 12)` parts per million from the stream
+`provision.device.<device_id>.clock_skew_ppm` of 5.29. A `DeviceClock` lays
+a trajectory over the clock of the run, and a session that takes it stamps
+its payloads with the time its node believes. `catalog_fleet` takes a clock
+for each edge node.
+
+A `clock_drift_ppm` instance sets the skew of the clock from its onset to
+its clear. A `clock_step` instance steps the clock once at its onset. For
+an instance that gives `auth_tolerance_s`, the trajectory holds the instant
+the size of the offset first reaches it, which is the answer key C.4 of
+`docs/design/variability-and-faults.md` asks for. A skew of 5,000 parts per
+million from no offset reaches 30 s after 6,000 s.
+
+Measured at seed 11 over 2,000 clocks: the skews have a mean of -0.204
+parts per million and a standard deviation of 12.05.
+`packages/twinflow-sensors/tests/test_device_clock.py` holds the figures,
+and two properties over drawn clocks: the reading never goes back inside
+one epoch, and a step and nothing else opens an epoch. Those are the sides
+of INV-CLK-1 and INV-CLK-2 the clock alone can hold. Neither invariant is
+claimed: both are stated over `device_ts` in a record, and `reading_record`
+writes sim time there and no `clock_epoch_id`.
+
+Seven things the design leaves open, and what the module does:
+
+- C.4 gives the class four parameters and the mapping table of 5.12 gives
+  it four modes, and nothing pairs them. `clock_drift_ppm` takes
+  `skew_ppm` and `clock_step` takes `jump_s`. Either may take the other
+  two parameters.
+- B.11 calls the fault an extreme value of the same mechanism. The
+  `skew_ppm` of an instance is taken in place of the skew of the device,
+  not on top of it.
+- Nothing says how often a healthy node resyncs. The caller gives the
+  period.
+- `resync_interval_s` of an instance is taken as the resync period of the
+  node while the instance is active, counted from the onset. A resync of
+  the node that falls in that stretch is not taken.
+- A resync sets the offset to zero exactly. 5.29 names a stream
+  `device.clock.<device_id>.step` for the resync jump and gives it no
+  distribution, so no draw is taken.
+- 5.29 addresses the skew stream by device. The clock that stamps a
+  payload is the clock of the session, which 4.1 makes one for each edge
+  node, so the stream is addressed with the edge node id.
+- Nothing says what the clock reads when the run starts. It starts in
+  step with sim time.
+
+One thing found while reading 5.29 for this entry: it names a stream
+`device.link.<device_id>.up_down` for the up and down durations of a link
+that flaps. The `link_flap` mode of the twentieth entry draws them from
+`fault.F-DEV-DROP.<serial>.progression`, the stream A.2 of
+`docs/design/variability-and-faults.md` names for the randomness a fault
+instance owns under R6. The two documents name different streams for one
+draw, and which one holds is open.
+
+Not built: the `wiener` term of B.11, which has no size. The modes
+`sntp_unreachable` and `rtc_corrupt`. The time gate of 5.7 under a drifting
+clock, and the token and certificate failures C.4 gives the class as its
+signature, so `auth_tolerance_s` moves no behavior. The
+`iot.device.clock.v1` event, and the believed time and a `clock_epoch_id`
+on a record. The three detectors C.4 names for the class.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

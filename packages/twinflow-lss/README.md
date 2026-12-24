@@ -125,6 +125,7 @@ The table was measured on 2026-12-24 on Windows 11 with Python 3.12,
 numpy 2.5.2, and scipy 1.18.1. The last digits of a converged estimate move
 with the linear algebra library underneath. `tests/test_validation_strd_nonlinear.py`
 runs all 28 fits again, holds each stop exactly, and holds each digit count to
-within one digit.
+within two digits. `Misra1a` from start 1 measured 10.9 digits on Windows and
+9.4 on the Linux runner under Python 3.12.
 
 The public symbols are listed in [API.md](API.md).

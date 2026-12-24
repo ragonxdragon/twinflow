@@ -2446,6 +2446,47 @@ memory of a device, which a reboot would lose and the driver keeps. A node
 with a primary host application. The detectors C.4 names for the two
 classes. A connection fault in the fault schedule file.
 
+Status update 2026-12-24, twenty-first entry: one detector for each of the
+two connection faults is built, in `twinflow.sensors.connection`.
+
+C.4 names a fleet-health heartbeat timeout and a message-gap monitor for
+F-DEV-DROP, and a births-per-hour chart, an uptime monitor, and a
+configuration compliance audit for F-DEV-CRASHLOOP. `MessageGapMonitor` is
+the second and `BirthRateMonitor` the third. Each reads the arrivals a
+listener has and no answer key. The gap monitor raises one alarm for a
+silence of an edge node longer than its limit. The births chart raises one
+when the NBIRTH messages of a node in the last hour go over its limit.
+
+Measured at seed 11, on the day of six vibration sensors of the twentieth
+entry, with a gap limit of 1,350 s checked once a step and a births limit of
+two an hour. On the day of the flapping link the gap monitor first alarms
+900 s after the first drop, and `twinflow.fleet.MttdAccountant` scores that
+alarm a true positive. It alarms five times for six windows, and the
+accountant scores the four that follow as false positives, though each falls
+inside a window of the fault. On a day with a crash loop from hour 6 to hour
+12 the births chart alarms once, 1,231 s after the first crash, a true
+positive. Each monitor raises no alarm on the fault of the other, and none
+on a clean day. `tests/test_connection_detection.py` holds the figures.
+
+Four things the design leaves open, and what the module does:
+
+- C.4 names the two detectors and gives neither a limit. The caller gives
+  both. The window of the births chart is the hour its name gives it,
+  unless the caller gives another.
+- Nothing says when a gap monitor looks. A silence shows only as time
+  passes, so the caller calls `check` on its own schedule, and the arrival
+  that ends a long silence raises its alarm when no check came first.
+- Nothing says whether an NDEATH is a message from the node. Here it is
+  not, since a server publishes it from the will, so it ends no silence and
+  raises no alarm from this monitor.
+- Nothing says how repeat alarms of one instance are scored. The accountant
+  gives a fault one alarm, as the fifteenth entry records for the reorder
+  monitor.
+
+Not built: the fleet-health heartbeat timeout. The uptime monitor and the
+configuration compliance audit, since a node publishes no uptime and no
+configuration. A `fleet.fault.detected.v1` event for an alarm.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

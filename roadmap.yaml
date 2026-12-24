@@ -1204,7 +1204,8 @@ work_packages:
     # transport.py holds two network faults, out-of-order delivery and uplink
     # latency inflation, each with the monitor that detects it from the arrivals.
     # connection.py holds two device faults that take the connection of an
-    # edge node away, a link that flaps and a crash loop.
+    # edge node away, a link that flaps and a crash loop, and one monitor
+    # for each.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

@@ -1855,8 +1855,71 @@ Not built: `n_devices` and `correlated`, the two parameters that spread one
 F-DEV-DROP instance over a fleet. The step onset of F-DEV-DROP. The uptime
 and the configuration a reboot resets, since a node publishes neither. The
 deadband memory of a device, which a reboot would lose and the driver
-keeps. A node with a primary host application. The detectors C.4 names for
-the two classes.
+keeps. A node with a primary host application.
+
+### Two monitors tell a silent node and a node born too often
+
+C.4 names a fleet-health heartbeat timeout and a message-gap monitor for
+F-DEV-DROP, and a births-per-hour chart, an uptime monitor, and a
+configuration compliance audit for F-DEV-CRASHLOOP. `MessageGapMonitor` and
+`BirthRateMonitor` are the second and the third of those five. Each reads
+the arrivals a listener has and no answer key.
+
+```python
+from twinflow.sensors import BirthRateMonitor, MessageGapMonitor
+
+gaps = MessageGapMonitor(limit_s=1_350.0)
+births = BirthRateMonitor(limit=2)
+
+for message in heard:
+    gaps.observe(at_s, message)  # a MessageGapAlarm when it ends a long silence
+    born = births.observe(at_s, message)  # None for anything but an NBIRTH
+    born.births  # the NBIRTH messages of the node in the last hour
+    born.alarm  # a BirthRateAlarm when the count goes over the limit
+
+gaps.check(at_s)  # the alarms of the nodes silent for longer than the limit
+```
+
+The gap monitor keeps the instant of the last message heard from each edge
+node. A silence longer than `limit_s` raises one alarm, at the first `check`
+that finds it, or at the arrival that ends it when no check came first. A
+silence shows only as time passes, so the caller calls `check` on its own
+schedule and an alarm is as late as that schedule makes it. An NDEATH is not
+a message from the node, since a server publishes it from the will, so it
+ends no silence and raises no alarm.
+
+The births chart counts the NBIRTH messages of each edge node that arrived
+in the last `window_s`, an hour unless the caller gives another. It raises
+one alarm when the count goes over `limit`, and no other until an NBIRTH
+finds the count back at or under it. C.4 gives neither monitor a limit, so
+the caller gives both.
+
+`tests/test_connection_detection.py`, at the root of the repository, runs
+both on the day of six sensors above and hands the alarms to the accountant
+of `twinflow.fleet`. The gap monitor has a limit of 1,350 s, one and a half
+steps, and is checked once a step. The births chart has a limit of two
+births an hour.
+
+| Day                                | Gap monitor                            | Births chart                            |
+| ---------------------------------- | -------------------------------------- | --------------------------------------- |
+| Clean                              | no alarm                               | no alarm                                |
+| Link that flaps, hour 6 to hour 18 | first alarm 900 s after the first drop | no alarm                                |
+| Crash loop, hour 6 to hour 12      | no alarm                               | one alarm 1,231 s after the first crash |
+
+Each monitor catches its own fault and misses the other. A boot of 45 s is
+no silence to a monitor with a limit of 1,350 s, and the link comes back six
+times in twelve hours and never three times in one.
+
+On the day of the flapping link the gap monitor alarms five times for six
+windows. The third window lasts 239 s and falls between two steps, so
+nothing shows. The fourth opens and closes between two checks, and its alarm
+comes with the birth that ends it. The accountant gives a fault one alarm:
+it scores the first a true positive and the four that follow as false
+positives, though each falls inside a window of the fault.
+
+Not built: the fleet-health heartbeat timeout, which is a part of fleet
+health. The uptime monitor and the configuration compliance audit, since a
+node publishes no uptime and no configuration.
 
 ## Determinism
 

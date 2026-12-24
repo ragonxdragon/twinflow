@@ -36,7 +36,8 @@ hears it, the fault that delivers its messages out of order, the monitor
 that tells so from the arrivals, the latency of the path with the fault
 that inflates it, and the monitor that tells that from the arrivals.
 `connection` owns the stretches an edge node has no connection, for a link
-that flaps and for a crash loop, and the node driven through them.
+that flaps and for a crash loop, the node driven through them, and the two
+monitors that tell a silent node and a node born too often from the arrivals.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -94,10 +95,17 @@ from twinflow.sensors.connection import (
     DROP_FAULT_ID,
     LINK_FLAP_MODE_ID,
     WATCHDOG_RESET_MODE_ID,
+    BirthObservation,
+    BirthRateAlarm,
+    BirthRateCounts,
+    BirthRateMonitor,
     ConnectionChange,
     ConnectionFaultError,
     DownWindow,
     DroppingEdgeNode,
+    MessageGapAlarm,
+    MessageGapCounts,
+    MessageGapMonitor,
     down_windows,
 )
 from twinflow.sensors.counter_rate import (
@@ -427,6 +435,10 @@ __all__ = [
     "BeamwidthRule",
     "BearingFault",
     "BearingGroundTruth",
+    "BirthObservation",
+    "BirthRateAlarm",
+    "BirthRateCounts",
+    "BirthRateMonitor",
     "BoundChannel",
     "BufferCounters",
     "CRASHLOOP_FAULT_ID",
@@ -524,6 +536,9 @@ __all__ = [
     "MOTOR_RUNNING",
     "Material",
     "Message",
+    "MessageGapAlarm",
+    "MessageGapCounts",
+    "MessageGapMonitor",
     "MessageType",
     "Metric",
     "MetricSpec",

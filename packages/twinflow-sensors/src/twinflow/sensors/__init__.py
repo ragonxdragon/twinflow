@@ -33,8 +33,9 @@ order the design gives them, at one address. `edge_node` owns the edge node
 that hosts such devices on one session, and the nodes of a fleet.
 `transport` owns the path a message takes from an edge node to whoever
 hears it, the fault that delivers its messages out of order, the monitor
-that tells so from the arrivals, and the latency of the path with the fault
-that inflates it. `counter_rate` owns the rate of a register
+that tells so from the arrivals, the latency of the path with the fault
+that inflates it, and the monitor that tells that from the arrivals.
+`counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
@@ -360,6 +361,10 @@ from twinflow.sensors.transport import (
     REORDER_FAULT_ID,
     REORDER_MODE_ID,
     DeliveredMessage,
+    LatencyAlarm,
+    LatencyCounts,
+    LatencyMonitor,
+    LatencyObservation,
     LatencyPath,
     ReorderAlarm,
     ReorderBasis,
@@ -482,6 +487,10 @@ __all__ = [
     "InventoryRun",
     "LATENCY_FAULT_ID",
     "LATENCY_MODE_ID",
+    "LatencyAlarm",
+    "LatencyCounts",
+    "LatencyMonitor",
+    "LatencyObservation",
     "LatencyPath",
     "Level",
     "LinkTerms",

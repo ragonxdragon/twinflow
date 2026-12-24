@@ -837,6 +837,11 @@ messages of one edge node, in the same module. `docs/design/iot-fleet.md`
 made past this table, and the figures measured. F-NET-BROKER,
 F-NET-BUFOVERFLOW, and F-NET-REDELIVER have no code.
 
+Status update 2026-12-24, third entry: the two detectors this table names
+for F-NET-LATENCY are built in the same module, as `LatencyMonitor`.
+`docs/design/iot-fleet.md` 5.3, nineteenth entry, records the choices made
+past this table and the figures measured.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

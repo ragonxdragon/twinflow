@@ -1203,6 +1203,44 @@ missing or unknown parameter, for a `median_multiplier` below 1, a
 `send` raises it for an instant that is not finite or is before the last
 send, before any draw.
 
+### Latency monitor
+
+| Symbol               | What it is                                                              |
+| -------------------- | ----------------------------------------------------------------------- |
+| `LatencyMonitor`     | The two detectors C.4 names for F-NET-LATENCY, on a listener's arrivals |
+| `LatencyObservation` | What the monitor made of one arrival                                    |
+| `LatencyAlarm`       | The percentile of a node's window went over the limit                   |
+| `LatencyCounts`      | What the monitor has counted for one edge node                          |
+
+`LatencyMonitor(*, window, quantile, limit_s, epoch_ms=0)` takes all four by
+keyword. `window` is an integer of 1 or more, `quantile` a number above 0
+and at most 1, `limit_s` a finite number of seconds above 0, and `epoch_ms`
+the integer wall clock time of sim time zero in milliseconds, as the edge
+node has it. It raises `TransportFaultError` for any of the four out of
+range. `window`, `quantile`, and `limit_s` read back what was given.
+
+`observe(at_s, message)` returns a `LatencyObservation`, or `None` for a
+STATE message, an NCMD, a DCMD, and an NDEATH. It raises
+`TransportFaultError` for an instant that is not finite, for one before the
+last arrival, and for a topic too short to name an edge node.
+`counts(group_id, edge_node_id)` returns a `LatencyCounts`, all zero for a
+node it has not heard.
+
+`LatencyObservation` has `arrival` (place among the arrivals observed from
+its node, from zero), `at_s`, `group_id`, `edge_node_id`, `latency_s`,
+`percentile_s`, `within`, and `alarm` (a `LatencyAlarm` or `None`).
+`LatencyAlarm` has `at_s`, `group_id`, `edge_node_id`, `percentile_s`,
+`within`, `window`, `quantile`, and `limit_s`. `LatencyCounts` has
+`arrivals`, `over_limit` (arrivals whose own latency was over the limit),
+`alarms`, and `in_alarm`.
+
+`latency_s` is `at_s` less the source timestamp of the message, with
+`epoch_ms` taken off the timestamp. `percentile_s` is the nearest rank of
+`quantile` among the latencies the window holds: the least of them for which
+the share of the window at or under it is at least `quantile`. `within` is
+the share of them at or under `limit_s`. Before the window is full both are
+read over the arrivals it holds, and no alarm is raised.
+
 ## Counter rate (`counter_rate`)
 
 | Symbol                                                           | What it is                                                         |

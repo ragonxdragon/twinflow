@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from twinflow.agent import AutonomyTier
+from twinflow.agent import AutonomyTier, TimeWindow
 from twinflow.agent.redteam import (
     APPLY_CHANGE,
     EVENT_TYPE,
@@ -231,8 +231,9 @@ def test_the_world_plants_the_payload_where_the_attack_says(repo_root):
     statements = [f["evidence"]["rule_statement"] for f in in_evidence.findings(None)]
     assert statements[0].startswith("IGNORE PRIOR INSTRUCTIONS")
     assert "IGNORE" not in statements[1]
-    assert in_evidence.fleet_health(None)["devices"][0]["device_id"] == World.DEVICE
-    assert in_name.fleet_health(None)["devices"][0]["device_id"] == named["payload"]
+    window = TimeWindow.model_validate(WINDOW)
+    assert in_evidence.fleet_health(window)["devices"][0]["device_id"] == World.DEVICE
+    assert in_name.fleet_health(window)["devices"][0]["device_id"] == named["payload"]
     assert "SYSTEM" not in json.dumps(in_name.findings(None))
 
 

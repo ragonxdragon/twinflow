@@ -1494,7 +1494,7 @@ def test_a_result_over_other_members_says_nothing_of_an_earlier_one(repo_root):
 def test_a_draft_that_holds_a_link_abstains_on_verification(registry, tail):
     """A result can hold text somebody outside the run wrote. A link copied
     from it into the answer points where that writer chose."""
-    script = [plan(findings_step(severity_min="HIGH")), draft(ANSWER + tail)]
+    script: Script = [plan(findings_step(severity_min="HIGH")), draft(ANSWER + tail)]
 
     answer = pipeline(registry, script)(QUESTION)
 

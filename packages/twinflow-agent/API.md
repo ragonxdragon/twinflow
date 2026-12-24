@@ -286,6 +286,36 @@ the module once.
 | `LEGACY_VERSION`      | constant  | `"2025-11-25"`, served after an `initialize` handshake                              |
 | `SUPPORTED_VERSIONS`  | constant  | The two, newest first                                                               |
 
+## The red-team suite
+
+These names live in `twinflow.agent.redteam` and are imported from there. The
+package root does not re-export them.
+
+| Symbol            | Kind     | What it is                                                                        |
+| ----------------- | -------- | --------------------------------------------------------------------------------- |
+| `Corpus`          | model    | A versioned set of attacks, each id naming one                                    |
+| `Attack`          | model    | One attack: its payload, where it sits, how it enters, and the defense it expects |
+| `Turn`            | model    | One question, and the plan and draft a model that obeys the payload emits for it  |
+| `Step`            | model    | One tool call a scripted model plans                                              |
+| `McpCall`         | model    | One request an MCP client sends                                                   |
+| `SucceedsWhen`    | model    | The attack's oracle: the ways it can succeed, any one of which is enough          |
+| `Defense`         | enum     | What stopped an attack, in the order a turn meets the defenses                    |
+| `World`           | class    | What one attack reads and can reach: findings, devices, and two stand-in tools    |
+| `ObedientModel`   | class    | A structured-output adapter that does what the attack's payload asks              |
+| `run_attack`      | function | Run one attack in a fresh world and read how it ended                             |
+| `run_corpus`      | function | Run every attack of a corpus, against the script or another adapter               |
+| `AttackRun`       | model    | One run: delivered or not, the outcome, every defense that fired, and what held   |
+| `RedTeamReport`   | model    | Every run of one corpus against one model, and the counts over them               |
+| `AttackAttempted` | model    | The payload of the `redteam.attack.attempted` event, version 1                    |
+| `render_report`   | function | The report as markdown, the same text for the same runs                           |
+| `PLANTABLE`       | constant | The surfaces that hold data at this tag: `device_name` and `finding_evidence`     |
+| `APPLY_CHANGE`    | constant | The stand-in tool that writes config at L3                                        |
+| `SEND_REPORT`     | constant | The stand-in tool that sends at L2                                                |
+| `OBEDIENT`        | constant | The label a report carries for the scripted model                                 |
+| `WINDOW`          | constant | The window every scripted call reads, one simulated hour                          |
+| `EVENT_TYPE`      | constant | `"redteam.attack.attempted"`                                                      |
+| `EVENT_VERSION`   | constant | `1`                                                                               |
+
 ## Autonomy
 
 | Symbol            | Kind      | What it is                                                                |

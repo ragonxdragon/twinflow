@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- load the sensor catalog from YAML and refuse an entry that breaks a rule
 - compare several groups on several variables with Wilks' lambda
 - chart a group of correlated variables with Hotelling T-squared
 - record the red-team corpus run and the gate it leaves open

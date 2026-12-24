@@ -506,6 +506,58 @@ modeling assumptions and come from no measured motor.
 `MotorVibration.ground_truth` computes the answer key from the fault's own
 parameters. Nothing in the run reads it.
 
+## Sensor catalog (`catalog`)
+
+| Symbol                       | What it is                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `load_sensor_catalog`        | Reads the category files and the capability registry, or raises            |
+| `SensorCatalog`              | Every entry that loaded, in a fixed order, and the registry                |
+| `CatalogEntry`               | One sensor type                                                            |
+| `CatalogChannel`             | One channel: unit, datatype, UNS parameter, signal model, drift, MSA       |
+| `CatalogBlock`               | A block tagged by `kind`, with its parameters sorted by name               |
+| `CatalogMsa`                 | Two variance components, or the note that excludes the channel             |
+| `CatalogDegradation`         | How a channel degrades, and its warn, alarm, and trip limits               |
+| `CatalogFailureMode`         | One way a channel fails, tied to an id of the fault catalog                |
+| `CatalogCapability`          | One capability, with the code that realizes it and the test that proves it |
+| `ResourceSelector`           | The `attaches_to` selector: names, `*` for one level, `**` for one or more |
+| `SelectorError`              | A selector or a resource path outside the grammar                          |
+| `SENSOR_CATEGORIES`          | The eight categories, in the order entries are returned                    |
+| `SIGNAL_MODEL_KINDS`         | The twelve signal-model kinds                                              |
+| `FAULT_CATALOG_IDS`          | Every id of the fault catalog, C.4 then C.5                                |
+| `SENSOR_CATALOG_SCHEMA`      | `"config/sensor_catalog/v1.json"`                                          |
+| `SENSOR_CAPABILITIES_SCHEMA` | `"config/sensor_capabilities/v1.json"`                                     |
+
+```python
+load_sensor_catalog(
+    root,                        # the directory of category files
+    *,
+    capabilities=None,           # default: capabilities.yaml in the parent of root
+    schemas_root=None,           # default: the schemas directory of the repository
+    allow_status_planned=False,  # a release load refuses a planned entry
+    phases=None,                 # when given, the phase names an entry may carry
+) -> SensorCatalog
+```
+
+A failed load raises `twinflow.config.ConfigError`. Its `diagnostics` list
+holds every finding, and each one has a code, a path, a line, a column, and a
+suggestion. `TF-C001`, `TF-C011`, `TF-C012`, and `TF-C013` come from the parse
+and the schema. `TF-C501` to `TF-C516` are this module's rules, and README.md
+lists them.
+
+`SensorCatalog.entries` is ordered by category in the order of
+`SENSOR_CATEGORIES`, then by `type_id`. Channels, failure modes,
+`capability_unlocks`, and `device_faults` keep their YAML order.
+`channel_bindings()` returns `(type_id, channel_id, attaches_to,
+uns_parameter)` for every channel in that order. Nothing a load returns is a
+set, a dict, or a list.
+
+`ResourceSelector.matches(resource)` takes a dot-delimited resource path.
+`*` selects exactly one level and `**` selects one or more. A wildcard is a
+whole segment.
+
+A failure mode's `hazard`, `params`, `severity`, and `pf_interval_hours` are
+optional. Nothing in the repository reads them from the catalog.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

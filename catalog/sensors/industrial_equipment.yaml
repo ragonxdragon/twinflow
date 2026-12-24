@@ -1,0 +1,62 @@
+# Sensor types of the industrial_equipment category (docs/design/iot-fleet.md 3.1).
+#
+# An entry is here when code in this repository produces its signal and other
+# code consumes it. Section 3.2 plans twelve types for this category. The one
+# below is the one whose model and consumer both exist.
+#
+# Every number in this file is a modeling assumption of this repository. No
+# measured machine and no standard is behind any of them.
+
+- type_id: vibration_velocity_iso
+  display_name: Vibration velocity transmitter
+  category: industrial_equipment
+  status: implemented
+  phase: P3
+  attaches_to: "*.*.*.motor"
+  # Tier 0 is where section 5.16 places on-device RMS aggregation.
+  edge_tier_default: 0
+  capability_unlocks:
+    - duty_cycle_correction
+    - bearing_time_to_threshold
+  physics_note: >
+    The RMS of one window sits at a running level or an idle level, chosen by
+    the motor state the twin reports, with Gaussian noise on each window.
+    twinflow.sensors.MotorVibration is the model, and
+    tests/test_sensor_catalog.py holds its defaults equal to the numbers
+    below. Section 3.2 lists three channels of the rotating_machine_vibration
+    kind for this type. The model built has one channel and no harmonic
+    series, so the entry declares that channel under the kind that describes
+    it.
+  limit_source: >
+    Repository modeling assumption. The alarm limit is the default of
+    twinflow.sensors.VibrationChannelConfig and is not a zone boundary of
+    any vibration standard.
+  channels:
+    - channel_id: velocity_rms
+      measurand: vibration_velocity_rms
+      unit: "mm/s"
+      datatype: Double
+      uns_parameter: vibration_rms_mm_s
+      publish_policy: { kind: periodic, interval_s: 900 }
+      signal_model:
+        kind: duty_cycled
+        baseline: { kind: by_motor_state, running: 2.0, idle: 0.2 }
+        noise: { kind: gaussian, sigma: 0.15 }
+      drift:
+        kind: none
+        why: >
+          The model has no drift term. The only slow change in the level is
+          the bearing fault.
+      degradation: { kind: fault_only, alarm_limit: 4.5 }
+      msa:
+        msa_note: >
+          No variance components are declared, because no gauge study in this
+          repository reads this channel.
+  failure_modes:
+    - mode_id: bearing_wear
+      catalog_id: F-MECH-BEARING
+      kind: power_law_ramp
+      target_channel: velocity_rms
+      detection_signature: >
+        The level while the motor runs rises along a power-law ramp from
+        onset to failure, and the idle level does not move.

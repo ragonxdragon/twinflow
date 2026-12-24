@@ -1,0 +1,17 @@
+# The capability registry (docs/design/iot-fleet.md 3.9).
+#
+# A sensor type may only claim a capability listed here, and each row names
+# the code that realizes the capability and the test that proves it. A type
+# whose reading nothing consumes has no row to point at, which is what keeps
+# the catalog from filling with entries that unlock nothing.
+#
+# tests/test_sensor_catalog.py imports every `realised_by` and finds every
+# `proven_by`, so a row that names code or a test that is gone fails.
+
+capabilities:
+  - id: duty_cycle_correction
+    realised_by: "twinflow.fleet.DutyCycleRegression"
+    proven_by: "tests/test_bearing_trend.py::test_the_duty_cycle_correction_removes_the_schedule_so_the_trend_is_not_the_shift_pattern"
+  - id: bearing_time_to_threshold
+    realised_by: "twinflow.fleet.assess"
+    proven_by: "tests/test_bearing_trend.py::test_val_gate_pdm_001_the_predicted_interval_holds_the_true_crossing_time"

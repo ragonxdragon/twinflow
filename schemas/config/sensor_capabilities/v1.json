@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/config/sensor_capabilities/v1.json",
+  "title": "twinflow sensor capability registry",
+  "description": "catalog/capabilities.yaml: the capabilities a sensor type may claim to unlock, each with the code that realizes it and the test that proves it. It is the registry of docs/design/iot-fleet.md section 3.9. An entry of the sensor catalog may only name a capability listed here.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["capabilities"],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/capability" }
+    }
+  },
+  "$defs": {
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "realised_by": {
+          "description": "The dotted path of the function or class that realizes the capability.",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+        },
+        "proven_by": {
+          "description": "The test that proves it, as a repository path and a test name joined by two colons.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_./-]+\\.py::[A-Za-z_][A-Za-z0-9_]*$"
+        }
+      }
+    }
+  }
+}

@@ -474,6 +474,89 @@ the time the clean level reaches the alarm limit. A predictive maintenance
 method is scored against that time and is never handed it. The levels and the
 noise are modeling assumptions this repository defines.
 
+## The sensor catalog is checked at load
+
+A sensor type is one YAML entry in `catalog/sensors/{category}.yaml`. The
+entry names the channels the type publishes, the signal model of each channel,
+the ways the type fails, and the capabilities it unlocks.
+`catalog/capabilities.yaml` lists every capability an entry may name, with the
+code that realizes it and the test that proves it. A type whose reading no
+code consumes has no capability to name, and an entry with none does not load.
+
+```python
+from twinflow.sensors import load_sensor_catalog
+
+catalog = load_sensor_catalog("catalog/sensors")
+entry = catalog.entry("vibration_velocity_iso")
+entry.channels[0].noise.get("sigma")  # 0.15
+entry.attaches_to.matches("receiving.inbound-line-01.conveyor-02.motor")  # True
+```
+
+`load_sensor_catalog` raises `twinflow.config.ConfigError` when a file breaks
+its schema or a rule. The error carries every finding in every file, each with
+the line and column of the YAML it is about:
+
+```text
+error[TF-C504]: vibration_velocity_iso unlocks 'bearing_time_to_treshold', which the registry does not list
+  --> catalog/sensors/industrial_equipment.yaml:20:7
+    |
+ 20 |     - bearing_time_to_treshold
+    |       ^ did you mean 'bearing_time_to_threshold'?
+    |
+
+error[TF-C509]: vibration_velocity_iso.velocity_rms has warn_limit 5 at or above alarm_limit 4.5
+  --> catalog/sensors/industrial_equipment.yaml:50:40
+    |
+ 50 |       degradation: { kind: fault_only, alarm_limit: 4.5, warn_limit: 5.0 }
+    |                                        ^ order the limits as warn_limit < alarm_limit < trip_limit
+    |
+```
+
+The load has two stages. The shape of each file is held against its published
+schema, `schemas/config/sensor_catalog/v1.json` or
+`schemas/config/sensor_capabilities/v1.json`, where an unknown key is an error.
+The rules below span two keys, two entries, or two files, so a schema cannot
+state them.
+
+| Code      | Rule                                                                    |
+| --------- | ----------------------------------------------------------------------- |
+| `TF-C501` | An entry lives in the file of its own category                          |
+| `TF-C502` | `type_id` is unique across every category file                          |
+| `TF-C503` | A channel id, a mode id, and a capability id are unique in scope        |
+| `TF-C504` | Every `capability_unlocks` id resolves in the registry                  |
+| `TF-C505` | Every capability names `realised_by` or `proven_by`                     |
+| `TF-C506` | A drift of `kind: none` carries a `why`                                 |
+| `TF-C507` | An `msa` block declares both sigmas, or carries an `msa_note`           |
+| `TF-C508` | `(attaches_to, uns_parameter)` is unique across the catalog             |
+| `TF-C509` | `warn_limit < alarm_limit < trip_limit`, all inside `range`             |
+| `TF-C510` | An entry with a numeric limit carries a `limit_source`                  |
+| `TF-C511` | An entry has a failure mode or a device fault                           |
+| `TF-C512` | A failure mode targets a channel of its own entry                       |
+| `TF-C513` | A `catalog_id` is an id of the fault catalog                            |
+| `TF-C514` | `status: planned` loads only with `allow_status_planned`                |
+| `TF-C515` | `phase` is one of the phases the caller passes                          |
+| `TF-C516` | A periodic publish policy has an interval, and an event policy has none |
+
+The catalog ships one entry, `vibration_velocity_iso`, because it is the one
+type whose signal a module here produces and whose reading other code
+consumes. Its numbers are the defaults of `VibrationChannelConfig`, and
+`tests/test_sensor_catalog.py` fails when the two differ. The same test
+imports the code each capability names and finds the test each one cites.
+`MotorVibration` does not read the catalog. It keeps its own defaults.
+
+What the load does not check:
+
+- A unit is checked for presence. It is not checked against the UCUM code
+  list, which is not in the tree.
+- A signal-model kind is one of the twelve the design names. Its parameters
+  are carried unread, because no signal-model registry exists to check them.
+- The `kind` of a failure mode is a name. No fault injector exists to resolve
+  it.
+- `attaches_to` is checked against the selector grammar. It is not resolved
+  against a facility profile.
+- `TF-C508` compares the selector text. Two different selectors that select
+  the same resource are not found.
+
 ## Determinism
 
 Two runs at one seed are byte-identical, and the properties that make that true

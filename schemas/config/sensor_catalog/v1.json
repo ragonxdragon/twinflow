@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/config/sensor_catalog/v1.json",
+  "title": "twinflow sensor catalog category file",
+  "description": "One category file of the sensor catalog, catalog/sensors/{category}.yaml: a list of sensor types. It is the CatalogEntry of docs/design/iot-fleet.md section 3.1. This file holds the shape of an entry. The rules that span two keys or two entries are in twinflow.sensors.catalog, which reports them with the TF-C5xx codes.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "array",
+  "items": { "$ref": "#/$defs/entry" },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "block": {
+      "description": "A block tagged by kind. The other keys are the parameters of that kind, and the model that owns the kind checks them.",
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/name" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type_id",
+        "display_name",
+        "category",
+        "status",
+        "phase",
+        "attaches_to",
+        "edge_tier_default",
+        "capability_unlocks",
+        "channels"
+      ],
+      "properties": {
+        "type_id": {
+          "description": "Unique across every category file.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,47}$"
+        },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": {
+          "description": "The category file the entry lives in. An entry lives in one file.",
+          "type": "string",
+          "enum": [
+            "industrial_equipment",
+            "environmental_facility",
+            "warehouse_logistics",
+            "transportation_fleet",
+            "electrical_power",
+            "safety_compliance",
+            "process_chemical",
+            "structural"
+          ]
+        },
+        "status": { "type": "string", "enum": ["implemented", "planned"] },
+        "phase": {
+          "description": "The earliest phase whose subsystem consumes the type.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,15}$"
+        },
+        "attaches_to": {
+          "description": "A selector over the twin's resource tree, in the grammar of section 3.9: dot-delimited segments, where * matches one level and ** matches one or more.",
+          "type": "string",
+          "pattern": "^(\\*{1,2}|[a-z0-9][a-z0-9_-]{0,31})(\\.(\\*{1,2}|[a-z0-9][a-z0-9_-]{0,31}))*$"
+        },
+        "edge_tier_default": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "capability_unlocks": {
+          "description": "Ids that resolve in catalog/capabilities.yaml, in declaration order.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "physics_note": { "type": "string", "minLength": 1 },
+        "limit_source": {
+          "description": "Where the numeric limits of the entry come from. Required when a channel has one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/channel" }
+        },
+        "failure_modes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/failure_mode" }
+        },
+        "device_faults": {
+          "description": "Whole-device modes, in declaration order. The names are the modes of the table in section 5.12.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "link_flap",
+              "dhcp_lease_loss",
+              "wifi_roam",
+              "broker_restart",
+              "middlebox_idle_kill",
+              "clock_drift_ppm",
+              "sntp_unreachable",
+              "clock_step",
+              "rtc_corrupt",
+              "tag_multiread",
+              "mqtt_redelivery",
+              "cross_read",
+              "watchdog_reset",
+              "panic_loop",
+              "heap_leak",
+              "brownout_crash_loop",
+              "degraded_read_rate",
+              "linear_drift",
+              "random_walk_drift",
+              "arrhenius_drift",
+              "zero_offset_creep",
+              "stuck_at_last",
+              "stuck_at_rail",
+              "stuck_at_nan",
+              "sample_dropout",
+              "burst_dropout",
+              "channel_mute",
+              "calibration_slope_loss",
+              "calibration_offset_step",
+              "linearity_loss",
+              "connector_noise_up",
+              "emi_burst",
+              "bad_firmware_image",
+              "cert_expiry",
+              "provisioning_storm",
+              "buffer_overflow",
+              "uplink_latency_inflation",
+              "out_of_order_delivery",
+              "nvs_config_corruption",
+              "duplicate_client_id",
+              "antenna_cable_degradation",
+              "power_supply_sag",
+              "flash_wear_write_failure"
+            ]
+          }
+        }
+      }
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel_id",
+        "measurand",
+        "unit",
+        "datatype",
+        "uns_parameter",
+        "publish_policy",
+        "signal_model",
+        "drift",
+        "msa"
+      ],
+      "properties": {
+        "channel_id": { "$ref": "#/$defs/name" },
+        "measurand": { "$ref": "#/$defs/name" },
+        "unit": {
+          "description": "A UCUM code. The loader checks that it is present. The check against the UCUM code list is gate VG-IOT-05.",
+          "type": "string",
+          "minLength": 1
+        },
+        "datatype": {
+          "description": "A Sparkplug DataType name.",
+          "type": "string",
+          "enum": [
+            "Int8",
+            "Int16",
+            "Int32",
+            "Int64",
+            "UInt8",
+            "UInt16",
+            "UInt32",
+            "UInt64",
+            "Float",
+            "Double",
+            "Boolean",
+            "String",
+            "DateTime",
+            "Text",
+            "UUID",
+            "DataSet",
+            "Bytes",
+            "File",
+            "Template",
+            "PropertySet",
+            "PropertySetList",
+            "Int8Array",
+            "Int16Array",
+            "Int32Array",
+            "Int64Array",
+            "UInt8Array",
+            "UInt16Array",
+            "UInt32Array",
+            "UInt64Array",
+            "FloatArray",
+            "DoubleArray",
+            "BooleanArray",
+            "StringArray",
+            "DateTimeArray"
+          ]
+        },
+        "uns_parameter": {
+          "description": "The parameter level of the UNS path the channel publishes on.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "publish_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["event", "periodic"] },
+            "interval_s": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "signal_model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "baseline", "noise"],
+          "properties": {
+            "kind": {
+              "description": "One of the twelve signal-model kinds of section 3.2.",
+              "type": "string",
+              "enum": [
+                "steady_state",
+                "first_order_lag",
+                "duty_cycled",
+                "rotating_machine_vibration",
+                "counter",
+                "event_stream",
+                "rf_read_zone",
+                "positional",
+                "binary_state",
+                "electrochemical",
+                "level_gauge",
+                "load_bridge"
+              ]
+            },
+            "params": { "type": "object" },
+            "baseline": { "$ref": "#/$defs/block" },
+            "noise": { "$ref": "#/$defs/block" }
+          }
+        },
+        "drift": { "$ref": "#/$defs/block" },
+        "degradation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "$ref": "#/$defs/name" },
+            "rate_per_day": { "type": "number", "minimum": 0 },
+            "warn_limit": { "type": "number" },
+            "alarm_limit": { "type": "number" },
+            "trip_limit": { "type": "number" }
+          }
+        },
+        "range": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": { "type": "number" },
+            "max": { "type": "number" }
+          }
+        },
+        "resolution": { "type": "number", "exclusiveMinimum": 0 },
+        "accuracy": { "$ref": "#/$defs/block" },
+        "msa": {
+          "description": "The declared variance components of the channel, or a note that excludes it from a gauge study.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repeatability_sigma": { "type": "number", "minimum": 0 },
+            "reproducibility_sigma": { "type": "number", "minimum": 0 },
+            "msa_note": { "type": "string", "minLength": 1 },
+            "msa_source": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "failure_mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode_id", "catalog_id", "kind", "target_channel", "detection_signature"],
+      "properties": {
+        "mode_id": { "$ref": "#/$defs/name" },
+        "catalog_id": {
+          "description": "An id of the fault catalog in docs/design/variability-and-faults.md C.4 or C.5.",
+          "type": "string",
+          "pattern": "^F-[A-Z]+-[A-Z]+$"
+        },
+        "kind": { "$ref": "#/$defs/name" },
+        "target_channel": { "$ref": "#/$defs/name" },
+        "hazard": { "$ref": "#/$defs/block" },
+        "params": { "type": "object" },
+        "detection_signature": { "type": "string", "minLength": 1 },
+        "severity": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "pf_interval_hours": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
+  }
+}

@@ -3176,6 +3176,24 @@ public `CostClass`.
 The `@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the
 module.
 
+Status update 2026-12-24: `twinflow.lss.hypothesis` holds `correlate` of 5.17.6, and
+`packages/twinflow-lss/tests/test_correlate.py` checks it. This document names no gate for it, so
+the checks are the module's: a five-pair example worked by hand, agreement with scipy on the
+coefficient, the p-value, and the interval, exact values of 1 and -1 on a perfect line, and the
+measured coverage of the interval, 568 of 600 seeded samples for Pearson and 566 of 600 for
+Spearman at a nominal 0.95.
+
+These choices are the module's, where this document gives none. The checker picks Pearson when
+both series pass the normality test and Spearman otherwise, and a named method overrides it. The
+result's `statistic` and `estimate` are the coefficient, tested as
+`t = r sqrt((n - 2) / (1 - r^2))` on `n - 2` degrees of freedom. The interval is
+`tanh(atanh(r) +/- z / sqrt(n - 3))` for both methods. No source was read for the variance of
+the rank coefficient under the transform, so the Spearman interval rests on its measured
+coverage and on nothing else. `TestName` gains `pearson` and `spearman`. The p-value and the
+interval treat the pairs as independent draws: each series' lag-1 autocorrelation is reported in
+the trace, and nothing is adjusted for it, because batch means would change what is being
+correlated. `practically_significant` is None, so a correlation scores 0 in `rank_whatifs`.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

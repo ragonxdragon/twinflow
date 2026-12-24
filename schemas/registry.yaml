@@ -73,6 +73,20 @@ subjects:
         since: "0.4.0"
         parallel_until: null
 
+  config/sensor_fault_schedule:
+    description: >-
+      Every sensor fault instance of a run, fixed before the clock starts. It
+      is the explicit schedule of docs/design/variability-and-faults.md section
+      C.2 and the artifact a sampled schedule is written as. The rules that
+      read the sensor catalog are in twinflow.sensors.fault_schedule.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: config/sensor_fault_schedule/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
   config/facility:
     description: >-
       The bring-your-own-facility contract (A2). One of these describes a site:

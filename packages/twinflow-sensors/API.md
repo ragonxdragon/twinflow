@@ -625,7 +625,7 @@ it, and it does not clip to `range`.
 | `FaultTransformRegistry` | The transforms registered for the fault kinds, one per kind                                             |
 | `FAULT_TRANSFORMS`       | The registry a `FaultInjector` reads unless it is handed another                                        |
 | `register_fault_mode`    | `FAULT_TRANSFORMS.register`, a decorator taking the kind                                                |
-| `fault_stream`           | `fault.<catalog_id>.<instance_id>.progression`, the stream one instance draws                           |
+| `fault_stream`           | `fault.<catalog_id>.<serial>.progression`, the stream one instance draws                                |
 | `FaultTransformError`    | A fault an injector cannot apply as declared, or a sample it cannot take                                |
 
 `drift`, `stuck_at`, `calibration`, `noise_up`, and `dropout` are registered.
@@ -639,6 +639,10 @@ instance names a mode the entry does not declare, when two instances share an
 id, when a kind has no transform, when a transform refuses a parameter, and
 when a transform that draws has no generator in `rngs`. `rngs` maps an
 instance id to the generator of `fault_stream(mode.catalog_id, instance_id)`.
+The stream of instance `F-DEV-DRIFT.0003` is
+`fault.F-DEV-DRIFT.0003.progression`: an instance id that starts with its
+class id and a dot gives the stream what follows the dot, and any other id
+is carried whole.
 
 `apply` takes a `ChannelSample` from a `BoundChannel` and returns an
 `ObservedSample`. Samples go in time order. `observed_value` is `None` for a
@@ -663,6 +667,48 @@ transform. `idle` is called with each sample the instance is not active on,
 and `apply` with each one it is active on. `value` is `None` once a sample is
 dropped. `detectable_from(threshold, level)` returns the instant the effect
 passes `threshold`, or `None`.
+
+## Fault schedule (`fault_schedule`)
+
+| Symbol                       | What it is                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `SensorFaultSchedule`        | Every fault instance of a run: `faults`, `faults_in_baseline`, `for_device`, `to_json`, `digest`        |
+| `ScheduledFault`             | One instance with its device: ids, `catalog_id`, `channel_id`, `onset_s`, `clear_s`, `params`, `source` |
+| `load_fault_schedule`        | Reads an explicit YAML schedule, or an artifact, and holds it against the catalog                       |
+| `materialize_fault_schedule` | Samples a schedule from the hazards the catalog declares                                                |
+| `FAULT_SCHEDULE_STREAM`      | `schedule.faults`, the one stream a schedule is sampled from                                            |
+| `FAULT_SCHEDULE_SCHEMA`      | `config/sensor_fault_schedule/v1.json`, below the schemas root                                          |
+| `FAULT_SCHEDULE_FORMAT`      | `1`, the `format` a file and an artifact carry                                                          |
+
+`load_fault_schedule(path, catalog, *, devices=None, baseline_until_s=None)`
+raises `twinflow.config.ConfigError` with every finding when the file fails
+its schema or one of the rules TF-C520 to TF-C527, which README.md lists.
+`devices` maps a device id to the `type_id` of its entry. When given, a fault
+on a device it does not hold, or holds as another type, is refused.
+`baseline_until_s` is the end of the baseline window. When given, an earlier
+onset is refused unless the file sets `faults_in_baseline: true`.
+
+A fault of the file carries `instance_id`, `device_id`, `type_id`, `mode_id`,
+and `onset_s`, and may carry `clear_s`, `params`, and `schedule_source`.
+`instance_id` is the `catalog_id` of the mode, a dot, and a serial of four
+digits or more. A value of `params` is a number, a string, or a boolean.
+
+`materialize_fault_schedule(catalog, devices, rng, *, horizon_s, start_s=0.0)`
+takes the generator of `FAULT_SCHEDULE_STREAM`. It walks the devices in order
+of id and the modes of each entry in the order declared, and takes one draw
+for each mode with a `hazard`. An onset is `start_s` plus the time drawn, and
+is kept when it is before `horizon_s`. Serials count from `0001` within a
+fault class, in order of onset. It raises `FaultTransformError` when a hazard
+is of a kind other than `exponential` or `weibull`, when a hazard parameter
+is missing, not above zero, or not one its kind reads, and when `horizon_s`
+is not after `start_s`.
+
+A `SensorFaultSchedule` holds its faults in order of `onset_s`, then of
+`instance_id`, whatever order it was given them in. `for_device(device_id)`
+returns `FaultInstance` values. `to_json()` returns one line of JSON with
+sorted keys and a line break at its end, and `digest()` the SHA-256 of those
+bytes in hexadecimal. `catalog_id` and `channel_id` of a `ScheduledFault` are
+read from the catalog and are not in the artifact.
 
 ## Package metadata
 

@@ -363,7 +363,7 @@ def test_a_random_walk_takes_one_draw_a_sample_from_the_stream_of_its_instance(t
     # The sample at the onset has a gap of zero, so its draw moves nothing.
     walk_2 = 0.2 * math.sqrt(1.0) * draws[1]
     walk_6 = walk_2 + 0.2 * math.sqrt(4.0) * draws[2]
-    assert stream == "fault.F-DEV-DRIFT.F-DEV-DRIFT.0001.progression"
+    assert stream == "fault.F-DEV-DRIFT.0001.progression"
     assert _values(injector, samples) == [20.0, 20.0, 20.0 + walk_2, 20.0 + walk_6]
 
 
@@ -801,3 +801,19 @@ def test_the_parameters_of_an_instance_lie_over_the_ones_the_mode_declares(tmp_p
     instance = FaultInstance("F-1", "a_calibration", 0.0, params=(("offset_error", 4.0),))
 
     assert _values(FaultInjector(entry, "value", [instance]), [_sample(0.0)]) == [34.0]
+
+
+def test_the_stream_of_an_instance_carries_its_class_id_once():
+    # variability-and-faults.md A.2 writes the stream of instance
+    # F-MECH-BEARING.0003 as fault.F-MECH-BEARING.0003.progression.
+    assert fault_stream("F-MECH-BEARING", "F-MECH-BEARING.0003") == (
+        "fault.F-MECH-BEARING.0003.progression"
+    )
+    assert fault_stream("F-DEV-DRIFT", "F-DEV-DRIFT.0012", "jitter") == (
+        "fault.F-DEV-DRIFT.0012.jitter"
+    )
+    # An id of another shape is carried whole, and so is one of another class.
+    assert fault_stream("F-DEV-DRIFT", "F-7") == "fault.F-DEV-DRIFT.F-7.progression"
+    assert fault_stream("F-DEV-DRIFT", "F-DEV-DRIFTER") == (
+        "fault.F-DEV-DRIFT.F-DEV-DRIFTER.progression"
+    )

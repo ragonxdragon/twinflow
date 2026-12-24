@@ -746,7 +746,8 @@ channel, so the clean series is the same with a fault and without one. That
 is what lets a test compare a faulted arm with a healthy arm reading for
 reading. A random walk and a dropout with a probability below 1 draw from the
 stream of their instance, `fault_stream(catalog_id, instance_id)`, and the
-injector refuses to build without that generator.
+injector refuses to build without that generator. The stream of instance
+`F-DEV-DRIFT.0003` is `fault.F-DEV-DRIFT.0003.progression`.
 
 When several faults are active on one sample, their transforms run in the
 order the entry declares the modes, each on the value the one before it
@@ -794,12 +795,114 @@ recorded it counts the run rule as having detected none of the 20 faults.
 The test holds those figures. Which side moves is open question 9.22 of
 `docs/design/iot-fleet.md`.
 
-Not built: the `quality` of a reading, the fault schedule, the `duty_cycle`
-of a noise rise, burst dropout,
-and the faults of a device or a network, which act on a session and not on a
-sample. A fault that changes the twin, such as the bearing wear of the
+Not built: the `quality` of a reading, the `duty_cycle` of a noise rise,
+burst dropout, and the faults of a device or a network, which act on a
+session and not on a sample. A fault that changes the twin, such as the bearing wear of the
 vibration entry, is not a transform: `MotorVibration` applies it. A transform
 registers through `register_fault_mode`.
+
+## The faults of a run are fixed before the clock starts
+
+A fault schedule is every fault instance of a run: which device, which
+failure mode of its catalog entry, when the effect starts and ends, and with
+what parameters. Nothing samples a fault arrival while the run is under way,
+so scheduling a fault cannot move a draw of the twin
+(`docs/design/variability-and-faults.md` C.2). A schedule comes from a file
+or from a seed, and both end in the same artifact.
+
+An explicit schedule is a YAML file that lists the instances:
+
+```yaml
+format: 1
+faults:
+  - instance_id: F-DEV-DRIFT.0001
+    device_id: conv-00-motor
+    type_id: rtd_pt100
+    mode_id: excess_drift
+    onset_s: 864000
+    params: { drift_rate_per_day: 0.5 }
+  - instance_id: F-DEV-STUCK.0001
+    device_id: conv-01-motor
+    type_id: rtd_pt100
+    mode_id: held_at_rail
+    onset_s: 432000
+    clear_s: 518400
+    params: { stuck_value: 850.0 }
+```
+
+```python
+from twinflow.sensors import load_fault_schedule
+
+schedule = load_fault_schedule("drift.yaml", catalog)
+schedule.for_device("conv-00-motor")
+# (FaultInstance(instance_id='F-DEV-DRIFT.0001', mode_id='excess_drift', onset_s=864000.0,
+#                clear_s=None, params=(('drift_rate_per_day', 0.5),)),)
+```
+
+`for_device` returns the instances a `FaultInjector` of any channel of that
+device takes. The load holds the file against its published schema,
+`schemas/config/sensor_fault_schedule/v1.json`, and then against the catalog.
+It reports every finding at once, each with its line:
+
+| Code      | What the load refuses                                                          |
+| --------- | ------------------------------------------------------------------------------ |
+| `TF-C520` | Two faults with one `instance_id`                                              |
+| `TF-C521` | A `type_id` that is not an entry of the catalog                                |
+| `TF-C522` | A `mode_id` the entry does not declare                                         |
+| `TF-C523` | An `instance_id` that is not the `catalog_id` of its mode, a dot, and a serial |
+| `TF-C524` | A `clear_s` at or before `onset_s`, or a time that is not finite               |
+| `TF-C525` | A kind with no transform, or a parameter the transform does not read           |
+| `TF-C526` | An onset inside the baseline window, unless the file opts in                   |
+| `TF-C527` | A device the caller's fleet does not hold, or holds as another type            |
+
+A control chart is fitted on a baseline window, and a fault inside that
+window widens the limits it is meant to cross. Pass the end of the window as
+`baseline_until_s` and the load refuses an earlier onset:
+
+```text
+error[TF-C526]: F-DEV-STUCK.0001 starts at 432000 s, inside the baseline window that ends at 864000 s
+  --> drift.yaml:13:5
+    |
+ 13 |     onset_s: 432000
+    |     ^ move the onset past the window, or set faults_in_baseline: true
+    |
+   = a chart fitted on a window that holds a fault has limits the fault widened
+```
+
+A scenario that studies a contaminated baseline sets
+`faults_in_baseline: true` at the top of the file.
+
+A sampled schedule draws each onset from the `hazard` a failure mode
+declares, with the generator of the one stream `schedule.faults`:
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import FAULT_SCHEDULE_STREAM, materialize_fault_schedule
+
+rng = generator_for(FAULT_SCHEDULE_STREAM, base_seed=seed)
+schedule = materialize_fault_schedule(
+    catalog, {"conv-00-motor": "rtd_pt100"}, rng, start_s=864000.0, horizon_s=31536000.0
+)
+```
+
+A hazard is the distribution of the time from `start_s` to the onset:
+`{ kind: exponential, mtbf_hours }` or `{ kind: weibull, shape, scale_hours }`.
+Sampling takes one draw for each device and each mode with a hazard, whether
+or not the onset falls before the horizon, so a longer horizon keeps every
+fault of a shorter one under the same id. A sampled fault does not clear and
+carries the parameters its mode declares. A mode with no hazard is never
+sampled. No shipped entry declares a hazard, because no source for a failure
+rate is in the tree, so the shipped catalog samples an empty schedule.
+
+`schedule.to_json()` is the artifact: one line of JSON with sorted keys, in
+the shape of the explicit file. `schedule.digest()` is its SHA-256.
+`load_fault_schedule` reads the artifact back to an equal schedule with an
+equal digest, which is how a replay carries a schedule forward unchanged.
+The order a file lists its faults in does not reach the artifact.
+
+Not built: nothing writes the artifact into a run directory or hashes it
+into a run manifest, no ground-truth record or `iot.fault.injected.v1` event
+is made from a schedule, and a sampled fault has no repair time.
 
 ## Determinism
 

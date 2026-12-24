@@ -1678,6 +1678,17 @@ portal's current read-rate control-chart state and the CV channel's measured acc
 the system already tracks. VAL-GATE-BIZ-1 measures classification accuracy against the sim's injected
 ground truth and publishes the confusion matrix, including the genuinely ambiguous cells.
 
+Status update 2026-12-24: the notice, the classifier, and the book ledger are built as
+`twinflow.twin.erp_stub`, the module that work package WP-P3-06 names, and no `twinflow-bizsys`
+package exists. The module makes four choices this section leaves open. Confidence is computed from
+two supplied probabilities, one per channel, under independent errors and even prior odds. With no
+vision count, the portal's probability alone picks between `read_failure` and `genuine_short`, and
+between `cross_read` and `overship`. A line classed `unexpected_receipt` or `channels_disagree` is
+held with an accepted quantity of zero. The cause classes and the order that picks a receipt's
+overall class are defined in the module. A receipt simulated with one known fault is classified
+correctly for seven kinds of fault. VAL-GATE-BIZ-1 is not registered in `gates.yaml`, and no
+confusion matrix is published. The mini CMMS and the deferral cost curve are not built.
+
 **Mini CMMS.** A PdM finding (`pdm.threshold_crossing.estimated`) creates a work order with:
 
 ```

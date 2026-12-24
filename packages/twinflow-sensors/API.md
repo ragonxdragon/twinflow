@@ -1161,6 +1161,48 @@ A `seq` is behind when it is fewer than 128 behind the latest one taken
 since the node's last NBIRTH. An NBIRTH starts the count again, and an
 NDEATH ends it until the next NBIRTH.
 
+### Latency path
+
+| Symbol                      | What it is                                                         |
+| --------------------------- | ------------------------------------------------------------------ |
+| `LatencyPath`               | The delivery path of one edge node, with a latency on each message |
+| `latency_stream(entity_id)` | `telemetry.ingest.<entity_id>.latency`, the stream of a path       |
+| `LATENCY_FAULT_ID`          | `F-NET-LATENCY`                                                    |
+| `LATENCY_MODE_ID`           | `uplink_latency_inflation`                                         |
+| `INGEST_LATENCY_MEDIAN_S`   | `0.015`, the median of the publish-to-historian row of B.3         |
+| `INGEST_LATENCY_SIGMA_LOG`  | `0.7`, the `sigma_log` of the same row                             |
+
+`LatencyPath(entity_id, streams, *, median_s=0.015, sigma_log=0.7, faults=())`
+takes the entity id that names its stream and a callable that returns the
+generator of a named stream. `send(at_s, message)` returns one
+`DeliveredMessage`: `position` and `arrival` are the place in the send
+order, `arrived_s` is the send plus the latency and is never before the
+arrival of the message sent before it, `instance_id` is the fault instance
+that acted on the message or `None`, and `late` is false.
+
+The latency is `median_s * exp(sigma_log * Z)`. An instance that acts on a
+message makes it
+`median_s * median_multiplier * exp((sigma_log + sigma_log_delta) * Z)` with
+the same `Z`. Each send takes one draw from the stream of the path. A send
+in the window of an instance whose `duty_cycle` is below 1 takes one more,
+from `fault_stream("F-NET-LATENCY", instance_id)`.
+
+`sent` counts the messages handed to the path and `inflated` the ones an
+instance acted on. `stream` is the name of the path's stream, and `faults`
+the instances in order of onset. `ground_truth()` returns one record an
+instance with `fault_id`, `mode_id`, `instance_id`, `onset_s`, `clear_s`,
+`median_multiplier`, `sigma_log_delta`, `duty_cycle`, the `median_s` and
+`sigma_log` that held while it acted, and `positions`.
+
+The constructor raises `TransportFaultError` for an entity id that is empty,
+holds a dot, or has a space around it, for a `median_s` that is not above
+zero, for a `sigma_log` below zero, for an instance of another mode, for a
+missing or unknown parameter, for a `median_multiplier` below 1, a
+`sigma_log_delta` below 0, both at their floors, a `duty_cycle` outside
+`(0, 1]`, two instances of one id, and two instances whose windows overlap.
+`send` raises it for an instant that is not finite or is before the last
+send, before any draw.
+
 ## Counter rate (`counter_rate`)
 
 | Symbol                                                           | What it is                                                         |

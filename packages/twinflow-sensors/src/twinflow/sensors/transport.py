@@ -1,4 +1,4 @@
-"""The path a message takes from an edge node to whoever hears it, and its reorder fault.
+"""The path a message takes from an edge node to whoever hears it, and its two faults.
 
 WP-P3-04, docs/design/iot-fleet.md 5.12 and docs/design/variability-and-faults.md
 C.4. The fault mapping table of 5.12 lists `out_of_order_delivery` as the mode
@@ -37,9 +37,31 @@ class, a monotone source timestamp counter and a reorder rate monitor. It
 reads the arrivals a listener has and no answer key, so the two can be
 scored against each other.
 
+A `LatencyPath` gives every message a latency and keeps the order. The
+latency is the lognormal of variability-and-faults.md B.1, with the median
+and the `sigma_log` of the publish-to-historian row of B.3. The mapping
+table lists `uplink_latency_inflation` as the mode of F-NET-LATENCY, and C.4
+gives the class `median_multiplier`, `sigma_log_delta`, and `duty_cycle`.
+An instance multiplies the median and adds to the `sigma_log` of the
+messages it acts on.
+
+Three things about the latency path are an ASSUMPTION of this module. A
+message never arrives before one sent earlier, as on one connection, so a
+slow message holds back the ones behind it. A `duty_cycle` below 1 decides
+each send alone, by one draw. And the parameters of an instance hold from
+its onset to its clear, with no ramp, though C.4 gives the onset as a ramp
+or intermittent.
+
+The healthy draw of a message comes from the stream `latency_stream` names
+and is taken on every send. A fault scales that draw and takes none of its
+own for the latency (R6), so a run with a fault and a run without are paired
+message by message (A.5). Only a `duty_cycle` below 1 draws from the stream
+of the instance.
+
 Not here: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-LATENCY, F-NET-BROKER and F-NET-BUFOVERFLOW.
-A transport fault in the fault schedule file, whose modes are the channel
+that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. The two
+detectors C.4 names for F-NET-LATENCY. One path with both faults. A
+transport fault in the fault schedule file, whose modes are the channel
 modes of a catalog entry. A path that keeps the order of one topic while it
 changes the order between topics.
 """
@@ -58,6 +80,11 @@ from twinflow.sensors.sparkplug import SEQUENCE_MODULUS, Message, MessageType
 
 __all__ = [
     "DeliveredMessage",
+    "INGEST_LATENCY_MEDIAN_S",
+    "INGEST_LATENCY_SIGMA_LOG",
+    "LATENCY_FAULT_ID",
+    "LATENCY_MODE_ID",
+    "LatencyPath",
     "REORDER_FAULT_ID",
     "REORDER_MODE_ID",
     "ReorderAlarm",
@@ -67,6 +94,7 @@ __all__ = [
     "ReorderObservation",
     "ReorderPath",
     "TransportFaultError",
+    "latency_stream",
 ]
 
 #: The fault class of variability-and-faults.md C.4.
@@ -75,6 +103,19 @@ REORDER_FAULT_ID = "F-NET-REORDER"
 REORDER_MODE_ID = "out_of_order_delivery"
 
 _PARAMS = frozenset({"reorder_p", "max_displacement"})
+
+#: The fault class of variability-and-faults.md C.4.
+LATENCY_FAULT_ID = "F-NET-LATENCY"
+#: The mode the fault mapping table of iot-fleet.md 5.12 gives that class.
+LATENCY_MODE_ID = "uplink_latency_inflation"
+#: The median of the publish-to-historian latency, seconds: 15 ms, the row of
+#: variability-and-faults.md B.3 with the key `variability.telemetry.ingest_latency`.
+INGEST_LATENCY_MEDIAN_S = 0.015
+#: The `sigma_log` of the same row.
+INGEST_LATENCY_SIGMA_LOG = 0.7
+
+_LATENCY_NEEDED = frozenset({"median_multiplier", "sigma_log_delta"})
+_LATENCY_PARAMS = _LATENCY_NEEDED | {"duty_cycle"}
 
 
 class TransportFaultError(ValueError):
@@ -91,12 +132,13 @@ class DeliveredMessage:
     arrival: int
     #: Sim time of the send, seconds.
     sent_s: float
-    #: Sim time of the arrival, seconds: the instant of the send that
-    #: released the message, or of the flush.
+    #: Sim time of the arrival, seconds. On a reorder path it is the instant
+    #: of the send that released the message, or of the flush. On a latency
+    #: path it is the send plus the latency of the message.
     arrived_s: float
     #: The message that was sent, unchanged.
     message: Message
-    #: The fault instance that held the message. None for one that was not held.
+    #: The fault instance that acted on the message, or None.
     instance_id: str | None
     #: Whether a message sent later arrived before this one.
     late: bool
@@ -552,3 +594,241 @@ class ReorderMonitor:
         node.in_alarm = True
         node.alarms += 1
         return ReorderAlarm(at_s, key[0], key[1], rate, self._window, self._basis)
+
+
+# The latency of the path, and the fault that inflates it.
+
+
+@dataclass(frozen=True, slots=True)
+class _Inflation:
+    instance: FaultInstance
+    median_multiplier: float
+    sigma_log_delta: float
+    duty_cycle: float
+
+
+def latency_stream(entity_id: str) -> str:
+    """The stream the healthy latency of one path is drawn from.
+
+    It is `telemetry.ingest.<entity_id>.latency`, a per-entity name of the
+    grammar of variability-and-faults.md A.2.
+    """
+    if not entity_id or "." in entity_id or entity_id != entity_id.strip():
+        raise TransportFaultError(
+            f"a path is named by an entity id with no dot and no space around it, "
+            f"and got {entity_id!r}"
+        )
+    return f"telemetry.ingest.{entity_id}.latency"
+
+
+class LatencyPath:
+    """The delivery path of one edge node, with a latency on every message.
+
+    The latency of a message is `median_s * exp(sigma_log * Z)` for one
+    standard normal draw `Z`, the lognormal of variability-and-faults.md
+    B.1. The defaults are the publish-to-historian row of B.3. A message
+    never arrives before one sent earlier, so a slow message holds back the
+    ones behind it.
+
+    `faults` are the F-NET-LATENCY instances of the path. Each has the mode
+    id `uplink_latency_inflation` and the parameters `median_multiplier`, at
+    least 1, and `sigma_log_delta`, at least 0, of which one is above its
+    floor, and may give `duty_cycle`, the share of its sends it acts on,
+    above 0 and at most 1. The latency of a message an instance acts on is
+    `median_s * median_multiplier * exp((sigma_log + sigma_log_delta) * Z)`,
+    with the draw `Z` the message has with no fault. Two instances whose
+    windows overlap are refused.
+
+    `streams` returns the generator of a named stream. `entity_id` names the
+    path in the stream its latency is drawn from.
+    """
+
+    def __init__(
+        self,
+        entity_id: str,
+        streams: Callable[[str], Any],
+        *,
+        median_s: float = INGEST_LATENCY_MEDIAN_S,
+        sigma_log: float = INGEST_LATENCY_SIGMA_LOG,
+        faults: Sequence[FaultInstance] = (),
+    ) -> None:
+        self._stream = latency_stream(entity_id)
+        if isinstance(median_s, bool) or not math.isfinite(median_s) or median_s <= 0:
+            raise TransportFaultError(
+                f"a median latency is a finite number of seconds above zero, and got {median_s!r}"
+            )
+        if isinstance(sigma_log, bool) or not math.isfinite(sigma_log) or sigma_log < 0:
+            raise TransportFaultError(
+                f"a sigma_log is a finite number of at least zero, and got {sigma_log!r}"
+            )
+        inflations = sorted((_inflation(fault) for fault in faults), key=_inflation_start)
+        seen: set[str] = set()
+        for inflation in inflations:
+            if inflation.instance.instance_id in seen:
+                raise TransportFaultError(
+                    f"two faults of the path have the instance id {inflation.instance.instance_id}"
+                )
+            seen.add(inflation.instance.instance_id)
+        for earlier, later in zip(inflations, inflations[1:], strict=False):
+            clear_s = earlier.instance.clear_s
+            if clear_s is None or later.instance.onset_s < clear_s:
+                raise TransportFaultError(
+                    f"{earlier.instance.instance_id} and {later.instance.instance_id} act at "
+                    "the same time; one latency fault acts on a path at a time"
+                )
+        self._median_s = float(median_s)
+        self._sigma_log = float(sigma_log)
+        self._inflations = tuple(inflations)
+        self._streams = streams
+        self._rng: Any = None
+        self._generators: dict[str, Any] = {}
+        self._acted: dict[str, list[int]] = {
+            inflation.instance.instance_id: [] for inflation in inflations
+        }
+        self._last_s: float | None = None
+        self._last_arrival_s = -math.inf
+        #: How many messages the path was handed. Each one has arrived.
+        self.sent = 0
+        #: How many messages a fault instance acted on.
+        self.inflated = 0
+
+    @property
+    def stream(self) -> str:
+        """The stream the healthy latency of the path is drawn from."""
+        return self._stream
+
+    @property
+    def faults(self) -> tuple[FaultInstance, ...]:
+        """The instances of the path, in order of onset."""
+        return tuple(inflation.instance for inflation in self._inflations)
+
+    def send(self, at_s: float, message: Message) -> DeliveredMessage:
+        """Hand the path the next message of the node, and return its arrival.
+
+        Every send takes one draw from the stream of the path, with a fault
+        or without one, so a run with a fault and a run without have the
+        same draw for the same message. A send an instance with a
+        `duty_cycle` below 1 is active on takes one more, from the stream of
+        the instance. A send at an instant before the last one is refused
+        before any draw.
+        """
+        if not math.isfinite(at_s):
+            raise TransportFaultError(f"a message is sent at a finite instant, and got {at_s}")
+        if self._last_s is not None and at_s < self._last_s:
+            raise TransportFaultError(
+                f"a message sent at {at_s:g} s follows one sent at {self._last_s:g} s; "
+                "a path takes its messages in time order"
+            )
+        self._last_s = at_s
+        position = self.sent
+        self.sent += 1
+
+        if self._rng is None:
+            self._rng = self._streams(self._stream)
+        draw = float(self._rng.normal(0.0, 1.0))
+        median_s, sigma_log = self._median_s, self._sigma_log
+        inflation = self._acting(at_s)
+        instance_id: str | None = None
+        if inflation is not None and self._acts(inflation):
+            instance_id = inflation.instance.instance_id
+            median_s *= inflation.median_multiplier
+            sigma_log += inflation.sigma_log_delta
+            self._acted[instance_id].append(position)
+            self.inflated += 1
+        arrived_s = max(at_s + median_s * math.exp(sigma_log * draw), self._last_arrival_s)
+        self._last_arrival_s = arrived_s
+        return DeliveredMessage(position, position, at_s, arrived_s, message, instance_id, False)
+
+    def ground_truth(self) -> tuple[dict[str, Any], ...]:
+        """The answer key of the path: one record an instance, in order of onset.
+
+        A record names the fault class, the mode, and the instance, gives
+        its window and the latency parameters that held while it acted, and
+        lists the place in the send order of each message it acted on.
+        """
+        return tuple(
+            {
+                "fault_id": LATENCY_FAULT_ID,
+                "mode_id": LATENCY_MODE_ID,
+                "instance_id": inflation.instance.instance_id,
+                "onset_s": inflation.instance.onset_s,
+                "clear_s": inflation.instance.clear_s,
+                "median_multiplier": inflation.median_multiplier,
+                "sigma_log_delta": inflation.sigma_log_delta,
+                "duty_cycle": inflation.duty_cycle,
+                "median_s": self._median_s * inflation.median_multiplier,
+                "sigma_log": self._sigma_log + inflation.sigma_log_delta,
+                "positions": tuple(self._acted[inflation.instance.instance_id]),
+            }
+            for inflation in self._inflations
+        )
+
+    def _acting(self, at_s: float) -> _Inflation | None:
+        for inflation in self._inflations:
+            if inflation.instance.active(at_s):
+                return inflation
+        return None
+
+    def _acts(self, inflation: _Inflation) -> bool:
+        """Whether an active instance acts on this send: always, at a duty cycle of 1."""
+        if inflation.duty_cycle >= 1.0:
+            return True
+        instance_id = inflation.instance.instance_id
+        rng = self._generators.get(instance_id)
+        if rng is None:
+            rng = self._streams(fault_stream(LATENCY_FAULT_ID, instance_id))
+            self._generators[instance_id] = rng
+        return float(rng.random()) < inflation.duty_cycle
+
+
+def _inflation_start(inflation: _Inflation) -> tuple[float, str]:
+    return (inflation.instance.onset_s, inflation.instance.instance_id)
+
+
+def _real(fault: FaultInstance, name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise TransportFaultError(
+            f"{fault.instance_id} has a {name} of {value!r}; it is a finite number"
+        )
+    return float(value)
+
+
+def _inflation(fault: FaultInstance) -> _Inflation:
+    """Check one instance and read its parameters."""
+    if fault.mode_id != LATENCY_MODE_ID:
+        raise TransportFaultError(
+            f"{fault.instance_id} has the mode {fault.mode_id!r}; a latency path takes "
+            f"{LATENCY_MODE_ID!r} and no other"
+        )
+    params = dict(fault.params)
+    unknown = sorted(set(params) - _LATENCY_PARAMS)
+    missing = sorted(_LATENCY_NEEDED - set(params))
+    if unknown or missing:
+        raise TransportFaultError(
+            f"{fault.instance_id} takes the parameters median_multiplier and "
+            f"sigma_log_delta, and may give duty_cycle; missing {missing}, not known {unknown}"
+        )
+    median_multiplier = _real(fault, "median_multiplier", params["median_multiplier"])
+    sigma_log_delta = _real(fault, "sigma_log_delta", params["sigma_log_delta"])
+    duty_cycle = _real(fault, "duty_cycle", params.get("duty_cycle", 1.0))
+    if median_multiplier < 1.0:
+        raise TransportFaultError(
+            f"{fault.instance_id} has a median_multiplier of {median_multiplier:g}; the "
+            "fault inflates latency, so it is at least 1"
+        )
+    if sigma_log_delta < 0.0:
+        raise TransportFaultError(
+            f"{fault.instance_id} has a sigma_log_delta of {sigma_log_delta:g}; the fault "
+            "makes the tail heavier, so it is at least 0"
+        )
+    if median_multiplier == 1.0 and sigma_log_delta == 0.0:
+        raise TransportFaultError(
+            f"{fault.instance_id} has a median_multiplier of 1 and a sigma_log_delta of 0, "
+            "which changes no latency"
+        )
+    if not 0.0 < duty_cycle <= 1.0:
+        raise TransportFaultError(
+            f"{fault.instance_id} has a duty_cycle of {duty_cycle:g}; it is a share above 0 "
+            "and at most 1"
+        )
+    return _Inflation(fault, median_multiplier, sigma_log_delta, duty_cycle)

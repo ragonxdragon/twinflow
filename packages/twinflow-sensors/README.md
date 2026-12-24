@@ -1566,11 +1566,103 @@ though it falls inside the fault. A clean day raises no alarm. On the
 timestamp basis the same fault raises no alarm and is scored a miss.
 
 Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-LATENCY, F-NET-BROKER and F-NET-BUFOVERFLOW.
+that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW.
 A transport fault in the fault schedule file, whose modes are the channel
 modes of a catalog entry. A path that keeps the order of one topic while it
 changes the order between topics. A monitor that follows `seq` across a
 rebirth it did not see, or tells a message more than 127 behind.
+
+## A path gives every message a latency
+
+`LatencyPath` stands between one edge node and whoever hears it, as
+`ReorderPath` does, and changes when a message arrives and not the order.
+The latency of a message is `median_s * exp(sigma_log * Z)` for one standard
+normal draw `Z`. The defaults are the publish-to-historian row of
+`docs/design/variability-and-faults.md` B.3: a median of 15 ms and a
+`sigma_log` of 0.7.
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import (
+    LATENCY_MODE_ID,
+    FaultInstance,
+    LatencyPath,
+    Message,
+    MessageType,
+    Payload,
+)
+
+fault = FaultInstance(
+    "F-NET-LATENCY.0001",
+    LATENCY_MODE_ID,
+    6 * 3600.0,
+    18 * 3600.0,
+    (("median_multiplier", 4.0), ("sigma_log_delta", 0.3)),
+)
+path = LatencyPath(
+    "line-01", lambda stream: generator_for(stream, base_seed=11), faults=[fault]
+)
+topic = "spBv1.0/twinflow:dc-01:conveyance/DDATA/line-01/m01-vib"
+message = Message(topic, MessageType.DDATA, Payload(0, (), 0), 0, False)
+
+before = path.send(5 * 3600.0, message)
+during = path.send(7 * 3600.0, message)
+before.instance_id, round(before.arrived_s - before.sent_s, 4)
+# (None, 0.0152)
+during.instance_id, round(during.arrived_s - during.sent_s, 4)
+# ('F-NET-LATENCY.0001', 0.0387)
+path.ground_truth()[0]["positions"]
+# (1,)
+```
+
+`faults` are the instances of the fault class F-NET-LATENCY, whose mode is
+`uplink_latency_inflation`. An instance multiplies the median by
+`median_multiplier` and adds `sigma_log_delta` to the `sigma_log` of the
+messages it acts on. `duty_cycle` is the share of its sends it acts on, and
+is 1 when it is not given.
+
+Every send takes one draw from the stream `telemetry.ingest.<entity_id>.latency`,
+with a fault or without one. A fault scales that draw and takes none of its
+own for the latency, so a run with a fault and a run without give each
+message the same draw, and the two are compared message by message. Only a
+`duty_cycle` below 1 draws from the stream of the instance, once for each
+send in its window.
+
+A message never arrives before one sent earlier, so a slow message holds
+back the ones behind it. That is a modeling assumption of this package, as
+are the two other choices: a `duty_cycle` decides each send alone, and the
+parameters of an instance hold from its onset to its clear with no ramp.
+
+`packages/twinflow-sensors/tests/test_latency_path.py` holds the figures
+below, at seed 11.
+
+- Over 20,000 sends a second apart, the median latency is 14.87 ms, the mean
+  19.04 ms, and the 99th percentile 77.4 ms.
+- C.4 says of this fault that the mean may move less than the 99th
+  percentile. An instance with a `median_multiplier` of 1 and a
+  `sigma_log_delta` of 0.3 leaves the median where it was (a ratio of
+  0.996), raises the mean by a factor of 1.289, and raises the 99th
+  percentile by a factor of 2.02. The closed forms give 1.290 and 2.010.
+- A day of six vibration sensors below one node sends 583 messages to a
+  host. An instance with a `median_multiplier` of 4 and a `sigma_log_delta`
+  of 0.3 acts on the 288 sent from hour 6 to hour 18. Their median latency
+  is 154.4 ms, against 29.1 ms for the same 288 messages on a day with no
+  fault. The other 295 arrive at the same instant on both days. The host
+  hears every message in order, asks for no rebirth, and ends the day
+  holding what it holds on the day with no fault.
+
+The 29.1 ms is above the 15 ms median because the node sends six messages at
+one instant, and each waits for the one before it: on the day with no fault,
+359 of the 583 arrivals are held to the arrival before them.
+
+`path.ground_truth()` gives one record an instance: its window, its three
+parameters, the median and the `sigma_log` that held while it acted, and the
+place in the send order of each message it acted on. A delivery carries the
+message that was sent and no label.
+
+Not built: the two detectors C.4 names for the class, a latency SLO chart
+and a percentile monitor. One path with both a reorder fault and a latency
+fault. A ramp in the parameters of an instance.
 
 ## Determinism
 

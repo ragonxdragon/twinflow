@@ -1201,8 +1201,8 @@ work_packages:
     # and the edge node session holds its births for its primary host.
     # device.py and edge_node.py run fifty devices of two shipped types
     # below five edge nodes, and a test delivers their day to a host session.
-    # transport.py holds the first network fault, out-of-order delivery,
-    # and the monitor that detects it from the arrivals.
+    # transport.py holds two network faults: out-of-order delivery, with the
+    # monitor that detects it from the arrivals, and uplink latency inflation.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

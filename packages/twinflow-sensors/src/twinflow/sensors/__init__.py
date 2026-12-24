@@ -216,6 +216,7 @@ from twinflow.sensors.signal_models import (
     SignalModelError,
     SignalModelRegistry,
     bind_channel,
+    drift_stream,
     noise_stream,
     register_signal_model,
 )
@@ -442,6 +443,7 @@ __all__ = [
     "draw_hearings",
     "draw_passes",
     "draw_reads",
+    "drift_stream",
     "edge_node_coverage",
     "effective_radiated_power_dbm",
     "eirp_dbm",

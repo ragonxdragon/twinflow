@@ -15,3 +15,6 @@ capabilities:
   - id: bearing_time_to_threshold
     realised_by: "twinflow.fleet.assess"
     proven_by: "tests/test_bearing_trend.py::test_val_gate_pdm_001_the_predicted_interval_holds_the_true_crossing_time"
+  - id: implausible_reading_refusal
+    realised_by: "twinflow.sensors.TemperatureSensor"
+    proven_by: "packages/twinflow-sensors/tests/test_temperature.py::test_an_implausible_reading_is_refused_rather_than_clamped_into_the_band"

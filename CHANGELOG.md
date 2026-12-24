@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add Wiener drift and AR(1) noise to a bound channel and ship the rtd_pt100 entry
 - sample a catalog channel with the model registered for its kind
 - load the sensor catalog from YAML and refuse an entry that breaks a rule
 - compare several groups on several variables with Wilks' lambda

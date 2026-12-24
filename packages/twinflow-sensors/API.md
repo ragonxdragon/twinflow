@@ -563,20 +563,21 @@ optional. Nothing in the repository reads them from the catalog.
 | Symbol                  | What it is                                                                  |
 | ----------------------- | --------------------------------------------------------------------------- |
 | `bind_channel`          | Binds one channel of a catalog entry to the model of its kind               |
-| `BoundChannel`          | One channel of one device: `sample(ctx, rng)` and `series(contexts, rng)`   |
+| `BoundChannel`          | One channel of one device: `sample`, `series`, and whether it `drifts`      |
 | `SampleContext`         | The instant of a sample and what the twin reports: state, load, environment |
-| `ChannelSample`         | `at_s`, the noise-free `level`, the `clean_value` with noise, and `unit`    |
+| `ChannelSample`         | `at_s`, the noise-free `level`, the `drift`, the `clean_value`, and `unit`  |
 | `SignalModel`           | The protocol of a model: `level(ctx) -> float`                              |
 | `SignalModelRegistry`   | The models registered for the kinds, one per kind                           |
 | `SIGNAL_MODELS`         | The registry `bind_channel` reads unless it is handed another               |
 | `register_signal_model` | `SIGNAL_MODELS.register`, a decorator taking the kind                       |
 | `noise_stream`          | `sensor.<measurand>.<device_id>.noise`, the stream a channel's noise draws  |
+| `drift_stream`          | `sensor.<measurand>.<device_id>.drift`, the stream a channel's drift draws  |
 | `SignalModelError`      | A channel a model cannot sample as declared, or a sample it cannot take     |
 
 `steady_state`, `duty_cycled`, and `first_order_lag` are registered. README.md
 gives the baseline and the parameters each one reads. `bind_channel` raises
 `SignalModelError` when the kind has no model, or when the model refuses the
-baseline, the noise, or a parameter. The message begins with
+baseline, the noise, the drift, or a parameter. The message begins with
 `type_id.channel_id`.
 
 A factory registered for a kind takes the `CatalogChannel` and that owner
@@ -587,8 +588,16 @@ both providers named.
 A `BoundChannel` holds the state of its model, so each device binds its own.
 Samples go in time order. A sample before the last one is refused.
 
-`rng` is injected and is used through `rng.normal(0.0, sigma)`. Build it with
-`twinflow.rng.generator_for(noise_stream(channel, device_id), base_seed=...)`.
+`sample(ctx, rng, drift_rng=None)` and `series(contexts, rng, drift_rng=None)`
+take two injected generators. `rng` draws the noise and `drift_rng` draws the
+drift, and each is used through its `normal` method only. Build them with
+`twinflow.rng.generator_for(noise_stream(channel, device_id), base_seed=...)`
+and the same call on `drift_stream`. A channel whose `drifts` is true raises
+`SignalModelError` when `drift_rng` is missing. `clean_value` is `level` plus
+`drift` plus the noise of the sample.
+
+The noise kinds are `gaussian`, `ar1`, and `none`. The drift kinds are
+`wiener` and `none`. Any other kind is refused when the channel is bound.
 
 ## Package metadata
 

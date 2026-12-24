@@ -537,14 +537,24 @@ state them.
 | `TF-C515` | `phase` is one of the phases the caller passes                          |
 | `TF-C516` | A periodic publish policy has an interval, and an event policy has none |
 
-The catalog ships one entry, `vibration_velocity_iso`, because it is the one
-type whose signal a module here produces and whose reading other code
-consumes. Its numbers are the defaults of `VibrationChannelConfig`, and
-`tests/test_sensor_catalog.py` fails when the two differ. The same test
-imports the code each capability names and finds the test each one cites.
-`MotorVibration` does not read the catalog. It keeps its own defaults, and the
-same test holds the entry, sampled by the model of its kind, equal to
-`MotorVibration` in every window.
+The catalog ships two entries, because they are the two types whose signal a
+module here produces and whose reading other code consumes.
+
+`vibration_velocity_iso` states the defaults of `VibrationChannelConfig`, and
+`tests/test_sensor_catalog.py` fails when the two differ. `MotorVibration`
+does not read the catalog. It keeps its own defaults, and the same test holds
+the entry, sampled by the model of its kind, equal to `MotorVibration` in
+every window.
+
+`rtd_pt100` states the lag, the noise, and the drift of the "Thermocouple /
+RTD" row of `docs/design/variability-and-faults.md` B.11. The test reads that
+row from the document and fails when the entry differs. It then samples the
+entry for 30 days and hands every sample to `TemperatureSensor`, which accepts
+each one. `TemperatureSensor` does not read the catalog either. It takes the
+reading its caller hands it.
+
+The same test imports the code each capability names and finds the test each
+one cites.
 
 What the load does not check:
 
@@ -582,8 +592,9 @@ channel.sample(SampleContext(at_s=900.0, state="running"), rng)
 ```
 
 A model returns the noise-free `level` at one instant, from the time and from
-what the twin reports in the `SampleContext`. The bound channel adds the noise
-and returns both. `level` is ground truth and a detector does not read it.
+what the twin reports in the `SampleContext`. The bound channel adds the drift
+and the noise, and returns the level, the drift, and their sum with the noise.
+`level` and `drift` are ground truth and a detector does not read them.
 `clean_value` is the reading before any fault is applied.
 
 Three of the twelve kinds have a model:
@@ -594,8 +605,45 @@ Three of the twelve kinds have a model:
 | `duty_cycled`     | The level of the twin state, approached with settling | `{kind: by_state, <state>: level}`                 | `settling_s`, default 0            |
 | `first_order_lag` | `dx/dt = (x_env - x) / tau + k * load`                | `{kind: constant, value}` or `{kind: environment}` | `tau_s`, `gain_per_load` default 0 |
 
-The noise block is `{kind: gaussian, sigma}`, which takes one draw per sample,
-or `{kind: none}`, which takes none.
+The noise block and the drift block are read by the bound channel, so they
+serve every kind:
+
+| Block | Form                                          | What it adds                                                                 |
+| ----- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| noise | `{kind: gaussian, sigma}`                     | One independent normal draw per sample                                       |
+| noise | `{kind: ar1, phi, sigma}`                     | `n[k] = phi * n[k-1] + e[k]`, with `e` normal of standard deviation `sigma`  |
+| noise | `{kind: none}`                                | Nothing, and no draw                                                         |
+| drift | `{kind: wiener, per_day, sigma_per_sqrt_day}` | A slope of `per_day` with a random walk on it, both zero at the first sample |
+| drift | `{kind: none, why}`                           | Nothing, and no draw                                                         |
+
+The two families are `ar1` and `wiener` of
+`docs/design/variability-and-faults.md` B.1. The first AR(1) value is drawn
+from the stationary distribution, of variance `sigma^2 / (1 - phi^2)`, so a
+series has no warm-up. The increment of the walk over a gap is normal with
+variance `sigma_per_sqrt_day^2` times the gap in days, so the spread of the
+drift at an instant does not depend on the sample period. The sign of the
+slope is drawn per device: it is the sign of the first draw of the drift
+stream.
+
+A channel that drifts draws from two streams, and `sample` takes a generator
+for each:
+
+```python
+from twinflow.sensors import drift_stream
+
+entry = load_sensor_catalog("catalog/sensors").entry("rtd_pt100")
+channel = bind_channel(entry, "temperature")
+noise = generator_for(noise_stream(channel.channel, "conv-02-motor"), base_seed=7)
+drift = generator_for(drift_stream(channel.channel, "conv-02-motor"), base_seed=7)
+
+channel.sample(SampleContext(at_s=0.0, environment=18.0), noise, drift)
+# ChannelSample(at_s=0.0, level=18.0, clean_value=18.084018649475798, unit='Cel', drift=0.0)
+channel.sample(SampleContext(at_s=30 * 86400.0, environment=18.0), noise, drift)
+# ChannelSample(at_s=2592000.0, level=18.0, clean_value=17.372470758062374, unit='Cel', drift=-0.5684905878662394)
+```
+
+`sample` refuses a channel that drifts when no drift generator is given. A
+channel with no drift takes no drift draw.
 
 `duty_cycled` and `first_order_lag` step exactly. Between two samples the
 state, the load, and the environment are taken as constant at the values of
@@ -609,11 +657,12 @@ bound. A misspelled `settling_s` cannot leave a channel on the default.
 The parameter names are this package's. The design says a kind's parameters
 are validated by its model and does not list them.
 
-Not built: the other nine kinds, a unit offset, a drift, colored noise, the
-fault transforms, quantization, the deadband, and the entry-point group for a
-model outside this repository. `bind_channel` refuses a channel that declares
-a drift or a degradation rate, so no channel is sampled without a term its
-entry declares. A model registers through `register_signal_model`.
+Not built: the other nine kinds, a unit offset, the other noise and drift
+families of B.1, the fault transforms, quantization, the deadband, and the
+entry-point group for a model outside this repository. `bind_channel` refuses
+a channel that declares a noise or a drift of another kind, or a degradation
+rate, so no channel is sampled without a term its entry declares. A model
+registers through `register_signal_model`.
 
 ## Determinism
 

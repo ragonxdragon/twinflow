@@ -743,6 +743,32 @@ families for this type: `ar1(0.72, 0.11 mm/s)` noise and a
 `wiener(0.004/day, 0.002)` drift. The entry states what `MotorVibration` does,
 which is white Gaussian noise and no drift.
 
+Status update 2026-12-24, third entry: the catalog has two entries.
+`rtd_pt100` is in it. The bound channel now carries a Wiener drift (5.3), so
+a signal model stands behind the entry: a first-order lag on the environment
+the twin reports, with Gaussian noise and the drift. Its lag, noise, and drift
+are the "Thermocouple / RTD" row of variability-and-faults.md B.11.
+`tests/test_sensor_catalog.py` reads that row and holds the entry equal to it.
+
+Four things about the entry go past what the design states:
+
+- B.11 also has a "Motor temperature" row: `tau=420 s`, `normal(0, 0.5 C)`,
+  and `wiener(0.03 C/day, 0.015)`. The entry takes the "Thermocouple / RTD"
+  row, whose config root, `sensors.temperature_contact`, is the name of the
+  stream the demo draws its temperature noise from. The channel publishes
+  `motor_temp_c`, so the other row is a defensible reading, and the choice
+  between the two is open.
+- B.11 gives the baseline as ambient plus a load rise and gives no number for
+  the rise. The entry declares no gain on load.
+- `twinflow.sensors.TemperatureSensor` has no period. It publishes when its
+  caller reads. The entry's interval of 3600 s is the telemetry window of
+  `scripts/demo/ten_minute_demo.py`, the sensor's one caller, and the test
+  holds the two equal.
+- The capability is `implausible_reading_refusal`, realized by
+  `TemperatureSensor`. The sensor does not read the entry. The test samples
+  the entry for 30 days and hands every sample to the sensor, which accepts
+  each one and refuses a rail reading.
+
 ### 3.2 The 80 implemented types and the twelve signal-model kinds
 
 The `status: implemented` count at v1.0 is 80, the top of the source's stated 60 to 80 band.
@@ -1573,6 +1599,42 @@ Step 4 of 5.2 clips a reading to `range`. variability-and-faults.md B.10 says
 a reading is never clipped to the physical range, and
 `twinflow.sensors.temperature` follows B.10. The two sections disagree, and
 clipping is left unbuilt until one of them is changed.
+
+Status update 2026-12-24, second entry: the drift term and colored noise are
+built. The bound channel reads the drift block and the noise block of a
+channel, so both serve every kind.
+
+- `{kind: wiener, per_day, sigma_per_sqrt_day}` is the `wiener` family of
+  variability-and-faults.md B.1 and the drift term of B.10: a slope with a
+  random walk on it. The increment of the walk over a gap is normal with
+  variance `sigma_per_sqrt_day^2` times the gap in days, so the spread of the
+  drift at an instant does not depend on the sample period.
+- `{kind: ar1, phi, sigma}` is the `ar1` family of B.1:
+  `n[k] = phi * n[k-1] + e[k]`, one step per sample.
+
+`ChannelSample` carries the `drift` of the sample beside the `level`, as
+ground truth. `clean_value` is the level plus the drift plus the noise. The
+drift draws from `sensor.<measurand>.<device_id>.drift` of 5.29, and
+`BoundChannel.sample` takes a generator for that stream beside the one for
+the noise. A channel that drifts is refused a sample when the drift generator
+is missing, and a channel with no drift takes no drift draw.
+
+Four choices go past what B.1 and B.10 state:
+
+- B.10 says the sign of the drift is drawn per device and does not say how.
+  It is the sign of the first draw of the drift stream. That draw adds
+  nothing to the walk.
+- The drift is zero at the first sample of a bound channel. No install date
+  or calibration date exists to count from.
+- The first AR(1) value is drawn from the stationary distribution, so a
+  series has no warm-up.
+- `sigma` of `ar1` is the standard deviation of the innovation `e`, which is
+  the reading the stationary variance `s^2/(1-phi^2)` of B.1 gives.
+
+Still not built from B.10: the unit offset, the fault overlay, and
+quantization. The other families of B.1 are not built either. `bind_channel`
+refuses a noise or a drift of a kind it does not sample, and it still refuses
+a degradation rate.
 
 ### 5.4 Sparkplug session management (E3)
 

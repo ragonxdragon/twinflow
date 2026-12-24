@@ -1251,7 +1251,11 @@ work_packages:
     gates: []
     brick: twinflow-fleet
     release: v0.4.0
-    status: planned
+    # The record, the three event subjects, and the lineage graph read forward
+    # and backward are in the tree. Drift monitors, shadow scoring, promotion,
+    # rollback, and retraining triggers are E43b in WP-P6-W2-06. No code
+    # registers a model outside the tests.
+    status: done
   - id: WP-P3-09
     title: "Name genealogy events in the GS1 EPCIS 2.0 vocabulary"
     phase: P3

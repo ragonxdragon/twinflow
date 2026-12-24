@@ -57,6 +57,69 @@ and `run_capability_report` tools read.
   and so does a run that stops where a parameter no longer changes the model.
   It is checked against an independent solver, against the linear core, and
   against the 14 NIST nonlinear datasets that gate `VAL-GATE-NIST-004` names.
+- `twinflow.lss.trend`: linear and exponential trend fits on the least squares
+  core, a Weibull hazard fit by maximum likelihood, and the time at which a
+  fitted trend reaches a threshold, with an interval.
+
+## Trends and time to threshold
+
+`fit_trend` fits one of three models, and `time_to_threshold` says when a
+fitted line reaches a level.
+
+| Model            | Input               | What is fitted                                |
+| ---------------- | ------------------- | --------------------------------------------- |
+| `linear`         | (time, level) pairs | `level = a + b * time` by least squares       |
+| `exponential`    | (time, level) pairs | `ln(level) = a + b * time` by least squares   |
+| `weibull_hazard` | failure times       | Weibull shape and scale by maximum likelihood |
+
+```python
+from twinflow.lss import fit_trend, time_to_threshold
+
+# (day, bearing temperature)
+readings = [(0, 61.2), (1, 61.9), (2, 62.1), (3, 63.0), (4, 63.2), (5, 64.1), (6, 64.3), (7, 65.2)]
+fit = fit_trend(readings)
+due = time_to_threshold(fit, 75.0, level=0.90)
+print(round(fit.slope, 2), due.status)
+print(round(due.point, 1), round(due.lower, 1), round(due.upper, 1))
+```
+
+```text
+0.55 bounded
+25.1 23.0 27.7
+```
+
+The line rises 0.55 a day and reaches 75.0 on day 25.1. The interval, day 23.0
+to day 27.7, holds every day whose 90% prediction interval for a new reading
+contains 75.0. When the slope does not differ from zero at that level, the
+data also support a trend that never reaches the threshold. The result is then
+`unbounded` and carries no ends.
+
+```python
+# hours to failure
+lives = [9800, 14200, 17500, 19900, 22400, 24100, 26800, 29500, 33000, 38700]
+wear = fit_trend(lives, "weibull_hazard")
+print(round(wear.shape, 2), round(wear.scale))
+print(round(wear.shape_interval.lower, 2), round(wear.shape_interval.upper, 2))
+```
+
+```text
+3.14 26418
+1.8 4.87
+```
+
+A shape above 1 is a failure rate that rises with age. The interval is a 95%
+profile likelihood interval, and here it lies above 1. `wear.hazard(t)` is the
+fitted failure rate at age `t`.
+
+The module has four limits:
+
+- A Weibull fit has no time to threshold.
+- Every failure time is a failure. Censored times are not handled.
+- The interval for a time assumes independent normal errors of one variance
+  about the line. On the `exponential` model that assumption is on the
+  logarithm of the level.
+- Nothing else in the workspace calls this module. `twinflow.fleet.pdm`
+  computes its own time to threshold from a slope interval.
 
 ## How it is validated
 
@@ -71,6 +134,23 @@ Least squares never forms the normal equations. It solves by Householder QR and
 then refines against residuals computed exactly, which is what lets the higher
 difficulty StRD problems, `Filip` and `Wampler5`, agree to the certified
 digits.
+
+`tests/test_trend.py` runs the three trend checks that section 7.5.6 of
+[the engine design](../../docs/design/lss-engine.md) names:
+
+- VG-TRD-01. A `linear` fit of the NIST dataset `Norris` agrees with the
+  certified estimates, standard errors, residual standard deviation, and R
+  squared to at least 10 digits. An `exponential` fit of the same data, with
+  each level replaced by `exp(level / 1000)`, agrees with the certified line
+  divided by 1,000 to at least 10 digits.
+- VG-TRD-02. Over 200 seeded samples of 60 failure times from a Weibull of
+  shape 2.1 and scale 26,000, the 95% interval holds the shape in 0.950 of
+  the samples and the scale in 0.930. The standard error of a coverage at
+  0.95 over 200 samples is 0.0154.
+- VG-TRD-03. Over 20,000 seeded samples, the 90% interval for the time to a
+  threshold holds the true time in 0.9025 of them. The design's band is 0.885
+  to 0.915. The samples run through the same algebra written on arrays, and a
+  test holds that form to `time_to_threshold` on the first 200 samples.
 
 ### Nonlinear regression, dataset by dataset
 

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- fit a trend and give the time it reaches a threshold
 - fold, meter, group and shelve alarms in one manager
 - queue maintenance work orders and price each day of deferral
 - inject an unplanned outage into a run of the station line

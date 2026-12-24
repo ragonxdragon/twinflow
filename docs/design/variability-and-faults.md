@@ -842,6 +842,13 @@ for F-NET-LATENCY are built in the same module, as `LatencyMonitor`.
 `docs/design/iot-fleet.md` 5.3, nineteenth entry, records the choices made
 past this table and the figures measured.
 
+Status update 2026-12-24, fourth entry: F-DEV-DROP and F-DEV-CRASHLOOP are
+built for one edge node, in `twinflow.sensors.connection`.
+`docs/design/iot-fleet.md` 5.3, twentieth entry, records what the
+parameters do, the choices made past this table, and the figures measured.
+`n_devices` and `correlated` have no code, and neither do the detectors
+this table names for the two classes.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |
@@ -1228,6 +1235,13 @@ Gates register in the same `validation/valgates.yaml` the LSS engine defines, un
 | VG-VAR-10 | NDEATH and bdSeq behavior under F-DEV-DROP and F-DEV-CRASHLOOP                                      | B.13 ref 14 | Behavioral, exact: NDEATH on the Will topic, bdSeq incrementing per CONNECT and wrapping to 0 after 255, NBIRTH carrying the matching bdSeq                                                                                                       | A bdSeq that does not match between the Will payload and the following NBIRTH               | PENDING |
 
 Every gate is `PENDING` at the time of writing because no implementation exists yet. That is the honest state, and it is recorded rather than hidden: the capability report prints the gate table with its statuses, so a reader always sees how much of the claim is currently evidence.
+
+Status update 2026-12-24: the behavior VG-VAR-10 names has a test,
+`test_the_will_and_the_birth_of_each_session_carry_one_bdseq_through_its_wrap`
+in `packages/twinflow-sensors/tests/test_connection_faults.py`. It drives an
+edge node through a crash loop of 300 crashes on the session model of
+`twinflow.sensors`. The row stays `PENDING`: no broker runs in the test, the
+test delivers the will itself, and the row is not registered as a gate.
 
 Neither of the two Monte Carlo tolerances is a round number chosen for comfort. Each is the width of an exact binomial interval on an alarm count, computed at the stated sample size and printed as an interval so a reader can redo the arithmetic. VG-VAR-02 also shows why D-11's second condition matters: the paper prints 91.75 to two decimals, so a gate asserting more decimals would be checking the transcription rather than the implementation.
 

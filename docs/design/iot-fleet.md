@@ -2395,6 +2395,57 @@ Not built: one path with a reorder fault and a latency fault.
 `buffer_overflow`, the third mode of the transport degradation row. A
 `fleet.fault.detected.v1` event for an alarm.
 
+Status update 2026-12-24, twentieth entry: two device faults that take the
+connection of an edge node away are built, in `twinflow.sensors.connection`.
+
+`down_windows` turns one instance into the stretches its edge node has no
+connection, before the run starts, as this section has the injector read a
+schedule fixed up front. A `link_flap` instance is F-DEV-DROP: the time down
+and the time up are exponential with the means `mean_down_s` and
+`mean_up_s` that variability-and-faults.md C.4 gives the class. A
+`watchdog_reset` instance is F-DEV-CRASHLOOP, with the `crash_period_s`,
+`boot_time_s`, and `jitter_s` of C.4. `DroppingEdgeNode` drives a
+`CatalogEdgeNode` through the windows. On a loss the session closes with
+nothing published, through the new `EdgeNodeSession.connection_lost()`, and
+the driver hands back the will the session registered at its last CONNECT.
+On a return the node connects, which takes the next `bdSeq`, and births.
+
+Measured at seed 11. Over 30 days a link with a `mean_up_s` of 3,600 and a
+`mean_down_s` of 300 is down for 691 windows, 7.79% of the month, where the
+two means give 7.69%. On a day of six vibration sensors below one node, a
+link with means of 3,600 and 1,800 from hour 6 to hour 18 is down for six
+windows that cover 13 of the 96 steps, and a host application hears 498
+DDATA where a clean day has 576. Over a crash loop of 300 crashes the
+NBIRTH carry `bdSeq` 0 to 255 and then 0 again, each NDEATH carries the
+`bdSeq` of the NBIRTH before it, and the host ignores no death.
+`packages/twinflow-sensors/tests/test_connection_faults.py` holds the
+figures.
+
+Six things the design leaves open, and what the module does:
+
+- The dropped connections row of the mapping table lists five modes and
+  three classes and does not pair them. `link_flap` is taken as a mode of
+  F-DEV-DROP.
+- C.4 gives F-DEV-DROP a two-state Markov onset and no starting state. A
+  link is down from the onset of its instance.
+- C.4 names `jitter_s` and no distribution. The jitter of a crash is
+  uniform from zero to `jitter_s`, added to the instant the period gives.
+- Nothing says when a server publishes the will. Here it is published at
+  the instant the connection is lost.
+- Nothing says what a window still open at the clear of its instance does.
+  It ends at the clear.
+- A node that is down takes no sample, as the twelfth entry has it for a
+  node whose session is not born, and so it takes no draw. Each sample
+  takes the next draw of its stream, so after a window the samples of a run
+  are not those of a clean run at the same instants.
+
+Not built: `n_devices` and `correlated`, which spread one F-DEV-DROP
+instance over a fleet. The step onset of F-DEV-DROP. The uptime and the
+configuration a reboot resets, since a node publishes neither. The deadband
+memory of a device, which a reboot would lose and the driver keeps. A node
+with a primary host application. The detectors C.4 names for the two
+classes. A connection fault in the fault schedule file.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- take the connection of an edge node away for a flapping link and a crash loop
 - tell a slow uplink from the arrivals of a listener
 - give a path a latency and the fault that inflates it
 - ship an incremental rotary encoder entry and the rate of its register

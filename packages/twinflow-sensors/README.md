@@ -598,13 +598,41 @@ offset of its device, the drift, and the noise, and returns each term beside
 their sum. `level`, `unit_offset`, and `drift` are ground truth and a detector
 does not read them. `clean_value` is the reading before any fault is applied.
 
-Three of the twelve kinds have a model:
+Four of the twelve kinds have a model:
 
-| Kind              | Level                                                 | Baseline                                           | Parameters                         |
-| ----------------- | ----------------------------------------------------- | -------------------------------------------------- | ---------------------------------- |
-| `steady_state`    | The baseline, with no dynamics                        | `{kind: constant, value}`                          | none                               |
-| `duty_cycled`     | The level of the twin state, approached with settling | `{kind: by_state, <state>: level}`                 | `settling_s`, default 0            |
-| `first_order_lag` | `dx/dt = (x_env - x) / tau + k * load`                | `{kind: constant, value}` or `{kind: environment}` | `tau_s`, `gain_per_load` default 0 |
+| Kind              | Level                                                 | Baseline                                                       | Parameters                           |
+| ----------------- | ----------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
+| `steady_state`    | The baseline, with no dynamics                        | `{kind: constant, value}`                                      | none                                 |
+| `duty_cycled`     | The level of the twin state, approached with settling | `{kind: by_state, <state>: level}`                             | `settling_s`, default 0              |
+| `first_order_lag` | `dx/dt = (x_env - x) / tau + k * load`                | `{kind: constant, value}` or `{kind: environment}`             | `tau_s`, `gain_per_load` default 0   |
+| `counter`         | A register that accumulates a rate and wraps          | `{kind: constant, value}` or `{kind: by_state, <state>: rate}` | `rollover`, `start`, `rate_per_load` |
+
+A `counter` channel is a register, such as the pulse count of an encoder or
+the energy register of a meter. Its baseline is a rate, in units of the
+channel a second, and `rate_per_load` adds a rate for each unit of load. The
+level is the whole counts accumulated since the first sample, each the size
+of the channel's `resolution`, starting at `start` and wrapping to zero at
+`rollover`. A channel with no `rollover` does not wrap.
+
+```yaml
+resolution: 1
+signal_model:
+  kind: counter
+  params: { rollover: 1000 }
+  baseline: { kind: by_state, running: 300.0, idle: 0.0 }
+  noise: { kind: none }
+drift: { kind: none, why: "a register does not drift" }
+```
+
+Sampled once a second while its motor runs, that channel reads 0, 300, 600,
+900, 200. The rate of the later sample holds over the gap that ends at it,
+as it does for the two kinds with dynamics. A register never goes down
+except where it wraps, so a counter channel that declares noise, a drift, or
+a `unit_offset_sigma` is refused at bind, and so is one with no
+`resolution`, a negative rate, or a `rollover` that is not a whole number of
+counts. The design gives the kind as a "monotone non-decreasing accumulator
+with rollover" (`docs/design/iot-fleet.md` 3.2) and no more, so the rate,
+the hold, and the size of a count are assumptions of this package.
 
 The noise block and the drift block are read by the bound channel, so they
 serve every kind:
@@ -686,7 +714,7 @@ bound. A misspelled `settling_s` cannot leave a channel on the default.
 The parameter names are this package's. The design says a kind's parameters
 are validated by its model and does not list them.
 
-Not built: the other nine kinds, the other noise and drift families of B.1,
+Not built: the other eight kinds, the other noise and drift families of B.1,
 and the entry-point group for a model outside this repository.
 No shipped entry declares a `unit_offset_sigma` or a
 `resolution`, because the design fixes no value for either. `bind_channel` refuses

@@ -679,7 +679,7 @@ optional. Nothing in the repository reads them from the catalog.
 | `provision_unit_offsets` | The unit offset of each channel of one device, one draw a channel                 |
 | `SignalModelError`       | A channel a model cannot sample as declared, or a sample it cannot take           |
 
-`steady_state`, `duty_cycled`, and `first_order_lag` are registered. README.md
+`steady_state`, `duty_cycled`, `first_order_lag`, and `counter` are registered. README.md
 gives the baseline and the parameters each one reads. `bind_channel` raises
 `SignalModelError` when the kind has no model, or when the model refuses the
 baseline, the noise, the drift, or a parameter. The message begins with

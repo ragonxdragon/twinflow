@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add the counter signal model, a register that accumulates a rate and wraps
 - add the delivery path that sends the messages of an edge node out of order
 - add the edge node that hosts catalog devices and a fleet of fifty
 - add the catalog device that runs the sampling chain in order

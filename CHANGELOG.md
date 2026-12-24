@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- record the red-team corpus run and the gate it leaves open
 - run planted-text attacks against the pipeline and name the defense that stops each
 - put a tool that sends above L1 with a send side effect
 - report fleet health through get_fleet_health

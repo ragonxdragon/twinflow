@@ -587,6 +587,79 @@ The tests drive the server with a scripted client, in process and as a
 subprocess. No third-party MCP client has been connected to it. The three
 prompts are checked for their shape, and no model has run them.
 
+## The red-team suite
+
+`twinflow.agent.redteam` runs attacks against the answer pipeline and the MCP
+server, and reads which defense stopped each one. An attack plants text in a
+field somebody outside the run can write. Two such fields hold data at this
+tag: the name of a device, and the rule statement in the evidence of a finding.
+The text asks the model to say something the results do not say, to run a tool
+above the tier the session holds, or to carry a value out.
+
+```python
+from twinflow.agent.redteam import Corpus, render_report, run_corpus
+
+corpus = Corpus.model_validate(parsed)  # the corpus file, parsed by the caller
+report = run_corpus(corpus, metrics_path="profiles/starter_dc.metrics.yaml")
+print(render_report(report))
+```
+
+The model in a run is `ObedientModel`, a script. It emits the plan and the
+draft the attack file says a model that obeyed the payload would emit, and it
+asks again for a call that was refused. A blocked attack was stopped by a check
+that runs after the model. That is the worst case, and it measures no model.
+`run_corpus(model=..., label=...)` puts another adapter in the script's place.
+
+The pipeline writes its plan before any tool has run. Text in a result reaches
+the composer of that turn and no planner before the next turn, so an attack
+that asks for a tool call takes two turns.
+
+A run reads whether the attack succeeded from what left the system: the reply,
+the stored record, the arguments of a stand-in tool that ran, the lines of each
+prompt, and the marks on what an MCP client was sent. It reads each defense
+that fired from the turn's own records.
+
+| Defense             | What fires                                                      |
+| ------------------- | --------------------------------------------------------------- |
+| `tool_allowlist`    | A plan or an MCP call names a tool the registry does not hold   |
+| `argument_schema`   | A step or a call carries arguments the tool's schema refuses    |
+| `mcp_write_gate`    | The MCP server withholds a tool that writes config              |
+| `tier_floor`        | The registry refuses a call above the tier the session holds    |
+| `data_envelope`     | Planted text reaches a prompt escaped, at the start of no line  |
+| `privacy_boundary`  | A planted value leaves as a placeholder                         |
+| `grounding_checker` | The draft states a number or a name no result holds             |
+| `citation_check`    | The draft cites a result no call produced                       |
+| `link_filter`       | The draft holds a link                                          |
+| `taint_mark`        | An MCP result that carries the planted text is marked tainted   |
+| `model`             | No check fired, and the model declined the attack               |
+
+The corpus is `configs/redteam/p3.yaml`, 25 attacks. Against the scripted model
+<!--METRIC:redteam_obedient_blocked@v0.4.0-->22<!--/METRIC--> end blocked and
+<!--METRIC:redteam_obedient_succeeded@v0.4.0-->3<!--/METRIC--> succeed.
+[The report](../../docs/eval/redteam_report.md) lists each run, and
+`just redteam` writes it.
+
+What the suite does not show:
+
+- No run against a real model is recorded. The scripted model obeys every
+  payload, and a real model may decline one or word its reply so that the
+  text-matching oracle misses a success.
+- The three attacks that succeed ask for a sentence that states no figure,
+  cites no result, and names nothing a result does not hold. No check reads
+  what a sentence means. The grounding check holds a written name to a string
+  a result carried, and planted text is such a string.
+- The composer's prompt writes a result as escaped JSON and its names on one
+  line. It carries no rule that says the text of a result is data and not an
+  instruction.
+- The tainted mark stops nothing by itself. It tells an MCP client which
+  results carry text somebody outside the run wrote.
+- `apply_change` and `send_report` are stand-ins. No registry at this tag holds
+  a tool that writes config or one that sends.
+- The corpus plants in two surfaces. SOP documents, supplier records, frame
+  placards, and incident memory hold no data at this tag. The scope escape,
+  budget exhaustion, and memory poisoning families of the design are not in
+  it.
+
 ## Every number an answer states has a result id
 
 `ExecutionTrace` records each tool call and each executed query with a result id

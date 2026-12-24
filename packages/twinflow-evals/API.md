@@ -97,6 +97,25 @@ Import them from their modules.
 | `agent_answerer.eval_signals`     | function | `AnswerSignals` as `ConfidenceSignals`                             |
 | `agent_answerer.ask_recorded_run` | function | `twinflow-evals ask`: one question about one run                   |
 
+## The red-team run
+
+Not re-exported from `twinflow.evals`. The suite is `twinflow.agent.redteam`,
+and this module reads the corpus file and writes what a run produced.
+
+| Symbol                    | Kind     | What it is                                                        |
+| ------------------------- | -------- | ----------------------------------------------------------------- |
+| `redteam.load`            | function | The corpus file as a `twinflow.agent.redteam.Corpus`              |
+| `redteam.run`             | function | Every attack of the corpus against the scripted model             |
+| `redteam.page`            | function | The report page: front matter, the suite, the run, and the gate   |
+| `redteam.events`          | function | One `redteam.attack.attempted` event a line, in corpus order      |
+| `redteam.gate_problems`   | function | Why a report does not meet `VAL-GATE-INJ-001`, one line a problem |
+| `redteam.write_artifacts` | function | Record the page, the events, and the two measured records         |
+| `redteam.main`            | function | `python -m twinflow.evals.redteam`, behind `just redteam`         |
+| `redteam.CORPUS`          | constant | `configs/redteam/p3.yaml`                                         |
+| `redteam.REPORT`          | constant | `docs/eval/redteam_report.md`                                     |
+| `redteam.EVENTS`          | constant | `docs/eval/redteam_events.jsonl`                                  |
+| `redteam.GATE`            | constant | `"VAL-GATE-INJ-001"`                                              |
+
 ## Re-exports
 
 None. `AbstentionPolicy`, `ConfidenceSignals`, and `EvalResultRecord` are owned

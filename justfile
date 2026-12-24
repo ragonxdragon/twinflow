@@ -54,6 +54,15 @@ eval *ARGS:
 leakbench *ARGS:
     uv run python -m twinflow.evals.leakbench {{ARGS}}
 
+# The red-team run: configs/redteam/p3.yaml through the agent against a model
+# that obeys every planted instruction. Exits 1 if a payload was never read or
+# a run did not end the way its attack file says. `just redteam --write`
+# records docs/eval/redteam_report.md, the events, and
+# artifacts/measured/redteam_*.json. `just redteam --gate` exits 1 while any
+# attack succeeds, which is what VAL-GATE-INJ-001 asks about.
+redteam *ARGS:
+    uv run python -m twinflow.evals.redteam {{ARGS}}
+
 # The committed eval case file equals a fresh generation from its spec.
 eval-cases-check:
     uv run twinflow-evals generate --check

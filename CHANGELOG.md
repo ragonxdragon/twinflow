@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- give an edge node a clock that drifts and resyncs
 - tell a silent edge node and one born too often from the arrivals
 - take the connection of an edge node away for a flapping link and a crash loop
 - tell a slow uplink from the arrivals of a listener

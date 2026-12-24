@@ -211,7 +211,7 @@ def catalog_fleet(
     placements: Sequence[DevicePlacement],
     streams: Callable[[str], Any],
     *,
-    clock: Clock,
+    clock: Clock | Mapping[str, Clock],
     epoch_ms: int = 0,
     schedule: SensorFaultSchedule | None = None,
     deadband: DeadbandPolicy | Mapping[str, DeadbandPolicy] | None = None,
@@ -223,12 +223,14 @@ def catalog_fleet(
     `streams` returns the generator of a named stream, as `CatalogDevice`
     takes it. `schedule` gives each device its faults. `deadband` is one
     policy for every channel of every device, or a policy for each `type_id`
-    it names.
+    it names. `clock` is one clock for every edge node, or the clock of each
+    edge node by its id, which is how one node drifts and the next does not.
 
     Raises `CatalogDeviceError` when two placements share a device id, when a
     placement names a type the catalog does not hold, when a scheduled fault
-    is on a device the fleet does not hold or holds as another type, and when
-    `deadband` names a type no placement is of.
+    is on a device the fleet does not hold or holds as another type, when
+    `deadband` names a type no placement is of, and when `clock` leaves an
+    edge node out or names one no placement is on.
     """
     types: dict[str, str] = {}
     for placement in placements:
@@ -279,12 +281,24 @@ def catalog_fleet(
             deadband=by_type.get(placement.type_id),
         )
         by_node.setdefault(placement.edge_node_id, []).append(device)
+    if isinstance(clock, Mapping):
+        without = sorted(set(by_node) - set(clock), key=str.encode)
+        unplaced = sorted(set(clock) - set(by_node), key=str.encode)
+        if without or unplaced:
+            raise CatalogDeviceError(
+                "a clock is given for each edge node of the fleet and for no other; "
+                f"without one: {', '.join(without) or 'none'}; "
+                f"on no placement: {', '.join(unplaced) or 'none'}"
+            )
+        clocks: Mapping[str, Clock] = clock
+    else:
+        clocks = dict.fromkeys(by_node, clock)
     return tuple(
         CatalogEdgeNode(
             group_id,
             edge_node_id,
             by_node[edge_node_id],
-            clock=clock,
+            clock=clocks[edge_node_id],
             epoch_ms=epoch_ms,
             primary_host_id=primary_host_id,
             servers=servers,

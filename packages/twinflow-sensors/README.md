@@ -1955,6 +1955,101 @@ Not built: the fleet-health heartbeat timeout, which is a part of fleet
 health. The uptime monitor and the configuration compliance audit, since a
 node publishes no uptime and no configuration.
 
+## The clock of an edge node drifts
+
+A payload carries the time its edge node believes, and that clock is not
+the clock of the run. `docs/design/variability-and-faults.md` B.11 gives a
+device clock a skew drawn once from `normal(0, 12)` parts per million, and
+C.4 makes F-DEV-CLOCKDRIFT an extreme value of the same mechanism: a clock
+that gains or loses until a resync steps it back.
+
+`clock_trajectory` turns a skew, a resync period, and the clock faults of
+one node into the offset of its clock from sim time. It runs before the
+clock starts and takes no draw. The one draw of a clock is its skew, which
+`provision_skew_ppm` takes.
+
+```python
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.rng import generator_for
+from twinflow.sensors import (
+    CLOCK_DRIFT_MODE_ID,
+    DeviceClock,
+    FaultInstance,
+    clock_trajectory,
+    provision_skew_ppm,
+)
+
+
+def streams(stream):
+    return generator_for(stream, base_seed=11)
+
+
+skew_ppm = provision_skew_ppm(streams, "line-01")
+fault = FaultInstance(
+    "F-DEV-CLOCKDRIFT.0001",
+    CLOCK_DRIFT_MODE_ID,
+    6 * 3600.0,
+    12 * 3600.0,
+    (("skew_ppm", 5000.0), ("resync_interval_s", 7200.0), ("auth_tolerance_s", 30.0)),
+)
+trajectory = clock_trajectory(
+    until_s=86400.0, skew_ppm=skew_ppm, resync_interval_s=3600.0, faults=[fault]
+)
+print(round(skew_ppm, 3))
+print([(step.at_s / 3600, round(step.step_s, 3)) for step in trajectory.steps[4:9]])
+print(round(trajectory.crossings[0].crossed_s, 2))
+
+run = SimClock(tick_hz=1_000)
+believed = DeviceClock(run, trajectory)
+run.advance_to(SimInstant(7 * 3600 * 1_000))
+print(int(run.now()), int(believed.now()), believed.epoch())
+```
+
+```text
+18.864
+[(5.0, -0.068), (8.0, -36.068), (10.0, -36.0), (12.0, -36.0), (13.0, -0.068)]
+27586.42
+25200000 25218068 5
+```
+
+The clock of `line-01` gains 18.864 parts per million, which is 68 ms
+between two hourly resyncs. From hour 6 it gains 5,000 parts per million and
+resyncs every two hours, so each resync takes 36 s out. The first one, at
+hour 8, also takes out the 68 ms the clock gained in the hour before the
+onset. The offset reaches the tolerance of 30 s at 27,586.42 s, which is
+5,986.42 s after the onset. That instant is the answer key C.4 asks for.
+
+| Mode              | Parameter  | What it does to the clock                                           |
+| ----------------- | ---------- | ------------------------------------------------------------------- |
+| `clock_drift_ppm` | `skew_ppm` | Sets the skew from the onset to the clear, in place of the device's |
+| `clock_step`      | `jump_s`   | Steps the clock once at the onset, and the next resync takes it out |
+
+Either mode may give `resync_interval_s`, the resync period of the node
+while the instance is active, counted from the onset. Either may give
+`auth_tolerance_s`, and the trajectory then holds the instant the size of
+the offset first reaches it, or None when a resync, the clear, or the end
+of the run comes first.
+
+Every resync and every step of a fault opens the next clock epoch, which is
+the `clock_epoch_id` of `docs/design/iot-fleet.md` 4.4. A change of skew
+opens none. Inside one epoch the reading never goes back.
+
+A `DeviceClock` lays a trajectory over the clock of the run. It has the
+members of the `Clock` port, so an `EdgeNodeSession` takes it and stamps
+its payloads with the believed time. `catalog_fleet` takes a clock for each
+edge node, so one node drifts and the next does not. A `DeviceClock` is not
+a `Clock` by contract: at the resync of a clock that ran fast its reading
+goes back, which the port forbids.
+
+Over 2,000 clocks at seed 11 the skews have a mean of -0.204 parts per
+million and a standard deviation of 12.05.
+
+Not built: the `wiener` term of B.11, which the design gives no size. The
+modes `sntp_unreachable` and `rtc_corrupt`. A residual at a resync. The
+time gate, and anything a token or a certificate does with the clock, so
+`auth_tolerance_s` is read for the answer key alone. The
+`iot.device.clock.v1` event. The detectors C.4 names for the class.
+
 ## Determinism
 
 Two runs at one seed are byte-identical, and the properties that make that true

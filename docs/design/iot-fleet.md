@@ -2138,6 +2138,51 @@ is published as `Float` or `Double` and not as the `UInt64` that
 `docs/design/sensor-catalog.md` gives a monotone counter. A shipped entry
 that uses the kind. An unwrapped total in the answer key.
 
+Status update 2026-12-24, fifteenth entry: the two detectors
+variability-and-faults.md C.4 names for F-NET-REORDER are built, as
+`ReorderMonitor` in `twinflow.sensors.transport`.
+
+The monitor reads the arrivals a listener has and no answer key. For each
+edge node it counts the arrivals whose source timestamp is before one
+already taken, which is the monotone source timestamp counter, and the
+arrivals whose `seq` is behind one already taken since the last NBIRTH. The
+reorder rate monitor is the share of the last `window` arrivals that the
+chosen basis calls out of order.
+
+`packages/twinflow-sensors/tests/test_reorder_monitor.py` holds the monitor
+against the answer key of the path over the day of the thirteenth entry.
+The `seq` count names the same messages as the answer key: 63 of 63 with
+held messages flushed each step, and 87 of 87 with held messages carried to
+the next step. The timestamp counter counts 0 of the 63 and 27 of the 87,
+and each message it counts is in the answer key. An edge node stamps every
+message of one instant with one timestamp, so two of them that change places
+show no timestamp going backwards.
+
+`tests/test_reorder_detection.py` scores the alarms with `MttdAccountant` of
+`twinflow.fleet`, with leakage fatal. The fault is taken as detectable from
+the arrival of its first message out of order. With a window of 30 arrivals
+and a limit of 0.1, the monitor on the `seq` basis alarms 1,800 s after that
+instant, a true positive, and a clean day raises no alarm. On the timestamp
+basis the fault is a miss.
+
+Four things the design leaves open, and what the module does:
+
+- C.4 gives the rate monitor no window and no limit. The caller gives both,
+  and the module has no default for either.
+- C.4 names no detector that reads `seq`. The second count is this module's,
+  and the rate monitor takes either count as its basis.
+- Nothing says when a fault of this class becomes detectable. The tests take
+  the arrival of the first message out of order, from the answer key.
+- C.6 calls an alarm outside every fault window a false positive and does
+  not say what a second alarm inside a matched window is. The monitor raises
+  a second alarm when the share dips below the limit and comes back, and
+  `MttdAccountant` scores it a false positive. The day above has one, at
+  hour 14.
+
+Not built: a monitor that follows `seq` across a rebirth it did not see, or
+tells a message more than 127 behind. The detectors of the other network
+faults. A `fleet.fault.detected.v1` event for an alarm.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

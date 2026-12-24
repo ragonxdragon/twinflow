@@ -1066,13 +1066,52 @@ for one before the last send, in both cases before any draw. A send inside
 a fault window takes one draw, and two when the message is held. A send
 outside every window takes none.
 
-`DeliveredMessage` has `position` (place in the send order, from zero), `arrival`
-(place in the arrival order, from zero), `sent_s`, `message` (the object
-that was sent), `instance_id` (the instance that held it, or `None`), and
-`late` (whether a message sent later arrived first).
+`flush(at_s=None)` takes the instant the held messages arrive, and uses the
+instant of the last send when given none. It raises `TransportFaultError`
+for an instant before the last send.
+
+`DeliveredMessage` has `position` (place in the send order, from zero),
+`arrival` (place in the arrival order, from zero), `sent_s`, `arrived_s`
+(the instant of the send that released it, or of the flush), `message` (the
+object that was sent), `instance_id` (the instance that held it, or `None`),
+and `late` (whether a message sent later arrived first).
 
 A record of `ground_truth()` is a `dict` with `fault_id`, `mode_id`,
-`instance_id`, `position`, `arrival`, `sent_s`, `topic`, and `seq`.
+`instance_id`, `position`, `arrival`, `sent_s`, `arrived_s`, `topic`, and
+`seq`.
+
+### Reorder monitor
+
+| Symbol               | What it is                                                              |
+| -------------------- | ----------------------------------------------------------------------- |
+| `ReorderMonitor`     | The two detectors C.4 names for F-NET-REORDER, on a listener's arrivals |
+| `ReorderBasis`       | `SEQ` or `SOURCE_TIMESTAMP`: what the rate monitor calls out of order   |
+| `ReorderObservation` | What the monitor made of one arrival                                    |
+| `ReorderAlarm`       | The share of a node's window reached the limit                          |
+| `ReorderCounts`      | What the monitor has counted for one edge node                          |
+
+`ReorderMonitor(*, basis, window, alarm_rate)` takes all three by keyword
+and has no default for any. `window` is an integer of 1 or more, and
+`alarm_rate` is a number above 0 and at most 1. It raises
+`TransportFaultError` for either out of range and `ValueError` for a basis
+that is not one of the two.
+
+`observe(at_s, message)` returns a `ReorderObservation`, or `None` for a
+STATE message, an NCMD, a DCMD, and an NDEATH. It raises
+`TransportFaultError` for an instant that is not finite and for one before
+the last arrival. `counts(group_id, edge_node_id)` returns a
+`ReorderCounts`, all zero for a node it has not heard.
+
+`ReorderObservation` has `arrival` (place among the arrivals observed from
+its node, from zero), `at_s`, `group_id`, `edge_node_id`, `behind_seq`,
+`behind_timestamp`, and `alarm` (a `ReorderAlarm` or `None`).
+`ReorderAlarm` has `at_s`, `group_id`, `edge_node_id`, `rate`, `window`, and
+`basis`. `ReorderCounts` has `arrivals`, `behind_seq`, `behind_timestamp`,
+`alarms`, and `in_alarm`.
+
+A `seq` is behind when it is fewer than 128 behind the latest one taken
+since the node's last NBIRTH. An NBIRTH starts the count again, and an
+NDEATH ends it until the next NBIRTH.
 
 ## Package metadata
 

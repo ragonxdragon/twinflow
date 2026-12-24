@@ -225,10 +225,16 @@ def test_a_late_delivery_names_its_instance_and_carries_the_message_that_was_sen
     deliveries = [d for seq, one in enumerate(sent) for d in path.send(float(seq), one)]
 
     late = deliveries[3]
-    assert late == DeliveredMessage(1, 3, 1.0, sent[1], INSTANCE, late=True)
+    assert late == DeliveredMessage(1, 3, 1.0, 3.0, sent[1], INSTANCE, late=True)
     assert late.message is sent[1]
     assert [d.late for d in deliveries] == [False, False, False, True]
     assert [d.instance_id for d in deliveries] == [None, None, None, INSTANCE]
+    assert [(d.sent_s, d.arrived_s) for d in deliveries] == [
+        (0.0, 0.0),
+        (2.0, 2.0),
+        (3.0, 3.0),
+        (1.0, 3.0),
+    ]
 
 
 def test_a_draw_equal_to_the_probability_does_not_hold_the_message():
@@ -273,8 +279,26 @@ def test_flush_delivers_what_is_held_in_the_order_the_turns_would_have_come():
     assert positions(flushed) == [1, 0]
     assert [d.late for d in flushed] == [False, True]
     assert (path.held, path.delivered) == (0, 2)
+    assert [d.arrived_s for d in flushed] == [1.0, 1.0]
     assert path.flush() == ()
     assert positions(path.send(2.0, message(2))) == [2]
+
+
+def test_a_flush_arrives_at_the_instant_it_is_given_and_not_before_the_last_send():
+    path, _ = scripted_path(0.1, 3, 0.9, 0.1, 3)
+    path.send(10.0, message(0))
+
+    with pytest.raises(TransportFaultError, match="time order"):
+        path.flush(9.0)
+    with pytest.raises(TransportFaultError, match="finite"):
+        path.flush(float("nan"))
+    assert path.held == 1
+
+    (flushed,) = path.flush(12.5)
+    assert (flushed.sent_s, flushed.arrived_s) == (10.0, 12.5)
+    with pytest.raises(TransportFaultError, match="time order"):
+        path.send(12.0, message(1))
+    assert positions(path.send(12.5, message(1))) == [1]
 
 
 def test_a_send_outside_the_window_of_a_fault_takes_no_draw():
@@ -378,9 +402,11 @@ def test_the_answer_key_lists_each_message_that_arrived_out_of_order():
         "position": late[0].position,
         "arrival": late[0].arrival,
         "sent_s": float(late[0].position),
+        "arrived_s": late[0].arrived_s,
         "topic": late[0].message.topic,
         "seq": late[0].position,
     }
+    assert all(record["arrived_s"] > record["sent_s"] for record in truth)
 
 
 def test_two_runs_of_one_seed_arrive_in_one_order_and_another_seed_does_not():

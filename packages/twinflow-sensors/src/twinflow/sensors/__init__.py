@@ -32,7 +32,8 @@ travels with it, and the check that the second is nowhere in the first.
 order the design gives them, at one address. `edge_node` owns the edge node
 that hosts such devices on one session, and the nodes of a fleet.
 `transport` owns the path a message takes from an edge node to whoever
-hears it, and the fault that delivers its messages out of order.
+hears it, the fault that delivers its messages out of order, and the monitor
+that tells so from the arrivals.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -345,6 +346,11 @@ from twinflow.sensors.transport import (
     REORDER_FAULT_ID,
     REORDER_MODE_ID,
     DeliveredMessage,
+    ReorderAlarm,
+    ReorderBasis,
+    ReorderCounts,
+    ReorderMonitor,
+    ReorderObservation,
     ReorderPath,
     TransportFaultError,
 )
@@ -513,6 +519,11 @@ __all__ = [
     "Region",
     "RegulatoryError",
     "RegulatoryLimit",
+    "ReorderAlarm",
+    "ReorderBasis",
+    "ReorderCounts",
+    "ReorderMonitor",
+    "ReorderObservation",
     "ReorderPath",
     "ResourceSelector",
     "RfError",

@@ -769,6 +769,56 @@ Four things about the entry go past what the design states:
   the entry for 30 days and hands every sample to the sensor, which accepts
   each one and refuses a rail reading.
 
+Status update 2026-12-24, fourth entry: the catalog has three entries.
+`rotary_encoder_incremental` is in it, with the two channels and the two
+kinds the table of 3.2 gives it: a `counter` register of pulses published as
+`UInt64`, the datatype sensor-catalog.md D.3.2 gives a monotone counter, and
+a `duty_cycled` shaft speed. The two channels state 1024 pulses a turn, the
+figure of row 8 of sensor-catalog.md B.1. `tests/test_encoder_entry.py`
+reads those rows and holds the entry to them.
+
+The capability is `shaft_speed_from_counts`, realized by
+`twinflow.sensors.CounterRateMeter` in the new module `counter_rate`. The
+test runs a device of the entry for 45 days, through one wrap of the
+register, and the speed the meter takes from the register equals the speed
+channel in every interval.
+
+Seven things about the entry go past what the design states:
+
+- Row 8 gives no speed and no register width. The entry runs the shaft at
+  90 turns a minute while the motor runs and gives the register 32 bits.
+- Variability-and-faults.md B.11 gives the noise of the "Rotary encoder /
+  belt speed" row as `normal(0, 0.004 m/s)`, a belt speed. The design gives
+  no roller diameter to turn that into turns a minute, so the speed channel
+  carries no noise. The row gives the drift as quantization only, and
+  neither channel drifts.
+- The loader refuses an entry with no failure mode. Row 8 lists missed
+  counts, loss of the index pulse, coupling slip, and a reversed direction,
+  and no transform produces any of them. The entry declares a `stuck_at`
+  mode on the register, under the id F-DEV-STUCK.
+  `twinflow.sensors.register_stalled` catches it: the register gained
+  nothing over an interval in which the speed channel gives at least one
+  count. The check finds nothing while the shaft stands still.
+- The `stuck_at` transform holds what the register reports while the count
+  under it goes on. A register whose fault clears shows the counts of the
+  whole stop in one interval. A real register that stopped counting does
+  not get them back.
+- The `counter` model holds the rate of the later sample over the whole gap
+  between two samples (5.3, fourteenth entry). The speed from the register
+  is the speed channel even in the interval in which the motor changed
+  state. A real register shows the part of that interval the shaft turned.
+- Nothing gives this type a tier. The entry takes tier 0, the tier of the
+  vibration entry on the same shaft.
+- The units are `1` for the register and `/min` for the speed. No code
+  checks a unit against the UCUM list.
+
+`CounterRateMeter` does not read the entry. The test hands it the rollover
+the entry declares. It takes the register to wrap at most once between two
+readings, and a gain of a whole rollover or more reads low.
+
+Not built: the index pulse, slip against it, and the direction of rotation.
+A fault that loses counts. The nine other industrial types.
+
 ### 3.2 The 80 implemented types and the twelve signal-model kinds
 
 The `status: implemented` count at v1.0 is 80, the top of the source's stated 60 to 80 band.

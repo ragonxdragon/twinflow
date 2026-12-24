@@ -33,7 +33,8 @@ order the design gives them, at one address. `edge_node` owns the edge node
 that hosts such devices on one session, and the nodes of a fleet.
 `transport` owns the path a message takes from an edge node to whoever
 hears it, the fault that delivers its messages out of order, and the monitor
-that tells so from the arrivals.
+that tells so from the arrivals. `counter_rate` owns the rate of a register
+that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -83,6 +84,14 @@ from twinflow.sensors.conformance import (
     in_scope_assertions,
     run_edge_node_conformance,
     run_host_application_conformance,
+)
+from twinflow.sensors.counter_rate import (
+    CounterRate,
+    CounterRateError,
+    CounterRateMeter,
+    register_stalled,
+    revolutions_per_minute,
+    speed_step_rpm,
 )
 from twinflow.sensors.cross_read import (
     DockScene,
@@ -411,6 +420,9 @@ __all__ = [
     "ChannelSample",
     "Compliance",
     "ConformanceReport",
+    "CounterRate",
+    "CounterRateError",
+    "CounterRateMeter",
     "Coverage",
     "DEFAULT_Q",
     "DEFAULT_REORDER_TIMEOUT_MS",
@@ -640,7 +652,9 @@ __all__ = [
     "region_of",
     "register_fault_mode",
     "register_signal_model",
+    "register_stalled",
     "require_compliant",
+    "revolutions_per_minute",
     "rician_survival",
     "round_supply",
     "run_edge_node_conformance",
@@ -651,6 +665,7 @@ __all__ = [
     "search",
     "shift_schedule",
     "singulation_probability",
+    "speed_step_rpm",
     "state_topic_for",
     "topic_for",
     "unit_offset_stream",

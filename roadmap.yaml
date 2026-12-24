@@ -1173,7 +1173,7 @@ work_packages:
     brick: twinflow-sensors
     release: v0.4.0
     # The loader and the industrial file are in the tree, and the file holds
-    # the one type whose signal is produced and consumed here. The package
+    # the three types whose signal is produced and consumed here. The package
     # stays planned: the environmental file does not exist, because no code
     # consumes an environmental reading, and the capability rule refuses an
     # entry that unlocks nothing. docs/design/iot-fleet.md 3.1 lists what the
@@ -1199,7 +1199,7 @@ work_packages:
     # holds the schedule those transforms read, from a file or from a seed.
     # host.py is in the tree with the Sparkplug host application session,
     # and the edge node session holds its births for its primary host.
-    # device.py and edge_node.py run fifty devices of the two shipped types
+    # device.py and edge_node.py run fifty devices of two shipped types
     # below five edge nodes, and a test delivers their day to a host session.
     # transport.py holds the first network fault, out-of-order delivery,
     # and the monitor that detects it from the arrivals.

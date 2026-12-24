@@ -18,3 +18,6 @@ capabilities:
   - id: implausible_reading_refusal
     realised_by: "twinflow.sensors.TemperatureSensor"
     proven_by: "packages/twinflow-sensors/tests/test_temperature.py::test_an_implausible_reading_is_refused_rather_than_clamped_into_the_band"
+  - id: shaft_speed_from_counts
+    realised_by: "twinflow.sensors.CounterRateMeter"
+    proven_by: "tests/test_encoder_entry.py::test_the_speed_from_the_encoder_register_is_the_speed_channel_through_a_wrap"

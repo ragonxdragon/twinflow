@@ -537,8 +537,8 @@ state them.
 | `TF-C515` | `phase` is one of the phases the caller passes                          |
 | `TF-C516` | A periodic publish policy has an interval, and an event policy has none |
 
-The catalog ships two entries, because they are the two types whose signal a
-module here produces and whose reading other code consumes.
+The catalog ships three entries, because they are the three types whose
+signal a module here produces and whose reading other code consumes.
 
 `vibration_velocity_iso` states the defaults of `VibrationChannelConfig`, and
 `tests/test_sensor_catalog.py` fails when the two differ. `MotorVibration`
@@ -552,6 +552,12 @@ row from the document and fails when the entry differs. It then samples the
 entry for 30 days and hands every sample to `TemperatureSensor`, which accepts
 each one. `TemperatureSensor` does not read the catalog either. It takes the
 reading its caller hands it.
+
+`rotary_encoder_incremental` states the 1024 pulses a turn of row 8 of
+`docs/design/sensor-catalog.md` B.1 in its two channels, a register of pulses
+and a shaft speed. `tests/test_encoder_entry.py` reads that row and holds the
+entry to it, and takes the shaft speed back out of the register with
+`CounterRateMeter`, which a section below describes.
 
 The same test imports the code each capability names and finds the test each
 one cites.
@@ -1296,6 +1302,60 @@ changes the twin and not the reading, such as `bearing_wear`, is refused. A
 reading is not clipped to `range`. The
 `quality` of a reading does not reach the Sparkplug metric.
 
+## A register's rate gives the speed of a shaft
+
+A counter channel publishes a running total, and a register of a fixed width
+goes back to zero when it is full. `CounterRateMeter` takes the readings of
+one register in time order and gives the counts gained between two of them,
+across a rollover when the register went through one.
+
+```python
+from twinflow.sensors import CounterRateMeter, register_stalled, revolutions_per_minute
+
+meter = CounterRateMeter(rollover=2**32)
+meter.observe(0.0, 4_294_950_000)  # the first reading gives no rate
+rate = meter.observe(60.0, 74_864)  # the register went through 2^32
+
+rate.counts, rate.rate, rate.wrapped
+# (92160, 1536.0, True)
+revolutions_per_minute(rate.rate, counts_per_revolution=1024)
+# 90.0
+register_stalled(rate, 90.0, counts_per_revolution=1024)
+# False
+```
+
+`speed_step_rpm(interval_s, counts_per_revolution=)` is the change in speed
+that one count more in the interval shows, which is 60 over the counts of a
+turn times the interval. A speed taken from counts is a whole number of
+these steps. The step is the same at every speed, so it is a larger share of
+a slow speed, which is how row 8 of `docs/design/sensor-catalog.md` B.1
+describes the encoder.
+
+`register_stalled` is true for a register that gained nothing over an
+interval in which the reported speed gives at least one count. It tells
+nothing while the shaft stands still.
+
+The meter assumes the register wraps at most once between two readings. Two
+readings do not say how many times it wrapped, so a gain of a whole rollover
+or more reads low. A register with no rollover that reads lower than it did
+is refused, and `reset()` starts a new interval for a register that was
+reset.
+
+The shipped entry `rotary_encoder_incremental` is the type this serves. Its
+`pulse_count` channel is a `counter` published as `UInt64` that wraps at
+2^32, and its `speed` channel is the shaft speed in turns a minute.
+`tests/test_encoder_entry.py` runs a device of the entry for 45 days, through
+one wrap of the register, and the speed the meter takes from the register
+equals the speed channel in every interval. The same file stops the register
+with the entry's `register_stalled` failure mode, and the check finds it in
+the first interval the shaft turns.
+
+Not built: the index pulse, slip against it, the direction of rotation, and
+missed counts, which row 8 lists. The `stuck_at` fault holds what the
+register reports while the count under it goes on, so a register that starts
+again shows the counts of the whole stop in one interval. A real register
+that stopped counting does not get them back.
+
 ## An edge node hosts catalog devices
 
 A Sparkplug edge node is one MQTT client session, and a device is a logical
@@ -1352,7 +1412,7 @@ draw. A device id is unique in the fleet. A scheduled fault names a device
 the fleet holds, as the type it holds it as, or `catalog_fleet` refuses the
 schedule with the instance named.
 
-`tests/test_edge_node.py` runs fifty devices of the two shipped types, 25
+`tests/test_edge_node.py` runs fifty devices of two of the shipped types, 25
 temperature probes and 25 vibration sensors, below five edge nodes for one
 day. The schedule gives one probe a drift and holds another at a rail for
 six hours. The probes carry a deadband of 0.35 C with a six-hour heartbeat.

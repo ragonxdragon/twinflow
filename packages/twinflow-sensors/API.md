@@ -1161,6 +1161,35 @@ A `seq` is behind when it is fewer than 128 behind the latest one taken
 since the node's last NBIRTH. An NBIRTH starts the count again, and an
 NDEATH ends it until the next NBIRTH.
 
+## Counter rate (`counter_rate`)
+
+| Symbol                                                           | What it is                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `CounterRateMeter(*, rollover=None)`                             | Takes the readings of one register in time order                   |
+| `CounterRate`                                                    | What two readings give: the counts gained and the rate             |
+| `revolutions_per_minute(rate, *, counts_per_revolution)`         | The speed of a shaft from the counts its encoder gains in a second |
+| `speed_step_rpm(interval_s, *, counts_per_revolution)`           | The change in speed one count more in the interval shows           |
+| `register_stalled(rate, reported_rpm, *, counts_per_revolution)` | Whether the register gained nothing while the shaft turned         |
+| `CounterRateError`                                               | A reading or a setting no rate can be taken from                   |
+
+`CounterRateMeter.observe(at_s, count)` returns `None` for the first reading
+and a `CounterRate` for each later one. `CounterRate` has `at_s`,
+`interval_s`, `counts`, `rate` (counts a second), and `wrapped`. `rollover`
+is the count at which the register goes back to zero. A count below the last
+one is a gain across the rollover. `reset()` forgets the last reading.
+
+`observe` raises `CounterRateError` for a count that is not a whole number,
+is negative, or is at or above the rollover, for an instant that is not
+finite or is not after the last one, and for a count below the last one on a
+register with no rollover. A refused reading changes nothing.
+
+`register_stalled` is true when `rate.counts` is zero and `reported_rpm` is
+at least `speed_step_rpm` of the rate's interval. The three functions raise
+`CounterRateError` for a number that is not finite, for a rate or a speed
+below zero, and for an interval or a count of a turn that is not above zero.
+
+The meter takes the register to wrap at most once between two readings.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

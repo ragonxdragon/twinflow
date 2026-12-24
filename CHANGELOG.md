@@ -19,6 +19,10 @@ here freely: the hook only ever adds.
 ### Added
 
 - serve the tool registry over MCP on stdio
+- publish the sensor reading subject and measure the historian's stored bytes
+- fit a nonlinear model by Levenberg-Marquardt from a start value
+- add twinflow-fleet with a device registry, health scoring, and predictive maintenance
+- play a conveyor motor's vibration with a bearing fault and its answer key
 - publish the shift desk, an open agentic website over the recorded shift
 - answer questions about the recorded shift by phone through the voice desk
 - price a change to an RFID portal through run_rf_whatif

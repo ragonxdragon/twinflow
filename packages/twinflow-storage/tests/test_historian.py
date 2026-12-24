@@ -412,10 +412,25 @@ def test_a_row_carries_exactly_the_declared_columns():
 # ------------------------------------------------------------- the owed number
 
 
-def test_the_stored_bytes_metric_is_unmeasured_and_says_so():
+def test_the_stored_bytes_figure_and_its_run_are_filled_together():
     assert STORED_BYTES_METRIC == "historian_stored_bytes_per_sensor_reading"
-    assert STORED_BYTES_PER_READING is None
-    assert STORED_BYTES_MEASURED_ON is None
+    assert (STORED_BYTES_PER_READING is None) == (STORED_BYTES_MEASURED_ON is None)
+
+
+@pytest.mark.skipif(not FOUNDATIONS.is_file(), reason="installed without the repository")
+def test_the_constants_and_the_schema_keyword_are_the_measured_record():
+    """One record, read in three places. None of them is typed apart from it."""
+    record = REPO_ROOT / "artifacts" / "measured" / f"{STORED_BYTES_METRIC}.json"
+    subject = REPO_ROOT / "schemas" / "telemetry" / "sensor_reading" / "v1.json"
+    artifact = json.loads(record.read_text(encoding="utf-8"))
+    keyword = json.loads(subject.read_text(encoding="utf-8"))["x-twinflow-stored-bytes"]
+
+    assert artifact["value"] == STORED_BYTES_PER_READING
+    assert artifact["run_id"] == STORED_BYTES_MEASURED_ON
+    assert keyword["bytes"] == artifact["value"]
+    assert keyword["run_id"] == artifact["run_id"]
+    assert keyword["readings"] == artifact["readings"]
+    assert artifact["value"] == artifact["stored_bytes_total"] / artifact["readings"]
 
 
 @pytest.mark.skipif(not FOUNDATIONS.is_file(), reason="installed without the repository")
@@ -438,6 +453,8 @@ def test_the_code_and_the_marker_agree_about_whether_the_number_exists():
 
     assert marker is not None, f"{STORED_BYTES_METRIC} has no marker in {FOUNDATIONS.name}"
     assert (marker.group(1) == "TBD") == (STORED_BYTES_PER_READING is None)
+    if STORED_BYTES_PER_READING is not None:
+        assert float(marker.group(1)) == STORED_BYTES_PER_READING
 
 
 def test_the_hash_is_held_between_calls_and_released_by_append():

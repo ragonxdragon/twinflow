@@ -96,3 +96,21 @@ subjects:
         # eval suite that produces this record first runs.
         since: "0.3.0"
         parallel_until: null
+
+  telemetry/sensor_reading:
+    description: >-
+      One reading of one channel on one device: the payload of the subject
+      twinflow.telemetry.sensor_reading, and the row the historian's stored
+      bytes are measured on. It is the semantic record of
+      docs/design/iot-fleet.md section 4.4. The answer key is a separate
+      record and never travels in this one.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: telemetry/sensor_reading/v1.json
+        status: current
+        # v0.4.0, the P3 tag. docs/design/foundations.md 5.5 places the subject
+        # at since_phase 3, and the metric marker
+        # historian_stored_bytes_per_sensor_reading is owed at that tag.
+        since: "0.4.0"
+        parallel_until: null

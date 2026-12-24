@@ -1,0 +1,22 @@
+{
+  "compression": "zstd",
+  "compression_level": 3,
+  "data_files": 1,
+  "deltalake_version": "1.7.0",
+  "events": 20000,
+  "log_hash": "a7dc395058d6f4e339a8b089ba600052fc0c89af63569276b5c8f0115bcd0787",
+  "metric": "historian_stored_bytes_per_sensor_reading",
+  "pyarrow_version": "27.0.0",
+  "readings": 20000,
+  "run_id": "run_6187ed0d06c24eaf2d58bf92e7db13e6",
+  "scenario": "SCN-ROWBYTES-2",
+  "schema": "schemas/telemetry/sensor_reading/v1.json",
+  "seed": 20260813,
+  "stored_bytes_total": 566247,
+  "subject": "twinflow.telemetry.sensor_reading",
+  "table_format": "delta",
+  "tool": "tools/measure_row_bytes.py",
+  "unit": "byte/reading",
+  "value": 28.31235,
+  "writer": "delta-rs"
+}

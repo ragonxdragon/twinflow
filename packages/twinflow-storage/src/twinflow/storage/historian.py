@@ -69,16 +69,20 @@ PROVENANCE_MARKERS = frozenset(
 #: 5.15 is <domain>.<area>.<name>, and this name has no dots.
 STORED_BYTES_METRIC = "historian_stored_bytes_per_sensor_reading"
 
-#: Unmeasured, so None rather than a plausible integer. Foundations 5.6 makes
-#: this the rule for operator-facing output: the volume warning degrades to the
-#: reading count plus "historian volume not yet measured" rather than printing
-#: an unattributed round number. `just measure-row-bytes` fills both constants
-#: and the marker in the same commit, and nothing may fill one of the three.
-STORED_BYTES_PER_READING: int | None = None
+#: Parquet data bytes per sensor reading in the event table, as measured by
+#: `just measure-row-bytes`. None stands for unmeasured: foundations 5.6 makes
+#: that the rule for operator-facing output, where the volume warning degrades
+#: to the reading count plus "historian volume not yet measured" and prints no
+#: unattributed round number. The figure is for the measurement scenario, one
+#: channel at a fixed cadence over 20,000 readings, and it moves with the row
+#: count. A test holds this constant, the run id below, the keyword on the
+#: subject schema, and the metric marker to the artifact under
+#: artifacts/measured, so none of the four is filled alone.
+STORED_BYTES_PER_READING: float | None = 28.31235
 
 #: The run id the number above was measured on, per the same rule. A byte
 #: figure with no run behind it is a guess wearing a unit.
-STORED_BYTES_MEASURED_ON: str | None = None
+STORED_BYTES_MEASURED_ON: str | None = "run_6187ed0d06c24eaf2d58bf92e7db13e6"
 
 
 class HistorianError(ValueError):

@@ -1192,6 +1192,12 @@ work_packages:
       - VAL-GATE-NIST-004
     brick: twinflow-fleet
     release: v0.4.0
+    # The four deliverables are in the tree and VAL-GATE-PDM-001 runs. The
+    # package stays planned on two things. VAL-GATE-NIST-004 has no test: the
+    # nonlinear solver is checked against an independent solver, and the 14
+    # NIST dataset files are not in the repository. The scenario clause of
+    # VAL-GATE-PDM-001 is met on a straight bearing ramp and unmet on an
+    # accelerating one (docs/design/iot-fleet.md 9.21).
     status: planned
   - id: WP-P3-06
     title: "Close the loop out to the ERP stub and the CMMS queue"
@@ -1443,7 +1449,7 @@ work_packages:
     gates: []
     brick: twinflow-storage
     release: v0.4.0
-    status: planned
+    status: done
   # Moderated sessions with first-time readers, against the page WP-P2-12
   # deploys. The participants, the script, and the time limit are a study to
   # run rather than a build step, so the number arrives a release after the

@@ -465,6 +465,15 @@ marked bad, produces no derived value, and never enters the EWMA state. A
 detector reading the raw stream sees the excursion; a KPI reading the derived
 stream is not quietly poisoned by it.
 
+## The motor vibration channel keeps an answer key
+
+`vibration` plays a conveyor motor's vibration RMS in windows. The reading
+follows the twin state: one level while the motor runs, a lower one while it
+idles. `BearingFault` adds the F-MECH-BEARING ramp, and `ground_truth` returns
+the time the clean level reaches the alarm limit. A predictive maintenance
+method is scored against that time and is never handed it. The levels and the
+noise are modeling assumptions this repository defines.
+
 ## Determinism
 
 Two runs at one seed are byte-identical, and the properties that make that true

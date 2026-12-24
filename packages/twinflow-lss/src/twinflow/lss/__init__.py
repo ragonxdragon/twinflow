@@ -45,6 +45,7 @@ from twinflow.lss.hypothesis import (
     one_way_anova,
 )
 from twinflow.lss.msa import GageRRResult, GageStudy, MsaConfig, gage_rr
+from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
 from twinflow.lss.spc import (
     CONSTANTS,
     RULE_SETS,
@@ -76,6 +77,7 @@ __all__ = [
     "HypothesisConfig",
     "LimitPolicy",
     "MsaConfig",
+    "NonlinearFit",
     "RULE_SETS",
     "SpecLimits",
     "SubjectRef",
@@ -95,6 +97,7 @@ __all__ = [
     "gage_rr",
     "gage_rr_findings",
     "least_squares",
+    "nonlinear_least_squares",
     "one_way_anova",
     "polynomial_fit",
     "select_chart",

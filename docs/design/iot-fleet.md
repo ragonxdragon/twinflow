@@ -3817,3 +3817,48 @@ means for a pre-1.0 crate, and crates.io yanking is not the same operation as a 
 deletion. The question is whether the crate genuinely shares the version number, which is simple
 and occasionally wrong, or carries its own with a compatibility table, which is honest and one
 more thing to maintain.
+
+**9.21. The straight-line time to threshold is late on a fault that accelerates.** Recorded
+2026-12-23, when `twinflow.fleet.pdm` was built. 5.14 step 4 extends a straight line to the limit.
+`F-MECH-BEARING` is a power-law ramp, and S-IOT-08 names no `severity_exponent`. With the exponent
+at 1.0 the prediction that would raise a work order holds the true crossing at 18 of 20 seeds. At
+the standing seed its interval is day 5.62 to day 33.61, and the true crossing is day 9.71. With
+the exponent at 2.1, the value in the example record of variability-and-faults.md C.3, the whole
+interval falls after the true crossing at all 20 seeds. `tests/test_bearing_trend.py` pins each of
+these figures. The last clause of VAL-GATE-PDM-001 is met on the straight ramp and unmet on the
+accelerating one. Two choices the section does not make were made in code. The trend is fitted from
+the change the EWMA alarm points back to, because a line through the whole history is flattened by
+the healthy stretch before the onset. Each end of the interval is read off the line of its own
+slope bound, because one shared level made the interval miss the crossing of an exact line. The
+open part is the curved trend model: what it fits, and how its interval is built. The 18 of 20 is
+below the 95% the slope interval is built for, because the interval covers the slope and not the
+estimate of the onset.
+
+**9.22. An EWMA detects a ramp before `detectable_from`.** Recorded 2026-12-23.
+variability-and-faults.md C.3 defines `detectable_from` as the first instant the effect on one
+reading passes `k` noise standard deviations. C.6 expects no detection before it and reads one as
+label leakage. The EWMA of 5.14 step 5 adds up many small shifts. On the straight ramp of S-IOT-08
+it alarmed after the onset and before `detectable_from` in 21 of 21 seeded runs, and
+`tests/test_bearing_trend.py` pins that. The detector reads the readings and the twin state and
+nothing else, so this is not leakage. `MttdAccountant` marks a detection that early as leakage and,
+at its default setting, raises `LeakageError`. The scenario does not pass its alarms through the
+accountant for that reason. The question is which side
+moves: a `detectable_from` defined for the detector's own averaging window, or a leakage rule that
+starts at the onset.
+
+**9.23. What the first build of the fleet and predictive maintenance code leaves out.** Recorded
+2026-12-23. 2.8 describes a package `twinflow-pdm`. The code is the module `twinflow.fleet.pdm`,
+which is where work package WP-P3-05 in `roadmap.yaml` places it. It depends on numpy and pydantic.
+It imports neither `twinflow-sensors` nor `twinflow-lss`, because import rule A1.2 keeps domain
+packages apart, so the duty-cycle fit and the EWMA are its own. The isolation forest is written on
+numpy and takes its generator from the caller. `band_energies` and `bakeoff` are functions where
+2.8 names the classes `BandEnergy` and `Bakeoff`. Not built from 5.14: PR-AUC in the bakeoff, the
+RUL regressor, the `maintenance.workorder.requested.v1` event, and the kernel `Inference` port
+binding. The reference checks VG-IOT-07 to VG-IOT-09 are not run, and the trend statistics are
+held to values worked by hand. Not built from 2.10: the desired-versus-reported twin, the
+compliance audit, runbook generation, OTA campaigns, and the certificate authority client. The
+Action Priority method of 5.13 is refused by name. The registry adds one subject section 4 does not
+list, `fleet.device.retired.v1`. It also takes three readings 3.4 does not state: a device leaves
+`failed` the way it leaves `degraded`, leaves `quarantined` only by retiring, and moves from
+`enrolled` to `healthy` at its first score. No JSON Schema file is published for the fleet
+subjects.

@@ -2019,16 +2019,23 @@ hour 8, also takes out the 68 ms the clock gained in the hour before the
 onset. The offset reaches the tolerance of 30 s at 27,586.42 s, which is
 5,986.42 s after the onset. That instant is the answer key C.4 asks for.
 
-| Mode              | Parameter  | What it does to the clock                                           |
-| ----------------- | ---------- | ------------------------------------------------------------------- |
-| `clock_drift_ppm` | `skew_ppm` | Sets the skew from the onset to the clear, in place of the device's |
-| `clock_step`      | `jump_s`   | Steps the clock once at the onset, and the next resync takes it out |
+| Mode               | Parameter  | What it does to the clock                                                                   |
+| ------------------ | ---------- | ------------------------------------------------------------------------------------------- |
+| `clock_drift_ppm`  | `skew_ppm` | Sets the skew from the onset to the clear, in place of the device's                         |
+| `clock_step`       | `jump_s`   | Steps the clock once at the onset, and the next resync takes it out                         |
+| `sntp_unreachable` | none       | Takes no resync from the onset to the clear, so the clock runs on at the skew of the device |
 
-Either mode may give `resync_interval_s`, the resync period of the node
-while the instance is active, counted from the onset. Either may give
-`auth_tolerance_s`, and the trajectory then holds the instant the size of
-the offset first reaches it, or None when a resync, the clear, or the end
-of the run comes first.
+The first two modes may give `resync_interval_s`, the resync period of the
+node while the instance is active, counted from the onset. Each of the
+three may give `auth_tolerance_s`, and the trajectory then holds the instant
+the size of the offset first reaches it, or None when a resync, the clear,
+or the end of the run comes first.
+
+A node that cannot reach its time server keeps the skew it has. With a
+`sntp_unreachable` instance from hour 6 to hour 18, the clock of `line-01`
+goes thirteen hours with no resync, since the one at the instant of the
+onset is not taken. It is 883 ms ahead when the resync at the clear takes
+that out.
 
 Every resync and every step of a fault opens the next clock epoch, which is
 the `clock_epoch_id` of `docs/design/iot-fleet.md` 4.4. A change of skew
@@ -2045,7 +2052,9 @@ Over 2,000 clocks at seed 11 the skews have a mean of -0.204 parts per
 million and a standard deviation of 12.05.
 
 Not built: the `wiener` term of B.11, which the design gives no size. The
-modes `sntp_unreachable` and `rtc_corrupt`. A residual at a resync. The
+mode `rtc_corrupt`. The backoff of an SNTP client: after the clear of a
+`sntp_unreachable` instance the node takes its next resync on its own
+period. A residual at a resync. The
 time gate, and anything a token or a certificate does with the clock, so
 `auth_tolerance_s` is read for the answer key alone. The
 `iot.device.clock.v1` event.
@@ -2137,14 +2146,15 @@ messages of a step carry one timestamp, so most moving ranges are the gap
 between two latencies, and the offset of a healthy clock goes from zero to
 68 ms and back each hour. The rows below use the second pair of limits.
 
-| Fault on the second day, hour 6 to hour 18 | Timestamp-delta chart                  | Order monitor             |
-| ------------------------------------------ | -------------------------------------- | ------------------------- |
-| None                                       | no alarm                               | no alarm                  |
-| Skew of 200 parts per million              | alarms at the first message it stamps  | no alarm                  |
-| Skew of -200 parts per million             | the same, above the upper limit        | no alarm                  |
-| Skew of 60 parts per million               | alarms 900 s after that message        | no alarm                  |
-| Step of 45 s, forward or back              | one alarm, at the message of the onset | no alarm                  |
-| Step back of 1,800 s                       | one alarm, at the message of the onset | one alarm, 900.051 s back |
+| Fault on the second day, hour 6 to hour 18 | Timestamp-delta chart                            | Order monitor             |
+| ------------------------------------------ | ------------------------------------------------ | ------------------------- |
+| None                                       | no alarm                                         | no alarm                  |
+| Skew of 200 parts per million              | alarms at the first message it stamps            | no alarm                  |
+| Skew of -200 parts per million             | the same, above the upper limit                  | no alarm                  |
+| Skew of 60 parts per million               | alarms 900 s after that message                  | no alarm                  |
+| Step of 45 s, forward or back              | one alarm, at the message of the onset           | no alarm                  |
+| Step back of 1,800 s                       | one alarm, at the message of the onset           | one alarm, 900.051 s back |
+| No time server                             | alarms 1,800 s after the first message it stamps | no alarm                  |
 
 With a skew of 200 parts per million the chart alarms twelve times, once an
 hour: each resync brings the delta back inside the limits and the next
@@ -2155,9 +2165,20 @@ follow as false positives, though each falls while the fault acts.
 A skew of 5,000 parts per million with a tolerance of 30 s reaches the
 tolerance 5,986 s after its onset. The chart alarms 5,086 s before that.
 
+A node with no time server keeps the 18.864 parts per million of its
+device. The first message it stamps differently is the message of the
+onset, since a clean node resyncs at that instant. The chart alarms 1,800 s
+later, when the clock is 102 ms ahead. It alarms twice more in the half
+hour that follows, while the offset is near the limit and one long latency
+brings a delta back inside. One missed resync is enough for the chart: an
+instance that clears after an hour raises two alarms. With a tolerance of
+half a second the offset reaches the tolerance 22,905 s after the onset,
+which is 21,105 s after the first alarm.
+
 The chart does not say which mode it caught. The test tells the accountant
-that a guess of `clock_drift_ppm` may stand for `clock_step`. Without that
-word a step is scored a miss and its alarm a false positive.
+that a guess of `clock_drift_ppm` may stand for `clock_step` and for
+`sntp_unreachable`. Without that word a fault of either mode is scored a
+miss and each of its alarms a false positive.
 
 Three signatures are shared with other faults, and no monitor here tells
 them apart:

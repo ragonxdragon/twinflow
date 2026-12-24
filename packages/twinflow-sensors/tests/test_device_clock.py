@@ -30,6 +30,7 @@ from twinflow.sensors import (
     CLOCK_STEP_MODE_ID,
     CLOCKDRIFT_FAULT_ID,
     RESYNC_CAUSE,
+    SNTP_UNREACHABLE_MODE_ID,
     ClockFaultError,
     ClockPiece,
     ClockStep,
@@ -335,6 +336,113 @@ def test_a_step_instance_with_a_period_resyncs_on_it_until_it_clears():
     assert clock.offset_s(10 * HOUR) == 0.0
 
 
+# The mode of a node that cannot reach its time server.
+
+
+def sntp(
+    *,
+    onset_s: float = 6 * HOUR,
+    clear_s: float | None = 12 * HOUR,
+    serial: int = 1,
+    **more: float,
+) -> FaultInstance:
+    return FaultInstance(
+        f"{CLOCKDRIFT_FAULT_ID}.{serial:04d}",
+        SNTP_UNREACHABLE_MODE_ID,
+        onset_s,
+        clear_s,
+        tuple(more.items()),
+    )
+
+
+def test_a_node_with_no_time_server_takes_no_resync_while_the_instance_is_active():
+    clock = clock_trajectory(until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=[sntp()])
+
+    # The resync at the onset is not taken, and the one at the clear is.
+    assert [made.at_s / HOUR for made in clock.steps] == [1, 2, 3, 4, 5, *range(12, 24)]
+    by_hour = {made.at_s / HOUR: made.step_s for made in clock.steps}
+    assert by_hour[5] == pytest.approx(-0.0432)
+    # Seven hours at 12 ppm, from the resync at hour 5 to the one at hour 12.
+    assert by_hour[12] == pytest.approx(-0.3024)
+    assert by_hour[13] == pytest.approx(-0.0432)
+    assert clock.offset_s(9 * HOUR) == pytest.approx(4 * 0.0432)
+
+
+def test_an_unreachable_time_server_changes_no_skew_and_opens_no_epoch():
+    clock = clock_trajectory(until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=[sntp()])
+
+    assert {piece.skew_ppm for piece in clock.pieces} == {12.0}
+    assert clock.epoch(6 * HOUR) == clock.epoch(math.nextafter(12 * HOUR, 0.0)) == 5
+    assert clock.epoch(12 * HOUR) == 6
+    assert all(made.cause == RESYNC_CAUSE for made in clock.steps)
+
+
+def test_a_node_that_never_resyncs_is_the_same_with_no_time_server():
+    with_fault = clock_trajectory(until_s=DAY, skew_ppm=12.0, faults=[sntp()])
+    without = clock_trajectory(until_s=DAY, skew_ppm=12.0)
+
+    assert with_fault == without
+
+
+def test_an_instance_that_does_not_clear_leaves_the_clock_to_run_on_to_the_end():
+    clock = clock_trajectory(
+        until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=[sntp(clear_s=None)]
+    )
+
+    assert [made.at_s / HOUR for made in clock.steps] == [1, 2, 3, 4, 5]
+    # Nineteen hours at 12 ppm.
+    assert clock.offset_s(DAY) == pytest.approx(19 * 0.0432)
+
+
+def test_a_node_that_gets_its_time_server_back_resyncs_on_its_own_period():
+    fault = sntp(clear_s=12.5 * HOUR)
+    clock = clock_trajectory(until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=[fault])
+
+    # No resync is taken at the clear itself: the next one is at hour 13,
+    # eight hours after the last.
+    assert [made.at_s / HOUR for made in clock.steps] == [1, 2, 3, 4, 5, *range(13, 24)]
+    assert clock.steps[5].step_s == pytest.approx(-8 * 0.0432)
+    assert clock.offset_s(12.5 * HOUR) == pytest.approx(7.5 * 0.0432)
+
+
+def test_the_skew_of_the_device_carries_an_unsynced_clock_to_the_tolerance():
+    fault = sntp(auth_tolerance_s=0.25)
+    clock = clock_trajectory(until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=[fault])
+
+    (crossing,) = clock.crossings
+    assert crossing.mode_id == SNTP_UNREACHABLE_MODE_ID
+    # A quarter of a second at 12 ppm is 20,833 s after the resync at hour 5.
+    assert crossing.crossed_s == pytest.approx(5 * HOUR + 0.25 / 12e-6)
+    assert clock.offset_s(cast(float, crossing.crossed_s)) == pytest.approx(0.25)
+
+
+def test_a_clock_with_no_skew_never_reaches_the_tolerance_however_long_it_is_unsynced():
+    fault = sntp(clear_s=None, auth_tolerance_s=0.25)
+    clock = clock_trajectory(until_s=30 * DAY, resync_interval_s=HOUR, faults=[fault])
+
+    assert clock.crossings[0].crossed_s is None
+
+
+@pytest.mark.parametrize("name", ["resync_interval_s", "skew_ppm", "jump_s"])
+def test_an_unreachable_time_server_takes_no_parameter_but_a_tolerance(name):
+    with pytest.raises(
+        ClockFaultError,
+        match="a sntp_unreachable instance takes no parameter of its own and may take "
+        "auth_tolerance_s",
+    ):
+        clock_trajectory(until_s=DAY, faults=[sntp(**cast(Any, {name: 100.0}))])
+
+
+def test_a_drift_may_follow_an_unreachable_time_server_at_the_instant_it_clears():
+    faults = [sntp(clear_s=9 * HOUR), drift(5000.0, onset_s=9 * HOUR, clear_s=10 * HOUR, serial=2)]
+    clock = clock_trajectory(until_s=DAY, skew_ppm=12.0, resync_interval_s=HOUR, faults=faults)
+
+    # The resync at hour 9 is taken: the first instance has cleared, and the
+    # second states no period of its own.
+    assert clock.offset_s(9 * HOUR) == 0.0
+    assert clock.offset_s(math.nextafter(10 * HOUR, 0.0)) == pytest.approx(18.0)
+
+
 # The instant the offset reaches the tolerance.
 
 
@@ -440,11 +548,13 @@ def test_an_instance_with_no_tolerance_has_no_crossing_and_the_rest_are_in_order
 # What is refused.
 
 
-@pytest.mark.parametrize("mode_id", ["sntp_unreachable", "rtc_corrupt", "link_flap"])
-def test_a_mode_that_is_not_built_is_refused_with_the_two_that_are(mode_id):
+@pytest.mark.parametrize("mode_id", ["rtc_corrupt", "link_flap"])
+def test_a_mode_that_is_not_built_is_refused_with_the_three_that_are(mode_id):
     fault = FaultInstance("F-DEV-CLOCKDRIFT.0001", mode_id, HOUR, None, (("skew_ppm", 1.0),))
 
-    with pytest.raises(ClockFaultError, match="one of clock_drift_ppm, clock_step"):
+    with pytest.raises(
+        ClockFaultError, match="one of clock_drift_ppm, clock_step, sntp_unreachable"
+    ):
         clock_trajectory(until_s=DAY, faults=[fault])
 
 

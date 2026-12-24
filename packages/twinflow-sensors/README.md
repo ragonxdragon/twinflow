@@ -1068,8 +1068,95 @@ profile, as its arbiter, and that kit has not been run against this session.
 assertions of the table and all 80 hold. The other seven need a live MQTT
 client, a second MQTT server, or a view of the whole infrastructure.
 
-Not built: a live MQTT client for either session, the Primary Host rules for
-several MQTT servers, and the edge node waiting on the STATE of its primary
-host before it publishes.
+### The edge node waits for its primary host
+
+An edge node given a `primary_host_id` publishes no birth until that host
+application says it is online, and leaves the server when the host says it is
+offline. Without the wait a node keeps publishing to a server nobody that
+commands it is reading, and its readings are lost while it believes they are
+delivered. `servers` is the connection list the node walks when it leaves:
+labels the caller maps to brokers.
+
+```python
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.sensors import DataType, EdgeNodeSession, HostAppSession, MetricSpec
+
+EPOCH_MS = 1_767_225_600_000  # 2026-01-01T00:00:00Z
+clock = SimClock(tick_hz=1_000)
+
+edge = EdgeNodeSession(
+    group_id="twinflow:dc-01:receiving",
+    edge_node_id="inbound-line-01",
+    clock=clock,
+    devices={"portal-03": (MetricSpec(name="read_rate", datatype=DataType.Float, unit="1"),)},
+    epoch_ms=EPOCH_MS,
+    primary_host_id="scada-01",
+    servers=("mqtt-a", "mqtt-b"),
+)
+edge.connect()
+edge.server, edge.state_subscription
+# ('mqtt-a', 'spBv1.0/STATE/scada-01')
+edge.node_birth()
+# RuntimeError: primary host 'scada-01' has not said it is online on 'mqtt-a'; subscribe to
+# 'spBv1.0/STATE/scada-01' and hand its STATE message to receive_state() before the birth
+
+host = HostAppSession(host_id="scada-01", clock=clock, epoch_ms=EPOCH_MS)
+will = host.connect().will
+host.subscribe()
+birth = host.birth()
+edge.receive_state(birth.topic, birth.payload)
+# ()
+edge.primary_host_online
+# True
+[m.message_type.value for m in (edge.node_birth(), edge.device_birth("portal-03"))]
+# ['NBIRTH', 'DBIRTH']
+```
+
+The host's death certificate is its will, so the server publishes it when the
+host drops off. The edge node answers with its own NDEATH and closes, and its
+next `connect()` opens the next server of the list.
+
+```python
+clock.advance_to(SimInstant(9_000))
+left = edge.receive_state(will.topic, will.payload)
+[(m.message_type.value, m.topic) for m in left]
+# [('NDEATH', 'spBv1.0/twinflow:dc-01:receiving/NDEATH/inbound-line-01')]
+edge.is_connected, edge.server, edge.server_walks
+# (False, 'mqtt-b', 1)
+```
+
+A host that reconnects stamps a new time, and the will of its earlier session
+can arrive after the new birth. That death carries the older timestamp, so the
+edge node counts it and stays.
+
+```python
+edge.connect()
+edge.receive_state(birth.topic, birth.payload)
+stale = b'{"online":false,"timestamp":1767225599000}'
+edge.receive_state(birth.topic, stale), edge.is_connected, edge.ignored_states
+# ((), True, 1)
+```
+
+| STATE message of the primary host | Compared against                       | Taken when | What the edge node does            |
+| --------------------------------- | -------------------------------------- | ---------- | ---------------------------------- |
+| `online` true                     | the newest STATE this server delivered | not older  | may publish its births             |
+| `online` false                    | the last online STATE of this server   | not older  | publishes NDEATH, closes, walks on |
+| either, first heard on a server   | nothing                                | always     | as its flag says                   |
+| not the JSON a STATE carries      | nothing                                | never      | counts it in `ignored_states`      |
+
+Four choices are this package's and not the specification's. The timestamps
+are kept for each server apart, because a host stamps each server with the
+time it connected there, and on one server that is the same as one memory. A
+node that leaves before any NBIRTH publishes no NDEATH, because a birth is the
+first message a node publishes. The walk goes around the list and back to its
+first server. A rebirth request is held like a birth.
+
+`run_edge_node_conformance()` rules on the eleven edge-node assertions of the
+Primary Host and all eleven hold, which brings the edge-node count to 156 of
+201. That is this repository's own table and not the compatibility kit.
+
+Not built: a live MQTT client for either session, which is also what would
+move a node off a server it cannot reach, and a Primary Host that holds
+sessions with several MQTT servers at once.
 
 The public symbols are listed in [API.md](API.md).

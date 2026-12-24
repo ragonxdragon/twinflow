@@ -87,6 +87,43 @@ Refusals are deliberate and each has a test: publishing before `connect()`,
 a DBIRTH before NBIRTH, a DDATA from a device that has not birthed, and a
 metric no birth certificate declared.
 
+### Primary host
+
+`EdgeNodeSession(..., primary_host_id=None, servers=())` takes the host
+application the edge node waits for and the connection list it walks. With no
+`primary_host_id` the session watches no host, births as soon as it is
+connected, and `receive_state` returns nothing. With no `servers` the list
+holds one server.
+
+```
+state_subscription          -> str | None   spBv1.0/STATE/<primary_host_id>
+server                      -> str          the server it is on, or the next connect() opens
+primary_host_online         -> bool         this connection heard the host online
+primary_host_id             -> str | None
+receive_state(topic, bytes) -> tuple[Message, ...]   the NDEATH to publish when it leaves
+server_walks                -> int          times it left a server for an offline host
+ignored_states              -> int          STATE messages of the host not acted on
+```
+
+| Rule                                                                              | Where it comes from                                      |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| No NBIRTH, DBIRTH or rebirth until an online STATE of the host is taken           | Specification, `...birth-publish-phid-wait`              |
+| Only a topic whose last token is the configured host id is read                   | Specification, `...phid-wait-id`                         |
+| `online` is the JSON boolean; `timestamp` is a JSON integer                       | Specification for the flag; the integer is this package  |
+| An online message older than the newest STATE of the server is not taken          | Specification, `...phid-wait-timestamp`                  |
+| An offline message not older than the last online one: NDEATH, close, next server | Specification, `...phid-offline`, `...host-offline`      |
+| An older offline message is counted and changes nothing                           | Specification, `...host-offline-timestamp`               |
+| The first STATE heard on a server is taken as its flag says                       | Specification, the note under `...phid-offline`          |
+| Timestamps are kept for each server apart                                         | This package. On one server it is the same as one memory |
+| A session that leaves before any NBIRTH publishes no NDEATH                       | This package: a birth is the first message published     |
+| After the last server of the list the walk opens the first again                  | This package                                             |
+| A payload that is not the JSON document of a STATE is counted in `ignored_states` | This package                                             |
+
+`receive_state` raises `RuntimeError` on a session that is not connected,
+since a message can reach a client only over a connection. A
+`primary_host_id` MQTT cannot carry in a topic, a server with no label, and a
+list naming one server twice each raise `ValueError` at construction.
+
 ### Alias assignment
 
 Aliases are unique across the **entire** edge node, node metrics and every
@@ -118,7 +155,7 @@ Specifically still owed:
 | `ConformanceMatrix` reading `schemas/iot/sparkplug/conformance.yaml` | The file lives under the contract directory, which this work package does not own. `QOS_BY_TOPIC_CLASS` is the in-code stand-in and will be checked against that file once it exists          |
 | A committed TCK result under `artifacts/tck/`                        | Requires a Java and Maven job and a real broker                                                                                                                                               |
 | A live MQTT client for the edge node or the host application         | Both sessions return what a client would send and take what it was delivered. The transport sits above the domain layer                                                                       |
-| The edge node waiting on the STATE of its primary host               | `HostAppSession` publishes STATE. `EdgeNodeSession` does not yet read it, and the Primary Host rules for several MQTT servers are not modeled                                                 |
+| A Primary Host on several MQTT servers at once                       | One `HostAppSession` is one session with one server. The edge node walks a connection list, and nothing here moves it off a server it cannot reach, which takes a live client                 |
 
 The tests here assert the session rules against the normative statements
 restated in ARCHITECTURE.md 5.1 and `docs/design/iot-fleet.md` 5.4. No test
@@ -198,7 +235,7 @@ and this repository is Apache-2.0. No compatibility kit source was read.
 
 `ConformanceReport.conformant` being true would mean the in-scope subset held,
 which is not conformance. The table carries 299 assertions. 201 of them are on
-the edge-node profile, and this package is in scope for 145 of those, all
+the edge-node profile, and this package is in scope for 156 of those, all
 passing. 87 are on the host application profile, and this package is in scope
 for 80 of those, all passing. The other 11 constrain an MQTT Server, and none
 is in scope. Each runner reports the denominator beside the count, and the gate

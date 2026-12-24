@@ -10,6 +10,7 @@ members = [
     "twinflow-config",
     "twinflow-dashboard",
     "twinflow-evals",
+    "twinflow-fleet",
     "twinflow-kernel",
     "twinflow-lss",
     "twinflow-privacy",
@@ -1120,6 +1121,22 @@ requires-dist = [
 ]
 
 [[package]]
+name = "twinflow-fleet"
+source = { editable = "packages/twinflow-fleet" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pydantic" },
+    { name = "twinflow-rng" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.1,<3" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "twinflow-rng", editable = "packages/twinflow-rng" },
+]
+
+[[package]]
 name = "twinflow-kernel"
 source = { editable = "packages/twinflow-kernel" }
 dependencies = [
@@ -1304,6 +1321,7 @@ dev = [
     { name = "twinflow-config" },
     { name = "twinflow-dashboard" },
     { name = "twinflow-evals" },
+    { name = "twinflow-fleet" },
     { name = "twinflow-kernel", extra = ["mqtt"] },
     { name = "twinflow-lss" },
     { name = "twinflow-privacy" },
@@ -1333,6 +1351,7 @@ dev = [
     { name = "twinflow-config", editable = "packages/twinflow-config" },
     { name = "twinflow-dashboard", editable = "packages/twinflow-dashboard" },
     { name = "twinflow-evals", editable = "packages/twinflow-evals" },
+    { name = "twinflow-fleet", editable = "packages/twinflow-fleet" },
     { name = "twinflow-kernel", extras = ["mqtt"], editable = "packages/twinflow-kernel" },
     { name = "twinflow-lss", editable = "packages/twinflow-lss" },
     { name = "twinflow-privacy", editable = "packages/twinflow-privacy" },

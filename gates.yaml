@@ -993,10 +993,18 @@ gates:
     owner_section: "docs/design/back-office.md"
   VAL-GATE-PDM-001:
     kind: invariant
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
+    # The scenario clause is tested on a bearing fault that ramps in a straight
+    # line, severity_exponent 1.0, where the prediction that would raise a work
+    # order holds the true crossing at 18 of 20 seeds. S-IOT-08 names no
+    # exponent. At the exponent of the catalog's example record, 2.1, the
+    # straight-line interval of iot-fleet.md 5.14 falls entirely after the true
+    # crossing at all 20 seeds, and tests/test_bearing_trend.py pins that
+    # result beside the gate test. The clause is unmet on an accelerating
+    # fault until a curved trend model exists (iot-fleet.md 9.21).
     assertion: >-
       INV-PDM-1 to INV-PDM-3 of docs/design/iot-fleet.md 7.2 hold: the time-to-threshold interval
       contains its point estimate and is unbounded exactly when the Theil-Sen slope interval
@@ -1008,6 +1016,8 @@ gates:
     falsified_by: >-
       One violated PDM invariant, or a seeded bearing-fault run whose predicted interval excludes
       the recorded crossing time.
+    test_path: tests/test_bearing_trend.py
+    command: "uv run pytest tests/test_bearing_trend.py packages/twinflow-fleet/tests/test_pdm.py -q -k 'val_gate_pdm_001 or inv_pdm'"
   VAL-GATE-PERF-001:
     kind: budget
     status: specified

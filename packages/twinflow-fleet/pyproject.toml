@@ -1,0 +1,41 @@
+[project]
+name = "twinflow-fleet"
+description = "The fleet's server side: the device registry, health scoring, time to detect, and predictive maintenance."
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9",
+    # The spectrum behind the band energies, the pairwise slopes behind
+    # Theil-Sen, and the least squares of the duty-cycle correction.
+    # BSD-3-Clause, inside the allowlist in CONTRIBUTING.md.
+    "numpy>=2.1,<3",
+    # Not imported by src/, and declared anyway. IsolationForestDetector.fit
+    # takes a generator that twinflow.rng.generator_for is the only sanctioned
+    # way to build, so a reader who installs this brick alone needs it present.
+    "twinflow-rng",
+]
+
+# Read from the module, so __version__ and the distribution metadata are one
+# value and cannot disagree.
+dynamic = ["version"]
+
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[build-system]
+# 1.27 is where hatchling accepts the PEP 639 license fields above.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/twinflow/fleet/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinflow"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
+
+[tool.uv.sources]
+twinflow-rng = { workspace = true }
+

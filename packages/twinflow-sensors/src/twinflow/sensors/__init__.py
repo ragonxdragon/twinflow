@@ -14,7 +14,8 @@ the inventory round a reader singulates tags in, `cross_read` owns the
 read a neighboring portal makes of a tag that is not its own, `regulatory`
 owns the ceiling on what an antenna may radiate, `placement` owns the
 search for where an antenna goes, and `diagnose` owns the rule that puts a
-fallen read rate down to the air or to the hardware. Nothing here
+fallen read rate down to the air or to the hardware. `vibration` owns a
+motor's vibration channel and the bearing fault that degrades it. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -220,6 +221,19 @@ from twinflow.sensors.temperature import (
     TemperatureSensor,
     TemperatureSensorConfig,
 )
+from twinflow.sensors.vibration import (
+    BEARING_FAULT_ID,
+    MOTOR_IDLE,
+    MOTOR_RUNNING,
+    VIBRATION_PARAMETER,
+    BearingFault,
+    BearingGroundTruth,
+    MotorVibration,
+    VibrationChannelConfig,
+    VibrationError,
+    VibrationSeries,
+    shift_schedule,
+)
 from twinflow.sensors.wire import (
     WireError,
     decode_metric,
@@ -239,9 +253,12 @@ __all__ = [
     "Assertion",
     "AssertionResult",
     "BDSEQ_METRIC",
+    "BEARING_FAULT_ID",
     "Band",
     "BandCount",
     "BeamwidthRule",
+    "BearingFault",
+    "BearingGroundTruth",
     "Candidate",
     "Cause",
     "Compliance",
@@ -273,6 +290,8 @@ __all__ = [
     "MIRROR_QOS",
     "MIRROR_RETAIN",
     "MODELING_ASSUMPTION",
+    "MOTOR_IDLE",
+    "MOTOR_RUNNING",
     "Material",
     "Message",
     "MessageType",
@@ -280,6 +299,7 @@ __all__ = [
     "MetricSpec",
     "MirrorRecord",
     "MissCause",
+    "MotorVibration",
     "NAMESPACE",
     "OCCLUSION_LOSS_DB",
     "Orientation",
@@ -336,7 +356,11 @@ __all__ = [
     "TemperatureReading",
     "TemperatureSensor",
     "TemperatureSensorConfig",
+    "VIBRATION_PARAMETER",
     "Vec3",
+    "VibrationChannelConfig",
+    "VibrationError",
+    "VibrationSeries",
     "Vote",
     "Weights",
     "WhatIf",
@@ -399,6 +423,7 @@ __all__ = [
     "run_inventory",
     "sample_read_rates",
     "search",
+    "shift_schedule",
     "singulation_probability",
     "state_topic_for",
     "topic_for",

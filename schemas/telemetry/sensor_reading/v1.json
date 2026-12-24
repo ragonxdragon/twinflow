@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/telemetry/sensor_reading/v1.json",
+  "title": "twinflow sensor reading",
+  "description": "The payload of the subject twinflow.telemetry.sensor_reading: one reading of one channel on one device. It is the semantic record of docs/design/iot-fleet.md section 4.4, where the same record is named iot.telemetry.reading.v1. Sparkplug B is the wire format and this is what the historian stores. The answer key never travels in it: the clean value and the fault tags are a separate record. Every time in it is sim time in seconds since the scenario epoch. None is a wall-clock reading.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "x-twinflow-stored-bytes": {
+    "bytes": 28.31235,
+    "run_id": "run_6187ed0d06c24eaf2d58bf92e7db13e6",
+    "readings": 20000,
+    "artifact": "artifacts/measured/historian_stored_bytes_per_sensor_reading.json"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_id",
+    "channel_id",
+    "uns_path",
+    "observed_value",
+    "unit",
+    "quality",
+    "device_ts",
+    "seq"
+  ],
+  "properties": {
+    "device_id": {
+      "description": "The device that took the reading.",
+      "type": "string",
+      "minLength": 1
+    },
+    "edge_node_id": {
+      "description": "The edge node the device reports through. Absent when the device publishes for itself.",
+      "type": "string",
+      "minLength": 1
+    },
+    "channel_id": {
+      "description": "The channel on the device. One device can carry several, and a series is one channel.",
+      "type": "string",
+      "minLength": 1
+    },
+    "uns_path": {
+      "description": "The unified namespace topic of the series this reading belongs to. Segments are separated by a slash, and no segment is empty.",
+      "type": "string",
+      "pattern": "^[^/]+(/[^/]+)*$"
+    },
+    "observed_value": {
+      "description": "What the sensor reported, in the unit beside it. Null when nothing could be read. A reading that could not be taken is never published as zero, and a null value never carries the quality good.",
+      "type": ["number", "null"]
+    },
+    "unit": {
+      "description": "The unit of observed_value, as a UCUM code such as Cel. The unit travels with every reading, so a consumer never infers it from the channel name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "quality": {
+      "description": "How far the value can be trusted. The four codes follow the shape of OPC UA status severity and are not a mapping of its status codes.",
+      "type": "string",
+      "enum": ["good", "uncertain", "bad", "substituted"],
+      "x-twinflow-open-enum": true
+    },
+    "device_ts": {
+      "description": "The device's own clock when it took the reading, in sim seconds since the scenario epoch. This clock drifts.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "ingest_ts": {
+      "description": "The gateway's clock when it accepted the record, in sim seconds since the scenario epoch. It accounts for arrival and is never an ordering key. Absent until a gateway has accepted the record.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "clock_epoch_id": {
+      "description": "The interval between two clock resyncs on one device. A resync step ends an epoch, so device_ts is monotone inside one epoch. Within a channel the ordering key is device_id, clock_epoch_id, device_ts.",
+      "type": "string",
+      "minLength": 1
+    },
+    "seq": {
+      "description": "The reading's sequence number on its channel, counted from zero.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "sparkplug_alias": {
+      "description": "The Sparkplug B alias the metric traveled under in its session. Absent when the reading did not arrive over Sparkplug B.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "replayed": {
+      "description": "True when the record was held in a buffer through an outage and sent later. A replayed record keeps its device_ts and its clock_epoch_id.",
+      "type": "boolean",
+      "default": false
+    },
+    "buffer_latency_s": {
+      "description": "ingest_ts minus device_ts for a replayed record, published so an ingest-lag chart can tell a slow network from a recovering buffer.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "s"
+    }
+  },
+  "allOf": [
+    {
+      "description": "A reading with no value is not a good reading.",
+      "if": {
+        "required": ["quality"],
+        "properties": { "quality": { "const": "good" } }
+      },
+      "then": {
+        "properties": { "observed_value": { "type": "number" } }
+      }
+    },
+    {
+      "description": "A replayed record says how long it waited, which needs the time it was accepted.",
+      "if": {
+        "required": ["replayed"],
+        "properties": { "replayed": { "const": true } }
+      },
+      "then": {
+        "required": ["ingest_ts", "buffer_latency_s"]
+      }
+    }
+  ]
+}

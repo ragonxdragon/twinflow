@@ -84,7 +84,9 @@ dev = [
     "twinflow-twin",
     "twinflow-lss",
     "twinflow-sensors",
-    "twinflow-storage",
+    # The delta extra carries the batch writer tools/measure_row_bytes.py
+    # measures the historian's stored bytes with.
+    "twinflow-storage[delta]",
     "twinflow-agent",
     "twinflow-api",
     "twinflow-dashboard",

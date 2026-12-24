@@ -56,9 +56,9 @@ Choices the design leaves open:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from fractions import Fraction
-from typing import cast
+
+from pydantic import BaseModel, ConfigDict, StrictFloat
 
 from twinflow.lss._exact import as_fraction, to_float
 from twinflow.lss.errors import LssError
@@ -77,28 +77,34 @@ _TASK_KEYS = frozenset({"task_id", "depends_on", "a_s", "m_s", "b_s", "owner_rol
 _PLAN_KEYS = frozenset({"tasks"})
 
 
-@dataclass(frozen=True)
-class PlanTask:
-    """One task of an improvement plan, with its three duration estimates in seconds."""
+class PlanTask(BaseModel):
+    """One task of an improvement plan, with its three duration estimates in seconds.
+
+    A duration is a float or a whole number. A bool or a string is refused.
+    """
+
+    model_config = ConfigDict(frozen=True)
 
     task_id: str
-    a_s: float
-    m_s: float
-    b_s: float
+    a_s: StrictFloat
+    m_s: StrictFloat
+    b_s: StrictFloat
     depends_on: tuple[str, ...] = ()
     owner_role: str = ""
 
 
-@dataclass(frozen=True)
-class ImprovementPlan:
+class ImprovementPlan(BaseModel):
     """The ordered tasks of one improvement plan."""
+
+    model_config = ConfigDict(frozen=True)
 
     tasks: tuple[PlanTask, ...]
 
 
-@dataclass(frozen=True)
-class TaskSchedule:
+class TaskSchedule(BaseModel):
     """One task's PERT estimate and its place in the schedule, in seconds from the start."""
+
+    model_config = ConfigDict(frozen=True)
 
     task_id: str
     expected_s: float
@@ -111,18 +117,20 @@ class TaskSchedule:
     on_critical_path: bool
 
 
-@dataclass(frozen=True)
-class PathEstimate:
+class PathEstimate(BaseModel):
     """One critical path, with the sum of its tasks' expected durations and variances."""
+
+    model_config = ConfigDict(frozen=True)
 
     task_ids: tuple[str, ...]
     mean_s: float
     variance_s2: float
 
 
-@dataclass(frozen=True)
-class CpmResult:
+class CpmResult(BaseModel):
     """The schedule of a plan: every task in plan order, and its critical paths."""
+
+    model_config = ConfigDict(frozen=True)
 
     tasks: tuple[TaskSchedule, ...]
     duration_s: float
@@ -270,11 +278,9 @@ def _only_keys(entry: Mapping[str, object], allowed: frozenset[str], where: str)
 
 def _duration(entry: Mapping[str, object], key: str, where: str) -> float:
     value = entry[key]
-    try:
-        as_fraction(value)
-    except LssError as error:
-        raise LssError(f"{where}: {key} is a duration in seconds; {error}") from None
-    return cast("float", value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise LssError(f"{where}: {key} is a duration in seconds, not {value!r}")
+    return float(value)
 
 
 def _checked(
@@ -292,8 +298,8 @@ def _checked(
         raise LssError("a plan needs at least one task")
     index: dict[str, int] = {}
     for position, task in enumerate(plan.tasks):
-        if not isinstance(task.task_id, str) or not task.task_id:
-            raise LssError(f"a task id is a non-empty string, not {task.task_id!r}")
+        if not task.task_id:
+            raise LssError("a task id is a non-empty string")
         if task.task_id in index:
             raise LssError(f"task id {task.task_id!r} appears more than once")
         index[task.task_id] = position

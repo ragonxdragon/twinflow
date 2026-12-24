@@ -9,13 +9,13 @@ every chain of tasks from a start to an end.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from fractions import Fraction
 from typing import Any
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
 from twinflow.lss.errors import LssError
 from twinflow.lss.schedule import (
@@ -256,11 +256,14 @@ def test_decimal_durations_give_exactly_zero_slack_on_the_critical_path() -> Non
     assert result.critical_path_count == 2
 
 
-def test_durations_may_be_decimals() -> None:
-    result = cpm(_plan(("only", Decimal("0.1"), Decimal("0.25"), Decimal("0.7"))))
+def test_a_float_duration_is_read_as_the_decimal_it_prints_as() -> None:
+    # ((0.4 - 0.1) / 6)^2 is 0.0025 as decimals. Worked in binary floats it is
+    # not, because 0.4 - 0.1 comes to more than 0.3.
+    assert ((0.4 - 0.1) / 6) ** 2 != 0.0025
+    result = cpm(_plan(("only", 0.1, 0.2, 0.4)))
 
-    assert result.duration_s == 0.3
-    assert result.tasks[0].variance_s2 == 0.01
+    assert result.tasks[0].variance_s2 == 0.0025
+    assert result.duration_s == _exact(Fraction(13, 60))
 
 
 def test_equal_three_point_durations_give_a_plain_critical_path() -> None:
@@ -543,13 +546,33 @@ def test_a_cycle_is_named_without_the_tasks_that_only_hang_off_it() -> None:
         (_plan(("a", -1, 1, 2)), "0 <= a_s"),
         (_plan(("a", 1, float("nan"), 2)), "not finite"),
         (_plan(("a", 1, 2, float("inf"))), "not finite"),
-        (_plan(("a", True, 1, 2)), "bool"),
-        (_plan(("a", 1, "2", 3)), "not a real number"),
     ],
 )
 def test_a_plan_that_breaks_a_rule_is_refused(plan: ImprovementPlan, message: str) -> None:
     with pytest.raises(LssError, match=message):
         cpm(plan)
+
+
+@pytest.mark.parametrize("duration", [True, "2", None])
+def test_a_task_refuses_a_duration_that_is_not_a_float_or_a_whole_number(duration) -> None:
+    with pytest.raises(ValidationError, match="m_s"):
+        PlanTask(task_id="a", a_s=1, m_s=duration, b_s=3)
+
+
+def test_a_task_takes_whole_numbers_and_a_list_of_dependencies() -> None:
+    task = PlanTask(task_id="b", a_s=1, m_s=2, b_s=3, depends_on=["a"])
+
+    assert (task.a_s, task.m_s, task.b_s) == (1.0, 2.0, 3.0)
+    assert task.depends_on == ("a",)
+
+
+def test_a_result_is_frozen_and_writes_to_json() -> None:
+    result = cpm(NETWORK_2)
+
+    field = "duration_s"
+    with pytest.raises(ValidationError, match="frozen"):
+        setattr(result, field, 0.0)
+    assert CpmResult.model_validate_json(result.model_dump_json()) == result
 
 
 @pytest.mark.parametrize("max_paths", [0, -1, 1.5, True, None])
@@ -664,7 +687,11 @@ def test_a_plan_reads_from_a_mapping_of_the_declared_shape() -> None:
         ),
         (
             {"tasks": [{"task_id": "A", "a_s": "1h", "m_s": 1, "b_s": 1}]},
-            "task 0: a_s is a duration in seconds",
+            "task 0: a_s is a duration in seconds, not '1h'",
+        ),
+        (
+            {"tasks": [{"task_id": "A", "a_s": 1, "m_s": True, "b_s": 1}]},
+            "task 0: m_s is a duration in seconds, not True",
         ),
         (
             {"tasks": [{"task_id": "A", "a_s": 1, "m_s": 1, "b_s": 1, "depends_on": ["B"]}]},

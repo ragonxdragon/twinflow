@@ -46,6 +46,8 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- hold a plan and its schedule in frozen pydantic models
+
 ### Deprecated
 
 ### Removed

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- chart a group of correlated variables with Hotelling T-squared
 - report fleet health through get_fleet_health
 - hold the eval gate with a replay at every tag
 - serve the tool registry over MCP on stdio

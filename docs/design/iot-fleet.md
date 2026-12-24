@@ -1747,6 +1747,64 @@ Never is `None`, which `twinflow.fleet.InjectedFault` cannot hold, so a
 caller scoring such a fault chooses its instant. 9.22 records what the
 instant does to the scoring of a drift.
 
+Status update 2026-12-24, sixth entry: the fault schedule of
+variability-and-faults.md C.2 is built for sensor faults, in
+`twinflow.sensors.fault_schedule`. `load_fault_schedule` reads an explicit
+YAML schedule and holds it against the catalog. `materialize_fault_schedule`
+samples one from the hazards the catalog declares, with the generator of
+`schedule.faults`. Both return a `SensorFaultSchedule`, whose `to_json` is
+the one artifact and whose `digest` is its SHA-256. The load reads the
+artifact back to an equal schedule. `for_device` gives a `FaultInjector` the
+instances of its device, so the injector reads a schedule and samples
+nothing, as 5.12 states.
+
+Eight choices go past what C.2, A.2, and 5.12 state:
+
+- The module is in `twinflow-sensors`. The variability design gives the
+  schedule to a `twinflow-faults` package, and no work package of the roadmap
+  creates one. The type is `SensorFaultSchedule`, because foundations.md
+  gives the name `FaultSchedule` to the kernel's network faults.
+- The keys of the file are this module's: `format`, `faults_in_baseline`,
+  and a list `faults` whose items carry `instance_id`, `device_id`,
+  `type_id`, `mode_id`, `onset_s`, `clear_s`, `params`, and
+  `schedule_source`. C.2 names the file `config/faults/<scenario>.yaml` and
+  no key. No scenario file ships, because no scenario in the tree reads one.
+- An instance id is the fault class, a dot, and a serial of four digits or
+  more, as the record of C.3 writes `F-MECH-BEARING.0003`. The stream of
+  that instance in A.2 is `fault.F-MECH-BEARING.0003.progression`, with the
+  class once. `fault_stream` wrote the class twice for such an id, and now
+  writes it once.
+- C.2 says a fault class declares an arrival rate. The catalog of 3.1
+  declares a `hazard` on a failure mode, and it is read as the distribution
+  of the time to the one onset of that mode on a device: `exponential` with
+  `mtbf_hours`, or `weibull` with `shape` and `scale_hours`, the two kinds
+  the 3.1 example uses. A device has at most one sampled instance of a mode.
+- A sampled fault does not clear. The design states no repair time.
+- Sampling takes one draw for each device and mode with a hazard, whatever
+  the horizon, so a longer horizon adds faults and moves none.
+- The baseline rule of C.2 has two forms. The load takes the end of the
+  window and refuses an earlier onset unless the file sets
+  `faults_in_baseline: true`. Sampling starts its hazard clock at the
+  `start_s` the caller gives.
+- The `duration_s` of F-DEV-STUCK in C.4 is the `clear_s` of a scheduled
+  instance less its `onset_s`. The fourth entry records that the transform
+  refuses it as a parameter.
+
+One thing the sampling shows that A.2 does not settle. A.2 names
+`schedule.faults` as the one stream of the schedule, and its rule 2 asks for
+a stream per entity wherever the population varies, so that entity 501 does
+not move entity 47. With one stream, adding a device moves the draws of
+every device after it in order of id. The module follows the name A.2 gives.
+
+No shipped entry declares a hazard, because no source for a failure rate is
+in the tree. `tests/test_sensor_fault_detection.py` holds that the shipped
+catalog samples an empty schedule and takes no draw.
+
+Not built: writing the artifact to `runs/<run_id>/fault_schedule.json` and
+hashing it into a manifest, the ground-truth record of C.3,
+`iot.fault.injected.v1`, the leakage test of R7, and the schedule of a
+device fault or a network fault.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

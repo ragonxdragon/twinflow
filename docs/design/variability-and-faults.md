@@ -734,6 +734,12 @@ Materialising up front matters for two reasons. The fault stream never interleav
 
 Faults are not scheduled inside the LSS engine's Phase I baseline window unless the scenario explicitly opts in. `SCN-CONTAM` opts in on purpose, because a baseline computed on a contaminated window is a real and instructive SPC failure.
 
+Status update 2026-12-24: both modes are built for sensor faults, in
+`twinflow.sensors.fault_schedule`. Section 5.3 of
+`docs/design/iot-fleet.md`, sixth entry, states what is built, the choices
+it makes past this section, and what is not built. Nothing writes the
+artifact to `runs/<run_id>/fault_schedule.json` yet.
+
 ### C.3 The ground-truth record
 
 One record per fault instance, written to `runs/<run_id>/ground_truth/faults.jsonl`, plus a per-timestep companion series for degradation faults at `runs/<run_id>/ground_truth/rul.parquet`.

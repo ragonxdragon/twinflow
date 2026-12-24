@@ -626,10 +626,16 @@ it, and it does not clip to `range`.
 | `FAULT_TRANSFORMS`       | The registry a `FaultInjector` reads unless it is handed another                                        |
 | `register_fault_mode`    | `FAULT_TRANSFORMS.register`, a decorator taking the kind                                                |
 | `fault_stream`           | `fault.<catalog_id>.<serial>.progression`, the stream one instance draws                                |
+| `detectable_instant`     | The instant `FaultInjector.detectable_from` returns, for an instance in no injector                     |
 | `FaultTransformError`    | A fault an injector cannot apply as declared, or a sample it cannot take                                |
 
 `drift`, `stuck_at`, `calibration`, `noise_up`, and `dropout` are registered.
 README.md gives the parameters each one reads.
+
+`detectable_instant(entry, instance, *, level=None, k=3.0)` returns what
+`FaultInjector.detectable_from` returns, for an instance that is in no
+injector. It takes no sample and needs no generator. It raises
+`FaultTransformError` for a mode the entry does not declare.
 
 `FaultInjector(entry, channel_id, instances, *, rngs=None)` takes the schedule
 of a device. It applies the instances whose mode targets `channel_id` and
@@ -670,15 +676,16 @@ passes `threshold`, or `None`.
 
 ## Fault schedule (`fault_schedule`)
 
-| Symbol                       | What it is                                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `SensorFaultSchedule`        | Every fault instance of a run: `faults`, `faults_in_baseline`, `for_device`, `to_json`, `digest`        |
-| `ScheduledFault`             | One instance with its device: ids, `catalog_id`, `channel_id`, `onset_s`, `clear_s`, `params`, `source` |
-| `load_fault_schedule`        | Reads an explicit YAML schedule, or an artifact, and holds it against the catalog                       |
-| `materialize_fault_schedule` | Samples a schedule from the hazards the catalog declares                                                |
-| `FAULT_SCHEDULE_STREAM`      | `schedule.faults`, the one stream a schedule is sampled from                                            |
-| `FAULT_SCHEDULE_SCHEMA`      | `config/sensor_fault_schedule/v1.json`, below the schemas root                                          |
-| `FAULT_SCHEDULE_FORMAT`      | `1`, the `format` a file and an artifact carry                                                          |
+| Symbol                       | What it is                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `SensorFaultSchedule`        | Every fault instance of a run: `faults`, `faults_in_baseline`, `for_device`, `ground_truth`, `to_json`, `digest` |
+| `ScheduledFault`             | One instance with its device: ids, `catalog_id`, `channel_id`, `onset_s`, `clear_s`, `params`, `source`          |
+| `FaultGroundTruth`           | The answer key of one scheduled fault: the fields of `iot.fault.injected.v1`, `clear_sim_ts`, `schedule_source`  |
+| `load_fault_schedule`        | Reads an explicit YAML schedule, or an artifact, and holds it against the catalog                                |
+| `materialize_fault_schedule` | Samples a schedule from the hazards the catalog declares                                                         |
+| `FAULT_SCHEDULE_STREAM`      | `schedule.faults`, the one stream a schedule is sampled from                                                     |
+| `FAULT_SCHEDULE_SCHEMA`      | `config/sensor_fault_schedule/v1.json`, below the schemas root                                                   |
+| `FAULT_SCHEDULE_FORMAT`      | `1`, the `format` a file and an artifact carry                                                                   |
 
 `load_fault_schedule(path, catalog, *, devices=None, baseline_until_s=None)`
 raises `twinflow.config.ConfigError` with every finding when the file fails
@@ -709,6 +716,18 @@ returns `FaultInstance` values. `to_json()` returns one line of JSON with
 sorted keys and a line break at its end, and `digest()` the SHA-256 of those
 bytes in hexadecimal. `catalog_id` and `channel_id` of a `ScheduledFault` are
 read from the catalog and are not in the artifact.
+
+`ground_truth(catalog, *, levels=None, k=3.0)` returns one `FaultGroundTruth`
+for each fault, in the order of the schedule. Its fields are `fault_id`,
+`instance_id`, `device_id`, `channel_id`, `mode_id`, `catalog_id`, `params`,
+`inject_sim_ts`, `detectable_from_sim_ts`, `clear_sim_ts`, and
+`schedule_source`. `fault_id` and `catalog_id` are both the fault class of
+the mode. `params` is the mode's parameters with the instance's laid over
+them. `detectable_from_sim_ts` is `detectable_instant` of the instance, and
+is `None` when the effect never clears the noise. `levels` maps
+`(device_id, channel_id)` to the fault-free level of a channel, and the call
+raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
+none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
 
 ## Package metadata
 

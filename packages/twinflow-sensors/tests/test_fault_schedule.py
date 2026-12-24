@@ -22,6 +22,7 @@ from twinflow.sensors import (
     FAULT_SCHEDULE_FORMAT,
     FAULT_SCHEDULE_STREAM,
     ChannelSample,
+    FaultGroundTruth,
     FaultInjector,
     FaultInstance,
     FaultTransformError,
@@ -572,3 +573,118 @@ def test_a_horizon_that_is_not_after_the_start_is_refused(tmp_path, start_s, hor
 
 def test_the_schedule_is_sampled_from_the_one_stream_the_design_names():
     assert FAULT_SCHEDULE_STREAM == "schedule.faults"
+
+
+# The answer key.
+
+
+def test_the_ground_truth_of_a_schedule_is_one_record_a_fault_in_its_order(tmp_path):
+    catalog = _catalog(tmp_path)
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    truth = schedule.ground_truth(catalog)
+
+    assert [record.instance_id for record in truth] == [
+        fault.instance_id for fault in schedule.faults
+    ]
+    # The noise of the channel is 0.5, so an effect is detectable at 1.5. A
+    # slope of 0.5 a day gets there in three days, and one of 1.0 a day in a
+    # day and a half. A held last value never moves the level.
+    assert truth[0] == FaultGroundTruth(
+        fault_id="F-DEV-STUCK",
+        instance_id="F-DEV-STUCK.0001",
+        device_id="dev-b",
+        channel_id="value",
+        mode_id="a_stuck_at",
+        catalog_id="F-DEV-STUCK",
+        params=(("mode", "last"),),
+        inject_sim_ts=7200.0,
+        detectable_from_sim_ts=None,
+        clear_sim_ts=10800.0,
+        schedule_source="explicit",
+    )
+    assert truth[1].detectable_from_sim_ts == pytest.approx(DAY + 3 * DAY, rel=1e-12)
+    assert truth[1].params == (("drift_rate_per_day", 0.5),)
+    assert truth[2].detectable_from_sim_ts == pytest.approx(DAY + 1.5 * DAY, rel=1e-12)
+    assert truth[2].params == (("drift_rate_per_day", 1.0), ("sign", -1))
+    assert truth[2].clear_sim_ts is None
+
+
+def test_the_number_of_noise_deviations_moves_the_detectable_instant(tmp_path):
+    catalog = _catalog(tmp_path)
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    tighter = schedule.ground_truth(catalog, k=1.0)
+
+    assert tighter[1].detectable_from_sim_ts == pytest.approx(DAY + 1 * DAY, rel=1e-12)
+    with pytest.raises(FaultTransformError, match="not above 0"):
+        schedule.ground_truth(catalog, k=0.0)
+
+
+def test_a_fault_measured_against_the_level_needs_the_level_of_its_channel(tmp_path):
+    catalog = _catalog(tmp_path)
+    text = "format: 1\nfaults:\n" + _fault("F-DEV-CALIB.0001", mode_id="a_calibration")
+    schedule = load_fault_schedule(_write(tmp_path, text), catalog)
+
+    with pytest.raises(FaultTransformError, match=r"F-DEV-CALIB\.0001.*none was given"):
+        schedule.ground_truth(catalog)
+    with pytest.raises(FaultTransformError, match="none was given"):
+        schedule.ground_truth(catalog, levels={("dev-b", "value"): 100.0})
+
+    # A gain error of 0.02 moves a level of 100 by 2.0, past the 1.5 an
+    # effect has to clear, and a level of 20 by 0.4, which is inside it.
+    (high,) = schedule.ground_truth(catalog, levels={("dev-a", "value"): 100.0})
+    (low,) = schedule.ground_truth(catalog, levels={("dev-a", "value"): 20.0})
+
+    assert high.detectable_from_sim_ts == 86400.0
+    assert low.detectable_from_sim_ts is None
+
+
+def test_a_fault_that_clears_before_it_is_detectable_has_no_detectable_instant(tmp_path):
+    catalog = _catalog(tmp_path)
+    text = "format: 1\nfaults:\n" + _fault(extra=f"clear_s: {86400 + 2 * 86400}")
+    schedule = load_fault_schedule(_write(tmp_path, text), catalog)
+
+    (record,) = schedule.ground_truth(catalog)
+
+    assert record.detectable_from_sim_ts is None
+    assert record.clear_sim_ts == 3 * DAY
+
+
+def test_the_ground_truth_of_a_sampled_schedule_says_it_was_sampled(tmp_path):
+    catalog = _catalog(tmp_path)
+    schedule = _sampled(tmp_path, 50, horizon_s=1000 * HOUR)
+
+    truth = schedule.ground_truth(catalog)
+
+    assert len(truth) == len(schedule.faults)
+    assert {record.schedule_source for record in truth} == {"stochastic"}
+    for record in truth:
+        if record.mode_id == "a_drift":
+            assert record.detectable_from_sim_ts == pytest.approx(
+                record.inject_sim_ts + 3 * DAY, rel=1e-12
+            )
+            assert record.params == (("drift_rate_per_day", 0.5),)
+        else:
+            assert record.detectable_from_sim_ts is None
+
+
+def test_a_ground_truth_record_is_written_as_json_with_no_value_left_out(tmp_path):
+    catalog = _catalog(tmp_path)
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+
+    record = schedule.ground_truth(catalog)[0].as_record()
+
+    assert json.loads(json.dumps(record, allow_nan=False)) == {
+        "fault_id": "F-DEV-STUCK",
+        "instance_id": "F-DEV-STUCK.0001",
+        "device_id": "dev-b",
+        "channel_id": "value",
+        "mode_id": "a_stuck_at",
+        "catalog_id": "F-DEV-STUCK",
+        "params": {"mode": "last"},
+        "inject_sim_ts": 7200.0,
+        "detectable_from_sim_ts": None,
+        "clear_sim_ts": 10800.0,
+        "schedule_source": "explicit",
+    }

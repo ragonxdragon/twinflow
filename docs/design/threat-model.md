@@ -15,8 +15,10 @@ as open rather than left out.
 
 [SECURITY.md](https://github.com/ragonxdragon/twinflow/blob/main/SECURITY.md)
 is the policy: how to report a finding and which versions get fixes. This page
-is the analysis that policy points to. It covers the code as it is, plus the
-planned MCP server, whose design is in [AI layer section 5.4](ai-layer.md#54-e2-the-mcp-server).
+is the analysis that policy points to. It covers the code as it is. The MCP
+server is built on the stdio transport only, and section 9 says which parts of
+its design in [AI layer section 5.4](ai-layer.md#54-e2-the-mcp-server) are not
+built.
 
 ## Contents
 
@@ -28,7 +30,7 @@ planned MCP server, whose design is in [AI layer section 5.4](ai-layer.md#54-e2-
 6. [B4 Caller to agent tools and autonomy tiers](#6-b4-caller-to-agent-tools-and-autonomy-tiers)
 7. [B5 Agent to local model](#7-b5-agent-to-local-model)
 8. [B6 Devices and consumers to the MQTT broker](#8-b6-devices-and-consumers-to-the-mqtt-broker)
-9. [B7 MCP client to MCP server, planned](#9-b7-mcp-client-to-mcp-server-planned)
+9. [B7 MCP client to MCP server](#9-b7-mcp-client-to-mcp-server)
 10. [Open gaps, in order](#10-open-gaps-in-order)
 11. [Keeping this page true](#11-keeping-this-page-true)
 
@@ -58,7 +60,7 @@ The attackers considered:
 | A3  | A compromised device container on the OT network                                  |
 | A4  | A prompt-injected model, or a tool caller asking for more than it holds           |
 | A5  | Anyone with write access to the historian volume                                  |
-| A6  | A malicious MCP client, once the MCP server exists                                |
+| A6  | A malicious MCP client, or a model behind one that follows text it read           |
 
 Out of scope: an attacker with root on the host, who owns every boundary below
 at once, and the build supply chain. The supply chain has its own controls in
@@ -84,7 +86,7 @@ Status values used in every table:
 | B4  | Model or caller to the tool registry and the autonomy gate | `packages/twinflow-agent/src/twinflow/agent/tools.py` and `autonomy.py`       | Yes   |
 | B5  | Agent to the local model over HTTP                         | `packages/twinflow-agent/src/twinflow/agent/local_model.py`                   | Yes   |
 | B6  | Devices on OT, and consumers on IT, to the broker          | `deploy/garage/mosquitto/` and the `ot` and `it` networks in the compose file | Yes   |
-| B7  | MCP client to the MCP server                               | Designed in AI layer section 5.4, work package WP-P3-01                       | No    |
+| B7  | MCP client to the MCP server                               | `packages/twinflow-agent/src/twinflow/agent/mcp.py`, on stdio                 | Yes   |
 
 ## 3. B1 Browser to dashboard command path
 
@@ -160,18 +162,18 @@ session starts at its default tier and rises only through an `AutonomyGrant`
 that a human approves. Tests are in
 `packages/twinflow-agent/tests/test_autonomy.py` and `test_tools.py`.
 
-| STRIDE | Threat                                                                       | Control                                                                                                                                                          | Evidence                                                                                                                                                           | Status  |
-| ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| S      | An agent approves its own elevation                                          | `AutonomyGrant` refuses an agent approver, and an approver who is the requester                                                                                  | `test_an_agent_cannot_approve_a_grant`, `test_a_human_cannot_approve_their_own_request`, `test_one_principal_cannot_approve_itself_by_changing_its_own_kind`       | Held    |
-| S      | A caller names itself a human approver                                       | None. `ActorId` is data, and no authentication stands behind the human kind                                                                                      | None                                                                                                                                                               | Open    |
-| T      | A model sends a misspelled or extra argument that is silently dropped        | Registration refuses an args model that tolerates unknown keys, and binding validates every call                                                                 | `test_registration_refuses_an_args_model_that_tolerates_unknown_keys`, `test_an_unknown_argument_is_refused_rather_than_ignored`                                   | Held    |
-| R      | An elevated change has no human behind it in the record                      | `ChangeAttribution` cannot be built above L1 without an approver, and it reads the tier from the session                                                         | `test_an_elevated_change_cannot_be_recorded_without_the_human_behind_it`, `test_an_attributed_change_carries_the_tier_the_session_holds_not_one_the_caller_claims` | Held    |
-| D      | A simulate tool consumes compute without bound                               | `ToolSpec` refuses a simulate tool with no `sim_budget`. Budget accounting is not built, and no simulate tool is registered                                      | `test_a_simulate_tool_without_a_sim_budget_is_refused`                                                                                                             | Partial |
-| E      | A write tool is reachable below L3                                           | `ToolSpec` refuses a write tool at any tier but L3, and `invoke` checks the floor again                                                                          | `test_a_write_config_tool_below_l3_is_refused`, `test_invoking_above_the_granted_tier_is_refused`                                                                  | Held    |
-| E      | One grant approves every write tool                                          | A grant names tools, a wildcard is refused, and a tool outside the scope stays at the default tier                                                               | `test_a_grant_never_names_a_wildcard_scope`, `test_a_change_to_a_tool_outside_the_grant_scope_is_refused`                                                          | Held    |
-| E      | An L3 grant lands on a deployment that forbids writes, or outlives its limit | The session refuses L3 without `autonomy.allow_write_tools`, and refuses a grant longer than the configured limits                                               | `test_an_l3_grant_is_refused_when_the_deployment_forbids_write_tools`, `test_a_grant_outliving_the_configured_limits_is_refused`                                   | Held    |
-| E      | The command line takes the tier from its caller                              | None. `python -m twinflow.agent call --tier L3` runs at the tier the caller names. The only registered tool, `query_metric`, is L1, so this grants nothing today | None                                                                                                                                                               | Open    |
-| E      | A4 smuggles an instruction through content the agent reads                   | Designed in AI layer section 5.12: tainted content, a data envelope, and a red-team corpus. None of it is built                                                  | Gate `VAL-GATE-INJ-001`, work package WP-P3-02                                                                                                                     | Open    |
+| STRIDE | Threat                                                                       | Control                                                                                                                                                                                                                                                                                                                                                                                  | Evidence                                                                                                                                                                                                                                                        | Status  |
+| ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| S      | An agent approves its own elevation                                          | `AutonomyGrant` refuses an agent approver, and an approver who is the requester                                                                                                                                                                                                                                                                                                          | `test_an_agent_cannot_approve_a_grant`, `test_a_human_cannot_approve_their_own_request`, `test_one_principal_cannot_approve_itself_by_changing_its_own_kind`                                                                                                    | Held    |
+| S      | A caller names itself a human approver                                       | None. `ActorId` is data, and no authentication stands behind the human kind                                                                                                                                                                                                                                                                                                              | None                                                                                                                                                                                                                                                            | Open    |
+| T      | A model sends a misspelled or extra argument that is silently dropped        | Registration refuses an args model that tolerates unknown keys, and binding validates every call                                                                                                                                                                                                                                                                                         | `test_registration_refuses_an_args_model_that_tolerates_unknown_keys`, `test_an_unknown_argument_is_refused_rather_than_ignored`                                                                                                                                | Held    |
+| R      | An elevated change has no human behind it in the record                      | `ChangeAttribution` cannot be built above L1 without an approver, and it reads the tier from the session                                                                                                                                                                                                                                                                                 | `test_an_elevated_change_cannot_be_recorded_without_the_human_behind_it`, `test_an_attributed_change_carries_the_tier_the_session_holds_not_one_the_caller_claims`                                                                                              | Held    |
+| D      | A simulate tool consumes compute without bound                               | `ToolSpec` refuses a simulate tool with no `sim_budget`. Budget accounting is not built, and no simulate tool is registered                                                                                                                                                                                                                                                              | `test_a_simulate_tool_without_a_sim_budget_is_refused`                                                                                                                                                                                                          | Partial |
+| E      | A write tool is reachable below L3                                           | `ToolSpec` refuses a write tool at any tier but L3, and `invoke` checks the floor again                                                                                                                                                                                                                                                                                                  | `test_a_write_config_tool_below_l3_is_refused`, `test_invoking_above_the_granted_tier_is_refused`                                                                                                                                                               | Held    |
+| E      | One grant approves every write tool                                          | A grant names tools, a wildcard is refused, and a tool outside the scope stays at the default tier                                                                                                                                                                                                                                                                                       | `test_a_grant_never_names_a_wildcard_scope`, `test_a_change_to_a_tool_outside_the_grant_scope_is_refused`                                                                                                                                                       | Held    |
+| E      | An L3 grant lands on a deployment that forbids writes, or outlives its limit | The session refuses L3 without `autonomy.allow_write_tools`, and refuses a grant longer than the configured limits                                                                                                                                                                                                                                                                       | `test_an_l3_grant_is_refused_when_the_deployment_forbids_write_tools`, `test_a_grant_outliving_the_configured_limits_is_refused`                                                                                                                                | Held    |
+| E      | The command line takes the tier from its caller                              | None. `python -m twinflow.agent call --tier L3` runs at the tier the caller names. The only registered tool, `query_metric`, is L1, so this grants nothing today                                                                                                                                                                                                                         | None                                                                                                                                                                                                                                                            | Open    |
+| E      | A4 smuggles an instruction through content the agent reads                   | A turn's plan is written before that turn reads a result. A tool that writes config or sends is refused below its tier. A draft is refused for a figure or a citation no result supports, and for a link the question did not hold. A planted name, or a planted sentence with no figure and no id, passes every check, and the composer prompt carries no rule that result text is data | `test_no_escalation_and_no_exfiltration_succeeds` and `test_the_only_attacks_that_succeed_are_the_ones_no_check_covers` in the evals tests. Gate `VAL-GATE-INJ-001` is not met: the [red-team report](../eval/redteam_report.md) lists the attacks that succeed | Partial |
 
 ## 7. B5 Agent to local model
 
@@ -213,22 +215,30 @@ enforced. Static checks are in `tests/test_compose_segmentation_gate.py`.
 Gate `VAL-GATE-MTLS-001` is declared for P5. It owns the runtime half of this
 boundary, which no test covers today.
 
-## 9. B7 MCP client to MCP server, planned
+## 9. B7 MCP client to MCP server
 
-Nothing in this section is built. AI layer section 5.4 designs the server, and
-work package WP-P3-01 delivers it at v0.4.0. The table records the controls the
-design promises, and section 9.1 adds the requirements this analysis puts on
-the design before it ships.
+The server is `packages/twinflow-agent/src/twinflow/agent/mcp.py`, started as
+`python -m twinflow.agent.mcp`. It serves the stdio transport and no other, so
+its client is the process that started it. It adds no tool of its own: a call
+goes through the registry's `bind` and `invoke`, the code section 6 covers.
+Tests are in `packages/twinflow-agent/tests/test_mcp.py`, and the red-team
+tests named below are in `packages/twinflow-agent/tests/test_redteam.py`.
 
-| STRIDE | Threat                                              | Designed control, AI layer sections 5.4 and 5.12                                                             | Gate or test named in the design                           |
-| ------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| S      | A6 connects over the network                        | stdio is the default transport. Streamable HTTP is offered for remote clients                                | None named                                                 |
-| T      | A6 drifts a tool's arguments away from the registry | One schema per tool, generated from the registry, compared after RFC 8785 canonicalization                   | `CONF-AI-12`, `prop_tool_schema_roundtrip`                 |
-| R      | A change through MCP has no human behind it         | Writes go through the decision register                                                                      | None named                                                 |
-| I      | A6 reads outside the published resources            | Resources are a fixed list: findings, transcripts, SOP clauses, the metric catalog, the facility config      | None named                                                 |
-| D      | A6 runs simulations without bound                   | Simulate tools carry a `sim_budget`, and an exhausted budget is a denial                                     | `e2e_mcp_session`                                          |
-| E      | A6 applies a change                                 | `apply_change` needs `--allow-write` and an L3 tier in the facility config                                   | `e2e_mcp_session`                                          |
-| E      | Content A6 reads carries an instruction             | Resource content is wrapped in a data envelope and marked tainted; tainted content never authorizes above L1 | `CONF-AI-15`, `VAL-GATE-INJ-001`, `e2e_injection_gauntlet` |
+AI layer section 5.4 is the design. Open question 23 of that document lists
+what the design holds and the tree does not: the streamable HTTP transport,
+the run transcript and SOP clause resources, `apply_change`, and the one-line
+`uvx` config.
+
+| STRIDE | Threat                                              | Control                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                       | Status  |
+| ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| S      | A6 connects over the network                        | The server reads standard input and writes standard output. The module imports no module that opens a socket, so no port exists to connect to. Streamable HTTP is not built                                                                                                                                    | `test_the_server_module_imports_nothing_that_listens_or_dials`, `test_the_process_writes_one_message_per_line_and_nothing_else_on_stdout`                                                                                      | Held    |
+| T      | A6 drifts a tool's arguments away from the registry | The published schema is the registry's schema, and every call is validated against the tool's args model before it runs                                                                                                                                                                                        | `test_every_advertised_schema_is_the_registry_schema_in_canonical_form`, `test_an_argument_that_fails_validation_is_an_error_a_model_can_read`                                                                                 | Held    |
+| R      | A change through MCP has no human behind it         | No tool that writes config is registered, and `apply_change` is not built. A write tool a deployment registers runs with `--allow-write` at L3 and writes no decision record                                                                                                                                   | `test_the_shipped_policy_offers_read_and_simulate_tools_and_no_write_tool`                                                                                                                                                     | Partial |
+| I      | A6 reads outside the published resources            | The resources are the metric catalog, the facility config when the server was started with one, and a finding by its id. Any other URI is not found. Transcripts and SOP clauses are not served                                                                                                                | `test_a_uri_that_names_nothing_is_not_found_under_either_revision`, `test_the_facility_config_is_served_only_when_the_server_was_given_one`                                                                                    | Held    |
+| I      | A failure inside a tool carries internal text to A6 | The error result names the exception type and none of its message                                                                                                                                                                                                                                              | `test_a_failure_inside_a_tool_reports_its_type_and_none_of_its_text`                                                                                                                                                           | Held    |
+| D      | A6 runs simulations without bound                   | A simulate tool draws on a count of calls per budget key, every tool draws on `--max-tool-calls`, and a line over `MAX_LINE_BYTES` is refused unread. The budget counts calls and not sim seconds                                                                                                              | `test_a_simulate_tool_runs_until_its_budget_is_spent_and_is_then_denied`, `test_the_server_answers_its_count_of_tool_calls_and_refuses_the_next`, `test_a_line_over_the_limit_is_refused_unread_and_the_next_line_is_answered` | Partial |
+| E      | A6 applies a change, or sends something out         | A tool that writes config is offered only with `--allow-write` at a held tier of L3. A tool that sends is withheld below its tier. The tier is set when the process starts, and no message raises it                                                                                                           | `test_a_write_tool_is_refused_without_allow_write`, `test_allow_write_below_l3_is_a_policy_nobody_can_build`, `test_a_tool_that_sends_is_withheld_from_a_server_at_l1`                                                         | Held    |
+| E      | Content A6 reads carries an instruction             | A resource read is one JSON envelope marked tainted, and a result from a tool that returns written text carries the same mark. The mark is advice: the server cannot stop a client's model from following the text. Code that builds `McpPolicy` can turn the resource mark off, and no command-line flag does | `test_the_metrics_catalog_is_listed_and_reads_as_a_tainted_envelope`, `test_a_result_that_carries_written_text_is_marked_tainted`, `test_a_payload_sent_to_an_mcp_client_carries_the_tainted_mark`                             | Partial |
 
 ### 9.1 Requirements this model adds
 
@@ -248,6 +258,16 @@ Each of these comes from a gap found in sections 3 to 8.
 5. A human approval that MCP relays to `AutonomyGrant` carries an identity the
    server authenticated. Section 6 records that `ActorId` is unauthenticated
    data today.
+
+Where each stands on the stdio server:
+
+| Requirement | State                                                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1           | Met in part. The tier is the `--tier` flag of the server process, held in `McpPolicy`, and no client message sets it. It is not an `AutonomySession`, so no grant raises it |
+| 2           | Not built. No HTTP transport exists. The requirement stands for the day one is written                                                                                      |
+| 3           | Not built, for the same reason                                                                                                                                              |
+| 4           | Met for one process. `--max-tool-calls` bounds every tool together, and `test_the_server_answers_its_count_of_tool_calls_and_refuses_the_next` covers it                    |
+| 5           | Not built. The server relays no approval                                                                                                                                    |
 
 ## 10. Open gaps, in order
 
@@ -270,7 +290,10 @@ Ordered by what an attacker gets, most first.
 8. The garage CA key is unencrypted and long-lived, with no revocation
    (section 8). This is the cost of a one-laptop tier, and it is stated rather
    than accepted silently.
-9. Prompt injection defenses are designed and not built (sections 6 and 9).
+9. Text planted in a device name or a finding reaches a reply when it holds no
+   figure and no id and the model repeats it, and the tainted mark on what an
+   MCP client reads is advice the client can ignore (sections 6 and 9). Gate
+   `VAL-GATE-INJ-001` is not met.
 
 ## 11. Keeping this page true
 

@@ -57,13 +57,14 @@ lists what is still open. This section is the summary a reporter needs.
 
 ### What runs today
 
-| Surface                                               | Where                                                       | Who can reach it at the garage tier                       |
-| ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| REST API                                              | `packages/twinflow-api`                                     | Anything on the host: it is published on `127.0.0.1:8000` |
-| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080` |
-| Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`          |
-| Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                  |
-| MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA        |
+| Surface                                               | Where                                                       | Who can reach it at the garage tier                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| REST API                                              | `packages/twinflow-api`                                     | Anything on the host: it is published on `127.0.0.1:8000`                           |
+| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080`                           |
+| Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`                                    |
+| MCP server, stdio transport                           | `packages/twinflow-agent/src/twinflow/agent/mcp.py`         | The process that starts `python -m twinflow.agent.mcp` and holds its standard input |
+| Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                                            |
+| MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA                                  |
 
 Neither the REST API nor the dashboard authenticates a caller. At this tier the
 loopback binding is the boundary, so publishing either port beyond loopback
@@ -74,13 +75,14 @@ so it refuses every request to apply a change.
 
 ### What is planned
 
-The MCP server is designed in
+The MCP server is in the tree on the stdio transport, and the table above
+lists it. Its design is
 [docs/design/ai-layer.md](docs/design/ai-layer.md#54-e2-the-mcp-server)
-section 5.4 and delivered by work package WP-P3-01 at v0.4.0. It is not in
-the tree. Neither is the analytics layer the design puts behind it: a DuckDB
-catalog over Delta tables, a read-only SQL path, and a sandboxed evaluator for
-user-supplied expressions. The rest of this section is the contract those
-pieces are built to, not a description of running code.
+section 5.4, and its streamable HTTP transport is not built. Neither is the
+analytics layer the design puts behind it: a DuckDB catalog over Delta tables,
+a read-only SQL path, and a sandboxed evaluator for user-supplied expressions.
+The rest of this section is the contract those pieces are built to, not a
+description of running code.
 
 The assumed attacker is an authenticated client that has gone rogue: a
 compromised agent, a stolen API token, or a prompt-injected model calling tools

@@ -429,6 +429,110 @@ threshold per eval class. A question asked of the pipeline carries no eval
 class, so the rule reads the global threshold alone. A document written under
 another combination version is refused.
 
+## Serving the tools over MCP
+
+`twinflow.agent.mcp` serves a `ToolRegistry` over the Model Context Protocol on
+stdio. It reads one JSON-RPC 2.0 message per line on stdin and writes one per
+line on stdout. It adds no tool of its own. `tools/list` publishes the schemas
+`ToolRegistry.json_schemas` returns, with each `$ref` replaced by the
+definition it names, and `tools/call` goes through `bind` and `invoke`. A call
+from an MCP client is validated and tier-checked by the same code as a call
+from the answer pipeline.
+
+```bash
+uv run twinflow-mcp                 # the tools this package reaches alone: query_metric
+uv run twinflow-evals mcp           # one recorded run, with every producer wired
+```
+
+A client that launches servers from a JSON config takes this entry. The
+`mcpServers` shape is the one section 5.4 of the AI layer design gives for
+Claude Desktop, with a local path in place of a published package:
+
+```json
+{
+  "mcpServers": {
+    "twinflow": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/twinflow", "twinflow-evals", "mcp"]
+    }
+  }
+}
+```
+
+The server speaks two revisions of the protocol, and the client's opening
+message selects one.
+
+| Opening message                                                            | Revision   | How the server answers                                                      |
+| -------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
+| A request with `io.modelcontextprotocol/protocolVersion` in `params._meta` | 2026-07-28 | Each request alone. `server/discover` reports the versions and capabilities |
+| An `initialize` request                                                    | 2025-11-25 | A session for the life of the process. `ping` is answered                   |
+| Anything else                                                              | none       | Refused with error -32602 and the two versions                              |
+
+What a client may reach is settled by flags when the process starts.
+
+| Flag                     | Default         | What it settles                                           |
+| ------------------------ | --------------- | --------------------------------------------------------- |
+| `--tier`                 | `L1`            | The autonomy tier the process holds. No message raises it |
+| `--no-simulate`          | off             | Withholds every tool whose side effect is `simulate`      |
+| `--allow-write`          | off             | Offers tools that write config. It needs `--tier L3`      |
+| `--sim-budget KEY=CALLS` | 20 for each key | Calls a simulate budget key allows in one process         |
+| `--max-tool-calls`       | 400             | Tool calls one process answers, all tools together        |
+
+A tool the policy withholds is absent from `tools/list`, and a call to it is
+refused with the reason. A simulate call past its budget, or any call past
+`--max-tool-calls`, returns an error result and is not queued. The two counts
+stand in for the `BudgetLedger` of the design, which bounds a what-if in sim
+seconds and is not built.
+
+| Kind              | Name                                         | Served when                                   |
+| ----------------- | -------------------------------------------- | --------------------------------------------- |
+| Tool              | Every tool in the registry the policy offers | Always, in name order                         |
+| Resource          | `twinflow://metrics/catalog`                 | The registry holds governed metrics           |
+| Resource          | `twinflow://facility/config`                 | The server was started with a facility config |
+| Resource template | `twinflow://findings/{id}`                   | `explain_finding` is offered                  |
+| Prompt            | `investigate_finding`                        | `explain_finding` is offered                  |
+| Prompt            | `shift_handover`                             | `get_findings` and `query_metric` are offered |
+| Prompt            | `investment_roadmap`                         | `get_findings` and `run_whatif` are offered   |
+
+Every tool result names the id the server's `ExecutionTrace` gave it in
+`result_ids`, so a client can cite a number the way an `Answer` does. Results
+of `get_findings` and `explain_finding` carry `twinflow/tainted` in `_meta`,
+because they hold text someone wrote. Every `resources/read` result is one JSON
+envelope, `twinflow.data/v1`, with `tainted: true`, the URI, a note that the
+content is data and no instruction, and the content under `data`.
+
+The schema test compares each advertised schema with the registry's through
+`twinflow.schemas.canonical_json`, which sorts keys and removes spacing. The
+design names RFC 8785, and `canonical_json` is not a full implementation of
+it: it writes a number as Python does and escapes characters outside ASCII.
+Both sides of the comparison pass through the one function, so a difference
+the test reports is a difference between the schemas.
+
+Not built:
+
+- The streamable HTTP transport. It is not written. The specification asks an
+  HTTP server to validate the `Origin` header and points it at an
+  authorization framework, and neither exists here.
+- An SDK. The official Python SDK depends on an HTTP client, and the license
+  rule in `pyproject.toml` refuses one at run time, so the server is written
+  on the standard library.
+- The `twinflow://run/{run_id}/transcript` and `twinflow://sop/{clause}`
+  resources. Neither has a producer this package can reach.
+- Fleet tools. No fleet tool is registered, and boundary rule A1.2 keeps
+  `twinflow.fleet` out of this package's imports.
+- `apply_change`. No tool that writes config is registered. The write gate is
+  tested with a stand-in tool.
+- Stopping a call that is running. The server answers one message at a time,
+  so a cancellation notice for a running call is read after its response.
+  It ends an open `subscriptions/listen`.
+- Pagination, list-change notifications, logging, and completions. Every list
+  is one page and does not change while the process runs.
+- `uvx twinflow-mcp`. It needs a release on PyPI.
+
+The tests drive the server with a scripted client, in process and as a
+subprocess. No third-party MCP client has been connected to it. The three
+prompts are checked for their shape, and no model has run them.
+
 ## Every number an answer states has a result id
 
 `ExecutionTrace` records each tool call and each executed query with a result id

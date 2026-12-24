@@ -54,8 +54,8 @@ and `run_capability_report` tools read.
   study of a master part over time.
 - `twinflow.lss.hypothesis`: an assumption checker that picks Welch, pooled,
   paired, or rank tests, plus TOST equivalence, one-way ANOVA, multiple
-  comparison adjustment, and a Pearson or Spearman correlation with its
-  interval.
+  comparison adjustment, a Pearson or Spearman correlation with its
+  interval, and Wilks' lambda for several variables across groups.
 - `twinflow.lss.core`: summary statistics and least squares, both computed in
   exact rational arithmetic and rounded once.
 - `twinflow.lss.nonlinear`: nonlinear least squares by Levenberg-Marquardt
@@ -544,6 +544,50 @@ What the chart does not do:
 - A point removed from the baseline after its cause was found means a second
   fit on the rows that remain. The module keeps no record of what was removed.
 
+## Several variables across groups
+
+`compare_many_multivariate` compares the mean vectors of two or more groups
+on several variables at once. It is the multivariate analysis of variance:
+the statistic is Wilks' lambda, the share of the total spread that lies
+within the groups, and its p-value comes from an F approximation.
+
+```python
+from twinflow.lss import compare_many_multivariate
+
+# Cycle time in s and scrap in % on one station, eight runs under each setting.
+baseline = [[40.4, 1.8], [40.9, 2.0], [41.8, 2.3], [40.6, 1.9],
+            [41.1, 2.1], [41.2, 2.1], [41.5, 2.2], [42.0, 2.4]]
+faster = [[40.0, 2.7], [40.1, 2.7], [39.5, 2.5], [39.8, 2.6],
+          [39.9, 2.9], [40.3, 2.8], [40.4, 2.8], [39.6, 2.4]]
+tuned = [[39.6, 1.7], [39.9, 1.6], [40.0, 1.8], [40.5, 2.1],
+         [39.7, 1.7], [40.2, 1.9], [40.3, 1.9], [40.6, 2.0]]
+
+result = compare_many_multivariate([baseline, faster, tuned])
+print(result.verdict_sentence)
+# manova_wilks: the group mean vectors differ (Wilks' lambda 0.01229, F(4, 40) = 80.22, p = 1.47e-18).
+print(round(result.statistic, 4), result.df, round(result.effect_size.value, 3))
+# 0.0123 (4.0, 40.0) 0.889
+```
+
+The result is the `TestResult` the other tests return. Its `statistic` is
+lambda, its `df` is the two degrees of freedom of the F approximation, and
+its `effect_size` is `1 - lambda^(1/t)`, with `t` as the function's docstring
+defines it. `why_selected` holds the assumption checks: serial correlation in
+each group, normality of each variable in each group, and equal variance of
+each variable across the groups.
+
+What the function does not do:
+
+- It offers no other test. When a check fails the test is still Wilks'
+  lambda, and the sentence ends by saying a check failed.
+- It checks normality one variable at a time. Joint normality requires that
+  and is not shown by it.
+- It does not compare the covariances between variables across the groups.
+- It says the mean vectors differ and not which groups or which variables
+  differ. No follow-up comparison is built.
+- The F distribution is exact for one or two variables and for two or three
+  groups. Beyond both it is an approximation.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -598,6 +642,28 @@ T-squared limits, and holds the plotted value to exact arithmetic:
   limit at 0.049 and below the lower limit at 0.052, against 0.05 for each,
   and a later observation is above its limit at 0.101. The standard error of
   a rate at 0.10 over 3,000 baselines is 0.0055, and at 0.05 it is 0.0040.
+
+`tests/test_manova.py` runs check VG-HYP-25 of the same design on
+`compare_many_multivariate`, and three checks beside it:
+
+- VG-HYP-25. For two groups, lambda equals `1 / (1 + T2 / (n - 2))`, with
+  `T2` Hotelling's two-sample statistic worked in exact rational arithmetic,
+  to a relative error under 1e-12. The test file gives the derivation.
+- With one variable, lambda, the degrees of freedom, and the p-value are those
+  of `one_way_anova` on the same groups.
+- A change of units or of axes leaves lambda where it was.
+- Over 20,000 seeded samples with no difference between the groups, the test
+  rejects at a rate of 0.0517 at `alpha` 0.05 for two variables in four
+  groups, 0.0505 for three variables in three groups, and 0.0507 for three
+  variables in five groups, the one shape of the three where the F
+  distribution is an approximation. The standard error of a rate at 0.05 over
+  20,000 samples is 0.0015. The samples run through the same algebra written
+  on arrays, and a test holds that form to the function on the first 100
+  samples of each shape.
+
+The design records in open question 19 that no published worked example for
+three or more groups has been retrieved, so no test compares the function
+with printed values.
 
 `tests/test_charts.py` runs seven chart checks that sections 7.5.6 and 7.5.9
 of the same design name, VG-CHT-01 to VG-CHT-07. Each expected value is worked

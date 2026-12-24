@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- compare several groups on several variables with Wilks' lambda
 - chart a group of correlated variables with Hotelling T-squared
 - record the red-team corpus run and the gate it leaves open
 - run planted-text attacks against the pipeline and name the defense that stops each

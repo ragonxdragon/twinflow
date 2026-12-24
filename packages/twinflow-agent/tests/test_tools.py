@@ -316,6 +316,36 @@ def test_a_write_config_tool_at_l3_with_no_sim_budget_is_accepted():
     assert spec.tier == AutonomyTier.L3
 
 
+def test_a_tool_that_sends_at_l1_is_refused():
+    """A result can hold text somebody outside the run wrote. At L1 a call
+    that text asked for would carry data out with nobody approving it."""
+    with pytest.raises(ValidationError, match="sends something out of the run"):
+        _spec(side_effects=SideEffect.SEND, tier=AutonomyTier.L1)
+
+
+@pytest.mark.parametrize("tier", [AutonomyTier.L2, AutonomyTier.L3])
+def test_a_tool_that_sends_above_l1_is_accepted(tier):
+    spec = _spec(name="send_report", side_effects=SideEffect.SEND, tier=tier)
+    assert spec.tier is tier
+
+
+def test_a_tool_that_sends_carries_no_sim_budget():
+    with pytest.raises(ValidationError, match="runs no experiment"):
+        _spec(side_effects=SideEffect.SEND, tier=AutonomyTier.L2, sim_budget="per_whatif")
+
+
+def test_a_registered_tool_that_sends_is_refused_below_its_tier_and_never_runs(registry):
+    ran: list[object] = []
+    spec = _spec(name="send_report", side_effects=SideEffect.SEND, tier=AutonomyTier.L2)
+    registry.register(spec, lambda args: ran.append(args) or _Result())
+    call = registry.bind("send_report", selection())
+
+    with pytest.raises(TierRefused):
+        registry.invoke(call, tier=AutonomyTier.L1)
+
+    assert ran == []
+
+
 def test_registration_refuses_an_args_model_that_tolerates_unknown_keys():
     """Without this, "impossible by construction" degrades to "discouraged"."""
     r = ToolRegistry()

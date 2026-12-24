@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- put a tool that sends above L1 with a send side effect
 - report fleet health through get_fleet_health
 - hold the eval gate with a replay at every tag
 - serve the tool registry over MCP on stdio

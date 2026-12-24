@@ -18,7 +18,7 @@ are the names this package owns.
 | `ToolSpec`                 | model     | One tool's contract, with the tier and side-effect invariants enforced on it |
 | `ToolCall`                 | class     | A tool bound to arguments that validated at construction                     |
 | `ToolResult`               | class     | What a tool returned, validated against the result model it declared         |
-| `SideEffect`               | enum      | `none`, `simulate`, `write_config`                                           |
+| `SideEffect`               | enum      | `none`, `simulate`, `send`, `write_config`                                   |
 | `CostClass`                | enum      | `cheap`, `sim`, `heavy`                                                      |
 | `ToolError`                | exception | A tool refused to run, so it contributes nothing to the ledger               |
 | `ToolUnanswerable`         | exception | The tool's source does not hold the value, so the repair loop does not retry |

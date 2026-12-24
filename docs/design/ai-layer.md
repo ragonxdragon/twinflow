@@ -254,6 +254,8 @@ Invariants:
 - `side_effects == none` implies `tier == L1` and `sim_budget` is null.
 - Every tool named in a documented quickstart command is reachable at the shipped `autonomy.default_tier` with the shipped MCP flags. A cross-field config test asserts this over the quickstart command list in `docs/quickstart-commands.yaml`, so a tier change that breaks the headline demo fails CI (D-12).
 
+Status update 2026-12-24: `side_effects` has a fourth value, `send`, which this section does not name. It is a call that carries something out of the run to a reader the session does not choose: mail, a ticket, a webhook. The invariant is `side_effects == send` implies `tier` is L2 or L3 and `sim_budget` is null. The red-team suite of section 5.12 is what asked for it. The three values above put any tool that writes no config and runs no simulation at L1, so an outbound tool could only be declared `none` at L1, where a call that text in a tool result asked for would run with nobody approving it. No registry at this tag holds a tool that sends. The MCP server reports such a tool with `readOnlyHint` false.
+
 ### 3.4 Governance
 
 `DecisionRecord`: `decision_id`, `sim_time`, `question_id` or `task_id`, `actor` (agent role or human), `authority_tier`, `alternatives` (list[Alternative]), `chosen` (alternative id), `inputs` (list[ResultId]), `expected_outcome` (metric, point estimate, interval, method), `constraints` (budget, policy refs), `approver` (ActorId or null), `model_versions` (dict), `policy_version`, `seed`, `prev_hash`, `hash`.

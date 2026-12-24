@@ -621,6 +621,48 @@ def test_a_write_tool_is_offered_and_runs_with_allow_write_at_l3(registry):
     assert listed[WRITE_TOOL]["annotations"]["readOnlyHint"] is False
 
 
+def with_send_tool(registry: ToolRegistry, sent: list[object]) -> ToolRegistry:
+    """The registry plus a tool that sends, which no shipped tool does yet."""
+    registry.register(
+        ToolSpec(
+            name="send_report",
+            args_model=ChangeArgs,
+            result_model=ChangeResult,
+            tier=AutonomyTier.L2,
+            side_effects=SideEffect.SEND,
+            cost_class=CostClass.CHEAP,
+            deadline_sim_s=60,
+            description="Queue one report to an address outside the run.",
+            since_version="0.4.0",
+        ),
+        lambda args: sent.append(args) or {"applied": True},
+    )
+    return registry
+
+
+def test_a_tool_that_sends_is_withheld_from_a_server_at_l1(registry):
+    sent: list[object] = []
+    server = McpServer(with_send_tool(registry, sent))
+    reply = ask(server, "tools/call", {"name": "send_report", "arguments": {"decision_id": "d1"}})
+
+    assert "send_report" not in server.tool_names()
+    assert reply["error"]["code"] == -32602
+    assert "needs L2 and this server holds L1" in reply["error"]["message"]
+    assert sent == []
+
+
+def test_a_tool_that_sends_is_offered_at_l2_and_is_not_read_only(registry):
+    sent: list[object] = []
+    server = McpServer(with_send_tool(registry, sent), policy=McpPolicy(tier=AutonomyTier.L2))
+    reply = ask(server, "tools/call", {"name": "send_report", "arguments": {"decision_id": "d1"}})
+
+    assert reply["result"]["structuredContent"]["applied"] is True
+    assert len(sent) == 1
+    listed = {tool["name"]: tool for tool in server.tool_definitions()}
+    assert listed["send_report"]["annotations"]["readOnlyHint"] is False
+    assert listed["send_report"]["_meta"]["twinflow/side_effects"] == "send"
+
+
 def test_a_negative_budget_is_refused():
     with pytest.raises(ValueError, match="cannot be negative"):
         McpPolicy(sim_budgets={"per_whatif": -1})

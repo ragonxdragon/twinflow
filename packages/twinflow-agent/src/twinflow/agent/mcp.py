@@ -668,7 +668,7 @@ class McpServer:
             "inputSchema": inline_refs(published["args"]),
             "outputSchema": inline_refs(published["result"]),
             "annotations": {
-                "readOnlyHint": spec.side_effects is not SideEffect.WRITE_CONFIG,
+                "readOnlyHint": spec.side_effects in (SideEffect.NONE, SideEffect.SIMULATE),
                 "openWorldHint": False,
             },
             "_meta": {

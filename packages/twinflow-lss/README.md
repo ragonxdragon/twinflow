@@ -46,7 +46,8 @@ and `run_capability_report` tools read.
 - `twinflow.lss.capability`: Cp, Cpk, Pp, Ppk, Cpm, the Bissell interval on
   Cpk, observed and expected PPM, and a capable, unproven, or shortfall verdict.
 - `twinflow.lss.msa`: the crossed Gage R and R ANOVA with modified large sample
-  confidence intervals on each variance component.
+  confidence intervals on each variance component, a bias study of one
+  reference part, and a linearity study across five or more.
 - `twinflow.lss.hypothesis`: an assumption checker that picks Welch, pooled,
   paired, or rank tests, plus TOST equivalence, one-way ANOVA, multiple
   comparison adjustment, and a Pearson or Spearman correlation with its
@@ -378,6 +379,43 @@ The module has four limits:
 - The cost class is declared per what-if. Nothing here measures cost.
 - Nothing else in the workspace calls this module.
 
+## Bias and linearity
+
+`bias_study` takes repeated readings of one part whose reference value is
+known. `linearity_study` takes five or more such parts and fits the line of
+bias against reference value.
+
+```python
+from twinflow.lss import bias_study, linearity_study
+
+bias = bias_study([10.1, 10.3, 9.9, 10.2, 10.0], 10.0, process_variation=2.0)
+print(bias.bias, bias.pct_bias, bias.significant)
+# 0.1 5.0 False
+
+line = linearity_study(
+    [(1, [1.3]), (2, [2.2]), (3, [3.0]), (4, [3.9]), (5, [4.6])],
+    process_variation=6.0,
+)
+print(line.slope, line.intercept, round(line.slope_p, 4), line.significant)
+# -0.17 0.51 0.003 True
+print(line.pct_linearity, line.linearity)
+# 17.0 1.02
+```
+
+A bias is `significant` when its interval excludes zero, and a line is
+`significant` when its slope's p-value is below one minus the level of the
+config. `line.points` carries, for each reference value, the mean bias, the
+fitted bias, and the band for the mean bias there.
+
+The two studies have four limits:
+
+- The caller supplies each reference value and the process variation. Nothing
+  here derives either.
+- The tests treat the readings as independent normal draws of one variance.
+- Neither study builds a finding. The stability study and the attribute
+  agreement analysis of the same design section are not built.
+- Nothing else in the workspace calls either function.
+
 ## Correlation
 
 `correlate` takes two series of the same length, paired by position, and
@@ -513,6 +551,27 @@ gate:
 The p-value and the interval treat the pairs as independent draws. A series
 that trends has its lag-1 autocorrelation reported in the result's trace, and
 nothing is adjusted for it.
+
+`tests/test_msa_bias.py` checks `bias_study` and `linearity_study`. The
+design's gate for them names an example in the AIAG manual, which is sold and
+was not read, so that gate stays open and the checks are these:
+
+- One bias example and one linearity example are worked by hand.
+- The bias, its t value, its p-value, and its interval agree with scipy's
+  one-sample t test at three levels. The line agrees with scipy's and with
+  this package's `least_squares`.
+- NIST's Norris dataset certifies a line of y on x. With x as the reference
+  value and y as the reading, the line of bias has the same intercept and
+  errors and a slope of one less, and the study agrees with the certified
+  values to 10 digits or more.
+- A line that fits every reading exactly, and readings that all agree, give
+  the stated p-values of 0 or 1 with no division by zero.
+- The false alarm and detection counts are measured over 1000 seeded studies
+  of five reference values with four readings each. With no bias, the
+  linearity study flags 59 and the bias study flags 64, against a nominal 50
+  with a standard error of 6.9. With a slope of 0.05 the linearity study
+  flags 854. With an offset of 0.3 the bias study flags 549, and the
+  linearity study flags the same 59 as with no bias.
 
 ### Nonlinear regression, dataset by dataset
 

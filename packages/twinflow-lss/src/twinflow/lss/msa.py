@@ -1,4 +1,4 @@
-"""Measurement system analysis: the crossed Gage R and R study by ANOVA.
+"""Measurement system analysis: a crossed Gage R and R, a bias study, a linearity study.
 
 Design section 5.6.1 of docs/design/lss-engine.md. Parts and operators are
 random and crossed, the design is balanced, and both F-test error terms are
@@ -21,6 +21,33 @@ variance components are the modified large-sample (MLS) intervals of Ting,
 Burdick, Graybill, Jeyaratnam, and Lu, "Confidence intervals on linear
 combinations of variance components that are unrestricted in sign", Journal of
 Statistical Computation and Simulation 35, 1990.
+
+``bias_study`` and ``linearity_study`` are design sections 5.6.3 and 5.6.4.
+Gate VG-MSA-07 names the gage linearity example of the AIAG manual, which was
+not read, so that gate stays open. The tests check the two another way: an
+example of each worked by hand, agreement with scipy, the certified values of
+the NIST Norris dataset for the line, and measured false alarm and detection
+counts on seeded studies. Choices the design leaves open:
+
+- The design gives two signatures with no arguments and no fields.
+  ``BiasResult``, ``LinearityPoint``, and ``LinearityResult`` are this
+  module's.
+- ``%Bias`` is read as ``100 * abs(bias) / process_variation``. The caller
+  supplies the process variation, and nothing here derives it.
+- The design writes ``%Linearity = abs(slope) * process_variation``. That
+  product is in the unit of the measurement, so it is reported as
+  ``linearity``. ``pct_linearity`` is ``100 * abs(slope)``, the same quantity
+  as a percent of the process variation.
+- Every reading is one point of the regression, so the tests of the line are
+  on ``n - 2`` degrees of freedom with ``n`` the number of readings.
+- The fitted band is the interval for the mean bias at a reference value. It
+  is narrower than an interval for one new reading.
+- The design says the regression is the core that VG-NUM-03 gates. The line
+  has one predictor, so it comes in closed form from exact sums, and the
+  tests hold it to ``least_squares`` and to Norris.
+- Neither study builds a finding. ``significant`` is the verdict that the
+  finding kinds ``MSA_BIAS_SIGNIFICANT`` and ``MSA_LINEARITY_SIGNIFICANT``
+  name.
 """
 
 from __future__ import annotations
@@ -33,19 +60,27 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from scipy import stats
 
-from twinflow.lss._exact import as_fraction
+from twinflow.lss._exact import as_fraction, sqrt_fraction
 from twinflow.lss.errors import InsufficientDataError, LssError, UnbalancedDesignError
 
 __all__ = [
     "AnovaRow",
+    "BiasResult",
     "GageMeasurement",
     "GageRRResult",
     "GageStudy",
+    "LinearityPoint",
+    "LinearityResult",
     "MsaConfig",
     "VarianceComponent",
     "VarianceComponents",
+    "bias_study",
     "gage_rr",
+    "linearity_study",
 ]
+
+#: The design asks for at least five reference parts across the operating range.
+_MIN_LINEARITY_REFERENCES = 5
 
 
 class GageMeasurement(BaseModel):
@@ -417,4 +452,243 @@ def gage_rr(study: GageStudy, cfg: MsaConfig | None = None) -> GageRRResult:
         verdict=verdict,
         negative_components_clamped=clamped,
         ci_level=level,
+    )
+
+
+class BiasResult(BaseModel):
+    """The bias of repeated readings of one reference part, with its t test."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reference: float
+    n: int
+    mean: float
+    #: The mean of the readings minus the reference value.
+    bias: float
+    #: The sample standard deviation of the readings, on ``n - 1``.
+    sd: float
+    standard_error: float
+    #: None when every reading is equal, because the standard error is then zero.
+    t: float | None
+    df: int
+    p: float
+    ci_lower: float
+    ci_upper: float
+    ci_level: float
+    process_variation: float | None
+    #: ``100 * abs(bias) / process_variation``, or None with no process variation.
+    pct_bias: float | None
+    #: True when the interval on the bias excludes zero.
+    significant: bool
+
+
+class LinearityPoint(BaseModel):
+    """One reference value of a linearity study, with the fitted band there."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reference: float
+    n: int
+    mean_bias: float
+    fitted_bias: float
+    band_lower: float
+    band_upper: float
+
+
+class LinearityResult(BaseModel):
+    """The line of bias against reference value, with its tests and its band."""
+
+    model_config = ConfigDict(frozen=True)
+
+    n: int
+    n_references: int
+    slope: float
+    slope_se: float
+    #: None when the line fits every reading exactly.
+    slope_t: float | None
+    slope_p: float
+    intercept: float
+    intercept_se: float
+    intercept_t: float | None
+    intercept_p: float
+    residual_sd: float
+    df_residual: int
+    r_squared: float | None
+    ci_level: float
+    process_variation: float | None
+    #: ``abs(slope) * process_variation``, or None with no process variation.
+    linearity: float | None
+    #: ``100 * abs(slope)``: the linearity as a percent of any process variation.
+    pct_linearity: float
+    points: tuple[LinearityPoint, ...]
+    #: True when the slope's p-value is below ``1 - ci_level``.
+    significant: bool
+
+
+def _process_variation(value: float | None) -> float | None:
+    if value is None:
+        return None
+    exact = as_fraction(value)
+    if exact <= 0:
+        raise LssError(f"the process variation must be above zero, got {value!r}")
+    return float(exact)
+
+
+def _t_test(estimate: float, se: float, df: int) -> tuple[float | None, float]:
+    """The t value and two-sided p of an estimate, with the zero-error case stated."""
+    if se == 0.0:
+        return None, (1.0 if estimate == 0.0 else 0.0)
+    t = estimate / se
+    return t, float(2.0 * stats.t.sf(abs(t), df))
+
+
+def bias_study(
+    readings: Sequence[float],
+    reference: float,
+    *,
+    process_variation: float | None = None,
+    cfg: MsaConfig | None = None,
+) -> BiasResult:
+    """The bias of repeated readings of one part against its reference value.
+
+    The bias is the mean of the readings minus the reference. It is tested as
+    ``t = bias / (sd / sqrt(n))`` on ``n - 1`` degrees of freedom, and its
+    interval at ``cfg.ci_level`` is ``bias +/- q sd / sqrt(n)`` with ``q`` the
+    Student t quantile. When every reading is equal the standard error is zero:
+    the interval is the one point, and the p-value is 0 for a bias other than
+    zero and 1 for a bias of exactly zero.
+    """
+    cfg = cfg or MsaConfig()
+    values = [as_fraction(value) for value in readings]
+    truth = as_fraction(reference)
+    spread = _process_variation(process_variation)
+    n = len(values)
+    if n < 2:
+        raise InsufficientDataError(f"a bias study needs two or more readings, got {n}")
+    mean = sum(values, Fraction(0)) / n
+    bias = mean - truth
+    sum_squares = sum(((value - mean) ** 2 for value in values), Fraction(0))
+    variance = sum_squares / (n - 1)
+    se = sqrt_fraction(variance / n)
+    estimate = float(bias)
+    t, p = _t_test(estimate, se, n - 1)
+    half = float(stats.t.isf((1.0 - cfg.ci_level) / 2.0, n - 1)) * se
+    lower, upper = estimate - half, estimate + half
+    return BiasResult(
+        reference=float(truth),
+        n=n,
+        mean=float(mean),
+        bias=estimate,
+        sd=sqrt_fraction(variance),
+        standard_error=se,
+        t=t,
+        df=n - 1,
+        p=p,
+        ci_lower=lower,
+        ci_upper=upper,
+        ci_level=cfg.ci_level,
+        process_variation=spread,
+        pct_bias=None if spread is None else 100.0 * abs(estimate) / spread,
+        significant=lower > 0.0 or upper < 0.0,
+    )
+
+
+def linearity_study(
+    parts: Sequence[tuple[float, Sequence[float]]],
+    *,
+    process_variation: float | None = None,
+    cfg: MsaConfig | None = None,
+) -> LinearityResult:
+    """The line of bias against reference value over five or more reference values.
+
+    ``parts`` is one ``(reference, readings)`` pair per reference part. Every
+    reading is one point of the regression, at its part's reference value and
+    at a height of the reading minus that reference. Two parts with one
+    reference value are pooled. The line has one predictor, so the slope, the
+    intercept, and the residual sum of squares come in closed form from exact
+    sums, and each coefficient is tested as its value over its standard error
+    on ``n - 2`` degrees of freedom. The band at a reference value ``x`` is
+
+        fitted  +/-  q s sqrt(1/n + (x - xbar)^2 / Sxx)
+
+    with ``s`` the residual standard deviation and ``q`` the Student t
+    quantile at ``cfg.ci_level``: an interval for the mean bias at ``x``. A
+    line that fits every reading exactly has standard errors of zero, and each
+    p-value is then 0 for a coefficient other than zero and 1 for zero.
+    """
+    cfg = cfg or MsaConfig()
+    spread = _process_variation(process_variation)
+    biases: dict[Fraction, list[Fraction]] = {}
+    for position, part in enumerate(parts):
+        if isinstance(part, (str, bytes)) or len(part) != 2:
+            raise LssError(f"part {position} is not a (reference, readings) pair")
+        reference, readings = part
+        if isinstance(readings, (str, bytes)) or not isinstance(readings, Sequence):
+            raise LssError(f"part {position}: the readings are a sequence of numbers")
+        if not readings:
+            raise InsufficientDataError(f"part {position} has no readings")
+        truth = as_fraction(reference)
+        biases.setdefault(truth, []).extend(as_fraction(value) - truth for value in readings)
+    if len(biases) < _MIN_LINEARITY_REFERENCES:
+        raise InsufficientDataError(
+            f"a linearity study needs {_MIN_LINEARITY_REFERENCES} or more reference values, "
+            f"got {len(biases)}"
+        )
+    references = sorted(biases)
+    xs = [truth for truth in references for _ in biases[truth]]
+    ys = [bias for truth in references for bias in biases[truth]]
+    n = len(xs)
+    df = n - 2
+    x_mean = sum(xs, Fraction(0)) / n
+    y_mean = sum(ys, Fraction(0)) / n
+    sxx = sum(((x - x_mean) ** 2 for x in xs), Fraction(0))
+    syy = sum(((y - y_mean) ** 2 for y in ys), Fraction(0))
+    sxy = sum(((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys, strict=True)), Fraction(0))
+    exact_slope = sxy / sxx
+    exact_intercept = y_mean - exact_slope * x_mean
+    residual_ss = syy - sxy * sxy / sxx
+    residual_variance = residual_ss / df
+    slope, intercept = float(exact_slope), float(exact_intercept)
+    slope_se = sqrt_fraction(residual_variance / sxx)
+    intercept_se = sqrt_fraction(residual_variance * (1 / Fraction(n) + x_mean**2 / sxx))
+    residual_sd = sqrt_fraction(residual_variance)
+    slope_t, slope_p = _t_test(slope, slope_se, df)
+    intercept_t, intercept_p = _t_test(intercept, intercept_se, df)
+    q = float(stats.t.isf((1.0 - cfg.ci_level) / 2.0, df))
+    points = []
+    for truth in references:
+        fitted = float(exact_intercept + exact_slope * truth)
+        half = q * sqrt_fraction(
+            residual_variance * (1 / Fraction(n) + (truth - x_mean) ** 2 / sxx)
+        )
+        points.append(
+            LinearityPoint(
+                reference=float(truth),
+                n=len(biases[truth]),
+                mean_bias=float(sum(biases[truth], Fraction(0)) / len(biases[truth])),
+                fitted_bias=fitted,
+                band_lower=fitted - half,
+                band_upper=fitted + half,
+            )
+        )
+    return LinearityResult(
+        n=n,
+        n_references=len(references),
+        slope=slope,
+        slope_se=slope_se,
+        slope_t=slope_t,
+        slope_p=slope_p,
+        intercept=intercept,
+        intercept_se=intercept_se,
+        intercept_t=intercept_t,
+        intercept_p=intercept_p,
+        residual_sd=residual_sd,
+        df_residual=df,
+        r_squared=None if syy == 0 else float(1 - residual_ss / syy),
+        ci_level=cfg.ci_level,
+        process_variation=spread,
+        linearity=None if spread is None else abs(slope) * spread,
+        pct_linearity=100.0 * abs(slope),
+        points=tuple(points),
+        significant=slope_p < 1.0 - cfg.ci_level,
     )

@@ -3194,6 +3194,27 @@ interval treat the pairs as independent draws: each series' lag-1 autocorrelatio
 the trace, and nothing is adjusted for it, because batch means would change what is being
 correlated. `practically_significant` is None, so a correlation scores 0 in `rank_whatifs`.
 
+Status update 2026-12-24: `twinflow.lss.msa` holds `bias_study` of 5.6.3 and `linearity_study` of
+5.6.4, and `packages/twinflow-lss/tests/test_msa_bias.py` checks them. VG-MSA-07 names the gage
+linearity example of the AIAG manual, which was not read, so that gate stays open. The checks in
+its place are the module's: one example of each study worked by hand, agreement with scipy, the
+certified values of the NIST Norris dataset for the line to 10 digits or more, the exact cases,
+and counts measured over 1000 seeded studies. With no bias the linearity study flags 59 and the
+bias study flags 64 against a nominal 50. With a slope of 0.05 the linearity study flags 854, and
+with an offset of 0.3 the bias study flags 549.
+
+These choices are the module's, where this document gives none. `%Bias` is
+`100 * abs(bias) / process_variation`, with the process variation supplied by the caller. 5.6.4
+writes `%Linearity = abs(slope) * process_variation`, which is in the unit of the measurement, so
+the result reports that product as `linearity` and reports `pct_linearity = 100 * abs(slope)`
+beside it. Every reading is one point of the regression, so the tests of the line are on `n - 2`
+degrees of freedom with `n` the number of readings. The fitted band is the interval for the mean
+bias at a reference value. The line has one predictor, so it comes in closed form from exact
+sums and the tests hold it to `least_squares`, the core that VG-NUM-03 gates. Neither study
+builds a finding: `significant` carries the verdict that `MSA_BIAS_SIGNIFICANT` and
+`MSA_LINEARITY_SIGNIFICANT` name. The stability study of 5.6.5 and the attribute agreement
+analysis of 5.6.6 are not built.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

@@ -28,6 +28,8 @@ last step of the sampling chain: which samples a device publishes, and the
 count of the ones it holds back. `records` owns the two records a sample
 becomes, the reading a device publishes and the answer key that never
 travels with it, and the check that the second is nowhere in the first.
+`device` owns one device of a catalog type: the steps above put in the
+order the design gives them, at one address.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -94,6 +96,12 @@ from twinflow.sensors.deadband import (
     DeadbandKind,
     DeadbandPolicy,
     deadband_for,
+)
+from twinflow.sensors.device import (
+    CatalogDevice,
+    CatalogDeviceError,
+    ChannelOutcome,
+    changed_metrics,
 )
 from twinflow.sensors.diagnose import (
     DIAGNOSIS_CONSTANTS,
@@ -370,10 +378,13 @@ __all__ = [
     "CatalogCapability",
     "CatalogChannel",
     "CatalogDegradation",
+    "CatalogDevice",
+    "CatalogDeviceError",
     "CatalogEntry",
     "CatalogFailureMode",
     "CatalogMsa",
     "Cause",
+    "ChannelOutcome",
     "ChannelSample",
     "Compliance",
     "ConformanceReport",
@@ -530,6 +541,7 @@ __all__ = [
     "beta_scaled",
     "bind_channel",
     "center_frequency_hz",
+    "changed_metrics",
     "check_antenna",
     "check_zone",
     "circular_to_linear_loss_db",

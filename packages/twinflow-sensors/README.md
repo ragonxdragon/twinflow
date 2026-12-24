@@ -823,8 +823,8 @@ recorded it counts the run rule as having detected none of the 20 faults.
 The test holds those figures. Which side moves is open question 9.22 of
 `docs/design/iot-fleet.md`.
 
-Not built: the `quality` of a reading, and the faults of a device or a
-network, which act on a session and not on a sample. A fault that changes the
+Not built: the faults of a device or a network, which act on a session and
+not on a sample. A fault that changes the
 twin, such as the bearing wear of the
 vibration entry, is not a transform: `MotorVibration` applies it. A transform
 registers through `register_fault_mode`.
@@ -1143,6 +1143,116 @@ fields of a reading that a gateway or a buffer fills (`ingest_ts`,
 quality `uncertain`; the ground-truth Delta root and the agent session of
 `docs/design/iot-fleet.md` 5.12; `ground_truth/rul.parquet`; and the run
 manifest that records the two digests.
+
+## A catalog device runs the chain in order
+
+The sections above each build one step: a channel is sampled, a fault
+changes what it reports, the value is rounded, a deadband decides whether it
+is published, and the sample becomes a reading and an answer key. A
+`CatalogDevice` is one device of one catalog entry at one address, and it
+runs those steps in the order `docs/design/iot-fleet.md` 5.2 gives them.
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import (
+    CatalogDevice, DeadbandKind, DeadbandPolicy, FaultInstance, SampleContext, SparkplugIds,
+)
+
+ids = SparkplugIds(
+    group_id="twinflow:dc-01:receiving", edge_node_id="inbound-line-01", device_id="conv-01-motor"
+)
+device = CatalogDevice(
+    catalog.entry("rtd_pt100"),
+    ids,
+    lambda stream: generator_for(stream, base_seed=7),
+    faults=[
+        FaultInstance(
+            "F-DEV-STUCK.0001", "held_at_rail", 432000.0, clear_s=518400.0,
+            params=(("stuck_value", 850.0),),
+        )
+    ],
+    deadband=DeadbandPolicy(DeadbandKind.ABSOLUTE, 0.35, 21600.0),
+)
+device.metric_specs
+# (MetricSpec(name='motor_temp_c', datatype=<DataType.Float: 9>, unit='Cel', ...),)
+device.uns_path("temperature").topic
+# 'twinflow/dc-01/receiving/inbound-line-01/conv-01-motor/motor_temp_c'
+```
+
+The third argument returns the generator of a named stream. The device asks
+for each stream once, by name: the unit offsets of the device, the noise of
+each channel, the drift of a channel that drifts, and one stream for each
+fault instance. For the device above those are
+`provision.device.conv-01-motor.unit_offset`,
+`sensor.temperature.conv-01-motor.noise`,
+`sensor.temperature.conv-01-motor.drift`, and
+`fault.F-DEV-STUCK.0001.progression`. A fault never draws from a channel's
+stream, so a device with a fault and one without report the same clean
+values, and a test holds that.
+
+`sample` takes one sample of each channel and returns a `ChannelOutcome` for
+each:
+
+```python
+device.sample(SampleContext(at_s=0.0, environment=18.0))
+(outcome,) = device.sample(SampleContext(at_s=3600.0, environment=18.0))
+outcome.disposition, outcome.decision.reason
+# (<Disposition.DEADBANDED: 'deadbanded'>, 'inside_band')
+outcome.reading
+# None
+outcome.ground_truth
+# {'device_id': 'conv-01-motor', 'channel_id': 'temperature', 'device_ts': 3600.0, 'seq': None,
+#  'disposition': 'deadbanded', 'clean_value': 17.797773030347983, 'fault_tags': [],
+#  'fault_instance_ids': []}
+```
+
+The order is fixed, and each step has a test:
+
+| Step | What happens                                                          | What it leaves alone                      |
+| ---- | --------------------------------------------------------------------- | ----------------------------------------- |
+| 2    | The model gives the level. The unit offset, drift and noise are added | Nothing of a fault is in the clean value  |
+| 3    | The active faults change the value, in the order of their modes       | The clean value and the channel's streams |
+| 4    | The reported value is rounded to the channel's `resolution`           | The clean value, which is not rounded     |
+| 5    | The deadband publishes the sample or holds it back                    | A dropped sample, which is never offered  |
+
+A published sample is numbered from zero on its channel, and the number is
+the `seq` of its reading and of its answer-key record. `device.counters` is
+the `BufferCounters` every channel of the device moves, and
+`device.dropouts` counts the samples a dropout removed, which are in none of
+its counts. Before a sample is taken the device checks that no due channel
+is asked to go back in time, so a refused instant takes no draw.
+
+`ddata` hands the readings of one instant to an edge node session:
+
+```python
+edge = EdgeNodeSession(
+    group_id=ids.group_id,
+    edge_node_id=ids.edge_node_id,
+    clock=clock,
+    devices={device.device_id: device.metric_specs},
+)
+edge.connect()
+edge.node_birth()
+edge.device_birth(device.device_id)
+message = device.ddata(edge, device.sample(SampleContext(at_s=7200.0, environment=18.0)))
+```
+
+`message` is the DDATA of the samples that were published, and is `None`
+when none was. Over ten days of hourly samples at 18 C, a device built as
+above generates 240 samples, publishes 114 of them in 114 DDATA messages,
+and holds 126 back. The first hour of the held value is published
+as 850.0 with the `seq` 61. A test carries such a run through an
+`EdgeNodeSession` to a `HostAppSession`: the host holds the last reading
+under the metric `motor_temp_c`, and `label_leaks` finds no fault label in
+the readings, the messages, the mirror records, or what the host holds.
+
+Not built: step 1 of 5.2, which reads the state of the twin through
+`attaches_to`, so the caller gives each `SampleContext`. Nothing samples a
+channel at the cadence of its `publish_policy`; the caller names the
+channels that are due. A channel whose datatype is not `Float` or `Double`
+is refused. A fault that changes the twin and not the reading, such as
+`bearing_wear`, is refused. A reading is not clipped to `range`. The
+`quality` of a reading does not reach the Sparkplug metric.
 
 ## Determinism
 

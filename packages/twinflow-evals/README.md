@@ -137,6 +137,18 @@ verdict. An answer exits 0, an abstention 5, an unreachable model 4.
 `python -m twinflow.agent ask` still works, with `query_metric` alone and no
 run behind it.
 
+### Serving one run to an MCP client
+
+```bash
+uv run twinflow-evals mcp --variant overloaded --seed 27010001
+```
+
+`mcp` records the same run `ask` does and serves its tools over the Model
+Context Protocol on stdio, to a client that brings its own model. The variant
+and the seed default to the first of each in `configs/evals/core.yaml`. The
+[twinflow-agent README](../twinflow-agent/README.md#serving-the-tools-over-mcp)
+has the client config, the flags, and what the server does not do.
+
 ### 3. Run the suite
 
 The fast subset, 40 cases stratified across the classes:

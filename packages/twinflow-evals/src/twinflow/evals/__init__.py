@@ -14,7 +14,7 @@ eval metrics from the scored records.
     runner.py     the stratified fast subset and the scored record
     metrics.py    the four metrics and the companions that keep them honest
     gate.py       gate VAL-GATE-AGT-001 and the eval paragraph of the release notes
-    cli.py        `twinflow-evals generate | manifest | run | ask | notes`
+    cli.py        `twinflow-evals generate | manifest | run | ask | mcp | notes`
 
 Two modules compose the agent as one answerer and are not imported here, so
 the harness core loads no agent: `recorded.py` wires the agent's tool ports to

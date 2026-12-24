@@ -37,6 +37,11 @@ dynamic = ["version"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 
+[project.scripts]
+# The MCP server on stdio. It serves the tools this package can reach alone;
+# `twinflow-evals mcp` serves a recorded run with every producer wired.
+twinflow-mcp = "twinflow.agent.mcp:main"
+
 [build-system]
 # 1.27 is where hatchling accepts the PEP 639 license fields above.
 requires = ["hatchling>=1.27"]

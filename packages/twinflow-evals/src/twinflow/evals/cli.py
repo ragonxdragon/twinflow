@@ -5,12 +5,18 @@
     twinflow-evals run --answerer MODULE:FACTORY [--transport live|record] [--cassette PATH]
     twinflow-evals run --cassette PATH            (replay)
     twinflow-evals ask --variant VARIANT [--seed SEED] [--model local|hosted] QUESTION
+    twinflow-evals mcp [--variant VARIANT] [--seed SEED] [--no-simulate]
     twinflow-evals notes [--latest PATH]
 
 `ask` asks the agent one question about one run of the suite's line: the
 arrival-rate variant and the seed name the run, exactly as a case's `run`
 names it. It prints the agent's `Answer` as JSON on stdout. An answer exits 0,
 an abstention exits 5, and a model that cannot be reached exits 4.
+
+`mcp` serves the same run's tools over the Model Context Protocol on stdio,
+with every producer `ask` has, to a client that brings its own model. It
+records the run, then answers one JSON-RPC message per line until stdin ends.
+The variant and the seed default to the first of each the suite spec names.
 
 `notes` prints the eval paragraph of a tag's release notes from the published
 run, which is how gate VAL-GATE-AGT-001 gets its figures into every release.
@@ -314,6 +320,20 @@ def _cmd_notes(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    # Imported here so `generate`, `manifest`, and `run` load no agent.
+    from twinflow.evals.mcp_run import serve_recorded_run
+
+    return serve_recorded_run(
+        args.root,
+        spec_path=args.spec,
+        variant=args.variant,
+        seed=args.seed,
+        artifacts_dir=args.artifacts,
+        policy_args=args,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="twinflow-evals", description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default=".", help="the repository root (default: .)")
@@ -370,6 +390,21 @@ def build_parser() -> argparse.ArgumentParser:
     notes = commands.add_parser("notes", help="print the eval paragraph of the release notes")
     notes.add_argument("--latest", default=str(LATEST), help="the run document to read")
     notes.set_defaults(func=_cmd_notes)
+
+    served = commands.add_parser("mcp", help="serve one recorded run's tools over MCP on stdio")
+    served.add_argument("--spec", default=str(SPEC))
+    served.add_argument("--variant", help="the arrival-rate variant (default: the spec's first)")
+    served.add_argument("--seed", type=int, help="the run's seed (default: the spec's first)")
+    served.add_argument("--artifacts", help="where reports are written (default: a temp dir)")
+    # The flags `policy_from` of the agent's MCP module reads, declared here
+    # and not imported, so building the parser for another command loads no
+    # agent. A test holds the two declarations to one meaning.
+    served.add_argument("--tier", default="L1", choices=["L1", "L2", "L3"])
+    served.add_argument("--no-simulate", action="store_true", help="withhold run_whatif")
+    served.add_argument("--allow-write", action="store_true", help="needs --tier L3")
+    served.add_argument("--sim-budget", action="append", default=[], metavar="KEY=CALLS")
+    served.add_argument("--max-tool-calls", type=int, default=400)
+    served.set_defaults(func=_cmd_mcp)
     return parser
 
 

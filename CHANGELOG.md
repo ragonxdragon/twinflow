@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- stamp a reading with the time its node believes
 - tell a clock that is off from the arrivals
 - give an edge node a clock that drifts and resyncs
 - tell a silent edge node and one born too often from the arrivals

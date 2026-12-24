@@ -39,6 +39,7 @@ from twinflow.kernel import Clock
 from twinflow.sensors.catalog import SensorCatalog
 from twinflow.sensors.deadband import BufferCounters, DeadbandPolicy
 from twinflow.sensors.device import CatalogDevice, CatalogDeviceError, ChannelOutcome
+from twinflow.sensors.device_clock import DeviceClock
 from twinflow.sensors.fault_schedule import SensorFaultSchedule
 from twinflow.sensors.signal_models import SampleContext
 from twinflow.sensors.sparkplug import EdgeNodeSession, Message, MetricSpec, SparkplugIds
@@ -113,6 +114,7 @@ class CatalogEdgeNode:
         self._devices = {
             device_id: hosted[device_id] for device_id in sorted(hosted, key=str.encode)
         }
+        self._clock = clock
         self._session = EdgeNodeSession(
             group_id=group_id,
             edge_node_id=edge_node_id,
@@ -174,6 +176,10 @@ class CatalogEdgeNode:
         device id it names. A device it does not name takes no sample. Each
         device is asked which of its channels are due at the instant of its
         context, and a device with none takes no sample and no draw.
+
+        A node whose clock is a `DeviceClock` stamps the records of each
+        sample with the time that clock believes and its clock epoch, which
+        is the time the session writes on the DDATA.
         """
         if not self._session.is_born:
             raise RuntimeError(
@@ -197,7 +203,8 @@ class CatalogEdgeNode:
             due = device.due(ctx.at_s)
             if not due:
                 continue
-            sampled = device.sample(ctx, due)
+            stamp = self._clock.stamp(device_id) if isinstance(self._clock, DeviceClock) else None
+            sampled = device.sample(ctx, due, stamp=stamp)
             outcomes.extend((device_id, outcome) for outcome in sampled)
             message = device.ddata(self._session, sampled)
             if message is not None:

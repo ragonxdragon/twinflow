@@ -80,6 +80,34 @@ default run id is the line id and the seed, so it is a function of the inputs.
 A generated id would put a fresh value into every event, and no two runs of one
 seed would ever hash the same.
 
+## The ERP stub
+
+These names come from `twinflow.twin.erp_stub`.
+
+| Symbol                  | Kind     | What it is                                                         |
+| ----------------------- | -------- | ------------------------------------------------------------------ |
+| `Asn`                   | class    | An advance ship notice as pallets, cartons, and items              |
+| `AsnPallet`             | class    | One pallet of a notice, named by its container code                |
+| `AsnCarton`             | class    | One carton and the item lines packed in it                         |
+| `AsnItem`               | class    | One item line: item, revision, lot, and quantity                   |
+| `AsnLine`               | class    | The expected quantity of one item, revision, and lot on one pallet |
+| `asn_for_arrivals`      | function | The notice for an arrival trace of the station line                |
+| `ObservedCount`         | class    | The RFID count and the vision count of one line                    |
+| `ChannelReliability`    | class    | The probability that each channel counted a line correctly         |
+| `classify_receipt_line` | function | The variance class of one line and the confidence in it            |
+| `reconcile_asn`         | function | Classify every line of a notice and every unlisted line seen       |
+| `ReconciliationLine`    | class    | One reconciled line with the counts it was judged on               |
+| `ReceiptReconciliation` | class    | One `erp.receipt.reconciled` record                                |
+| `VarianceClass`         | type     | The ten variance class names                                       |
+| `CauseClass`            | type     | The cause each variance class points at                            |
+| `VARIANCE_CLASSES`      | constant | The ten classes in the order of the design matrix                  |
+| `VARIANCE_CONSEQUENCES` | constant | What each class sets in motion                                     |
+| `BookLedger`            | class    | The book quantity by item, lot, and location                       |
+| `BookAdjustment`        | class    | One `erp.inventory.book_adjusted` record                           |
+| `ReceiptFault`          | class    | One discrepancy played into a simulated receipt                    |
+| `simulate_receipt`      | function | The two counts of a shipment that arrives with given faults        |
+| `ErpStubError`          | class    | Raised for a notice, a count, or a posting the stub refuses        |
+
 ## Re-exports
 
 None.

@@ -439,6 +439,11 @@ definition it names, and `tools/call` goes through `bind` and `invoke`. A call
 from an MCP client is validated and tier-checked by the same code as a call
 from the answer pipeline.
 
+A line is at most 1,048,576 bytes. A longer one is refused without being read
+as JSON, and the line after it is answered as usual. A line that is not one
+JSON value, or one nested too deep to decode, gets a parse error and the
+server keeps running.
+
 ```bash
 uv run twinflow-mcp                 # the tools this package reaches alone: query_metric
 uv run twinflow-evals mcp           # one recorded run, with every producer wired

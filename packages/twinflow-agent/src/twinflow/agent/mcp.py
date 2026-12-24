@@ -108,6 +108,10 @@ LIST_TTL_MS: Final = 300_000
 #: A read is stale at once: what a resource returns belongs to its producer.
 READ_TTL_MS: Final = 0
 
+#: The longest line `serve` reads as one message. The largest request here is
+#: a what-if with its JSON Patch, which is far under this.
+MAX_LINE_BYTES: Final = 1_048_576
+
 #: Calls a simulate budget key allows per server process when none is given.
 #: The design bounds a what-if in sim seconds through a `BudgetLedger`. This
 #: server counts calls, which is a different bound and is named as one.
@@ -551,7 +555,8 @@ class McpServer:
         no newline: the encoder escapes every character outside ASCII."""
         try:
             message = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            # RecursionError is what the decoder raises on nesting too deep to hold.
             replies = [_error(None, PARSE_ERROR, "the line is not one UTF-8 JSON value")]
         else:
             replies = self.handle(message)
@@ -601,11 +606,13 @@ class McpServer:
 
     def _admit_modern(self, meta: dict[str, Any]) -> None:
         requested = meta[META_PROTOCOL_VERSION]
+        if not isinstance(requested, str):
+            raise McpError(INVALID_PARAMS, f"{META_PROTOCOL_VERSION} is a string")
         if requested != MODERN_VERSION:
             raise McpError(
                 UNSUPPORTED_PROTOCOL_VERSION,
                 "Unsupported protocol version",
-                {"supported": list(SUPPORTED_VERSIONS), "requested": str(requested)},
+                {"supported": list(SUPPORTED_VERSIONS), "requested": requested},
             )
         if not isinstance(meta.get(META_CLIENT_CAPABILITIES), dict):
             raise McpError(INVALID_PARAMS, f"params._meta needs {META_CLIENT_CAPABILITIES}")
@@ -737,7 +744,7 @@ class McpServer:
                 INTERNAL_ERROR, f"{call.tool} returned a result its declared schema refuses"
             ) from None
         value: dict[str, Any] = result.value.model_dump(mode="json")
-        value["result_ids"] = [result_id]
+        value["result_ids"] = [*value.get("result_ids", ()), result_id]
         return value
 
     # Resources.
@@ -933,12 +940,21 @@ def serve(server: McpServer, reader: BinaryIO, writer: BinaryIO) -> None:
     """Answer lines from `reader` on `writer` until `reader` ends.
 
     End of input is the shutdown signal of the stdio transport, and an open
-    `subscriptions/listen` ends with the stream. A blank line is skipped.
+    `subscriptions/listen` ends with the stream. A blank line is skipped. A
+    line over `MAX_LINE_BYTES` is refused unread, so a client cannot make the
+    process hold a message of any size it likes.
     """
-    for line in reader:
-        if not line.strip():
+    while line := reader.readline(MAX_LINE_BYTES + 1):
+        if len(line) > MAX_LINE_BYTES and not line.endswith(b"\n"):
+            while (rest := reader.readline(MAX_LINE_BYTES)) and not rest.endswith(b"\n"):
+                pass
+            too_long = _error(None, INVALID_REQUEST, f"a message is at most {MAX_LINE_BYTES} bytes")
+            replies = [canonical_json(too_long).encode("ascii")]
+        elif not line.strip():
             continue
-        for reply in server.handle_line(line):
+        else:
+            replies = server.handle_line(line)
+        for reply in replies:
             writer.write(reply + b"\n")
         writer.flush()
 

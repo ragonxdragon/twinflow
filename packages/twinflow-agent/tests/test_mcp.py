@@ -963,3 +963,38 @@ def test_the_process_writes_one_message_per_line_and_nothing_else_on_stdout(repo
     assert replies[1]["result"]["structuredContent"]["metric"]["id"] == CALL["metric"]
     assert replies[2]["result"]["protocolVersion"] == LEGACY_VERSION
     assert b"\r" not in done.stdout
+
+
+def test_nesting_too_deep_to_decode_is_a_parse_error_and_not_a_crash(server):
+    (line,) = server.handle_line(b"[" * 200_000 + b"]" * 200_000)
+
+    assert json.loads(line)["error"]["code"] == -32700
+
+
+def test_a_line_over_the_limit_is_refused_unread_and_the_next_line_is_answered(server):
+    ping = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "ping"}).encode("utf-8") + b"\n"
+    oversized = b'{"jsonrpc":"2.0","id":4,"method":"' + b"x" * (3 * mcp.MAX_LINE_BYTES) + b'"}\n'
+    written = io.BytesIO()
+    serve(server, io.BytesIO(oversized + ping), written)
+    first, second = (json.loads(text) for text in written.getvalue().splitlines())
+
+    assert first["error"]["code"] == -32600
+    assert str(mcp.MAX_LINE_BYTES) in first["error"]["message"]
+    assert second == {"jsonrpc": "2.0", "id": 5, "result": {}}
+
+
+def test_a_line_at_the_limit_with_no_newline_at_the_end_of_input_is_still_read(server):
+    ping = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "ping"}).encode("utf-8")
+    written = io.BytesIO()
+    serve(server, io.BytesIO(ping), written)
+
+    assert json.loads(written.getvalue())["result"] == {}
+
+
+def test_a_version_that_is_no_string_is_malformed(server):
+    meta = {**META, "io.modelcontextprotocol/protocolVersion": [[1]]}
+    (reply,) = server.handle(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {"_meta": meta}}
+    )
+
+    assert reply["error"]["code"] == -32602

@@ -2061,6 +2061,52 @@ faults of a device or a network. Seven of the eight category files, so the
 fifty devices are of two types and the failure modes they carry are the
 four the two entries declare.
 
+Status update 2026-12-24, thirteenth entry: the first network fault of the
+table in 5.12 is built in `twinflow.sensors.transport`.
+
+A `ReorderPath` is the mode `out_of_order_delivery` of fault class
+F-NET-REORDER. It stands between one edge node and its listeners, takes each
+message in the order the node sends it, and returns the messages in the
+order they arrive. Its instances are `FaultInstance` values with the two
+parameters variability-and-faults.md C.4 gives the class, `reorder_p` and
+`max_displacement`. `ground_truth` returns the answer key C.4 asks for: the
+instance, and each message that arrived after one sent later than it.
+
+`packages/twinflow-sensors/tests/test_transport.py` runs an edge node of six
+vibration sensors for one day through a path to a `HostAppSession`, with a
+fault of `reorder_p` 0.4 and `max_displacement` 2 from hour 6 to hour 18.
+With held messages flushed at the end of each step, 63 of 589 messages
+arrive out of order, the host asks for no rebirth, and it ends the day
+holding what a host on a clean path holds. With held messages carried to
+the next step the host asks for 21 rebirths, and with a reorder timeout of
+0 it asks for 49. In both, the host ends the day with every device online
+at the reading a clean path leaves. A property test holds that every
+message arrives once and is late by no more than `max_displacement`
+arrivals.
+
+Five things the design leaves open, and what the module does:
+
+- C.4 names the two parameters and gives neither the distribution of the
+  displacement nor its unit. The displacement is uniform from 1 to
+  `max_displacement` and is counted in sends. This is a modeling assumption.
+- Nothing says when a held message arrives if the node sends nothing more.
+  The caller flushes the path, and the tests flush at the end of a step.
+- The fault holds any message, a birth certificate included, and does not
+  keep the order of one topic. No source for the ordering a broker keeps
+  was read for this entry.
+- C.4 identifies a reordered message by its id, and no envelope id exists.
+  A record carries the place in the send order, the topic, and the `seq`.
+- A held message that no later message overtook arrived in order. It is
+  not in the answer key.
+
+Not built: the other modes of the table that act on a session or a network.
+In the transport degradation row those are `buffer_overflow` and
+`uplink_latency_inflation`. `mqtt_redelivery` acts on QoS 1 traffic and
+needs a consumer that removes duplicates. The modes of the dropped
+connections, clock drift, crash loops, and lifecycle failures rows have no
+code. The two detectors C.4 names for F-NET-REORDER. A transport fault in
+the fault schedule file or in `ground_truth/faults.jsonl`.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

@@ -1338,8 +1338,83 @@ No module is imported between the load and the reading.
 Not built: the `EdgeNodeSpec` of 3.3 and the facility file a fleet is read
 from. Store and forward. The node metrics of a session, such as
 `sf_dropped_records`. The faults of a device or a network, which act on the
-session. Seven of the eight catalog categories have no file, so the fifty
-devices are of the two types that ship.
+session, except the out-of-order delivery of `ReorderPath`. Seven of the
+eight catalog categories have no file, so the fifty devices are of the two
+types that ship.
+
+## A path delivers the messages of a node out of order
+
+The fault mapping table of `docs/design/iot-fleet.md` 5.12 lists
+`out_of_order_delivery` as the mode of fault class F-NET-REORDER, and
+`docs/design/variability-and-faults.md` C.4 gives the class two parameters,
+`reorder_p` and `max_displacement`. A `ReorderPath` is that fault. It stands
+between one edge node and whoever hears it: `send` takes each message in the
+order the node publishes it, and returns the messages that arrive, in the
+order they arrive.
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import FaultInstance, ReorderPath
+
+fault = FaultInstance(
+    "F-NET-REORDER.0001",
+    "out_of_order_delivery",
+    onset_s=6 * 3600.0,
+    clear_s=18 * 3600.0,
+    params=(("max_displacement", 2), ("reorder_p", 0.4)),
+)
+path = ReorderPath([fault], lambda stream: generator_for(stream, base_seed=11))
+
+for message in taken.messages:  # the DDATA of one step of an edge node
+    for delivery in path.send(at_s, message):
+        host.receive(delivery.message)
+for delivery in path.flush():  # what is still held, at the end of the step
+    host.receive(delivery.message)
+
+path.ground_truth()  # one record a message that arrived out of order
+```
+
+While no fault acts, a message arrives as it is sent and the path takes no
+draw. While a fault acts, one draw holds the message with probability
+`reorder_p`, and a second draw gives a held message a displacement from 1 to
+`max_displacement`. A message held at position `p` with displacement `d`
+arrives straight after the message at position `p + d` is sent. A message is
+late by at most `max_displacement` arrivals. These mechanics are an
+assumption of the module: C.4 names the two parameters and fixes neither the
+distribution of the displacement nor its unit.
+
+The path changes order and nothing else. A `DeliveredMessage` carries the very
+message that was sent, so no fault label can reach a listener. The answer
+key is kept apart: `ground_truth()` lists each message that arrived after
+one sent later than it, with the instance that held it, its place in the
+send order, its topic, and its `seq`. A held message that no later message
+overtook arrived in order and has no record. The draws come from the stream
+`fault.F-NET-REORDER.0001.progression`, named for the instance.
+
+`tests/test_transport.py` runs one edge node of six vibration sensors for a
+day through a path to a `HostAppSession`, with the fault above acting from
+hour 6 to hour 18. A clean path carries 589 messages over the day.
+
+| Run                                               | Messages sent | Out of order | Rebirth requests |
+| ------------------------------------------------- | ------------- | ------------ | ---------------- |
+| Held messages flushed each step, 2 s host timeout | 589           | 63           | 0                |
+| Held messages carried to the next step            | 736           | 130          | 21               |
+| Flushed each step, host timeout of 0              | 932           | 166          | 49               |
+
+In the first run the host waits for each late message inside its reorder
+timeout, asks for no rebirth, and ends the day holding exactly what a host
+on a clean path holds. In the second a held message arrives 900 s late, the
+timeout runs out, and the host asks the node to be born again. In the third
+the host asks at the first message out of order. In both of those the node
+answers with a rebirth, which is why more messages are sent, and the host
+ends the day with every device online at the reading a clean path leaves.
+
+Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
+that removes duplicates. F-NET-LATENCY, F-NET-BROKER and F-NET-BUFOVERFLOW.
+A transport fault in the fault schedule file, whose modes are the channel
+modes of a catalog entry. The two detectors C.4 names for the class, a
+monotone source timestamp counter and a reorder rate monitor. A path that
+keeps the order of one topic while it changes the order between topics.
 
 ## Determinism
 

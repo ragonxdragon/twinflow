@@ -17,7 +17,9 @@ search for where an antenna goes, and `diagnose` owns the rule that puts a
 fallen read rate down to the air or to the hardware. `vibration` owns a
 motor's vibration channel and the bearing fault that degrades it. `catalog`
 owns the sensor catalog: the YAML that declares a sensor type, and the load
-that refuses a type that breaks a rule of the catalog. Nothing here
+that refuses a type that breaks a rule of the catalog. `signal_models` owns
+the models a catalog channel is sampled by, one per signal-model kind, and
+the registry that finds the model of a kind. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -205,6 +207,18 @@ from twinflow.sensors.rf import (
     rician_survival,
     wavelength_m,
 )
+from twinflow.sensors.signal_models import (
+    SIGNAL_MODELS,
+    BoundChannel,
+    ChannelSample,
+    SampleContext,
+    SignalModel,
+    SignalModelError,
+    SignalModelRegistry,
+    bind_channel,
+    noise_stream,
+    register_signal_model,
+)
 from twinflow.sensors.sparkplug import (
     BDSEQ_METRIC,
     GROUP_DELIMITER,
@@ -279,6 +293,7 @@ __all__ = [
     "BeamwidthRule",
     "BearingFault",
     "BearingGroundTruth",
+    "BoundChannel",
     "Candidate",
     "CatalogBlock",
     "CatalogCapability",
@@ -288,6 +303,7 @@ __all__ = [
     "CatalogFailureMode",
     "CatalogMsa",
     "Cause",
+    "ChannelSample",
     "Compliance",
     "ConformanceReport",
     "Coverage",
@@ -372,16 +388,21 @@ __all__ = [
     "SENSOR_CATALOG_SCHEMA",
     "SENSOR_CATEGORIES",
     "SEQUENCE_MODULUS",
+    "SIGNAL_MODELS",
     "SIGNAL_MODEL_KINDS",
     "SLOT_COUNTER_BITS",
     "SPEC_ASSERTION_COUNT",
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
+    "SampleContext",
     "SelectorError",
     "SensorCatalog",
     "Setting",
     "Shield",
     "Signal",
+    "SignalModel",
+    "SignalModelError",
+    "SignalModelRegistry",
     "Span",
     "SparkplugIds",
     "TYPICAL_RSSI_BAND_DBM",
@@ -405,6 +426,7 @@ __all__ = [
     "assertions_for",
     "best_q",
     "beta_scaled",
+    "bind_channel",
     "center_frequency_hz",
     "check_antenna",
     "check_zone",
@@ -442,6 +464,7 @@ __all__ = [
     "max_tx_power_dbm",
     "mirror_topic_for",
     "mismatch_loss_db",
+    "noise_stream",
     "occlusion_loss_db",
     "pareto_front",
     "patch_pattern_db",
@@ -452,6 +475,7 @@ __all__ = [
     "read_probability",
     "reflection_from_vswr",
     "region_of",
+    "register_signal_model",
     "require_compliant",
     "rician_survival",
     "round_supply",

@@ -21,26 +21,26 @@
   physics_note: >
     The RMS of one window sits at a running level or an idle level, chosen by
     the motor state the twin reports, with Gaussian noise on each window.
-    twinflow.sensors.MotorVibration is the model, and
-    tests/test_sensor_catalog.py holds its defaults equal to the numbers
-    below. Section 3.2 lists three channels of the rotating_machine_vibration
-    kind for this type. The model built has one channel and no harmonic
-    series, so the entry declares that channel under the kind that describes
-    it.
+    twinflow.sensors.MotorVibration is the model written for this type, and
+    tests/test_sensor_catalog.py holds this entry, sampled by the model of
+    its kind, equal to it in every window. Section 3.2 lists three channels
+    of the rotating_machine_vibration kind for this type. The model built
+    has one channel and no harmonic series, so the entry declares that
+    channel under the kind that describes it.
   limit_source: >
     Repository modeling assumption. The alarm limit is the default of
     twinflow.sensors.VibrationChannelConfig and is not a zone boundary of
     any vibration standard.
   channels:
     - channel_id: velocity_rms
-      measurand: vibration_velocity_rms
+      measurand: vibration
       unit: "mm/s"
       datatype: Double
       uns_parameter: vibration_rms_mm_s
       publish_policy: { kind: periodic, interval_s: 900 }
       signal_model:
         kind: duty_cycled
-        baseline: { kind: by_motor_state, running: 2.0, idle: 0.2 }
+        baseline: { kind: by_state, running: 2.0, idle: 0.2 }
         noise: { kind: gaussian, sigma: 0.15 }
       drift:
         kind: none

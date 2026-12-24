@@ -730,6 +730,19 @@ its reading from its caller, so no signal model stands behind an entry for it.
 The other eleven industrial types and the eight environmental types have no
 consumer in the tree, and the capability rule keeps them out until one exists.
 
+Status update 2026-12-24, second entry: a signal-model registry is built, and
+5.3 records it. The model of a kind checks the kind's parameters when a
+channel is bound, so the second open item above is closed for
+`signal_model` and stays open for `failure_modes[].kind`. `MotorVibration`
+still does not read the entry. `tests/test_sensor_catalog.py` now holds the
+entry, sampled by the `duty_cycled` model, equal to `MotorVibration` in every
+window: the same noise-free level and the same reading.
+
+The entry also differs from variability-and-faults.md B.11, which fixes the
+families for this type: `ar1(0.72, 0.11 mm/s)` noise and a
+`wiener(0.004/day, 0.002)` drift. The entry states what `MotorVibration` does,
+which is white Gaussian noise and no drift.
+
 ### 3.2 The 80 implemented types and the twelve signal-model kinds
 
 The `status: implemented` count at v1.0 is 80, the top of the source's stated 60 to 80 band.
@@ -1516,6 +1529,50 @@ models, and the `twinflow.signal_models` entry-point group for out-of-repo model
 populate the same registry, and a duplicate `kind` is a hard load error naming both providers.
 `twinflow-rf` registers `rf_read_zone` through the entry-point group like any third party
 would, which is what keeps `twinflow-sensors` free of an RF import (2.5).
+
+Status update 2026-12-24: the first half of the chain is built in
+`twinflow.sensors.signal_models`. `bind_channel` takes a `CatalogEntry` and a
+channel id, selects the model by `kind` from a registry, and returns a
+`BoundChannel` that samples. Three kinds have a model: `steady_state`,
+`duty_cycled`, and `first_order_lag`. The two with dynamics step by the
+closed-form solution over the gap between two samples, so a series does not
+depend on the sample period. A test writes a new type into a catalog at run
+time, samples it, and asserts no module was imported.
+
+variability-and-faults.md B.10 writes a reading as one sum: baseline, unit
+offset, drift, noise, and fault overlay, quantized to the resolution. The
+level is the baseline term, and the noise is the white noise term. The unit
+offset, the drift, colored noise, the fault overlay, and quantization are not
+built. `bind_channel` refuses a channel that declares a drift or a degradation
+rate, so no channel is sampled without a term its entry declares.
+
+Also not built: the other nine kinds, the binding of a channel to a `UnsPath`
+and a Sparkplug alias, the entry-point group, and the deadband of 5.2 step 5.
+A model registers through the decorator only. The registry refuses a kind
+outside the twelve of 3.2, so a model outside this repository cannot add a
+kind.
+
+Four choices go past what 2.3 and this section state:
+
+- The names differ from the sketch in 2.3. The loader is `load_sensor_catalog`
+  and returns a `SensorCatalog`. The entry types are frozen dataclasses and
+  not pydantic models, because `twinflow-sensors` declares no third-party
+  dependency.
+- A model returns the noise-free level, `SignalModel.level(ctx)`, and the
+  bound channel adds the noise. `ChannelSample` carries `level`,
+  `clean_value`, and `unit`. It has no `observed_value`, `quality`, or
+  `fault_tags`, because no fault transform exists to make them differ.
+- The baseline kinds (`constant`, `by_state`, `environment`), the noise kinds
+  (`gaussian`, `none`), and the parameters (`settling_s`, `tau_s`,
+  `gain_per_load`) are named by the module. A parameter a model does not read
+  is refused by name.
+- Between two samples the state, the load, and the environment are taken as
+  constant at the values of the later sample.
+
+Step 4 of 5.2 clips a reading to `range`. variability-and-faults.md B.10 says
+a reading is never clipped to the physical range, and
+`twinflow.sensors.temperature` follows B.10. The two sections disagree, and
+clipping is left unbuilt until one of them is changed.
 
 ### 5.4 Sparkplug session management (E3)
 

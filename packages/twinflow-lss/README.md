@@ -52,6 +52,11 @@ and `run_capability_report` tools read.
   comparison adjustment.
 - `twinflow.lss.core`: summary statistics and least squares, both computed in
   exact rational arithmetic and rounded once.
+- `twinflow.lss.nonlinear`: nonlinear least squares by Levenberg-Marquardt
+  from a start value. A run that does not converge returns a fit marked so.
+  It is checked against an independent solver and against the linear core.
+  It is not yet held to the NIST nonlinear datasets that gate
+  `VAL-GATE-NIST-004` names.
 
 ## How it is validated
 

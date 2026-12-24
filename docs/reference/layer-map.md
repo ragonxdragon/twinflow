@@ -83,6 +83,7 @@ name you install.
 | `twinflow-sensors`   | L1                                               | L1                      | 0 and 1                                                              | Microseconds to a few milliseconds at tier 0, under 100 ms at tier 1        | Field instrumentation, and the protocol gateway in front of it                 |
 | `twinflow-storage`   | L2                                               | L3, published into L3.5 | 2                                                                    | Seconds to minutes                                                          | Plant historian, the L2 system of record for time-series                       |
 | `twinflow-lss`       | L3                                               | L3                      | 2 and 3                                                              | The caller's budget                                                         | The SPC and quality analytics module of a MES                                  |
+| `twinflow-fleet`     | L3                                               | L3                      | 2                                                                    | Seconds to minutes                                                          | The asset registry and condition monitoring of a maintenance system            |
 | `twinflow-accuracy`  | L4                                               | L4                      | 3                                                                    | The caller's budget                                                         | Answer verification in a reporting pipeline                                    |
 | `twinflow-privacy`   | L4                                               | L4                      | 3                                                                    | The caller's budget                                                         | Data loss prevention in front of a copilot                                     |
 | `twinflow-agent`     | L4                                               | L4                      | 3                                                                    | Minutes to hours, no interactive budget                                     | Control tower and operations copilot                                           |
@@ -121,6 +122,13 @@ like the four above, so it adds no budget of its own. Unlike them it sits at one
 level, L3. Every result it returns is a quality judgment about the process, not
 a fact the process emits. It runs at tier 2 under the API and at tier 3 under
 the agent.
+
+`twinflow-fleet` holds what a maintenance system holds: the registry of
+installed devices, the health score of each one, and the trend that says when
+one needs work. Like `twinflow-lss` it sits at one level, L3, because each
+result is a judgment about a device, not a fact the device emits. It runs at
+tier 2, where the device and fleet events it projects arrive. Its budget is the
+finding-to-work-order row of section 3.
 
 `twinflow-api` has no row of its own in section 4 of [ARCHITECTURE.md](https://github.com/ragonxdragon/twinflow/blob/main/ARCHITECTURE.md).
 It is the read path the dashboard goes through, so it takes the dashboard's

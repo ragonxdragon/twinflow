@@ -10,56 +10,58 @@ audience: contributors
 Boundary rule A1.4 gives every public symbol exactly one owning package. These
 are the names this package owns, by module.
 
-| Symbol                 | Module       | Kind     | What it is                                                                |
-| ---------------------- | ------------ | -------- | ------------------------------------------------------------------------- |
-| `summarize`            | `core`       | function | Count, mean, variance, standard deviation, and lag-1 autocorrelation      |
-| `least_squares`        | `core`       | function | A linear fit by Householder QR with refinement against exact residuals    |
-| `polynomial_fit`       | `core`       | function | A polynomial fit on centered and scaled abscissae                         |
-| `log_relative_error`   | `core`       | function | The number of significant digits two values share, capped at 15           |
-| `Summary`              | `core`       | class    | The result of `summarize`                                                 |
-| `LeastSquaresFit`      | `core`       | class    | Coefficients, standard errors, residual standard deviation, and R squared |
-| `select_chart`         | `spc`        | function | The chart a data type and subgroup size call for                          |
-| `evaluate_rules`       | `spc`        | function | Western Electric and Nelson rule windows over sigma units                 |
-| `ChartSpec`            | `spc`        | class    | Which chart, over what data, with which rule sets                         |
-| `ControlChart`         | `spc`        | class    | Fits frozen limits, computes points, and evaluates rules                  |
-| `ChartFit`             | `spc`        | class    | Center line, sigma estimate, and limits from a baseline                   |
-| `ChartPoints`          | `spc`        | class    | Plotted statistics and their positions in sigma units                     |
-| `Violation`            | `spc`        | class    | One rule violation and the window of points behind it                     |
-| `LimitPolicy`          | `spc`        | class    | Minimum baseline sizes and the sigma multiplier                           |
-| `Constants`            | `spc`        | class    | Control chart factors computed from the normal range distribution         |
-| `CONSTANTS`            | `spc`        | value    | The default `Constants`                                                   |
-| `RULE_SETS`            | `spc`        | value    | The Western Electric and Nelson rule sets                                 |
-| `CycleTimeStandard`    | `cycle_time` | class    | The median and log-scale sigma one station is declared to run at          |
-| `LoggedEvent`          | `cycle_time` | protocol | The three event fields a cycle-time chart reads                           |
-| `cycle_time_findings`  | `cycle_time` | function | Western Electric findings on cycle times read off an event log            |
-| `capability`           | `capability` | function | A full capability study of one sample against one spec                    |
-| `capability_indices`   | `capability` | function | Cp, Cpk, Cpu, Cpl, and Cpm from a mean and a sigma                        |
-| `dpmo`                 | `capability` | function | Defects per million at a benchmark Z                                      |
-| `sigma_level`          | `capability` | function | The short-term sigma level of a DPMO                                      |
-| `SpecLimits`           | `capability` | class    | Lower and upper spec limits, target, and unit                             |
-| `CapabilityConfig`     | `capability` | class    | Within-sigma estimator, Cpk target, and confidence                        |
-| `CapabilityResult`     | `capability` | class    | Indices, PPM table, Cpk interval, stability, and verdict                  |
-| `gage_rr`              | `msa`        | function | The crossed Gage R and R ANOVA with variance component intervals          |
-| `GageStudy`            | `msa`        | class    | A balanced crossed study of parts, operators, and replicates              |
-| `MsaConfig`            | `msa`        | class    | Error term, interaction pooling, and acceptance thresholds                |
-| `GageRRResult`         | `msa`        | class    | ANOVA table, variance components, percent study variation, and ndc        |
-| `compare`              | `hypothesis` | function | A two-sample test chosen by the assumption checker                        |
-| `check_assumptions`    | `hypothesis` | function | Normality, equal variance, and independence checks                        |
-| `equivalence`          | `hypothesis` | function | Two one-sided tests against a margin                                      |
-| `one_way_anova`        | `hypothesis` | function | A one-way ANOVA table in exact arithmetic                                 |
-| `compare_many`         | `hypothesis` | function | Every pairwise comparison across several groups                           |
-| `adjust`               | `hypothesis` | function | Benjamini-Hochberg or Bonferroni adjustment                               |
-| `anderson_darling`     | `hypothesis` | function | The Anderson-Darling normality statistic and p-value                      |
-| `HypothesisConfig`     | `hypothesis` | class    | Significance levels, autocorrelation threshold, and preferences           |
-| `TestResult`           | `hypothesis` | class    | Statistic, p-value, interval, effect size, and the assumption report      |
-| `Finding`              | `findings`   | class    | One typed finding with its subject, severity, and evidence window         |
-| `EvidenceWindow`       | `findings`   | class    | The span of points a finding rests on                                     |
-| `FindingKind`          | `findings`   | enum     | Every kind of finding                                                     |
-| `FindingSeverity`      | `findings`   | enum     | Five severities, each with a shape so color is never the only cue         |
-| `violation_findings`   | `findings`   | function | Rule violations as findings                                               |
-| `capability_findings`  | `findings`   | function | A capability shortfall or instability as findings                         |
-| `gage_rr_findings`     | `findings`   | function | An unacceptable gage as a finding                                         |
-| `finding_id`           | `findings`   | function | A stable id over kind, subject, rule, evidence start, and run             |
-| `sort_findings`        | `findings`   | function | Findings ordered by severity, then time                                   |
-| `gage_study_generator` | `testing`    | function | A simulated gage study with known variance components                     |
-| `LssError`             | `errors`     | class    | The base of every input error this package raises                         |
+| Symbol                    | Module       | Kind     | What it is                                                                        |
+| ------------------------- | ------------ | -------- | --------------------------------------------------------------------------------- |
+| `summarize`               | `core`       | function | Count, mean, variance, standard deviation, and lag-1 autocorrelation              |
+| `least_squares`           | `core`       | function | A linear fit by Householder QR with refinement against exact residuals            |
+| `polynomial_fit`          | `core`       | function | A polynomial fit on centered and scaled abscissae                                 |
+| `log_relative_error`      | `core`       | function | The number of significant digits two values share, capped at 15                   |
+| `Summary`                 | `core`       | class    | The result of `summarize`                                                         |
+| `LeastSquaresFit`         | `core`       | class    | Coefficients, standard errors, residual standard deviation, and R squared         |
+| `nonlinear_least_squares` | `nonlinear`  | function | A nonlinear fit by Levenberg-Marquardt from a start value                         |
+| `NonlinearFit`            | `nonlinear`  | class    | Parameters, standard errors, the residual sum of squares, and how the run stopped |
+| `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
+| `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
+| `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |
+| `ControlChart`            | `spc`        | class    | Fits frozen limits, computes points, and evaluates rules                          |
+| `ChartFit`                | `spc`        | class    | Center line, sigma estimate, and limits from a baseline                           |
+| `ChartPoints`             | `spc`        | class    | Plotted statistics and their positions in sigma units                             |
+| `Violation`               | `spc`        | class    | One rule violation and the window of points behind it                             |
+| `LimitPolicy`             | `spc`        | class    | Minimum baseline sizes and the sigma multiplier                                   |
+| `Constants`               | `spc`        | class    | Control chart factors computed from the normal range distribution                 |
+| `CONSTANTS`               | `spc`        | value    | The default `Constants`                                                           |
+| `RULE_SETS`               | `spc`        | value    | The Western Electric and Nelson rule sets                                         |
+| `CycleTimeStandard`       | `cycle_time` | class    | The median and log-scale sigma one station is declared to run at                  |
+| `LoggedEvent`             | `cycle_time` | protocol | The three event fields a cycle-time chart reads                                   |
+| `cycle_time_findings`     | `cycle_time` | function | Western Electric findings on cycle times read off an event log                    |
+| `capability`              | `capability` | function | A full capability study of one sample against one spec                            |
+| `capability_indices`      | `capability` | function | Cp, Cpk, Cpu, Cpl, and Cpm from a mean and a sigma                                |
+| `dpmo`                    | `capability` | function | Defects per million at a benchmark Z                                              |
+| `sigma_level`             | `capability` | function | The short-term sigma level of a DPMO                                              |
+| `SpecLimits`              | `capability` | class    | Lower and upper spec limits, target, and unit                                     |
+| `CapabilityConfig`        | `capability` | class    | Within-sigma estimator, Cpk target, and confidence                                |
+| `CapabilityResult`        | `capability` | class    | Indices, PPM table, Cpk interval, stability, and verdict                          |
+| `gage_rr`                 | `msa`        | function | The crossed Gage R and R ANOVA with variance component intervals                  |
+| `GageStudy`               | `msa`        | class    | A balanced crossed study of parts, operators, and replicates                      |
+| `MsaConfig`               | `msa`        | class    | Error term, interaction pooling, and acceptance thresholds                        |
+| `GageRRResult`            | `msa`        | class    | ANOVA table, variance components, percent study variation, and ndc                |
+| `compare`                 | `hypothesis` | function | A two-sample test chosen by the assumption checker                                |
+| `check_assumptions`       | `hypothesis` | function | Normality, equal variance, and independence checks                                |
+| `equivalence`             | `hypothesis` | function | Two one-sided tests against a margin                                              |
+| `one_way_anova`           | `hypothesis` | function | A one-way ANOVA table in exact arithmetic                                         |
+| `compare_many`            | `hypothesis` | function | Every pairwise comparison across several groups                                   |
+| `adjust`                  | `hypothesis` | function | Benjamini-Hochberg or Bonferroni adjustment                                       |
+| `anderson_darling`        | `hypothesis` | function | The Anderson-Darling normality statistic and p-value                              |
+| `HypothesisConfig`        | `hypothesis` | class    | Significance levels, autocorrelation threshold, and preferences                   |
+| `TestResult`              | `hypothesis` | class    | Statistic, p-value, interval, effect size, and the assumption report              |
+| `Finding`                 | `findings`   | class    | One typed finding with its subject, severity, and evidence window                 |
+| `EvidenceWindow`          | `findings`   | class    | The span of points a finding rests on                                             |
+| `FindingKind`             | `findings`   | enum     | Every kind of finding                                                             |
+| `FindingSeverity`         | `findings`   | enum     | Five severities, each with a shape so color is never the only cue                 |
+| `violation_findings`      | `findings`   | function | Rule violations as findings                                                       |
+| `capability_findings`     | `findings`   | function | A capability shortfall or instability as findings                                 |
+| `gage_rr_findings`        | `findings`   | function | An unacceptable gage as a finding                                                 |
+| `finding_id`              | `findings`   | function | A stable id over kind, subject, rule, evidence start, and run                     |
+| `sort_findings`           | `findings`   | function | Findings ordered by severity, then time                                           |
+| `gage_study_generator`    | `testing`    | function | A simulated gage study with known variance components                             |
+| `LssError`                | `errors`     | class    | The base of every input error this package raises                                 |

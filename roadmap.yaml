@@ -1205,11 +1205,14 @@ work_packages:
     gates: []
     brick: twinflow-twin
     release: v0.4.0
-    # The ERP stub is in the tree: the ship notice, the three-way classifier
-    # with its ten classes, the simulated receipt with known faults, and the
-    # book ledger. The package stays planned on the maintenance queue and the
-    # deferral cost curve, which are the second deliverable.
-    status: planned
+    # Both modules are in the tree. The ERP stub has the ship notice, the
+    # three-way classifier with its ten classes, the simulated receipt with
+    # known faults, and the book ledger. The maintenance queue has the work
+    # order, its priority, and the deferral cost curve from paired runs of the
+    # twin with and without a station outage. Neither module publishes its
+    # records, the vision count comes from the simulator until P4, and the
+    # fleet package publishes no work order request.
+    status: done
   - id: WP-P3-07
     title: "Model RF physics and the read zone"
     phase: P3

@@ -118,6 +118,34 @@ These names come from `twinflow.twin.erp_stub`.
 | `simulate_receipt`      | function | The two counts of a shipment that arrives with given faults        |
 | `ErpStubError`          | class    | Raised for a notice, a count, or a posting the stub refuses        |
 
+## The maintenance queue
+
+These names come from `twinflow.twin.cmms`.
+
+| Symbol                      | Kind     | What it is                                                             |
+| --------------------------- | -------- | ---------------------------------------------------------------------- |
+| `MaintenanceQueue`          | class    | Open work orders ranked by priority, and the history that closes them  |
+| `WorkOrder`                 | class    | One `cmms.work_order.created` record                                   |
+| `WorkOrderScheduled`        | class    | One `cmms.work_order.scheduled` record                                 |
+| `WorkOrderCompleted`        | class    | One `cmms.work_order.completed` record                                 |
+| `WorkOrderKind`             | type     | Predictive, corrective, or preventive                                  |
+| `PriorityWeights`           | class    | The four weights of the priority score, summing to 1                   |
+| `PriorityTerms`             | class    | A priority score with each weighted term                               |
+| `priority_score`            | function | The weighted sum of design section 5.16                                |
+| `estimate_unplanned_cost`   | function | The cost of a failure from runs with it against runs without it        |
+| `UnplannedCost`             | class    | That cost as an interval, and which estimator gave it                  |
+| `Replication`               | class    | The cost of one run and its draws per stream                           |
+| `station_outage_replicator` | function | A replication that runs the station line with and without an outage    |
+| `flow_time_cost`            | function | The waiting of every pallet of a run, at a rate                        |
+| `deferral_cost_curve`       | function | The expected total cost of each day of deferral                        |
+| `DeferralCurve`             | class    | One `cmms.deferral_cost.estimated` record                              |
+| `DeferralPoint`             | class    | One day of the curve                                                   |
+| `FailureTime`               | protocol | A time to failure, read as the probability of failing within some days |
+| `LognormalFailureTime`      | class    | A lognormal time to failure, fitted to a prediction interval           |
+| `WeibullFailureTime`        | class    | A Weibull time to failure                                              |
+| `student_t_quantile`        | function | The quantile of Student t for any positive degrees of freedom          |
+| `CmmsError`                 | class    | Raised for a weight, an estimate, or a queue operation refused         |
+
 ## Re-exports
 
 None.

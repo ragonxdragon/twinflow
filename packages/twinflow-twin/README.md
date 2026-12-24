@@ -207,7 +207,74 @@ What the stub leaves out:
 - The vision count comes from the simulator. No vision channel exists yet.
 - The records are returned to the caller. Nothing publishes them, and no JSON
   Schema file describes them.
-- The maintenance queue of the same design section is not built.
+
+## The maintenance queue
+
+`twinflow.twin.cmms` turns a maintenance finding into a work order. The order
+carries a priority with every weighted term recorded, and a curve of what each
+day of deferral is expected to cost.
+
+The cost of a failure is measured on the twin. `station_outage_replicator`
+runs the line twice per seed, once with an outage and once without, and
+`estimate_unplanned_cost` takes the difference:
+
+```python
+from twinflow.twin import (
+    LognormalFailureTime,
+    deferral_cost_curve,
+    estimate_unplanned_cost,
+    flow_time_cost,
+    station_outage_replicator,
+)
+
+replicate = station_outage_replicator(
+    line, outage, cost=lambda run: flow_time_cost(run, cost_per_pallet_hour=12.0)
+)
+unplanned = estimate_unplanned_cost(replicate, seeds=range(3141, 3171))
+curve = deferral_cost_curve(
+    "wo-000001",
+    LognormalFailureTime.from_interval(11.6, 37.06),
+    unplanned,
+    planned_cost=lambda day: 20.0,
+)
+print(curve.recommended_window, curve.method)
+```
+
+The two runs of a pair share their random numbers, so their difference is the
+outage and what follows from it. Before the paired estimator is used, the
+draws each run took from each stream are compared. When a pair differs, the
+unpaired estimator runs, and the record names the seed and says why.
+
+The test scenario is 20 pallets a minute apart, a 30 minute outage of putaway,
+waiting charged at 12 per pallet hour, and 30 seeds. There the outage costs
+90.94. The 95% interval is 2.79 either side with paired runs and 3.44 either
+side with unrelated runs, a ratio of 0.81. The ratio belongs to this scenario,
+and another line or another outage gives another one.
+
+The module makes choices the design does not state:
+
+- A prediction interval becomes a lognormal time to failure whose two tail
+  quantiles are the ends of the interval. `WeibullFailureTime` is there for a
+  hazard that only rises.
+- The band of the curve moves only the unplanned cost. The failure probability
+  and the planned cost are taken as known.
+- The risk priority number is divided by 1000. A deferral slope x scores
+  x / (x + scale), and a slope at or below zero scores nothing.
+- Mean time between failures is the mean gap between the completions of
+  consecutive orders of one asset.
+
+What the queue leaves out:
+
+- The cost is waiting time. Overtime, expedited freight, scrap, and service
+  penalties are not modeled.
+- The caller supplies the cost of the planned intervention and the days the
+  work may be done. No scheduler prices a window, and parts and skills are
+  not checked.
+- `twinflow-fleet` publishes no work order request. A caller carries the
+  prediction interval from one package to the other.
+- A repeat failure is flagged on the order and escalated nowhere.
+- The records are returned to the caller. Nothing publishes them, and no JSON
+  Schema file describes them.
 
 ## What this package does not do yet
 

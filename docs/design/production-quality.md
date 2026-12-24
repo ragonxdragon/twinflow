@@ -1733,6 +1733,18 @@ Work orders carry the E48 runbook reference and the E8 SOP clause references for
 Completion updates MTBF and MTTR and closes the source finding. A repeat failure on the same asset
 within `cmms.repeat_failure_window_s` escalates to a problem record in the ITSM layer (6a15).
 
+Status update 2026-12-24, after the one above: the mini CMMS and the deferral cost curve are built
+as `twinflow.twin.cmms`. The failing arm of a pair is a station outage injected into a run of
+`twinflow.twin.station`, and the cost of a run is the waiting time of its pallets at a rate. On the
+test scenario of 30 seeds, the paired interval is 0.81 times as wide as the interval from unrelated
+samples. The module makes choices this section leaves open. A prediction interval becomes a
+lognormal time to failure. The band of the curve moves only the unplanned cost. The risk priority
+number is divided by 1000, and a deferral slope x scores x / (x + scale).
+
+The scheduler does not price the planned intervention, and a caller supplies that cost and the days
+allowed. Overtime, freight, scrap, and service penalties are not in the cost. A repeat failure is
+flagged and not escalated. VAL-GATE-BIZ-2 is not registered in `gates.yaml`.
+
 ### 5.17 Digital product passport (E10)
 
 The DPP is a projection of the genealogy graph into the data shape that Regulation (EU) 2024/1781 of

@@ -12,6 +12,7 @@ __all__ = [
     "InsufficientDataError",
     "LssError",
     "RankDeficientError",
+    "SingularCovarianceError",
     "UnbalancedDesignError",
     "UnsupportedChartError",
 ]
@@ -29,9 +30,13 @@ class RankDeficientError(LssError):
     """A least squares design whose columns are linearly dependent."""
 
 
+class SingularCovarianceError(LssError):
+    """A covariance with no inverse: a baseline whose variables are linearly dependent."""
+
+
 class UnbalancedDesignError(LssError):
     """A gage study whose cells hold different replicate counts."""
 
 
 class UnsupportedChartError(LssError):
-    """A chart type the design names but this release does not fit yet."""
+    """A chart type `ControlChart` does not fit: one not built yet, or one another module fits."""

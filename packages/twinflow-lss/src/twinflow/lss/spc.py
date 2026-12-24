@@ -695,10 +695,14 @@ class ControlChart:
         *,
         constants: Constants = CONSTANTS,
     ) -> None:
-        if spec.chart_type in ("cusum", "t2"):
+        if spec.chart_type == "t2":
             raise UnsupportedChartError(
-                f"{spec.chart_type} charts are specified in design section 5.1 and not fitted "
-                "in this release"
+                "a t2 chart takes rows of several variables, which this class does not; "
+                "twinflow.lss.multivariate fits it"
+            )
+        if spec.chart_type == "cusum":
+            raise UnsupportedChartError(
+                "cusum charts are specified in design section 5.1 and not fitted in this release"
             )
         self.spec = spec
         self.limits = limits or LimitPolicy()

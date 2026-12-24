@@ -40,6 +40,9 @@ and `run_capability_report` tools read.
 - `twinflow.lss.spc`: individuals and moving range, X-bar and R, X-bar and S,
   p, np, c, u, and EWMA charts, frozen Phase I limits, and the Western Electric
   and Nelson rules.
+- `twinflow.lss.multivariate`: Hotelling T-squared charts for a group of
+  correlated variables, on subgroups or on single observations, with the
+  Phase I and Phase II limits.
 - `twinflow.lss.cycle_time`: findings read straight off an event log. Each
   station's cycle times are charted on the log scale against the median and sigma
   it is declared to run at, so a short run needs no baseline.
@@ -488,6 +491,59 @@ The function has four limits:
 - A correlation has no practical margin, so `practically_significant` is
   None and `rank_whatifs` scores it 0.
 
+## Multivariate control
+
+`twinflow.lss.multivariate` charts a group of variables that move together,
+such as the temperature and the vibration of one motor. A Hotelling T-squared
+chart plots one value for each point: its distance from the baseline mean,
+measured against the baseline covariance. A point can sit inside the usual
+range of every variable and still be far from the baseline, when the
+variables stop moving together.
+
+```python
+from twinflow.lss.multivariate import fit_t2_individuals
+
+# Bearing temperature in C and vibration in mm/s on one motor.
+baseline = [
+    [61.2, 2.31], [60.4, 2.18], [62.9, 2.52], [61.8, 2.40], [59.7, 2.09],
+    [63.4, 2.61], [60.9, 2.27], [62.1, 2.43], [61.5, 2.33], [60.1, 2.15],
+    [62.6, 2.49], [61.0, 2.29], [63.0, 2.55], [59.9, 2.12], [61.7, 2.37],
+    [62.3, 2.46], [60.6, 2.21], [61.4, 2.35], [62.8, 2.50], [60.3, 2.19],
+]
+fit = fit_t2_individuals(baseline, alpha=0.01)
+print(fit.signals, round(fit.lower_limit, 3), round(fit.upper_limit, 2))
+# () 0.011 8.37
+
+watched = fit.monitor([[62.5, 2.47], [62.5, 2.15]])
+print([round(value, 1) for value in watched.statistics], round(watched.upper_limit, 2))
+# [1.6, 843.6] 13.33
+print(watched.signals)
+# (1,)
+```
+
+Both later readings are inside the range each variable covered in the
+baseline. The second pairs a warm bearing with low vibration, which the
+baseline never did, and it is the one the chart flags.
+
+`fit_t2_subgroups` takes subgroups of equal size and plots one value for each
+subgroup mean. `fit_t2_individuals` takes single observations. Each fit tests
+its own points against the Phase I limit, and `monitor` tests later points
+against the Phase II limit. The four limits are the ones the NIST/SEMATECH
+e-Handbook prints in sections 6.5.4.3.1 to 6.5.4.3.4, and the module
+docstring writes them out. `alpha` has no default.
+
+What the chart does not do:
+
+- It says which point is unusual and not which variable moved.
+- The limits assume the variables are jointly normal and the points
+  independent. No check of either runs.
+- A baseline whose variables are linearly dependent has no inverse covariance,
+  and the fit refuses it with `SingularCovarianceError`. No PCA reduction is
+  built.
+- Subgroups of unequal size are refused.
+- A point removed from the baseline after its cause was found means a second
+  fit on the rows that remain. The module keeps no record of what was removed.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -518,6 +574,30 @@ digits.
   threshold holds the true time in 0.9025 of them. The design's band is 0.885
   to 0.915. The samples run through the same algebra written on arrays, and a
   test holds that form to `time_to_threshold` on the first 200 samples.
+
+`tests/test_multivariate.py` runs check VG-SPC-10 of the same design on the
+T-squared limits, and holds the plotted value to exact arithmetic:
+
+- Each of the four limits equals the formula the e-Handbook prints, to a
+  relative error under 1e-9, over six subgroup shapes, five individual shapes,
+  and four values of `alpha`. The reference constant is exact rational
+  arithmetic on the printed form. The reference F quantile is a bisection on
+  the F tail probability, which does not call the quantile function the
+  module calls.
+- The e-Handbook's F table, section 1.3.6.7.3, is not in the tree. Gate
+  `VAL-GATE-EHB-003` also holds the quantile to that table, so the gate stays
+  `specified`.
+- On a baseline of 24 rows whose pooled covariance has a condition number near
+  150,000, each plotted value agrees with exact rational arithmetic to at
+  least 11.7 digits.
+- The baseline values of an individuals chart sum to `(m - 1) p`, and a
+  change of units or of axes leaves every value where it was.
+- Over 3,000 seeded in-control baselines at `alpha` 0.10, a baseline subgroup
+  exceeds the Phase I limit at a rate of 0.089 and a later subgroup exceeds
+  the Phase II limit at 0.095. A baseline observation is above the upper
+  limit at 0.049 and below the lower limit at 0.052, against 0.05 for each,
+  and a later observation is above its limit at 0.101. The standard error of
+  a rate at 0.10 over 3,000 baselines is 0.0055, and at 0.05 it is 0.0040.
 
 `tests/test_charts.py` runs seven chart checks that sections 7.5.6 and 7.5.9
 of the same design name, VG-CHT-01 to VG-CHT-07. Each expected value is worked

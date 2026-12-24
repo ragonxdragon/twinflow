@@ -10,9 +10,10 @@ Trend fits and the time at which a trend reaches a threshold are in
 chart, a box plot, a pie, a calendar grid, and a concentration diagram are in
 ``twinflow.lss.charts``,
 the critical path and PERT estimates of an improvement plan are in
-``twinflow.lss.schedule``, and the ranking of what-ifs against the current
-state is in ``twinflow.lss.ranking``. Each of those four docstrings names its
-own checks.
+``twinflow.lss.schedule``, the ranking of what-ifs against the current
+state is in ``twinflow.lss.ranking``, and the Hotelling T-squared chart for a
+group of correlated variables is in ``twinflow.lss.multivariate``. Each of
+those five docstrings names its own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -88,6 +89,7 @@ from twinflow.lss.msa import (
     linearity_study,
     stability_study,
 )
+from twinflow.lss.multivariate import T2Fit, T2Monitoring, fit_t2_individuals, fit_t2_subgroups
 from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
 from twinflow.lss.ranking import (
     CriterionDirection,
@@ -174,6 +176,8 @@ __all__ = [
     "Stoplight",
     "StoplightRule",
     "SubjectRef",
+    "T2Fit",
+    "T2Monitoring",
     "TaskSchedule",
     "TestResult",
     "ThresholdTime",
@@ -200,6 +204,8 @@ __all__ = [
     "cycle_time_findings",
     "dpmo",
     "equivalence",
+    "fit_t2_individuals",
+    "fit_t2_subgroups",
     "fit_trend",
     "gage_rr",
     "gage_rr_findings",

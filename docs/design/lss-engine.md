@@ -1097,6 +1097,20 @@ Multivariate metrics (a correlated sensor group on one asset) route to `t2`. The
 config-overridable through `spc.selection.xbar_s_min_n`, and the defaults follow the range over
 which the published factor table is tabulated (5.3).
 
+Status update 2026-12-24: the `t2` chart is built as `twinflow.lss.multivariate`, apart from
+`ControlChart`. That class takes one value for each point, and it refuses `t2` by naming the
+module. The module fits subgroups of one size or single observations, with the four limits of
+e-Handbook sections 6.5.4.3.1 to 6.5.4.3.4, read on 2026-12-24. `alpha` is required, because
+section 3.1 gives the parameter and no default. The module docstring states three readings of the
+handbook that are its own: the argument of `F` and of `B` is the probability above the point,
+`S_m` takes the divisor `m - 1`, and every subgroup has one size. Four things are not built.
+`select_chart` does not route to `t2`, since it takes a data type and a subgroup size and no
+count of variables. A T-squared signal raises no finding. The PCA reduction and the stated
+maximum dimension of OQ-12 are absent, and the dimension is bounded by the degrees of freedom
+each limit needs. VG-SPC-10 is tested against the printed formulas. The F table of section
+1.3.6.7.3 is not in the tree, so the comparison at 5e-4 is not tested and gate
+`VAL-GATE-EHB-003` stays `specified`.
+
 `chart: auto` in config invokes this function at load. `chart: <explicit>` skips it, and the
 loader raises a warning-level config diagnostic when the explicit choice contradicts the tree,
 with the tree's reasoning in the message. Overriding is allowed; overriding silently is not.

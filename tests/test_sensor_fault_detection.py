@@ -11,7 +11,8 @@ the reported readings go to the detector the signature names:
 - a calibration loss, to the linearity study of `twinflow.lss`.
 
 The file sits at the root because the sensors package and the LSS package do
-not import each other.
+not import each other. The last drift test adds the fleet package: it hands
+the chart's alarms to the accountant that scores time to detect.
 
 Every comparison is paired. The faulted readings and the healthy ones come
 from the same samples, since a fault transform takes no draw from the
@@ -21,11 +22,19 @@ what differs between the two arms is the fault and nothing else.
 
 from __future__ import annotations
 
+import statistics
 from pathlib import Path
 
 import pytest
 import yaml
 
+from twinflow.fleet import (
+    DetectedFault,
+    InjectedFault,
+    LeakageError,
+    MttdAccountant,
+    MttdConfig,
+)
 from twinflow.kernel import SimInstant
 from twinflow.lss import ChartSpec, ControlChart, linearity_study
 from twinflow.rng import generator_for
@@ -185,6 +194,100 @@ def test_an_excess_drift_runs_above_the_center_line_and_then_stays_beyond_the_li
     # readings above the upper limit.
     assert healthy_devices_with_a_point_beyond == 13
     assert max(healthy_share_beyond_at_the_end) == 3 / 120
+
+
+def test_the_fleet_accountant_scores_a_detection_of_a_drift_before_it_clears_the_noise(rtd):
+    # Open question 9.22 of docs/design/iot-fleet.md, on a second fault. The
+    # instant a drift of 0.5 C a day is detectable is the one at which the
+    # slope alone has climbed three noise deviations: 3 * 0.35 / 0.5 days,
+    # which is 50.4 hours after the onset. A chart rule does not wait for
+    # that. On 20 devices the run of nine above the center line is complete
+    # a median 25 hours after the onset, and the first point above the upper
+    # limit comes at a median 29 hours.
+    #
+    # `MttdAccountant` reads a detection before the detectable instant as
+    # leakage. At its default it raises, and with leakage recorded it counts
+    # the run rule as having detected none of the 20 faults. The detectors
+    # read the reported readings and nothing else.
+    baseline, days_after = 240, 10
+    chart = ControlChart(
+        ChartSpec(chart_type="i_mr", data_type="continuous", rule_sets=("nelson",))
+    )
+    injected = []
+    alarms: dict[str, list[DetectedFault]] = {"nelson.1": [], "nelson.2": []}
+    hours_from_onset: dict[str, list[int]] = {"nelson.1": [], "nelson.2": []}
+    for index, device in enumerate(DEVICES):
+        samples = _samples(rtd, device, [18.0] * (baseline + days_after * 24))
+        fault = FaultInstance(
+            f"F-DEV-DRIFT.{index:04d}",
+            "excess_drift",
+            baseline * HOUR,
+            params=(("drift_rate_per_day", 0.5),),
+        )
+        injector = FaultInjector(rtd, "temperature", [fault])
+        detectable = injector.detectable_from(fault.instance_id)
+        assert detectable is not None
+        assert detectable == pytest.approx(fault.onset_s + 50.4 * HOUR, rel=1e-12)
+        injected.append(
+            InjectedFault(
+                instance_id=fault.instance_id,
+                fault_id="F-DEV-DRIFT",
+                device_id=device,
+                mode_id=fault.mode_id,
+                inject_sim_ts=fault.onset_s,
+                detectable_from_sim_ts=detectable,
+            )
+        )
+        faulted = [
+            sample.observed_value
+            for sample in injector.series(samples)
+            if sample.observed_value is not None
+        ]
+        assert len(faulted) == len(samples)
+        fit = chart.fit([sample.clean_value for sample in samples[:baseline]])
+        above = [
+            violation
+            for violation in chart.evaluate(faulted, fit)
+            if violation.direction == "above" and violation.evidence_window.start_index >= baseline
+        ]
+        first = {
+            # A point beyond the limit is known at that point, and a run of
+            # nine at its ninth point.
+            "nelson.1": min(v.evidence_window.end_index for v in above if v.rule_id == "nelson.1"),
+            "nelson.2": min(v.evidence_window.start_index for v in above if v.rule_id == "nelson.2")
+            + 8,
+        }
+        for rule, at_index in first.items():
+            hours_from_onset[rule].append(at_index - baseline)
+            alarms[rule].append(
+                DetectedFault(
+                    event_id=f"{rule}:{device}",
+                    detector_id=f"spc.imr.{rule}",
+                    device_id=device,
+                    mode_id_guess=fault.mode_id,
+                    detect_sim_ts=at_index * HOUR,
+                )
+            )
+
+    assert statistics.median(hours_from_onset["nelson.2"]) == 25
+    assert statistics.median(hours_from_onset["nelson.1"]) == 29
+    assert max(hours_from_onset["nelson.2"]) == 40
+
+    with pytest.raises(LeakageError):
+        MttdAccountant().match(injected, alarms["nelson.2"])
+
+    recording = MttdAccountant(
+        config=MttdConfig(leakage_is_fatal=False, match_window_s=days_after * 86400.0)
+    )
+
+    def outcomes(rule: str) -> dict[str, int]:
+        kinds = [match.match_kind for match in recording.match(injected, alarms[rule])]
+        return {kind: kinds.count(kind) for kind in sorted(set(kinds))}
+
+    assert outcomes("nelson.2") == {"leakage": 20, "miss": 20}
+    assert outcomes("nelson.1") == {"leakage": 19, "miss": 19, "true_positive": 1}
+    (run_rule,) = recording.summarize(injected, alarms["nelson.2"])
+    assert (run_rule.n_injected, run_rule.n_detected, run_rule.detection_rate) == (20, 0, 0.0)
 
 
 def test_a_calibration_loss_is_the_slope_of_a_linearity_study(rtd):

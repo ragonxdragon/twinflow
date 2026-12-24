@@ -774,8 +774,28 @@ point beyond a limit does not separate a faulted probe from a healthy one on
 this channel. Where the readings stay does: no healthy device has more than 3
 of its last 120 readings above the upper limit.
 
-Not built: the `quality` of a reading, the `detectable_from` instant of a
-fault, the fault schedule, the `duty_cycle` of a noise rise, burst dropout,
+`FaultInjector.detectable_from(instance_id)` is the earliest instant the
+effect of one instance is beyond three noise standard deviations of the
+channel, which is the `detectable_from` of the fault catalog's ground-truth
+record. A slope gets there at `3 * sigma / drift_rate_per_day` days after its
+onset. A held value and a calibration loss are measured against the `level`
+the caller passes, and are detectable at the onset or never. A held last
+value and a noise rise never move the level that far, and the answer is
+`None`.
+
+The instant is where the effect alone clears the noise on one reading, and a
+chart rule that reads a run of readings signals sooner. In the drift test
+above the instant is 50.4 hours after the onset. The run of nine above the
+center line is complete a median 25 hours after the onset, and the first
+point above the upper limit comes at a median 29 hours.
+`twinflow.fleet.MttdAccountant` reads a detection before the instant as
+leakage: at its default setting it raises on these alarms, and with leakage
+recorded it counts the run rule as having detected none of the 20 faults.
+The test holds those figures. Which side moves is open question 9.22 of
+`docs/design/iot-fleet.md`.
+
+Not built: the `quality` of a reading, the fault schedule, the `duty_cycle`
+of a noise rise, burst dropout,
 and the faults of a device or a network, which act on a session and not on a
 sample. A fault that changes the twin, such as the bearing wear of the
 vibration entry, is not a transform: `MotorVibration` applies it. A transform

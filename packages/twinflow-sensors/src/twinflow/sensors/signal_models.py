@@ -112,6 +112,7 @@ __all__ = [
     "SignalModelRegistry",
     "bind_channel",
     "drift_stream",
+    "noise_sd",
     "noise_stream",
     "provision_unit_offsets",
     "register_signal_model",
@@ -224,6 +225,16 @@ def noise_stream(channel: CatalogChannel, device_id: str) -> str:
 def drift_stream(channel: CatalogChannel, device_id: str) -> str:
     """The name of the RNG stream one device's channel draws its drift from."""
     return f"sensor.{channel.measurand}.{device_id}.drift"
+
+
+def noise_sd(entry: CatalogEntry, channel_id: str) -> float:
+    """The standard deviation of the noise term of one channel.
+
+    The `sigma` of Gaussian noise, the stationary standard deviation
+    `sigma / sqrt(1 - phi^2)` of AR(1) noise, and 0 for a channel that
+    declares none.
+    """
+    return _noise(entry.channel(channel_id).noise, f"{entry.type_id}.{channel_id}").sd
 
 
 def unit_offset_stream(device_id: str) -> str:
@@ -417,6 +428,8 @@ def _param(
 
 
 class _NoNoise:
+    sd = 0.0
+
     def draw(self, rng: Any) -> float:
         return 0.0
 
@@ -424,6 +437,7 @@ class _NoNoise:
 class _GaussianNoise:
     def __init__(self, sigma: float) -> None:
         self._sigma = sigma
+        self.sd = sigma
 
     def draw(self, rng: Any) -> float:
         return float(rng.normal(0.0, self._sigma))
@@ -436,11 +450,12 @@ class _Ar1Noise:
         self._phi = phi
         self._sigma = sigma
         self._last: float | None = None
+        #: The standard deviation of the stationary distribution.
+        self.sd = sigma / math.sqrt(1.0 - phi**2)
 
     def draw(self, rng: Any) -> float:
         if self._last is None:
-            stationary = self._sigma / math.sqrt(1.0 - self._phi**2)
-            self._last = float(rng.normal(0.0, stationary))
+            self._last = float(rng.normal(0.0, self.sd))
         else:
             self._last = self._phi * self._last + float(rng.normal(0.0, self._sigma))
         return self._last

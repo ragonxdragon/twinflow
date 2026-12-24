@@ -34,6 +34,7 @@ from twinflow.sensors import (
     bind_channel,
     drift_stream,
     load_sensor_catalog,
+    noise_sd,
     noise_stream,
     provision_unit_offsets,
     unit_offset_stream,
@@ -729,6 +730,15 @@ def test_a_noise_block_a_channel_cannot_be_sampled_with_is_refused_at_bind(tmp_p
         bind_channel(entry, "value")
 
     assert words in str(caught.value)
+
+
+def test_the_noise_deviation_of_a_channel_is_the_stationary_one(tmp_path):
+    ar1 = QUIET.replace("{ kind: none }", "{ kind: ar1, phi: 0.6, sigma: 0.4 }")
+
+    assert noise_sd(_entry(tmp_path / "a", STEADY), "value") == 0.5
+    assert noise_sd(_entry(tmp_path / "b", QUIET), "value") == 0.0
+    # 0.4 / sqrt(1 - 0.36) is 0.5.
+    assert noise_sd(_entry(tmp_path / "c", ar1), "value") == pytest.approx(0.5, rel=1e-15)
 
 
 # The unit offset and the rounding, the two remaining terms of B.10 that act

@@ -203,6 +203,9 @@ def test_an_injector_reads_the_registry_it_is_handed(tmp_path):
         def apply(self, value, sample, rng):
             return value * 2
 
+        def detectable_from(self, threshold, level):
+            return None
+
     entry = _entry(tmp_path, _mode("power_law_ramp"))
     injector = FaultInjector(
         entry, "value", [FaultInstance("F-1", "a_power_law_ramp", 0.0)], registry=registry
@@ -619,6 +622,95 @@ def test_a_stuck_channel_after_a_drift_holds_the_drifted_value(tmp_path):
     samples = [_sample(at) for at in (0.0, DAY, 2 * DAY, 3 * DAY)]
 
     assert _values(injector, samples) == [20.0, 21.0, 21.0, 21.0]
+
+
+# The detectable instant of variability-and-faults.md C.3. The channel of
+# these tests has Gaussian noise of 0.5, so three deviations are 1.5.
+
+
+def _detectable(root: Path, kind: str, params: str, **options) -> float | None:
+    channel_extra = options.pop("channel_extra", "")
+    clear_s = options.pop("clear_s", None)
+    entry = _entry(root, _mode(kind, params), channel_extra=channel_extra)
+    instance = FaultInstance("F-1", f"a_{kind}", 1000.0, clear_s=clear_s)
+    rngs = {"F-1": Counting()}
+    return FaultInjector(entry, "value", [instance], rngs=rngs).detectable_from("F-1", **options)
+
+
+def test_a_slope_is_detectable_when_it_alone_has_climbed_k_noise_deviations(tmp_path):
+    slope = "{ drift_rate_per_day: 0.5 }"
+
+    assert _detectable(tmp_path / "a", "drift", slope) == 1000.0 + 3 * DAY
+    assert _detectable(tmp_path / "b", "drift", slope, k=2.0) == 1000.0 + 2 * DAY
+    # A walk on the slope does not move the instant: its mean is zero.
+    both = "{ drift_rate_per_day: 0.5, sigma_per_sqrt_day: 0.2 }"
+    assert _detectable(tmp_path / "c", "drift", both) == 1000.0 + 3 * DAY
+
+
+def test_a_walk_with_no_slope_is_detectable_when_its_root_mean_square_gets_there(tmp_path):
+    # 0.2 a root day reaches 1.5 after (1.5 / 0.2) squared days.
+    at_s = _detectable(tmp_path, "drift", "{ sigma_per_sqrt_day: 0.2 }")
+
+    assert at_s == pytest.approx(1000.0 + 56.25 * DAY, rel=1e-12)
+
+
+def test_a_fault_that_clears_before_it_is_detectable_is_never_detectable(tmp_path):
+    slope = "{ drift_rate_per_day: 0.5 }"
+
+    assert _detectable(tmp_path / "a", "drift", slope, clear_s=1000.0 + 3 * DAY) is None
+    assert _detectable(tmp_path / "b", "drift", slope, clear_s=1001.0 + 3 * DAY) == 1000.0 + 3 * DAY
+
+
+@pytest.mark.parametrize(
+    ("kind", "params", "expected"),
+    [
+        # A held value further than 1.5 from the level of 20 shows at the onset.
+        ("stuck_at", "{ mode: fixed, stuck_value: -270.0 }", 1000.0),
+        ("stuck_at", "{ mode: fixed, stuck_value: 21.5 }", None),
+        ("stuck_at", "{ mode: fixed, stuck_value: 21.6 }", 1000.0),
+        ("stuck_at", "{ mode: rail_high }", 1000.0),
+        ("stuck_at", "{ mode: nan }", 1000.0),
+        # A held last value sits inside the noise.
+        ("stuck_at", "{ mode: last }", None),
+        # 10% of 20 is 2.0, and 5% of 20 is 1.0.
+        ("calibration", "{ gain_error: 0.1 }", 1000.0),
+        ("calibration", "{ gain_error: 0.05 }", None),
+        ("calibration", "{ gain_error: 0.05, offset_error: 0.6 }", 1000.0),
+        ("calibration", "{ gain_error: 0.1, offset_error: -1.0 }", None),
+        ("noise_up", "{ sigma_multiplier: 5.0 }", None),
+        ("dropout", "{ probability: 0.3 }", 1000.0),
+        ("dropout", "{}", 1000.0),
+    ],
+)
+def test_a_step_fault_is_detectable_at_its_onset_or_never(tmp_path, kind, params, expected):
+    limits = "\n      range: { min: -50.0, max: 250.0 }"
+
+    at_s = _detectable(tmp_path, kind, params, level=20.0, channel_extra=limits)
+
+    assert at_s == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "params"),
+    [("stuck_at", "{ mode: fixed, stuck_value: 30.0 }"), ("calibration", "{ gain_error: 0.1 }")],
+)
+def test_a_fault_measured_against_the_level_needs_the_level(tmp_path, kind, params):
+    with pytest.raises(FaultTransformError, match="none was given") as refusal:
+        _detectable(tmp_path, kind, params)
+
+    assert str(refusal.value).startswith(f"test_type.value a_{kind} (F-1) is measured against")
+
+
+def test_the_detectable_instant_of_an_instance_the_injector_does_not_apply_is_refused(tmp_path):
+    entry = _entry(tmp_path, _mode("dropout"))
+    injector = FaultInjector(entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)])
+
+    with pytest.raises(FaultTransformError) as unknown:
+        injector.detectable_from("F-2")
+    with pytest.raises(FaultTransformError, match="k is 0, which is not above 0"):
+        injector.detectable_from("F-1", k=0.0)
+
+    assert str(unknown.value) == "test_type.value applies no instance named F-2; it applies F-1"
 
 
 # Rule R6: a fault does not move the clean series.

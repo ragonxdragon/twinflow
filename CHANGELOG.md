@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- compute the numbers behind a Pareto, a histogram, a run chart, a box plot, and a pie
 - count the transcript sentences that hold a numeral with no logged result
 - fit a trend and give the time it reaches a threshold
 - draw a webhook retry delay as full jitter

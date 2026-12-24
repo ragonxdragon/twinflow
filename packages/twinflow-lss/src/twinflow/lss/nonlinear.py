@@ -13,11 +13,15 @@ value. Three decisions shape it:
    does not raise. A table of results from hard start values needs the
    failures in it.
 
-Gate VAL-GATE-NIST-004 names the NIST nonlinear regression datasets this
-module is to be held to. That check is not in the repository: the dataset
-files are not vendored yet. Until they are, the tests hold the module to an
-independent solver and to the linear core of this package on problems both
-can solve, and no certified accuracy is claimed for it.
+4. A stop at a point where the Jacobian has lost rank is marked
+   ``rank_deficient`` and not converged. There the gradient test passes on a
+   column that is zero, which says the parameter stopped mattering and says
+   nothing about a minimum.
+
+Gate VAL-GATE-NIST-004 holds this module to the 14 NIST nonlinear regression
+datasets it names, from both certified start values, in
+``tests/test_validation_strd_nonlinear.py``. The package README carries the
+per-dataset table, the two start-1 runs that miss included.
 """
 
 from __future__ import annotations
@@ -75,8 +79,9 @@ class NonlinearFit(BaseModel):
     converged: bool
     #: ``gradient``: the residual is orthogonal to every Jacobian column to
     #: the tolerance. ``step``: no step the arithmetic can represent lowers
-    #: the sum of squares. The other two are failures.
-    termination: Literal["gradient", "step", "max_iterations", "stalled"]
+    #: the sum of squares. The other three are failures. ``rank_deficient``
+    #: is either of the first two at a point where the Jacobian has lost rank.
+    termination: Literal["gradient", "step", "max_iterations", "stalled", "rank_deficient"]
     jacobian: Literal["analytic", "central_difference"]
     solver: str = "levenberg_marquardt_stacked_least_squares"
 
@@ -110,13 +115,22 @@ def _damped_step(jacobian: _Array, residual: _Array, scale: _Array, damping: flo
     return scaled_step / scale
 
 
-def _standard_errors(
-    jacobian: _Array, scale: _Array, residual_sd: float
-) -> tuple[float, ...] | None:
+def _triangular_factor(jacobian: _Array, scale: _Array) -> _Array | None:
+    """The R factor of the scaled Jacobian, or None when it has lost rank."""
     k = jacobian.shape[1]
     r = np.linalg.qr(jacobian / scale, mode="r")
     diagonal = np.abs(np.diag(r))
     if diagonal.min() <= k * np.finfo(float).eps * diagonal.max():
+        return None
+    return r
+
+
+def _standard_errors(
+    jacobian: _Array, scale: _Array, residual_sd: float
+) -> tuple[float, ...] | None:
+    k = jacobian.shape[1]
+    r = _triangular_factor(jacobian, scale)
+    if r is None:
         return None
     inverse = solve_triangular(r, np.eye(k))
     return tuple(float(v) for v in residual_sd * np.linalg.norm(inverse, axis=1) / scale)
@@ -198,7 +212,9 @@ def nonlinear_least_squares(
     sum_squares = float(residual @ residual)
     scale = _column_norms(current)
     damping, growth = _FIRST_DAMPING, 2.0
-    termination: Literal["gradient", "step", "max_iterations", "stalled"] = "max_iterations"
+    termination: Literal["gradient", "step", "max_iterations", "stalled", "rank_deficient"] = (
+        "max_iterations"
+    )
     iterations = 0
 
     while True:
@@ -219,7 +235,10 @@ def nonlinear_least_squares(
             break
         trial = parameters + step
         trial_residual = ys - predict(trial)
-        trial_squares = float(trial_residual @ trial_residual)
+        # A residual too large to square is a refused step, like an overflow
+        # of the model, so no floating-point warning leaves this either.
+        with np.errstate(over="ignore"):
+            trial_squares = float(trial_residual @ trial_residual)
         predicted = float(step @ (gradient + damping * scale**2 * step))
         gain = -1.0
         trial_slope = None
@@ -258,6 +277,8 @@ def nonlinear_least_squares(
                 termination = "stalled"
                 break
 
+    if termination in ("gradient", "step") and _triangular_factor(current, scale) is None:
+        termination = "rank_deficient"
     df = n - k
     residual_sd = math.sqrt(sum_squares / df) if df > 0 else None
     return NonlinearFit(

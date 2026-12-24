@@ -1,8 +1,8 @@
 """Behavior of the nonlinear least squares solver, on problems with a known answer.
 
-The certified check of gate VAL-GATE-NIST-004 is not here: the NIST dataset
-files are not in the repository yet. These tests hold the solver to data
-built from known parameters, to the linear core of this package, and to an
+The certified check of gate VAL-GATE-NIST-004 is in
+test_validation_strd_nonlinear.py. These tests hold the solver to data built
+from known parameters, to the linear core of this package, and to an
 independent solver from scipy.
 """
 
@@ -166,6 +166,9 @@ def test_a_parameter_the_data_cannot_see_gets_no_standard_errors() -> None:
 
     assert fit.parameters[0] + fit.parameters[1] == pytest.approx(5.0, abs=0.1)
     assert fit.standard_errors is None
+    # The sum is found and no single pair is, so the run is not called converged.
+    assert fit.termination == "rank_deficient"
+    assert not fit.converged
 
 
 def test_the_same_inputs_give_the_same_fit() -> None:

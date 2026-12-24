@@ -733,18 +733,46 @@ Five kinds have a transform. The parameters carry the names
 | `drift`       | `F-DEV-DRIFT`   | `drift_rate_per_day`, `sigma_per_sqrt_day`, `sign` | The value plus a slope from the onset, a random walk, or both       |
 | `stuck_at`    | `F-DEV-STUCK`   | `mode`, `stuck_value`                              | One held value: the last one, a fixed one, a rail, or not-a-number  |
 | `calibration` | `F-DEV-CALIB`   | `gain_error`, `offset_error`                       | The value times `1 + gain_error`, plus `offset_error`               |
-| `noise_up`    | `F-DEV-NOISEUP` | `sigma_multiplier`                                 | The value with the noise term of the sample scaled                  |
-| `dropout`     | `F-DEV-DROP`    | `probability`, default 1                           | Nothing, always or with the probability: `observed_value` is `None` |
+| `noise_up`    | `F-DEV-NOISEUP` | `sigma_multiplier`, `duty_cycle`, `burst_len_mean` | The value with the noise term of the sample scaled                  |
+| `dropout`     | `F-DEV-DROP`    | `probability`, `burst_len_mean`                    | Nothing, always or with the probability: `observed_value` is `None` |
 
 The parameters of an instance are the `params` the mode declares with the
 instance's own laid over them. A parameter a transform does not read is
 refused by name when the injector is built, and so is a mode whose kind has
 no transform.
 
+A dropout and a noise rise can be intermittent. `probability` and
+`duty_cycle` are the share of active samples the fault acts on, and both
+default to 1. Below 1, each sample is decided alone unless the mode gives a
+`burst_len_mean`. With one, the samples acted on come in runs of that mean
+length, and the share over a long run stays the same. A loose connector
+drops readings in runs, and a gap detector that passes on scattered single
+drops can still miss or over-count runs, so the two are different tests of
+it.
+
+```yaml
+- mode_id: read_dropout
+  catalog_id: F-DEV-DROP
+  kind: dropout
+  target_channel: value
+  params: { probability: 0.2, burst_len_mean: 4 }
+```
+
+| `params` of a dropout over 40,000 samples | Samples dropped | Runs  | Mean run | Longest run |
+| ----------------------------------------- | --------------- | ----- | -------- | ----------- |
+| `probability: 0.2, burst_len_mean: 4`     | 8,131 (20.3%)   | 1,982 | 4.10     | 28          |
+| `probability: 0.2`                        | 7,972 (19.9%)   | 6,378 | 1.25     | 7           |
+
+Both rows are one seed each, measured by `tests/test_faults.py`. A run of
+mean `m` at a share `f` starts with probability `f / (m * (1 - f))` and
+continues with probability `1 - 1 / m`. A share above `m / (m + 1)` is
+refused, because no start probability reaches it. The answer key tags every
+sample the instance is active on, including the ones a draw left alone.
+
 A transform takes no draw from the noise stream or the drift stream of the
 channel, so the clean series is the same with a fault and without one. That
 is what lets a test compare a faulted arm with a healthy arm reading for
-reading. A random walk and a dropout with a probability below 1 draw from the
+reading. A random walk and an intermittent dropout or noise rise draw from the
 stream of their instance, `fault_stream(catalog_id, instance_id)`, and the
 injector refuses to build without that generator. The stream of instance
 `F-DEV-DRIFT.0003` is `fault.F-DEV-DRIFT.0003.progression`.
@@ -795,9 +823,9 @@ recorded it counts the run rule as having detected none of the 20 faults.
 The test holds those figures. Which side moves is open question 9.22 of
 `docs/design/iot-fleet.md`.
 
-Not built: the `quality` of a reading, the `duty_cycle` of a noise rise,
-burst dropout, and the faults of a device or a network, which act on a
-session and not on a sample. A fault that changes the twin, such as the bearing wear of the
+Not built: the `quality` of a reading, and the faults of a device or a
+network, which act on a session and not on a sample. A fault that changes the
+twin, such as the bearing wear of the
 vibration entry, is not a transform: `MotorVibration` applies it. A transform
 registers through `register_fault_mode`.
 

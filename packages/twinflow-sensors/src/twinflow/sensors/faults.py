@@ -38,13 +38,26 @@ fault class each belongs to:
                  `range`. `nan` reports not-a-number.
     calibration  F-DEV-CALIB    {gain_error, offset_error}
                  the value times `1 + gain_error`, plus `offset_error`.
-    noise_up     F-DEV-NOISEUP  {sigma_multiplier}
-                 the noise term of the sample scaled by the multiplier. It
-                 takes no draw: the noise that is scaled is the channel's own.
-    dropout      F-DEV-DROP     {probability}
+    noise_up     F-DEV-NOISEUP  {sigma_multiplier, duty_cycle, burst_len_mean}
+                 the noise term of the sample scaled by the multiplier. The
+                 noise that is scaled is the channel's own. `duty_cycle` is
+                 the share of active samples the noise is raised on. It
+                 defaults to 1, which takes no draw. Below 1 it takes one
+                 draw per active sample.
+    dropout      F-DEV-DROP     {probability, burst_len_mean}
                  the sample is not reported, with this probability. It
                  defaults to 1, which mutes the channel and takes no draw.
                  Below 1 it takes one draw per active sample.
+
+Intermittent faults. A `probability` or a `duty_cycle` below 1 makes the
+fault act on some active samples and not on others. Without `burst_len_mean`
+each sample is decided alone. With it the samples the fault acts on come in
+runs whose length is geometric with that mean, at least 1, and the share of
+samples acted on over a long run is still the `probability` or the
+`duty_cycle`. The two-state chain behind it starts a run with probability
+`f / (m * (1 - f))` and continues one with probability `1 - 1 / m`, for a
+share `f` and a mean `m`. A share above `m / (m + 1)` would need a start
+probability above 1 and is refused. The chain is off at the onset.
 
 The parameters of an instance are the mode's catalog `params` with the
 instance's own laid over them. A parameter a transform does not read is
@@ -84,8 +97,8 @@ instance, taken alone, with the noise the channel declares:
 Never is None, and so is an instant at or after the instance clears.
 
 Not here: the `quality` of a reading, the rounding of step 4 (the caller
-rounds the reported value with `BoundChannel.quantize`), the `duty_cycle` of
-F-DEV-NOISEUP, burst dropout, and the device-scope and network faults of
+rounds the reported value with `BoundChannel.quantize`), and the
+device-scope and network faults of
 C.4, which act on a session and not on a sample. The fault schedule of C.2
 is `twinflow.sensors.fault_schedule`, and gives an injector its instances. The
 entry-point group of 5.3 is not read, so a transform registers through
@@ -485,6 +498,57 @@ def _level(context_owner: str, level: float | None) -> float:
     return level
 
 
+class _Intermittent:
+    """Which active samples a fault acts on: all of them, some by chance, or runs.
+
+    `share` is the long-run share of active samples acted on. With no
+    `burst_len_mean` each sample is decided alone, by one draw against the
+    share. With one, a two-state chain decides: off to on with the start
+    probability, on to on with the stay probability, so the runs of on are
+    geometric with the mean given and the share over a long run is `share`.
+    """
+
+    def __init__(self, context: FaultContext, share_name: str) -> None:
+        self._share = _number(context, share_name, 1.0)
+        if not 0 < self._share <= 1:
+            raise FaultTransformError(
+                f"{context.owner} has a {share_name} of {self._share:g}, "
+                "which is not above 0 and at most 1"
+            )
+        self.draws = self._share < 1
+        self._start = self._share
+        self._stay = self._share
+        if "burst_len_mean" in context.params:
+            mean = _number(context, "burst_len_mean")
+            if not mean >= 1:
+                raise FaultTransformError(
+                    f"{context.owner} has a burst_len_mean of {mean:g}, which is below 1 sample"
+                )
+            if not self.draws:
+                raise FaultTransformError(
+                    f"{context.owner} has a burst_len_mean and a {share_name} of 1, "
+                    "which acts on every sample and leaves no run to give a length"
+                )
+            start = self._share / (mean * (1.0 - self._share))
+            # The largest share a mean reaches puts the start probability at 1,
+            # and the division lands a rounding error above it.
+            self._start = min(start, 1.0)
+            self._stay = 1.0 - 1.0 / mean
+            if not math.isclose(start, self._start, rel_tol=1e-9):
+                raise FaultTransformError(
+                    f"{context.owner} has a {share_name} of {self._share:g} in runs of mean "
+                    f"{mean:g}, and runs that long reach a share of {mean / (mean + 1):g} at most"
+                )
+        self._on = False
+
+    def acts(self, rng: Any) -> bool:
+        """Whether the fault acts on this active sample. One draw when it draws."""
+        if not self.draws:
+            return True
+        self._on = float(rng.random()) < (self._stay if self._on else self._start)
+        return self._on
+
+
 # The five kinds.
 
 
@@ -621,20 +685,24 @@ class _NoiseUp(_Stateless):
     """The noise of the channel, scaled."""
 
     def __init__(self, context: FaultContext) -> None:
-        _only(context, ("sigma_multiplier",))
+        _only(context, ("sigma_multiplier", "duty_cycle", "burst_len_mean"))
         self._multiplier = _number(context, "sigma_multiplier")
         if not self._multiplier > 1:
             raise FaultTransformError(
                 f"{context.owner} has a sigma_multiplier of {self._multiplier:g}, "
                 "which is not above 1"
             )
+        self._raised = _Intermittent(context, "duty_cycle")
+        self.draws = self._raised.draws
 
     def detectable_from(self, threshold: float, level: float | None) -> float | None:
         return None
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
-        if value is None:
-            return None
+        # The draw comes first, so a sample another fault dropped still takes it.
+        raised = self._raised.acts(rng)
+        if value is None or not raised:
+            return value
         return value + (self._multiplier - 1.0) * sample.noise
 
 
@@ -643,20 +711,13 @@ class _Dropout(_Stateless):
     """The sample is not reported, always or with a probability."""
 
     def __init__(self, context: FaultContext) -> None:
-        _only(context, ("probability",))
-        self._probability = _number(context, "probability", 1.0)
-        if not 0 < self._probability <= 1:
-            raise FaultTransformError(
-                f"{context.owner} has a probability of {self._probability:g}, "
-                "which is not above 0 and at most 1"
-            )
-        self.draws = self._probability < 1
+        _only(context, ("probability", "burst_len_mean"))
+        self._dropped = _Intermittent(context, "probability")
+        self.draws = self._dropped.draws
         self._onset_s = context.instance.onset_s
 
     def detectable_from(self, threshold: float, level: float | None) -> float | None:
         return self._onset_s
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
-        if self.draws and not float(rng.random()) < self._probability:
-            return value
-        return None
+        return None if self._dropped.acts(rng) else value

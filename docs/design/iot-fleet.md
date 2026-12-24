@@ -1839,6 +1839,42 @@ Not built: no subject is registered for the record, nothing publishes it as
 an event or writes `ground_truth/faults.jsonl`, and the leakage test of R7
 does not exist.
 
+Status update 2026-12-24, eighth entry: a dropout and a noise rise can be
+intermittent. `dropout` reads `burst_len_mean` beside `probability`, which is
+the `burst_dropout` of 5.12, and `noise_up` reads the `duty_cycle` C.4 gives
+F-DEV-NOISEUP. `probability` and `duty_cycle` are the share of active samples
+the fault acts on. With a `burst_len_mean` those samples come in runs whose
+length is geometric with that mean, from a two-state chain that starts a run
+with probability `f / (m * (1 - f))` and continues one with probability
+`1 - 1 / m`, for a share `f` and a mean `m`.
+
+`tests/test_faults.py` measures both forms on 40,000 samples at a share of
+0.2, one seed each. With a mean run of 4 it drops 8,131 samples in 1,982 runs
+of mean 4.10. Decided sample by sample it drops 7,972 in 6,378 runs of mean
+1.25, which is the 1 / 0.8 chance gives.
+
+Five choices go past the two designs:
+
+- The 3.1 example writes `p_dropout: 0.06, burst_len_mean: 4` and does not
+  say whether 0.06 is the chance a run starts or the share of samples lost.
+  It is read as the share, under the name `probability` the transform already
+  had, so one parameter means one thing with a burst length and without.
+- A share above `m / (m + 1)` is refused. Runs of mean `m` with one sample or
+  more between them cannot lose a larger share.
+- The chain is off at the onset, so the first sample of an instance is acted
+  on with the start probability.
+- `noise_up` reads `burst_len_mean` as well. C.4 gives F-DEV-NOISEUP a
+  `duty_cycle` and no burst length. The `emi_burst` mode of 5.12 is a burst,
+  and the same chain serves it.
+- The answer key tags every sample an instance is active on, including the
+  ones a draw left alone. The record of which samples a draw picked is not
+  kept.
+
+Not built: `channel_mute` as its own mode id, which is a `dropout` with no
+`probability` and a `clear_s`; a detector that watches a channel for a gap,
+which is why no shipped entry declares a dropout; and the `quality` of a
+reading.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

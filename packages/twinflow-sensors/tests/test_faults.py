@@ -557,6 +557,193 @@ def test_a_dropout_drops_the_share_of_samples_its_probability_states(tmp_path):
     assert values.count(None) / len(values) == pytest.approx(0.3, abs=0.02)
 
 
+# Intermittent faults: a share of the active samples, alone or in runs.
+
+
+def _runs(flags: list[bool]) -> list[int]:
+    """The length of each run of True, in order."""
+    runs: list[int] = []
+    length = 0
+    for flag in flags:
+        if flag:
+            length += 1
+        elif length:
+            runs.append(length)
+            length = 0
+    if length:
+        runs.append(length)
+    return runs
+
+
+def test_a_burst_dropout_starts_a_run_and_continues_it_by_two_different_odds(tmp_path):
+    # A share of 0.2 in runs of mean 4 starts a run below 0.0625 and continues one below 0.75.
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.2, burst_len_mean: 4 }"))
+    rng = Counting(uniforms=[0.0625, 0.06, 0.74, 0.75, 0.7, 0.0])
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+    )
+
+    values = _values(injector, [_sample(float(at)) for at in range(6)])
+
+    assert values == [20.0, None, None, 20.0, 20.0, None]
+    assert rng.draws == 6
+
+
+def test_a_burst_dropout_keeps_its_share_and_gives_its_runs_the_mean_length(tmp_path):
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.2, burst_len_mean: 4 }"))
+    rng = generator_for(fault_stream("F-DEV-DROP", "F-1"), base_seed=2)
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+    )
+
+    values = _values(injector, [_sample(float(at)) for at in range(40000)])
+    runs = _runs([value is None for value in values])
+
+    # Runs cluster the drops, so the share out of 40,000 has a standard error near 0.005,
+    # and the mean of about 2,000 run lengths has one near 0.08.
+    assert values.count(None) / len(values) == pytest.approx(0.2, abs=0.02)
+    assert sum(runs) / len(runs) == pytest.approx(4.0, abs=0.3)
+
+
+def test_a_dropout_decided_sample_by_sample_has_runs_of_the_length_chance_gives(tmp_path):
+    """The contrast to the test above: the same share with no burst length.
+
+    Independent drops at a share of 0.2 run for 1 / 0.8 samples on average.
+    """
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.2 }"))
+    rng = generator_for(fault_stream("F-DEV-DROP", "F-1"), base_seed=2)
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+    )
+
+    values = _values(injector, [_sample(float(at)) for at in range(40000)])
+    runs = _runs([value is None for value in values])
+
+    assert values.count(None) / len(values) == pytest.approx(0.2, abs=0.01)
+    assert sum(runs) / len(runs) == pytest.approx(1.25, abs=0.05)
+
+
+def test_a_burst_length_of_one_drops_single_samples_and_never_two_in_a_row(tmp_path):
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.3, burst_len_mean: 1 }"))
+    rng = generator_for(fault_stream("F-DEV-DROP", "F-1"), base_seed=5)
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+    )
+
+    values = _values(injector, [_sample(float(at)) for at in range(20000)])
+    runs = _runs([value is None for value in values])
+
+    assert set(runs) == {1}
+    assert values.count(None) / len(values) == pytest.approx(0.3, abs=0.02)
+
+
+def test_the_largest_share_a_burst_length_reaches_is_accepted(tmp_path):
+    # Runs of mean 4 reach a share of 0.8, where every sample outside a run starts one.
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.8, burst_len_mean: 4 }"))
+    rng = Counting(uniforms=[0.999, 0.9, 0.999])
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+    )
+
+    assert _values(injector, [_sample(float(at)) for at in range(3)]) == [None, 20.0, None]
+
+
+def test_a_burst_starts_off_at_the_onset_and_takes_no_draw_before_it(tmp_path):
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.2, burst_len_mean: 4 }"))
+    rng = Counting(uniforms=[0.7, 0.01])
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_dropout", 120.0)], rngs={"F-1": rng}
+    )
+
+    values = _values(injector, [_sample(float(at)) for at in (0, 60, 120, 180)])
+
+    # 0.7 would continue a run and does not start one.
+    assert values == [20.0, 20.0, 20.0, None]
+    assert rng.draws == 2
+
+
+def test_noise_up_with_a_duty_cycle_raises_the_noise_on_the_samples_its_draws_pick(tmp_path):
+    entry = _entry(tmp_path, _mode("noise_up", "{ sigma_multiplier: 3.0, duty_cycle: 0.25 }"))
+    rng = Counting(uniforms=[0.24, 0.25, 0.9, 0.0])
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_noise_up", 0.0)], rngs={"F-1": rng}
+    )
+    samples = [_sample(float(at), 20.4, noise=0.4) for at in range(4)]
+
+    assert _values(injector, samples) == pytest.approx([21.2, 20.4, 20.4, 21.2], rel=1e-15)
+    assert rng.draws == 4
+
+
+def test_noise_up_with_a_duty_cycle_gives_the_spread_of_the_two_states_mixed(tmp_path):
+    """A quarter of the samples at three times the noise.
+
+    The variance is the channel's times 1 + 0.25 * (3^2 - 1) = 3, so the
+    spread is 0.5 * sqrt(3), and the mean does not move.
+    """
+    entry = _entry(tmp_path, _mode("noise_up", "{ sigma_multiplier: 3.0, duty_cycle: 0.25 }"))
+    channel = bind_channel(entry, "value")
+    noise = generator_for(noise_stream(channel.channel, "dev-1"), base_seed=4)
+    samples = channel.series([SampleContext(at_s=60.0 * index) for index in range(40000)], noise)
+    rng = generator_for(fault_stream("F-DEV-NOISEUP", "F-1"), base_seed=4)
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_noise_up", 0.0)], rngs={"F-1": rng}
+    )
+
+    values = _reported(injector, list(samples))
+
+    mean = sum(values) / len(values)
+    spread = math.sqrt(sum((value - mean) ** 2 for value in values) / (len(values) - 1))
+    assert mean == pytest.approx(20.0, abs=0.05)
+    assert spread == pytest.approx(0.5 * math.sqrt(3.0), rel=0.03)
+
+
+def test_noise_up_in_bursts_raises_the_noise_in_runs_of_the_mean_length(tmp_path):
+    params = "{ sigma_multiplier: 3.0, duty_cycle: 0.25, burst_len_mean: 5 }"
+    entry = _entry(tmp_path, _mode("noise_up", params))
+    rng = generator_for(fault_stream("F-DEV-NOISEUP", "F-1"), base_seed=7)
+    injector = FaultInjector(
+        entry, "value", [FaultInstance("F-1", "a_noise_up", 0.0)], rngs={"F-1": rng}
+    )
+    samples = [_sample(float(at), 20.4, noise=0.4) for at in range(40000)]
+
+    raised = [value != pytest.approx(20.4) for value in _reported(injector, samples)]
+    runs = _runs(raised)
+
+    assert raised.count(True) / len(raised) == pytest.approx(0.25, abs=0.02)
+    assert sum(runs) / len(runs) == pytest.approx(5.0, abs=0.35)
+
+
+def test_an_intermittent_fault_takes_its_draw_on_a_sample_another_fault_dropped(tmp_path):
+    """The draws of one instance do not depend on another instance."""
+    mute = _mode("dropout", mode_id="mute")
+    noisy = _mode("noise_up", "{ sigma_multiplier: 3.0, duty_cycle: 0.5 }")
+    entry = _entry(tmp_path, mute, noisy)
+    rng = Counting(uniforms=[0.9, 0.1, 0.1])
+    schedule = [
+        FaultInstance("F-1", "mute", 60.0, clear_s=120.0),
+        FaultInstance("F-2", "a_noise_up", 0.0),
+    ]
+    injector = FaultInjector(entry, "value", schedule, rngs={"F-2": rng})
+    samples = [_sample(float(at), 20.4, noise=0.4) for at in (0, 60, 120)]
+
+    assert _values(injector, samples) == [pytest.approx(20.4), None, pytest.approx(21.2)]
+    assert rng.draws == 3
+
+
+def test_two_runs_of_one_seed_drop_the_same_samples(tmp_path):
+    entry = _entry(tmp_path, _mode("dropout", "{ probability: 0.2, burst_len_mean: 4 }"))
+
+    def run() -> list[float | None]:
+        rng = generator_for(fault_stream("F-DEV-DROP", "F-1"), base_seed=11)
+        injector = FaultInjector(
+            entry, "value", [FaultInstance("F-1", "a_dropout", 0.0)], rngs={"F-1": rng}
+        )
+        return _values(injector, [_sample(float(at)) for at in range(500)])
+
+    assert run() == run()
+    assert None in run()
+
+
 # The chain.
 
 
@@ -784,10 +971,47 @@ def test_the_clean_series_of_a_channel_is_the_same_with_a_fault_and_without_one(
         ("calibration", "{ gain_eror: 0.1 }", "did you mean 'gain_error'?"),
         ("noise_up", "{}", "needs the parameter sigma_multiplier"),
         ("noise_up", "{ sigma_multiplier: 1.0 }", "a sigma_multiplier of 1, which is not above 1"),
-        ("noise_up", "{ sigma_multiplier: 2.0, duty_cycle: 0.5 }", "it reads: sigma_multiplier"),
+        (
+            "noise_up",
+            "{ sigma_multiplier: 2.0, period_s: 5 }",
+            "it reads: burst_len_mean, duty_cycle, sigma_multiplier",
+        ),
+        (
+            "noise_up",
+            "{ sigma_multiplier: 2.0, duty_cycle: 0 }",
+            "a duty_cycle of 0, which is not above 0 and at most 1",
+        ),
+        ("noise_up", "{ sigma_multiplier: 2.0, duty_cycle: 1.2 }", "a duty_cycle of 1.2"),
+        (
+            "noise_up",
+            "{ sigma_multiplier: 2.0, burst_len_mean: 4 }",
+            "a burst_len_mean and a duty_cycle of 1, which acts on every sample",
+        ),
+        (
+            "noise_up",
+            "{ sigma_multiplier: 2.0, duty_cycle: 0.5 }",
+            "draws, and no generator was given for its stream fault.F-DEV-NOISEUP.F-1.progression",
+        ),
         ("dropout", "{ probability: 0 }", "a probability of 0, which is not above 0 and at most 1"),
         ("dropout", "{ probability: 1.5 }", "a probability of 1.5"),
-        ("dropout", "{ p: 0.5 }", "it reads: probability"),
+        ("dropout", "{ p: 0.5 }", "it reads: burst_len_mean, probability"),
+        (
+            "dropout",
+            "{ probability: 0.2, burst_len_mean: 0.5 }",
+            "a burst_len_mean of 0.5, which is below 1 sample",
+        ),
+        (
+            "dropout",
+            "{ burst_len_mean: 4 }",
+            "a burst_len_mean and a probability of 1, which acts on every sample",
+        ),
+        (
+            "dropout",
+            "{ probability: 0.9, burst_len_mean: 4 }",
+            "a probability of 0.9 in runs of mean 4, and runs that long reach a share of 0.8 at "
+            "most",
+        ),
+        ("dropout", '{ probability: 0.2, burst_len_mean: "long" }', "which is not a number"),
     ],
 )
 def test_a_fault_a_transform_cannot_apply_is_refused_when_the_injector_is_built(

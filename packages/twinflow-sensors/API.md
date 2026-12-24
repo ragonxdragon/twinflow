@@ -730,6 +730,14 @@ it, and it does not clip to `range`.
 `drift`, `stuck_at`, `calibration`, `noise_up`, and `dropout` are registered.
 README.md gives the parameters each one reads.
 
+`dropout` reads `probability` and `noise_up` reads `duty_cycle`: the share of
+active samples the fault acts on, above 0 and at most 1, default 1. At 1 the
+transform takes no draw. Below 1 it takes one draw per active sample, also on
+a sample another fault dropped. `burst_len_mean`, at least 1, puts the samples
+acted on in runs whose length is geometric with that mean. `FaultInjector`
+raises `FaultTransformError` for a `burst_len_mean` beside a share of 1, and
+for a share above `burst_len_mean / (burst_len_mean + 1)`.
+
 `detectable_instant(entry, instance, *, level=None, k=3.0)` returns what
 `FaultInjector.detectable_from` returns, for an instance that is in no
 injector. It takes no sample and needs no generator. It raises

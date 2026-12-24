@@ -2487,6 +2487,30 @@ Not built: the fleet-health heartbeat timeout. The uptime monitor and the
 configuration compliance audit, since a node publishes no uptime and no
 configuration. A `fleet.fault.detected.v1` event for an alarm.
 
+Status update 2026-12-24, twenty-second entry: the reorder path and the
+latency path are run in a row, and a test holds what each monitor reads.
+
+No class is added. A delivery of a `ReorderPath` is sent through a
+`LatencyPath` at the instant the first released it, and each path keeps its
+own answer key. `packages/twinflow-sensors/tests/test_transport_chain.py`
+runs the day of six vibration sensors through both, at seed 11, with the
+faults and the monitors of the thirteenth, fifteenth, eighteenth, and
+nineteenth entries.
+
+With both faults on one day, 63 messages are out of order and 288 are
+slowed, as with each fault alone. The reorder monitor alarms in the same
+two steps, and the latency monitor raises the same one alarm. Latency moves
+an arrival and not its place. The latency path draws once a send, and the
+messages of one step carry one timestamp, so the latencies of a step are
+the same set whichever message takes which.
+
+A message the reorder path holds is late by the hold. Flushed at the end of
+its step, it is released at the instant it was sent. Carried to the next
+step, it waits a quarter of an hour: on the day with the reorder fault
+alone and nothing flushed, 33 messages do, and the latency monitor alarms
+seven times with no latency fault acting. The design does not say which
+class such an alarm is scored against.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

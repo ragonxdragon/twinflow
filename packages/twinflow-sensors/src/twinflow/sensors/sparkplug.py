@@ -18,6 +18,8 @@ The normative statements implemented here are the ones ARCHITECTURE.md section
 - NDEATH registered as the MQTT will AT CONNECT, carrying the session `bdSeq`
 - DDEATH for a device lost below a live edge node
 - `seq` starting at 0 on NBIRTH and wrapping back to zero after 255
+- an edge node with a primary host holding its births until that host's STATE
+  says it is online, and leaving the server when the STATE says it is offline
 
 Three of those are the ones a reimplementation gets wrong, so each has a test
 that states the observation that fails it: the wrap at 255, the exclusion of
@@ -41,6 +43,7 @@ written against this module still may not rely on.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
@@ -78,6 +81,9 @@ REBIRTH_METRIC = "Node Control/Rebirth"
 
 #: The metric that correlates an NBIRTH with its NDEATH.
 BDSEQ_METRIC = "bdSeq"
+
+#: The label of the one MQTT server a session uses when no list is configured.
+_ONLY_SERVER = "server-0"
 
 
 class MessageType(StrEnum):
@@ -508,10 +514,63 @@ class MirrorRecord:
     retain: bool = MIRROR_RETAIN
 
 
+@dataclass(slots=True)
+class _HostWatch:
+    """What one MQTT server has said about the primary host application.
+
+    Kept per server. A host application stamps the STATE messages of each
+    server with the time of its connection to that server, so the timestamps
+    two servers hold are two series and comparing one against the other would
+    read a healthy server as a stale one.
+    """
+
+    #: The timestamp of the newest STATE message taken, online or offline.
+    last: int | None = None
+    #: The timestamp of the newest online STATE message taken.
+    online_at: int | None = None
+
+
+def _read_state(payload: bytes) -> tuple[bool, int] | None:
+    """The online flag and timestamp of a STATE payload, or None when it has neither.
+
+    The payload is JSON in UTF-8 with a boolean `online` and a numeric
+    `timestamp`. Python reads `true` as an `int` too, so the timestamp check
+    names `bool` to keep `{"timestamp": true}` from passing as the instant 1.
+    """
+    try:
+        document = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(document, dict):
+        return None
+    online = document.get("online")
+    timestamp = document.get("timestamp")
+    if not isinstance(online, bool):
+        return None
+    if isinstance(timestamp, bool) or not isinstance(timestamp, int):
+        return None
+    return online, timestamp
+
+
 #: An alias table is keyed by (device_id, metric_name), with None standing for
 #: the edge node itself. A flat name would collide the moment two devices on
 #: one node publish a metric with the same name, which is the normal case.
 AliasKey = tuple[str | None, str]
+
+
+def _connection_list(servers: Sequence[str]) -> tuple[str, ...]:
+    """The servers a session walks, in order, with a single default when none is given.
+
+    A repeated label is refused. The walk moves to the next entry, and a list
+    naming one server twice in a row would walk onto the server it just left.
+    """
+    labels = tuple(servers) or (_ONLY_SERVER,)
+    for label in labels:
+        if not label:
+            raise ValueError("a server in the connection list needs a label")
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"the connection list {list(labels)} names one server more than once")
+    return labels
 
 
 def _refuse_case_collisions(specs: Mapping[AliasKey, MetricSpec]) -> None:
@@ -551,6 +610,13 @@ class EdgeNodeSession:
     The clock is injected. A device model is exactly where a wall-clock stamp
     sneaks into a payload, and doctrine D-02 allows a wall clock in four places
     of which a telemetry payload is not one.
+
+    A session given a `primary_host_id` holds its birth certificates until that
+    host application says it is online on the STATE topic, and leaves the server
+    when the host says it is offline. `servers` is the connection list the
+    session walks when it leaves: labels the caller maps to brokers, tried in
+    order and around again. A session with neither watches no host and births
+    as soon as it is connected.
     """
 
     def __init__(
@@ -562,6 +628,8 @@ class EdgeNodeSession:
         node_metrics: Sequence[MetricSpec] = (),
         devices: Mapping[str, Sequence[MetricSpec]] | None = None,
         epoch_ms: int = 0,
+        primary_host_id: str | None = None,
+        servers: Sequence[str] = (),
     ) -> None:
         self._ids_group = group_id
         self._edge_node_id = edge_node_id
@@ -587,6 +655,20 @@ class EdgeNodeSession:
         self._born: set[str] = set()
         self._node_born = False
         self.node_birth_count = 0
+        self._primary_host_id = primary_host_id
+        # Built through the one function that owns the STATE topic, so a host
+        # id MQTT cannot carry is refused here and not at the first message.
+        self._state_topic = None if primary_host_id is None else state_topic_for(primary_host_id)
+        self._servers = _connection_list(servers)
+        self._server_index = 0
+        self._watches: dict[str, _HostWatch] = {}
+        self._host_online = False
+        #: How many times the session left a server because its primary host
+        #: application said it was offline there.
+        self.server_walks = 0
+        #: How many STATE messages of the primary host were not acted on: a
+        #: payload that is not the JSON a STATE carries, or a stale timestamp.
+        self.ignored_states = 0
         self._assign_aliases()
 
     # ------------------------------------------------------------- the aliases
@@ -639,6 +721,10 @@ class EdgeNodeSession:
         self._node_born = False
         self._born = set()
         self._seq = 0
+        # A new connection has heard nothing yet. The retained STATE message
+        # arrives after the subscription, and until it does the host is not
+        # known to be online on this server.
+        self._host_online = False
         return WillRegistration(
             message=Message(
                 topic=topic_for(self.ids, MessageType.NDEATH),
@@ -756,10 +842,104 @@ class EdgeNodeSession:
             qos=QOS_BY_TOPIC_CLASS[MessageType.NDEATH].qos,
             retain=QOS_BY_TOPIC_CLASS[MessageType.NDEATH].retain,
         )
+        self._close()
+        return message
+
+    def _close(self) -> None:
         self._connected = False
         self._node_born = False
         self._born.clear()
-        return message
+        self._host_online = False
+
+    # -------------------------------------------------------- the primary host
+
+    @property
+    def primary_host_id(self) -> str | None:
+        """The host application this session waits for, or None when it waits for none."""
+        return self._primary_host_id
+
+    @property
+    def state_subscription(self) -> str | None:
+        """The STATE topic to subscribe to after CONNECT, or None with no primary host."""
+        return self._state_topic
+
+    @property
+    def server(self) -> str:
+        """The server this session is on, or the one its next `connect()` opens.
+
+        One label at a time. A session is one MQTT client, and an edge node
+        with a primary host stays on one server so the host knows where to find it.
+        """
+        return self._servers[self._server_index]
+
+    @property
+    def primary_host_online(self) -> bool:
+        """Whether this connection has heard the primary host say it is online."""
+        return self._host_online
+
+    def receive_state(self, topic: str, payload: bytes) -> tuple[Message, ...]:
+        """Take a STATE message, and return the NDEATH to publish when the session leaves.
+
+        Only the configured primary host's topic is read: the host id is the
+        last token of the topic and has to be the configured one. Any other
+        STATE message returns nothing and changes nothing.
+
+        An online message is taken when its timestamp is not older than the
+        newest STATE this server has delivered, and from then on the session
+        may birth. An offline message is taken when its timestamp is not older
+        than the last online message of this server, and the session leaves:
+        it closes, and the next `connect()` opens the next server of the list.
+        An older offline message is the death of a host session that has since
+        been replaced, so it is counted in `ignored_states` and the session
+        stays. With no earlier STATE message from this server there is nothing
+        to compare against and the flag is taken as it stands.
+
+        A session that leaves after its NBIRTH returns the NDEATH to publish
+        first. One that leaves before any NBIRTH returns nothing, because a
+        birth certificate is the first message an edge node publishes and a
+        death with no birth before it would be that first message.
+        """
+        self._require_connected()
+        if self._state_topic is None or topic != self._state_topic:
+            return ()
+        state = _read_state(payload)
+        if state is None:
+            self.ignored_states += 1
+            return ()
+        online, timestamp = state
+        watch = self._watches.setdefault(self.server, _HostWatch())
+        if online:
+            if watch.last is not None and timestamp < watch.last:
+                self.ignored_states += 1
+                return ()
+            watch.last = timestamp
+            watch.online_at = timestamp
+            self._host_online = True
+            return ()
+        if watch.online_at is not None and timestamp < watch.online_at:
+            self.ignored_states += 1
+            return ()
+        watch.last = timestamp if watch.last is None else max(watch.last, timestamp)
+        deaths: tuple[Message, ...] = (self.disconnect(),) if self._node_born else ()
+        self._close()
+        self._server_index = (self._server_index + 1) % len(self._servers)
+        self.server_walks += 1
+        return deaths
+
+    def _require_host_online(self) -> None:
+        """Refuse a birth while the primary host has not said it is online.
+
+        A birth published to a server its primary host is not on is read by
+        nobody that commands the node, and the data behind it is lost while
+        the node believes it is delivered. Holding the birth is what lets the
+        caller store its readings and send them once the host is there.
+        """
+        if self._state_topic is not None and not self._host_online:
+            raise RuntimeError(
+                f"primary host {self._primary_host_id!r} has not said it is online on "
+                f"{self.server!r}; subscribe to {self._state_topic!r} and hand its STATE "
+                "message to receive_state() before the birth"
+            )
 
     # -------------------------------------------------------------- the births
 
@@ -771,6 +951,7 @@ class EdgeNodeSession:
         from retained data, which is why the retain flag is false.
         """
         self._require_connected()
+        self._require_host_online()
         metrics = tuple(
             self._birth_metric(None, spec)
             for spec in sorted(

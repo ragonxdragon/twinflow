@@ -108,7 +108,8 @@ class Exclusion(StrEnum):
     TRANSPORT = "a live MQTT client and broker, which sits above the domain layer"
     DEPLOYMENT = "uniqueness across a whole infrastructure, which one session cannot observe"
     PRIMARY_HOST = (
-        "Primary Host coordination and multi-server failover, which this package does not model"
+        "a Primary Host holding sessions with several MQTT servers at once, which this package "
+        "does not model"
     )
     OTHER_PROFILE = "the behavior of an MQTT Server, which this package is not"
 
@@ -834,28 +835,28 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-message-flow-edge-node-birth-publish-phid-wait",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node configured for a Primary Host waits for it to be online before birthing.",
     ),
     (
         "tck-id-message-flow-edge-node-birth-publish-phid-wait-id",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "Such an edge node matches the host id in the STATE topic against its configured one.",
     ),
     (
         "tck-id-message-flow-edge-node-birth-publish-phid-wait-online",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "Such an edge node requires a true online flag in the STATE payload.",
     ),
     (
         "tck-id-message-flow-edge-node-birth-publish-phid-wait-timestamp",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "Such an edge node requires the STATE timestamp not to move backwards.",
     ),
     (
@@ -904,8 +905,8 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-message-flow-edge-node-birth-publish-phid-offline",
         _EDGE,
         _MUST,
-        _PHI,
-        "An edge node watching a Primary Host reacts to a STATE message by its timestamp.",
+        None,
+        "An edge node told its Primary Host is offline publishes NDEATH, leaves, and starts over.",
     ),
     (
         "tck-id-operational-behavior-edge-node-intentional-disconnect-ndeath",
@@ -953,21 +954,21 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-edge-node-termination-host-offline",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node leaves the server when its Primary Host reports itself offline.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-offline-reconnect",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "Having left for that reason, the edge node tries the next server in its list.",
     ),
     (
         "tck-id-operational-behavior-edge-node-termination-host-offline-timestamp",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node ignores an offline STATE message whose timestamp is stale.",
     ),
     (
@@ -1093,21 +1094,21 @@ _ROWS: tuple[tuple[str, Profile, Level, Exclusion | None, str], ...] = (
         "tck-id-operational-behavior-primary-application-state-with-multiple-servers-single-server",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node holds a connection to at most one server at a time.",
     ),
     (
         "tck-id-operational-behavior-primary-application-state-with-multiple-servers-walk",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node whose Primary Host goes offline moves to the next available server.",
     ),
     (
         "tck-id-operational-behavior-edge-node-birth-sequence-wait",
         _EDGE,
         _MUST,
-        _PHI,
+        None,
         "An edge node holds its birth sequence until it sees an online STATE message.",
     ),
     (
@@ -2279,6 +2280,11 @@ class _Trace:
         return session
 
 
+#: The Host Application the host runner exercises, and the primary host the
+#: edge-node runner configures.
+_HOST_ID = "scada-01"
+_STATE_TOPIC = f"{NAMESPACE}/STATE/{_HOST_ID}"
+
 #: The UTC instant the harness counts sim time from, as epoch milliseconds:
 #: 2026-01-01T00:00:00Z. A constant rather than a wall-clock read, so two
 #: runs of this harness publish the same timestamps and the run stays a
@@ -3159,6 +3165,291 @@ def _quality_is_int32(trace: _Trace) -> str:
 
 #: One executable check per in-scope assertion. An assertion with no check
 #: cannot be reported as passing, which `tests/test_conformance.py` enforces.
+# ------------------------------------------------------ the primary host watch
+
+#: The connection list the walk checks hand an edge node.
+_SERVERS = ("mqtt-a", "mqtt-b", "mqtt-c")
+
+
+def _state_bytes(online: bool, timestamp: int) -> bytes:
+    """A STATE payload as a host application puts it on the wire."""
+    return json.dumps({"online": online, "timestamp": timestamp}).encode("utf-8")
+
+
+def _watching(trace: _Trace, *, servers: tuple[str, ...] = ()) -> EdgeNodeSession:
+    """An edge node configured with the primary host: connected, and told nothing yet."""
+    session = EdgeNodeSession(
+        group_id=_GROUP_ID,
+        edge_node_id=_EDGE_NODE_ID,
+        clock=trace.clock,
+        node_metrics=_NODE_METRICS,
+        devices=_DEVICE_METRICS,
+        epoch_ms=_EPOCH_MS,
+        primary_host_id=_HOST_ID,
+        servers=servers,
+    )
+    session.connect()
+    return session
+
+
+def _births_refused(session: EdgeNodeSession) -> bool:
+    """Whether the session refuses its NBIRTH, and with it every DBIRTH."""
+    return _refuses(session.node_birth) and _refuses(lambda: session.device_birth(_PORTAL))
+
+
+def _publishing(
+    trace: _Trace, *, at: int = _EPOCH_MS, servers: tuple[str, ...] = ()
+) -> EdgeNodeSession:
+    """Such an edge node after an online STATE stamped `at` and its whole birth sequence."""
+    session = _watching(trace, servers=servers)
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, at))
+    session.node_birth()
+    for device in sorted(_DEVICE_METRICS):
+        session.device_birth(device)
+    return session
+
+
+def _check_births_wait_for_the_host(trace: _Trace) -> str:
+    """No NBIRTH and no DBIRTH before the primary host is heard online."""
+    session = _watching(trace)
+    _require(
+        _births_refused(session),
+        "a birth certificate was published before any STATE message of the primary host",
+    )
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))
+    birth = session.node_birth()
+    device_birth = session.device_birth(_PORTAL)
+    _require(
+        birth.message_type is MessageType.NBIRTH
+        and device_birth.message_type is MessageType.DBIRTH,
+        "an online STATE message did not release the birth sequence",
+    )
+    return "NBIRTH and DBIRTH are refused until the primary host is heard online"
+
+
+def _check_state_topic_names_the_host(trace: _Trace) -> str:
+    """Only a STATE topic ending in the configured host id is read."""
+    session = _watching(trace)
+    online = _state_bytes(True, _EPOCH_MS)
+    for topic in (
+        f"{NAMESPACE}/STATE/{_HOST_ID}-standby",
+        f"{NAMESPACE}/STATE/{_HOST_ID}/extra",
+        f"{NAMESPACE}/STATE/other-host",
+    ):
+        session.receive_state(topic, online)
+        _require(
+            _births_refused(session),
+            f"an online STATE message on {topic!r} released the birth of an edge node "
+            f"configured for {_HOST_ID!r}",
+        )
+    _require(
+        session.state_subscription == _STATE_TOPIC,
+        f"the session names {session.state_subscription!r} as its STATE subscription",
+    )
+    session.receive_state(_STATE_TOPIC, online)
+    _require(not _births_refused(session), "the configured host's own STATE released nothing")
+    return f"only {_STATE_TOPIC} releases the birth"
+
+
+def _check_online_flag_is_true(trace: _Trace) -> str:
+    """The flag has to be the JSON boolean true."""
+    for payload in (
+        b'{"online": "true", "timestamp": 1767225600000}',
+        b'{"online": 1, "timestamp": 1767225600000}',
+        b'{"timestamp": 1767225600000}',
+    ):
+        session = _watching(trace)
+        session.receive_state(_STATE_TOPIC, payload)
+        _require(
+            session.is_connected and _births_refused(session),
+            f"the payload {payload!r} was read as the primary host being online",
+        )
+    session = _watching(trace)
+    session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+    if not session.is_connected:
+        session.connect()
+    _require(
+        _births_refused(session), "a STATE message with online false released the birth sequence"
+    )
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))
+    _require(not _births_refused(session), "a STATE message with online true released nothing")
+    return "only the JSON boolean true is read as online"
+
+
+def _check_online_timestamp_not_older(trace: _Trace) -> str:
+    """An online message older than the last STATE message is not taken."""
+    first = _watching(trace)
+    first.receive_state(_STATE_TOPIC, _state_bytes(True, 1))
+    _require(
+        not _births_refused(first),
+        "the first STATE message a session heard was held against an earlier one that does not "
+        "exist",
+    )
+
+    session = _watching(trace)
+    session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS + 100))
+    if not session.is_connected:
+        session.connect()
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS + 99))
+    _require(
+        _births_refused(session),
+        "an online STATE message older than the one before it released the birth sequence",
+    )
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS + 100))
+    _require(
+        not _births_refused(session),
+        "an online STATE message with the timestamp of the one before it released nothing",
+    )
+    return "an online STATE message is taken when its timestamp is not older than the last one"
+
+
+def _check_offline_publishes_death_and_leaves(trace: _Trace) -> str:
+    """An offline message not older than the online one: NDEATH at once, then gone."""
+    session = _watching(trace)
+    will = session.connect().message
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))
+    session.node_birth()
+    for device in sorted(_DEVICE_METRICS):
+        session.device_birth(device)
+    answer = session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+    _require(
+        [message.message_type for message in answer] == [MessageType.NDEATH],
+        f"the offline STATE message was answered with {[m.message_type for m in answer]}",
+    )
+    _require(
+        answer[0].payload.metrics[0].value == will.payload.metrics[0].value,
+        "the NDEATH published on the way out carries another bdSeq than the session's will",
+    )
+    _require(not session.is_connected, "the session stayed connected after its NDEATH")
+    session.connect()
+    _require(
+        _births_refused(session),
+        "the new connection births without hearing the primary host, so the connection "
+        "procedure did not start over",
+    )
+
+    unheard = _watching(trace)
+    unheard.receive_state(_STATE_TOPIC, _state_bytes(False, 1))
+    _require(
+        not unheard.is_connected,
+        "an offline STATE message with no earlier one to compare against was not honored",
+    )
+    return "an offline STATE message is answered with the NDEATH and the session starts over"
+
+
+def _check_offline_disconnects(trace: _Trace) -> str:
+    """The session leaves on an equal timestamp and on a later one."""
+    for delta in (0, 1, 60_000):
+        session = _publishing(trace, at=_EPOCH_MS)
+        session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS + delta))
+        _require(
+            not session.is_connected,
+            f"the session stayed on a server whose primary host went offline {delta} ms after "
+            "its online message",
+        )
+        _require(
+            _refuses(lambda session=session: session.node_data({"sf_dropped_records": 1})),
+            "the session published data after leaving the server",
+        )
+    return "the session leaves on an offline STATE message not older than the online one"
+
+
+def _check_offline_moves_to_next_server(trace: _Trace) -> str:
+    """After leaving, the next connection opens the next server of the list."""
+    session = _publishing(trace, servers=_SERVERS)
+    _require(session.server == _SERVERS[0], f"the session started on {session.server!r}")
+    session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+    session.connect()
+    _require(
+        session.server == _SERVERS[1],
+        f"the session reconnected to {session.server!r} and not to the next server of its list",
+    )
+    _require(
+        _births_refused(session),
+        "the session births on the next server without hearing the primary host there",
+    )
+    return f"the session reconnects to {_SERVERS[1]}, the next server of its list"
+
+
+def _check_stale_offline_ignored(trace: _Trace) -> str:
+    """An offline message older than the online one moves nothing."""
+    session = _publishing(trace, at=_EPOCH_MS + 500, servers=_SERVERS)
+    answer = session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS + 499))
+    _require(answer == (), "a stale offline STATE message was answered with a message")
+    _require(
+        session.is_connected and session.server == _SERVERS[0],
+        "the session left its server on the death of a host session that was since replaced",
+    )
+    data = session.node_data({"sf_dropped_records": 2})
+    _require(data.message_type is MessageType.NDATA, "the session stopped publishing")
+    return "an offline STATE message older than the online one is ignored"
+
+
+def _check_one_server_at_a_time(trace: _Trace) -> str:
+    """The session is off one server before it is on the next."""
+    session = _watching(trace, servers=_SERVERS)
+    for expected in (*_SERVERS, _SERVERS[0]):
+        _require(
+            session.is_connected and session.server == expected,
+            f"the session is on {session.server!r} where the walk puts it on {expected!r}",
+        )
+        session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+        _require(
+            not session.is_connected,
+            f"the session names the next server while it is still connected to {expected!r}",
+        )
+        _require(
+            _refuses(lambda: session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))),
+            "a session that is on no server took a message",
+        )
+        session.connect()
+    return "the session closes on one server before its next connection opens another"
+
+
+def _check_walks_to_a_server_with_the_host(trace: _Trace) -> str:
+    """A server whose retained STATE says offline is left for the next one."""
+    session = _watching(trace, servers=_SERVERS)
+    visited = []
+    for _ in range(2):
+        visited.append(session.server)
+        session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+        _require(not session.is_connected, f"the session stayed on {visited[-1]!r}")
+        session.connect()
+    visited.append(session.server)
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))
+    _require(
+        visited == list(_SERVERS),
+        f"the session visited {visited} where its list is {list(_SERVERS)}",
+    )
+    _require(
+        session.is_connected and not _births_refused(session),
+        "the session did not settle on the server where the primary host is online",
+    )
+    return f"the session walks {' then '.join(visited)} and stays where the host is online"
+
+
+def _check_birth_sequence_waits_on_every_server(trace: _Trace) -> str:
+    """The wait holds again on each new connection, and holds a rebirth too."""
+    session = _publishing(trace, servers=_SERVERS)
+    session.receive_state(_STATE_TOPIC, _state_bytes(False, _EPOCH_MS))
+    session.connect()
+    _require(
+        _births_refused(session),
+        "the online STATE message of the server it left let the session birth on the next one",
+    )
+    _require(
+        _refuses(lambda: session.handle_node_command({REBIRTH_METRIC: True})),
+        "a rebirth request was answered with births while the primary host was not heard online",
+    )
+    session.receive_state(_STATE_TOPIC, _state_bytes(True, _EPOCH_MS))
+    births = session.handle_node_command({REBIRTH_METRIC: True})
+    _require(
+        [message.message_type for message in births][:1] == [MessageType.NBIRTH],
+        "the birth sequence stayed held after an online STATE message",
+    )
+    return "each connection holds its birth sequence until an online STATE message arrives"
+
+
 _CHECKS: Mapping[str, Check] = {
     # ---------------------------------------------------- encoded payload
     "tck-id-message-flow-edge-node-birth-publish-will-message-payload": _is_protobuf_payload(
@@ -3409,14 +3700,37 @@ _CHECKS: Mapping[str, Check] = {
     "tck-id-operational-behavior-data-commands-rebirth-action-1": _check_rebirth_stops_data,
     "tck-id-operational-behavior-data-commands-rebirth-action-2": _check_rebirth_sequence,
     "tck-id-operational-behavior-data-commands-rebirth-action-3": _check_rebirth_keeps_bdseq,
+    # ------------------------------------------------- the primary host watch
+    "tck-id-message-flow-edge-node-birth-publish-phid-wait": _check_births_wait_for_the_host,
+    "tck-id-message-flow-edge-node-birth-publish-phid-wait-id": (_check_state_topic_names_the_host),
+    "tck-id-message-flow-edge-node-birth-publish-phid-wait-online": _check_online_flag_is_true,
+    "tck-id-message-flow-edge-node-birth-publish-phid-wait-timestamp": (
+        _check_online_timestamp_not_older
+    ),
+    "tck-id-message-flow-edge-node-birth-publish-phid-offline": (
+        _check_offline_publishes_death_and_leaves
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-offline": _check_offline_disconnects,
+    "tck-id-operational-behavior-edge-node-termination-host-offline-reconnect": (
+        _check_offline_moves_to_next_server
+    ),
+    "tck-id-operational-behavior-edge-node-termination-host-offline-timestamp": (
+        _check_stale_offline_ignored
+    ),
+    "tck-id-operational-behavior-primary-application-state-with-multiple-servers-single-server": (
+        _check_one_server_at_a_time
+    ),
+    "tck-id-operational-behavior-primary-application-state-with-multiple-servers-walk": (
+        _check_walks_to_a_server_with_the_host
+    ),
+    "tck-id-operational-behavior-edge-node-birth-sequence-wait": (
+        _check_birth_sequence_waits_on_every_server
+    ),
 }
 
 
 # ------------------------------------------------------------ the host checks
 
-#: The Host Application the host runner exercises.
-_HOST_ID = "scada-01"
-_STATE_TOPIC = f"{NAMESPACE}/STATE/{_HOST_ID}"
 
 #: A host check plays the sessions it needs and returns what it observed, or
 #: raises `_CheckFailed`. It takes no trace: most host assertions are about an

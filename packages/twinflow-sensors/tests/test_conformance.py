@@ -14,7 +14,7 @@ verdict wired shut.
 Gate VAL-GATE-SPARK-001 remains owned by the Eclipse Sparkplug Technology
 Compatibility Kit. Nothing here is a conformance claim: the table records 299
 specification assertions, 201 of them on the edge-node profile, and this
-repository answers 145 of those, so a green run leaves 56 edge-node assertions
+repository answers 156 of those, so a green run leaves 45 edge-node assertions
 untested. Doctrine D-11 rule 1 is why that sentence is in the test file and
 not only in the report.
 
@@ -26,6 +26,7 @@ host side as well.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 
@@ -640,6 +641,81 @@ def _mutate_rebirth_keeps_publishing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(EdgeNodeSession, "rebirth", noisy)
 
 
+def _mutate_births_do_not_wait(patch: pytest.MonkeyPatch) -> None:
+    """Birth as soon as the session is connected, whatever the primary host said."""
+    patch.setattr(EdgeNodeSession, "_require_host_online", lambda _self: None)
+
+
+def _mutate_offline_host_ignored(patch: pytest.MonkeyPatch) -> None:
+    """Stay on a server whose primary host says it is offline."""
+    original = EdgeNodeSession.receive_state
+
+    def deaf(self: EdgeNodeSession, topic: str, payload: bytes) -> tuple[Message, ...]:
+        if b"false" in payload:
+            return ()
+        return original(self, topic, payload)
+
+    patch.setattr(EdgeNodeSession, "receive_state", deaf)
+
+
+def _mutate_state_timestamps_forgotten(patch: pytest.MonkeyPatch) -> None:
+    """Read every STATE message as the first one, so a stale one is obeyed."""
+    original = EdgeNodeSession.receive_state
+
+    def forgetful(self: EdgeNodeSession, topic: str, payload: bytes) -> tuple[Message, ...]:
+        self._watches.clear()
+        return original(self, topic, payload)
+
+    patch.setattr(EdgeNodeSession, "receive_state", forgetful)
+
+
+def _mutate_walk_stays_put(patch: pytest.MonkeyPatch) -> None:
+    """Leave a server and reconnect to the same one."""
+    original = EdgeNodeSession.receive_state
+
+    def rooted(self: EdgeNodeSession, topic: str, payload: bytes) -> tuple[Message, ...]:
+        index = self._server_index
+        answer = original(self, topic, payload)
+        self._server_index = index
+        return answer
+
+    patch.setattr(EdgeNodeSession, "receive_state", rooted)
+
+
+def _mutate_any_state_topic(patch: pytest.MonkeyPatch) -> None:
+    """Read the STATE message of any host application as the primary host's."""
+    original = EdgeNodeSession.receive_state
+
+    def credulous(self: EdgeNodeSession, _topic: str, payload: bytes) -> tuple[Message, ...]:
+        return original(self, self._state_topic or "", payload)
+
+    patch.setattr(EdgeNodeSession, "receive_state", credulous)
+
+
+def _mutate_any_flag_is_online(patch: pytest.MonkeyPatch) -> None:
+    """Read a flag that is absent, or is not a boolean, as online."""
+
+    def lenient(payload: bytes) -> tuple[bool, int] | None:
+        document = json.loads(payload.decode("utf-8"))
+        return document.get("online", True) is not False, int(document["timestamp"])
+
+    patch.setattr(sparkplug, "_read_state", lenient)
+
+
+def _mutate_leaving_keeps_the_connection(patch: pytest.MonkeyPatch) -> None:
+    """Name the next server while the session is still connected to the one it leaves."""
+    original = EdgeNodeSession.receive_state
+
+    def clinging(self: EdgeNodeSession, topic: str, payload: bytes) -> tuple[Message, ...]:
+        walks = self.server_walks
+        answer = original(self, topic, payload)
+        if self.server_walks != walks:
+            self._connected = True
+        return answer
+
+    patch.setattr(EdgeNodeSession, "receive_state", clinging)
+
+
 #: Each entry breaks the session in one documented way. The sweep below records
 #: which assertions stop holding under each, and every assertion that holds
 #: today has to appear under at least one of them.
@@ -686,6 +762,13 @@ MUTATIONS: Mapping[str, Mutation] = {
     "the will carries a sequence number": _mutate_will_carries_the_world,
     "quality codes are undefined": _mutate_quality_codes,
     "payloads carry no timestamp": _mutate_undated_payloads,
+    "births do not wait for the primary host": _mutate_births_do_not_wait,
+    "an offline primary host is ignored": _mutate_offline_host_ignored,
+    "STATE timestamps are forgotten": _mutate_state_timestamps_forgotten,
+    "the walk reconnects to the same server": _mutate_walk_stays_put,
+    "any STATE topic is the primary host's": _mutate_any_state_topic,
+    "any flag but false is online": _mutate_any_flag_is_online,
+    "leaving a server keeps its connection": _mutate_leaving_keeps_the_connection,
 }
 
 

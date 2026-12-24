@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- hold an edge node's births for its primary host and walk its servers
 - add the Sparkplug host application session and rule on its assertions
 - give a fault schedule the answer key of each fault it holds
 - fix the sensor faults of a run in a schedule read from a file or sampled from a seed

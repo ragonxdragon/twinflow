@@ -39,6 +39,13 @@ are the names this package owns, by module.
 | `PieResult`               | `charts`     | class    | Labels, counts, and shares in the order given                                     |
 | `HistogramRule`           | `charts`     | type     | The three rule names                                                              |
 | `QuantileMethod`          | `charts`     | type     | The two quartile methods                                                          |
+| `cpm`                     | `schedule`   | function | Both passes, slack, critical paths, and PERT estimates of a plan                  |
+| `plan_from_mapping`       | `schedule`   | function | A checked plan from a parsed mapping of the declared shape                        |
+| `ImprovementPlan`         | `schedule`   | class    | The ordered tasks of one improvement plan                                         |
+| `PlanTask`                | `schedule`   | class    | One task: its id, three durations in seconds, and what it depends on              |
+| `CpmResult`               | `schedule`   | class    | Every task's schedule, the duration, and the critical paths                       |
+| `TaskSchedule`            | `schedule`   | class    | One task's estimate, earliest and latest times, and slack                         |
+| `PathEstimate`            | `schedule`   | class    | One critical path with its mean and variance                                      |
 | `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
 | `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
 | `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |

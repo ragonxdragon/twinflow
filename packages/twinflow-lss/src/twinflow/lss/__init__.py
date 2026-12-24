@@ -6,9 +6,10 @@ checker, each validated against a published reference (see the gates named in
 each module's docstring). Rule violations, capability shortfalls, and gage
 failures become uniform ``Finding`` records, the stream the agent tools read.
 Trend fits and the time at which a trend reaches a threshold are in
-``twinflow.lss.trend``, and the numbers behind a Pareto chart, a histogram, a
-run chart, a box plot, and a pie are in ``twinflow.lss.charts``. Each of those
-two docstrings names its own checks.
+``twinflow.lss.trend``, the numbers behind a Pareto chart, a histogram, a run
+chart, a box plot, and a pie are in ``twinflow.lss.charts``, and the critical
+path and PERT estimates of an improvement plan are in ``twinflow.lss.schedule``.
+Each of those three docstrings names its own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -66,6 +67,15 @@ from twinflow.lss.hypothesis import (
 )
 from twinflow.lss.msa import GageRRResult, GageStudy, MsaConfig, gage_rr
 from twinflow.lss.nonlinear import NonlinearFit, nonlinear_least_squares
+from twinflow.lss.schedule import (
+    CpmResult,
+    ImprovementPlan,
+    PathEstimate,
+    PlanTask,
+    TaskSchedule,
+    cpm,
+    plan_from_mapping,
+)
 from twinflow.lss.spc import (
     CONSTANTS,
     RULE_SETS,
@@ -90,6 +100,7 @@ __all__ = [
     "ChartFit",
     "ChartSpec",
     "ControlChart",
+    "CpmResult",
     "CycleTimeStandard",
     "EvidenceWindow",
     "Finding",
@@ -100,17 +111,21 @@ __all__ = [
     "HistogramResult",
     "HistogramRule",
     "HypothesisConfig",
+    "ImprovementPlan",
     "LimitPolicy",
     "MsaConfig",
     "NonlinearFit",
     "ParetoResult",
     "ParetoRow",
+    "PathEstimate",
     "PieResult",
+    "PlanTask",
     "QuantileMethod",
     "RULE_SETS",
     "RunChartResult",
     "SpecLimits",
     "SubjectRef",
+    "TaskSchedule",
     "TestResult",
     "ThresholdTime",
     "TrendFit",
@@ -125,6 +140,7 @@ __all__ = [
     "check_assumptions",
     "compare",
     "compare_many",
+    "cpm",
     "cycle_time_findings",
     "dpmo",
     "equivalence",
@@ -137,6 +153,7 @@ __all__ = [
     "one_way_anova",
     "pareto",
     "pie",
+    "plan_from_mapping",
     "polynomial_fit",
     "run_chart",
     "select_chart",

@@ -3109,6 +3109,27 @@ Freedman-Diaconis bins to numpy's estimators of the same names, and hold the two
 ratio their formulas give on a normal sample. The `@val_gate` decorator of 7.5.4 is not built,
 and nothing else in the workspace calls the module.
 
+Status update 2026-12-24: `twinflow.lss.schedule` holds `cpm`, and
+`packages/twinflow-lss/tests/test_schedule.py` runs VG-CPM-01 on two hand-constructed networks
+whose derivation is in the test file. `build_gantt`, the `run_cpm` agent tool,
+`plans/improvement/*.yaml`, and `/schemas/config/improvement_plan.v1.json` are not built, so
+VG-GNT-01 is not run and rule 19 of 6.7 is checked on a plan passed in and on no file.
+
+These choices are the module's, where this document gives none. Both passes use the PERT
+expected duration `(a + 4m + b) / 6`. A task's variance is `((b - a) / 6)^2`, and a path's
+variance is the sum over its tasks, which treats task durations as independent; that is a
+modeling assumption. A dependency is finish-to-start with no lag. A task is on a critical path
+when its slack is exactly zero in rational arithmetic. A plan can have several critical paths:
+the result counts all of them, lists the first 16 unless `max_paths` says otherwise, in the
+plan's task order at each step, and names the first as `critical_path`. `CpmResult` adds
+`duration_s`, and each task adds `expected_s` and `variance_s2`, to the fields 3.10 lists. The
+result has no interval, which the `run_cpm` row of 2.7 names, because an interval needs a
+distribution for the sum along a path and this document names none. `plan_from_mapping` reads
+the plan shape of 3.10 from a parsed mapping and refuses a key it does not read.
+
+The paper PERT comes from was not read, and this document cites none for the variance. The
+`@val_gate` decorator of 7.5.4 is not built, and nothing else in the workspace calls the module.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

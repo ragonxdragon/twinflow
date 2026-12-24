@@ -62,6 +62,8 @@ and `run_capability_report` tools read.
   fitted trend reaches a threshold, with an interval.
 - `twinflow.lss.charts`: the numbers behind a Pareto chart, a histogram, a run
   chart, a box plot, and a pie.
+- `twinflow.lss.schedule`: the critical path, the slack of each task, and the
+  PERT estimates of an improvement plan.
 
 ## Trends and time to threshold
 
@@ -180,6 +182,77 @@ The module has five limits:
   a share of 0.0.
 - Nothing else in the workspace calls this module.
 
+## Critical path and PERT
+
+`twinflow.lss.schedule` schedules an improvement plan: tasks, the tasks each
+one depends on, and three durations per task in seconds, optimistic `a_s`,
+most likely `m_s`, and pessimistic `b_s`.
+
+```python
+from twinflow.lss import cpm, plan_from_mapping
+
+HOUR = 3600
+rows = [
+    ("measure_baseline", 2, 4, 6, []),
+    ("order_labels", 3, 5, 13, []),
+    ("draft_standard_work", 4, 5, 6, ["measure_baseline"]),
+    ("brief_shift_leads", 1, 2, 9, ["measure_baseline"]),
+    ("set_up_station", 2, 5, 8, ["order_labels", "draft_standard_work"]),
+    ("train_pickers", 3, 3, 3, ["brief_shift_leads"]),
+    ("run_pilot", 1, 4, 7, ["set_up_station", "train_pickers"]),
+]
+plan = plan_from_mapping(
+    {
+        "tasks": [
+            {"task_id": name, "a_s": a * HOUR, "m_s": m * HOUR, "b_s": b * HOUR, "depends_on": needs}
+            for name, a, m, b, needs in rows
+        ]
+    }
+)
+
+result = cpm(plan)
+print(result.duration_s / HOUR, result.critical_path)
+print({task.task_id: task.slack_s / HOUR for task in result.tasks if task.slack_s})
+path = result.critical_paths[0]
+print(path.mean_s / HOUR, round(path.variance_s2**0.5 / HOUR, 2))
+```
+
+```text
+18.0 ('measure_baseline', 'draft_standard_work', 'set_up_station', 'run_pilot')
+{'order_labels': 3.0, 'brief_shift_leads': 4.0, 'train_pickers': 4.0}
+18.0 1.6
+```
+
+Each task's expected duration is `(a + 4 m + b) / 6` and its variance is
+`((b - a) / 6)^2`. A task starts when every task it depends on has finished.
+The forward pass gives each task its earliest start and finish, the backward
+pass its latest, and slack is the gap between the two starts. A task with no
+slack is on a critical path. A critical path's mean is the plan's duration,
+and its variance is the sum of its tasks' variances, which treats the task
+durations as independent. That is a modeling assumption.
+
+Every figure is computed in exact rational arithmetic and rounded once, so a
+critical task's slack is exactly `0.0`, and two routes of equal length are
+both critical whatever their decimals. A plan with several critical paths
+reports the count of all of them and lists the first 16, or as many as
+`max_paths` asks for.
+
+`cpm` refuses a plan with a dependency cycle and names the cycle. It also
+refuses a dependency on a task the plan lacks, a repeated task id, and
+durations that are negative or not in the order `a_s <= m_s <= b_s`.
+`plan_from_mapping` refuses a key it does not read, so a misspelled
+`depends_on` is an error.
+
+The module has four limits:
+
+- It returns no interval and no probability of finishing by a date. Either
+  needs a distribution for the sum along a path.
+- Dependencies are finish-to-start with no lag. A task has no calendar, no
+  resource limit, and no fixed date.
+- It reads no file. `plan_from_mapping` takes a mapping that is already
+  parsed, and the plan shape has no published JSON schema.
+- Nothing else in the workspace calls this module.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -230,6 +303,14 @@ histogram estimators:
 
 The three papers the design names for the histogram rules were not read. The
 design marks them unread.
+
+`tests/test_schedule.py` runs the schedule check that section 7.5.9 of the
+same design names, VG-CPM-01. Two networks carry their derivation in the test
+file, and every expected mean, variance, start, finish, slack, and critical
+path is worked by hand and matched exactly. A second set of tests draws small
+plans at random, lists every chain of tasks from a start to an end, and holds
+the duration, each slack, and the critical paths to that listing. The paper
+PERT comes from was not read.
 
 ### Nonlinear regression, dataset by dataset
 

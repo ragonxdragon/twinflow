@@ -301,6 +301,9 @@ class CatalogChannel:
     range: tuple[float, float] | None = None
     resolution: float | None = None
     accuracy: CatalogBlock | None = None
+    #: The standard deviation of the offset one device carries for its whole
+    #: life, in the channel's unit. None when the channel declares none.
+    unit_offset_sigma: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -943,6 +946,7 @@ def _channel(node: Any) -> CatalogChannel:
         range=None if bounds is None else (float(bounds["min"]), float(bounds["max"])),
         resolution=_optional_float(node, "resolution"),
         accuracy=_block(node["accuracy"]) if "accuracy" in node else None,
+        unit_offset_sigma=_optional_float(signal, "unit_offset_sigma"),
     )
 
 

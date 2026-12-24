@@ -15,11 +15,12 @@ noise-free level available as ground truth.
 docs/design/variability-and-faults.md B.10 writes a reading as one sum:
 baseline, unit offset, drift, noise, and fault overlay, quantized to the
 resolution. The level is the baseline term, with its lag when the kind has
-one. The bound channel adds the drift term and the noise term, white or
-colored. The unit offset, the fault overlay, and quantization are not built.
-A channel that declares a drift of a kind nothing here samples, or a
-degradation rate, is refused at bind, since sampling it without that term
-would give a series the entry does not describe.
+one. The bound channel adds the unit offset of its device, the drift term,
+and the noise term, white or colored, and it rounds a value to the channel's
+resolution when asked. The fault overlay is not built. A channel that
+declares a drift of a kind nothing here samples, or a degradation rate, or a
+unit offset the caller gave no value for, is refused at bind, since sampling
+it without that term would give a series the entry does not describe.
 
 Three of the twelve kinds of section 3.2 are registered here:
 
@@ -67,10 +68,21 @@ is `drift_stream(channel, device_id)`, with `.drift` in place of `.noise`.
 A Gaussian or AR(1) noise block takes one noise draw per sample, and `kind:
 none` takes none. A Wiener drift takes one drift draw per sample.
 
-Not here: the unit offset of B.10. The fault transforms of step 3, the
-quantization of step 4, and the deadband of step 5 act on a sample after
-this module returns it, and none of them is built. The entry-point group of
-5.3 is not read, so a model registers through `register_signal_model` only.
+The unit offset is `normal(0, unit_offset_sigma)`, drawn once per device and
+carried in every sample. `provision_unit_offsets` draws the offsets of one
+device from `unit_offset_stream(device_id)`, which is
+`provision.device.<device_id>.unit_offset` (5.29), and `bind_channel` takes
+the offset of the channel it binds.
+
+`BoundChannel.quantize` is the rounding of step 4. It is a separate call and
+`sample` does not make it, because step 4 comes after the fault transforms of
+step 3 and those act on the sample this module returns. It rounds to the
+nearest multiple of `resolution`, to the even one on a tie, and it does not
+clip to `range`: B.10 says a reading is never clipped.
+
+Not here: the fault transforms of step 3 and the deadband of step 5. The
+entry-point group of 5.3 is not read, so a model registers through
+`register_signal_model` only.
 """
 
 from __future__ import annotations
@@ -78,6 +90,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, Protocol
 
 from twinflow.config import nearest
@@ -99,7 +112,9 @@ __all__ = [
     "bind_channel",
     "drift_stream",
     "noise_stream",
+    "provision_unit_offsets",
     "register_signal_model",
+    "unit_offset_stream",
 ]
 
 
@@ -129,11 +144,14 @@ class ChannelSample:
     at_s: float
     #: The noise-free level. Ground truth: a detector does not read it.
     level: float
-    #: The level with the channel's drift and noise on it.
+    #: The level with the device's unit offset and the channel's drift and
+    #: noise on it.
     clean_value: float
     unit: str
     #: The drift term alone. Ground truth, like the level.
     drift: float = 0.0
+    #: The offset of this device, the same in every sample. Ground truth.
+    unit_offset: float = 0.0
 
 
 class SignalModel(Protocol):
@@ -205,6 +223,27 @@ def drift_stream(channel: CatalogChannel, device_id: str) -> str:
     return f"sensor.{channel.measurand}.{device_id}.drift"
 
 
+def unit_offset_stream(device_id: str) -> str:
+    """The name of the RNG stream one device's unit offsets are drawn from."""
+    return f"provision.device.{device_id}.unit_offset"
+
+
+def provision_unit_offsets(entry: CatalogEntry, rng: Any) -> dict[str, float]:
+    """The unit offset of each channel of one device, drawn once.
+
+    `rng` is the generator of the device's `unit_offset_stream`. One draw is
+    taken per channel in the order the entry declares them, whether or not
+    the channel declares a `unit_offset_sigma`, so giving one channel a sigma
+    leaves the offset of every other channel where it was. A channel with no
+    sigma has an offset of 0.
+    """
+    offsets: dict[str, float] = {}
+    for channel in entry.channels:
+        draw = float(rng.normal(0.0, 1.0))
+        offsets[channel.channel_id] = draw * (channel.unit_offset_sigma or 0.0)
+    return offsets
+
+
 class BoundChannel:
     """One channel of one device, ready to sample.
 
@@ -212,7 +251,9 @@ class BoundChannel:
     own. Samples are taken in time order.
     """
 
-    def __init__(self, owner: str, channel: CatalogChannel, model: SignalModel) -> None:
+    def __init__(
+        self, owner: str, channel: CatalogChannel, model: SignalModel, unit_offset: float = 0.0
+    ) -> None:
         if channel.degradation is not None and channel.degradation.rate_per_day:
             raise SignalModelError(
                 f"{owner} declares a degradation rate of "
@@ -223,10 +264,16 @@ class BoundChannel:
         self._model = model
         self._noise = _noise(channel.noise, owner)
         self._drift = _drift(channel.drift, owner)
+        self._unit_offset = unit_offset
 
     @property
     def channel(self) -> CatalogChannel:
         return self._channel
+
+    @property
+    def unit_offset(self) -> float:
+        """The offset this device carries on the channel, in the channel's unit."""
+        return self._unit_offset
 
     @property
     def drifts(self) -> bool:
@@ -253,10 +300,28 @@ class BoundChannel:
         return ChannelSample(
             at_s=ctx.at_s,
             level=level,
-            clean_value=level + drift + noise,
+            clean_value=level + self._unit_offset + drift + noise,
             unit=self._channel.unit,
             drift=drift,
+            unit_offset=self._unit_offset,
         )
+
+    def quantize(self, value: float) -> float:
+        """`value` on the grid of the channel's resolution.
+
+        The nearest multiple of `resolution`, and the even multiple when two
+        are equally near. The arithmetic is decimal, on the shortest text
+        that reads back as each float, so 0.3 on a grid of 0.1 is 0.3 and
+        not 0.30000000000000004. A channel with no resolution returns the
+        value as given, and so does a value that is not finite. Nothing is
+        clipped to the channel's range.
+        """
+        resolution = self._channel.resolution
+        if resolution is None or not math.isfinite(value):
+            return value
+        step = Decimal(repr(resolution))
+        steps = (Decimal(repr(value)) / step).to_integral_value(rounding=ROUND_HALF_EVEN)
+        return float(steps * step)
 
     def series(
         self, contexts: Sequence[SampleContext], rng: Any, drift_rng: Any = None
@@ -266,16 +331,45 @@ class BoundChannel:
 
 
 def bind_channel(
-    entry: CatalogEntry, channel_id: str, *, registry: SignalModelRegistry = SIGNAL_MODELS
+    entry: CatalogEntry,
+    channel_id: str,
+    *,
+    unit_offset: float | None = None,
+    registry: SignalModelRegistry = SIGNAL_MODELS,
 ) -> BoundChannel:
     """Bind one channel of a catalog entry to the model registered for its kind.
 
-    Raises `SignalModelError` when the kind has no model, or when the model
-    refuses the channel's baseline, noise, or parameters.
+    `unit_offset` is the offset of the device being bound, from
+    `provision_unit_offsets`. A channel that declares a `unit_offset_sigma`
+    needs it, and a channel that declares none takes none.
+
+    Raises `SignalModelError` when the kind has no model, when the model
+    refuses the channel's baseline, noise, or parameters, or when the unit
+    offset does not fit what the channel declares.
     """
     channel = entry.channel(channel_id)
     owner = f"{entry.type_id}.{channel_id}"
-    return BoundChannel(owner, channel, registry.build(channel, owner))
+    offset = _unit_offset(channel, unit_offset, owner)
+    return BoundChannel(owner, channel, registry.build(channel, owner), offset)
+
+
+def _unit_offset(channel: CatalogChannel, unit_offset: float | None, owner: str) -> float:
+    """The offset to bind with, or a refusal when it does not fit the channel."""
+    if channel.unit_offset_sigma:
+        if unit_offset is None:
+            raise SignalModelError(
+                f"{owner} declares a unit_offset_sigma of {channel.unit_offset_sigma:g}, and "
+                "no unit offset was given for the device; draw one with provision_unit_offsets"
+            )
+        if not math.isfinite(unit_offset):
+            raise SignalModelError(f"{owner} was given a unit offset of {unit_offset}")
+        return float(unit_offset)
+    if unit_offset:
+        raise SignalModelError(
+            f"{owner} declares no unit_offset_sigma, and a unit offset of {unit_offset:g} "
+            "was given for the device"
+        )
+    return 0.0
 
 
 # Reading a block's parameters.

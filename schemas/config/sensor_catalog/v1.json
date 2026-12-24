@@ -245,6 +245,11 @@
               ]
             },
             "params": { "type": "object" },
+            "unit_offset_sigma": {
+              "description": "The standard deviation of the offset one device of the type carries on this channel for its whole life, in the channel's unit. docs/design/variability-and-faults.md B.10.",
+              "type": "number",
+              "minimum": 0
+            },
             "baseline": { "$ref": "#/$defs/block" },
             "noise": { "$ref": "#/$defs/block" }
           }

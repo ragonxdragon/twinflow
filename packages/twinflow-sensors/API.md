@@ -872,6 +872,57 @@ is `None` when the effect never clears the noise. `levels` maps
 raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
 none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
 
+## Records (`records`)
+
+| Symbol                    | What it is                                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `reading_record`          | The payload of one reading, as `telemetry/sensor_reading/v1.json` fixes it                     |
+| `ground_truth_record`     | The answer key of one sample: clean value, fault tags, fault instance ids, and its disposition |
+| `Disposition`             | What became of a sample: `published`, `deadbanded`, `dropped`                                  |
+| `label_leaks`             | Each place a document shows the answer key                                                     |
+| `schedule_labels`         | The instance ids and the fault class ids of a schedule, sorted                                 |
+| `ANSWER_KEY_FIELDS`       | The six field names `label_leaks` reports wherever they are a key or a field                   |
+| `write_fault_run_files`   | Writes the schedule artifact and the fault answer key of a run directory                       |
+| `read_fault_ground_truth` | Reads the fault answer key of a run directory back, for a scoring harness                      |
+| `FaultRunFiles`           | The two paths written, the SHA-256 of each, and the count of faults                            |
+| `FAULT_SCHEDULE_FILE`     | `fault_schedule.json`, below a run directory                                                   |
+| `FAULT_GROUND_TRUTH_FILE` | `ground_truth/faults.jsonl`, below a run directory                                             |
+| `READING_SCHEMA`          | `telemetry/sensor_reading/v1.json`, below the schemas root                                     |
+
+`reading_record(observed, *, device_id, channel_id, uns_path, seq, edge_node_id=None)`
+returns `device_id`, `channel_id`, `uns_path`, `observed_value`, `unit`,
+`quality`, `device_ts`, and `seq`, with `edge_node_id` when one is given.
+`device_ts` is `observed.at_s`. A value that is not finite gives
+`observed_value` null and `quality` `bad`, and any other value gives `good`.
+It raises `ValueError` when `observed.observed_value` is `None`, and when
+`seq` is not an integer of zero or more.
+
+`ground_truth_record(observed, *, device_id, channel_id, disposition=Disposition.PUBLISHED, seq=None)`
+returns `device_id`, `channel_id`, `device_ts`, `seq`, `disposition`,
+`clean_value`, `fault_tags`, and `fault_instance_ids`. `disposition` is a
+`Disposition` or its text. It raises `ValueError` when a `published` sample
+has no `seq`, when another disposition has one, when a `dropped` sample has
+a reported value, and when another disposition has none.
+
+`label_leaks(document, *, labels=())` returns a tuple of findings, each
+`field <name> at <path>` or `label <label> at <path>`, with the path written
+from `$`. Mappings are walked in order of key, and a dataclass is read field
+by field. A label is found as a substring of a string, of a key, and of
+bytes read as UTF-8. An empty label matches nothing. `ANSWER_KEY_FIELDS` is
+`clean_value`, `fault_tags`, `fault_instance_ids`, `ground_truth`,
+`fault_id`, and `instance_id`.
+
+`write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0)`
+passes `levels` and `k` to `SensorFaultSchedule.ground_truth` and raises what
+it raises, before anything is written. It raises `FileExistsError` when
+either file is already there. Each line of `ground_truth/faults.jsonl` is
+JSON with sorted keys and ends in a line feed. `schedule_sha256` of the
+result equals `schedule.digest()`.
+
+`read_fault_ground_truth(run_dir)` returns the records in file order, which
+is the order of the schedule. It skips a blank line and raises `ValueError`
+on a line that is not a JSON object.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

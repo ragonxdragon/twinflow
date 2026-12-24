@@ -1915,6 +1915,52 @@ Not built: `StoreAndForward` and its drop policy, which move `dropped` and
 default policy; `iot.device.buffer.v1`; and the wiring of a published sample
 into a DDATA.
 
+Status update 2026-12-24, tenth entry: the pair of 4.4 is built in
+`twinflow.sensors.records`, with the leakage check of rule R7 and the two
+fault files of a run directory.
+
+`reading_record` builds the payload of `twinflow.telemetry.sensor_reading`
+from a sample, and `ground_truth_record` builds its companion: the clean
+value, the fault tags, and the fault instance ids. `label_leaks` returns
+each place a document shows the answer key, by the field names INV-GT-1
+lists and by the ids variability-and-faults.md C.3 adds for R7.
+`test_no_label_leakage` in `packages/twinflow-sensors/tests/test_records.py`
+runs it over the readings of a faulted `rtd_pt100`, the Sparkplug messages
+that carry them, and the mirror records of those messages. The answer key of
+the same series is the positive control. `write_fault_run_files` writes
+`fault_schedule.json` and `ground_truth/faults.jsonl` below a run directory
+and returns the SHA-256 of each.
+
+Five things the designs leave open, and what the module does:
+
+- 4.4 joins the companion to its reading by `reading_event_id`. That is the
+  id of an event envelope, and nothing at this layer makes one. The join key
+  is the device, the channel, and the `seq` of the reading.
+- 4.4 shows a companion for a reading. 5.2 step 5 hands a suppressed sample
+  to the ground-truth stream, and a dropout leaves no reading at all. The
+  module writes a companion for every sample generated and adds a
+  `disposition` of `published`, `deadbanded`, or `dropped`. A sample with no
+  reading has a null `seq` and is found by its `device_ts`.
+- The published schema lets no reading with a null value be `good`. A value
+  that is not finite is published as null with the quality `bad`, and any
+  other value is `good`. A value held at a rail is `good` in this record,
+  and the plausibility band that marks it bad is in
+  `twinflow.sensors.TemperatureSensor`. The quality `uncertain` is not
+  produced, since 5.2 step 4 and variability-and-faults.md B.10 disagree on
+  whether a reading is clipped.
+- R7 names the tables and topics a detector can read. No historian table of
+  readings and no broker is in the tree, so the test scans the three forms a
+  reading takes before either: the record, the Sparkplug message, and the
+  mirror record.
+- C.2 says the schedule artifact is hashed into the manifest. The writer
+  returns the digest and the digest of the answer-key file, and no run
+  manifest records them.
+
+Not built: the event envelope and the subject of the pair, the fields of a
+reading that a gateway or a buffer fills, the ground-truth Delta root and
+the agent session of 5.12 that INV-GT-1 is tested against,
+`ground_truth/rul.parquet`, and the run manifest.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

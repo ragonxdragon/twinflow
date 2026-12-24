@@ -4,13 +4,36 @@
     health.py     HealthScorer and MttdAccountant: the score, and time to detect
     pdm.py        the trend on a corrected signal and the time to a limit
     model_registry.py   ModelRegistry: each model version, and its lineage
+    alarms.py     AlarmManager: dedupe, chatter, the rate per role, and the shelf
 
 docs/design/iot-fleet.md sections 3.3, 3.4, 5.13, and 5.14 hold the design,
-and docs/design/ai-layer.md 5.12 holds the model registry's.
+docs/design/ai-layer.md 5.12 holds the model registry's, and
+docs/design/dashboard-replay.md 2.3 and 5.6 hold the alarm manager's.
 """
 
 from __future__ import annotations
 
+from twinflow.fleet.alarms import (
+    ALARM_FINDING_KINDS,
+    ALARM_SEVERITY_RANK,
+    RATE_WINDOW_SECONDS,
+    AlarmConfig,
+    AlarmError,
+    AlarmFinding,
+    AlarmFindingKind,
+    AlarmGroup,
+    AlarmKey,
+    AlarmManager,
+    AlarmRow,
+    AlarmSeverity,
+    AlarmState,
+    AlarmTotals,
+    FloodVerdict,
+    RoleRate,
+    ShelfAudit,
+    ShelfEntry,
+    SuppressedRule,
+)
 from twinflow.fleet.health import (
     DetectedFault,
     DetectionHistory,
@@ -117,6 +140,19 @@ from twinflow.fleet.registry import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "ALARM_FINDING_KINDS",
+    "ALARM_SEVERITY_RANK",
+    "AlarmConfig",
+    "AlarmError",
+    "AlarmFinding",
+    "AlarmFindingKind",
+    "AlarmGroup",
+    "AlarmKey",
+    "AlarmManager",
+    "AlarmRow",
+    "AlarmSeverity",
+    "AlarmState",
+    "AlarmTotals",
     "BearingFrequencies",
     "BearingGeometry",
     "CertIssued",
@@ -147,6 +183,7 @@ __all__ = [
     "FaultMatch",
     "FeatureWindow",
     "Features",
+    "FloodVerdict",
     "FmeaMode",
     "HealthConfig",
     "HealthError",
@@ -186,6 +223,7 @@ __all__ = [
     "PdmRampPrediction",
     "PowerRamp",
     "PredictionBatchRecorded",
+    "RATE_WINDOW_SECONDS",
     "RampAssessment",
     "RampFit",
     "RatedMode",
@@ -193,6 +231,10 @@ __all__ = [
     "RegistryCheckpoint",
     "RegistryError",
     "RegistryEvent",
+    "RoleRate",
+    "ShelfAudit",
+    "ShelfEntry",
+    "SuppressedRule",
     "TheilSen",
     "TheilSenFit",
     "TimeToThreshold",

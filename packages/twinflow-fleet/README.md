@@ -1,6 +1,6 @@
 ---
 title: twinflow-fleet
-description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, predictive maintenance, and a registry of the models it trains.
+description: The server side of a device fleet, installable alone, with a device registry, health scoring, time to detect, predictive maintenance, a model registry, and an alarm manager.
 topic_type: concept
 audience: contributors
 ---
@@ -74,6 +74,10 @@ supports a trend that never reaches the limit.
   from a prediction batch to the data that trained the model. A reference
   names a version, as in `pdm-iforest@1.2.0`, and a reference with no version
   is refused.
+- `twinflow.fleet.alarms`: `AlarmManager` takes findings one at a time. It
+  folds repeats, flags a key that chatters, meters the rate for each role,
+  groups a role's rows while it floods, and keeps the shelf with an audit
+  trail.
 
 ## How it is checked
 
@@ -87,6 +91,11 @@ The model registry has no gate. `tests/test_model_registry.py` trains an
 isolation forest, registers it, trains it again from the recorded seed, and
 compares the two artifact digests. It also replays the same events in a
 shuffled order and compares the two registries.
+
+The alarm manager has no gate. `tests/test_alarms.py` holds the four `T-ALARM`
+tests of the design. One property test asserts `P-FINDING-CONSERVATION` and
+`P-SHELF-EXPIRY` over 100 generated sequences of findings, clears, shelf
+actions, and clock moves.
 
 ## Two trend models
 
@@ -124,6 +133,75 @@ figure in this section.
 The health invariants INV-HS-1 to INV-HS-7 and INV-MTTD-1 of
 [docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 7.2 are
 tests in `tests/test_health.py` and `tests/test_registry.py`.
+
+## The alarm manager
+
+`AlarmManager` follows
+[docs/design/dashboard-replay.md](../../docs/design/dashboard-replay.md)
+sections 2.3 and 5.6.2. It takes one finding at a time and returns the state an
+operator reads.
+
+```python
+from twinflow.fleet import AlarmFinding, AlarmManager
+
+manager = AlarmManager()
+finding = AlarmFinding(
+    finding_id="f-001",
+    kind="spc_violation",
+    severity="high",
+    rule_id="nelson_2",
+    entity_kind="station",
+    entity_id="ST-1",
+)
+manager.ingest(finding, sim_time=100.0)
+state = manager.ingest(finding.model_copy(update={"finding_id": "f-002"}), sim_time=110.0)
+print(len(state.rows), state.rows[0].count, state.totals.ingested)
+print(manager.rate_per_10min(sim_time=110.0, role="controls"))
+
+state = manager.shelve(
+    finding.key, until_sim_time=400.0, reason="sensor swap", actor="operator-1"
+)
+print(state.rows[0].display_state)
+state = manager.advance(sim_time=400.0)
+print(state.rows[0].display_state, state.rows[0].returned_from_shelf)
+```
+
+It prints:
+
+```text
+1 2 2
+2.0
+shelved
+visible True
+```
+
+| Step    | What it does                                                                    | Default                   |
+| ------- | ------------------------------------------------------------------------------- | ------------------------- |
+| Key     | Names one rule on one entity: `(rule_id, entity kind, entity id)`.              | none                      |
+| Dedupe  | A repeat of a key inside the window folds into its row and raises `count`.      | 30 s                      |
+| Chatter | A key that flips between active and clear more often than the limit is flagged. | more than 3 flips in 60 s |
+| Rate    | Counts the findings of the last 10 minutes of sim time for each role.           | target 1, flood line 10   |
+| Flood   | A role above the flood line has its rows grouped.                               | by entity, kind, and rule |
+| Shelf   | An operator hides a key for a bounded time and gives a reason.                  | at most 28,800 s          |
+
+The target of 1 and the flood line of 10 are the two figures the design
+attributes to the UK Health and Safety Executive sheet Better alarm handling
+(Chemicals Sheet No 6, March 2000), which quotes EEMUA Publication 191 (1999).
+The design records reading that sheet. EEMUA Publication 191 and ANSI/ISA-18.2
+are unread, and the design ships both figures at confidence tier C. The other
+defaults are the design's own.
+
+A shelf that reaches its expiry returns its rows with a marker, and the audit
+trail records the shelving, the expiry, and any earlier unshelving with the
+actor and the reason.
+
+Every state holds two laws when it is built. The `count` values of the rows
+sum to the findings taken in, so a repeat is folded and never dropped. Each row
+has one placement: `visible`, `grouped`, or `shelved`. A state that breaks
+either law raises an error and is not returned.
+
+A finding under a rule listed in `suppressed_rules` makes no row. The state
+lists each such rule with its reason and the number of findings it held back.
 
 ## Limits
 
@@ -168,3 +246,18 @@ tests in `tests/test_health.py` and `tests/test_registry.py`.
   desired-versus-reported twin, the compliance audit, runbooks, OTA campaigns,
   and provisioning are not built. No JSON Schema file is published for the
   subjects this package defines.
+- The alarm manager reads its own `AlarmFinding`, because this package may not
+  import the finding of `twinflow-lss`. No code in the repository maps one to
+  the other or calls the manager. `alarm.state.v1` is not published.
+- A key clears when a caller says so through `clear`. No producer in the
+  repository reports a clear.
+- The operator states `acknowledged` and `resolved` are not built. The class
+  rank that sorts a safety finding first is in `twinflow-dashboard` and not in
+  the manager's row order.
+- A flood has no hysteresis. A role leaves it as soon as its rate is back at
+  the flood line.
+- Every call rebuilds the whole state and no row is retired, so a call costs
+  more as the rows grow.
+- The design names a separate `twinflow-alarms` package that depends on
+  pydantic alone. The manager is a module of this package, which also brings
+  numpy.

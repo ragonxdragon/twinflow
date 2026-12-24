@@ -1348,6 +1348,10 @@ work_packages:
       - VAL-GATE-EHB-003
     brick: twinflow-fleet
     release: v0.4.0
+    # The alarm manager is in the tree as twinflow.fleet.alarms, with dedupe,
+    # chatter detection, the rate per role, flood grouping, and the shelf. The
+    # multivariate chart and its gate are not built, so the package stays
+    # planned.
     status: planned
   - id: WP-P3-15
     title: "Publish the load harness and the first scaling curve"

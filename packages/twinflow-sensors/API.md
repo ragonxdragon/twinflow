@@ -1304,6 +1304,51 @@ after `next_change_s`.
 Each record of `ground_truth()` has `fault_id`, `mode_id`, `instance_id`,
 `edge_node_id`, and `windows`, a tuple of `(down_s, up_s)`.
 
+### Connection monitors
+
+| Symbol              | What it is                                                                 |
+| ------------------- | -------------------------------------------------------------------------- |
+| `MessageGapMonitor` | The message-gap monitor C.4 names for F-DEV-DROP, on a listener's arrivals |
+| `MessageGapAlarm`   | An edge node was silent for longer than the limit                          |
+| `MessageGapCounts`  | What the gap monitor has counted for one edge node                         |
+| `BirthRateMonitor`  | The births-per-hour chart C.4 names for F-DEV-CRASHLOOP                    |
+| `BirthObservation`  | What the chart made of one NBIRTH                                          |
+| `BirthRateAlarm`    | An edge node was born more often than the limit allows                     |
+| `BirthRateCounts`   | What the chart has counted for one edge node                               |
+
+`MessageGapMonitor(*, limit_s)` takes a finite number of seconds above 0.
+`observe(at_s, message)` takes one arrival and returns a `MessageGapAlarm`
+when the arrival ends a silence longer than the limit that no check found,
+and `None` otherwise. `check(at_s)` returns the alarms of the nodes silent
+for longer than the limit at `at_s`, in order of group and node, one for
+each silence. An NBIRTH, a DBIRTH, an NDATA, a DDATA, and a DDEATH end a
+silence. An NDEATH, a STATE message, and a command do not. A node is watched
+from the first message heard from it.
+
+`MessageGapAlarm` has `at_s`, `group_id`, `edge_node_id`, `last_heard_s`,
+`silent_s`, and `limit_s`. `counts(group_id, edge_node_id)` returns a
+`MessageGapCounts` with `arrivals`, `alarms`, and `in_alarm`, all zero for a
+node it has not heard.
+
+`BirthRateMonitor(*, limit, window_s=3600.0)` takes an integer limit of 1
+or more and a finite window above 0 seconds. `observe(at_s, message)`
+returns a `BirthObservation` for an NBIRTH and `None` for any other message.
+`births` is the count of NBIRTH messages of the node that arrived after
+`at_s - window_s`, the newest among them. An alarm is raised when `births`
+is above `limit`, once, and again only after an NBIRTH has found the count
+at or under it.
+
+`BirthObservation` has `at_s`, `group_id`, `edge_node_id`, `births`, and
+`alarm` (a `BirthRateAlarm` or `None`). `BirthRateAlarm` has `at_s`,
+`group_id`, `edge_node_id`, `births`, `window_s`, and `limit`.
+`counts(group_id, edge_node_id)` returns a `BirthRateCounts` with `births`
+(every NBIRTH heard), `alarms`, and `in_alarm`.
+
+Both monitors raise `ConnectionFaultError` for a limit or a window out of
+range, for an instant that is not finite, for one before the last instant
+taken, and for a topic too short to name an edge node. The gap monitor
+holds its arrivals and its checks to one time order.
+
 ## Counter rate (`counter_rate`)
 
 | Symbol                                                           | What it is                                                         |

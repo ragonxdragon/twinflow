@@ -849,6 +849,13 @@ parameters do, the choices made past this table, and the figures measured.
 `n_devices` and `correlated` have no code, and neither do the detectors
 this table names for the two classes.
 
+Status update 2026-12-24, fifth entry: one detector for each of the two
+classes is built in the same module, the message-gap monitor as
+`MessageGapMonitor` and the births-per-hour chart as `BirthRateMonitor`.
+`docs/design/iot-fleet.md` 5.3, twenty-first entry, records the choices
+made past this table and the figures measured. The heartbeat timeout, the
+uptime monitor, and the configuration compliance audit have no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

@@ -42,12 +42,22 @@ F-DEV-DROP instance over a fleet, so an instance is addressed to one edge
 node. The step onset of F-DEV-DROP. The uptime and the configuration a
 reboot resets, since a node publishes neither. The deadband memory of a
 device, which a reboot would lose and this module keeps. A node with a
-primary host application. The detectors C.4 names for the two classes.
+primary host application.
+
+Two monitors are the other side. C.4 names a fleet-health heartbeat timeout
+and a message-gap monitor for F-DEV-DROP, and a births-per-hour chart, an
+uptime monitor, and a configuration compliance audit for F-DEV-CRASHLOOP.
+`MessageGapMonitor` and `BirthRateMonitor` are the second and the third of
+those five. Each reads the arrivals a listener has and no answer key. The
+heartbeat timeout is a part of fleet health and is not built. The uptime
+monitor and the audit are not built: a node publishes no uptime and no
+configuration.
 """
 
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -55,9 +65,13 @@ from typing import Any
 from twinflow.sensors.edge_node import CatalogEdgeNode, NodeStep
 from twinflow.sensors.faults import FaultInstance, fault_stream
 from twinflow.sensors.signal_models import SampleContext
-from twinflow.sensors.sparkplug import Message
+from twinflow.sensors.sparkplug import Message, MessageType
 
 __all__ = [
+    "BirthObservation",
+    "BirthRateAlarm",
+    "BirthRateCounts",
+    "BirthRateMonitor",
     "CRASHLOOP_FAULT_ID",
     "ConnectionChange",
     "ConnectionFaultError",
@@ -65,6 +79,9 @@ __all__ = [
     "DownWindow",
     "DroppingEdgeNode",
     "LINK_FLAP_MODE_ID",
+    "MessageGapAlarm",
+    "MessageGapCounts",
+    "MessageGapMonitor",
     "WATCHDOG_RESET_MODE_ID",
     "down_windows",
 ]
@@ -381,3 +398,271 @@ class DroppingEdgeNode:
         self._up = True
         self.connects += 1
         return self._node.births()
+
+
+# The detectors of the two faults, on the arrivals of one listener.
+
+_NOT_FROM_A_NODE = (MessageType.STATE, MessageType.NCMD, MessageType.DCMD)
+
+
+def _node_of(message: Message) -> tuple[str, str]:
+    """The group and the edge node a message is of, from its topic."""
+    parts = message.topic.split("/")
+    if len(parts) < 4:
+        raise ConnectionFaultError(
+            f"{message.topic!r} is not the topic of a {message.message_type}"
+        )
+    return parts[1], parts[3]
+
+
+class _Arrivals:
+    """The time order two monitors hold their arrivals to."""
+
+    def __init__(self) -> None:
+        self._last_s: float | None = None
+
+    def take(self, at_s: float) -> None:
+        if not math.isfinite(at_s):
+            raise ConnectionFaultError(f"an arrival is at a finite instant, and got {at_s}")
+        if self._last_s is not None and at_s < self._last_s:
+            raise ConnectionFaultError(
+                f"an instant of {at_s:g} s follows one of {self._last_s:g} s; a monitor takes "
+                "its arrivals and its checks in time order"
+            )
+        self._last_s = at_s
+
+
+@dataclass(frozen=True, slots=True)
+class MessageGapAlarm:
+    """An edge node was silent for longer than the limit of its monitor."""
+
+    #: Sim time the silence was found, seconds: the check that found it, or
+    #: the arrival that ended it when no check came first.
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: Sim time of the last message heard from the node before the silence.
+    last_heard_s: float
+    #: How long the node had been silent when the alarm was raised.
+    silent_s: float
+    limit_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class MessageGapCounts:
+    """What a gap monitor has counted for one edge node."""
+
+    #: Messages heard from the node.
+    arrivals: int
+    alarms: int
+    #: Whether the silence the node is in now has raised its alarm.
+    in_alarm: bool
+
+
+class _Heard:
+    __slots__ = ("alarms", "arrivals", "in_alarm", "last_s")
+
+    def __init__(self, at_s: float) -> None:
+        self.arrivals = 0
+        self.alarms = 0
+        self.in_alarm = False
+        self.last_s = at_s
+
+
+class MessageGapMonitor:
+    """The message-gap monitor C.4 names for F-DEV-DROP, on the arrivals of one listener.
+
+    The monitor reads the topic of each message and the instant it arrives,
+    and no answer key. For each edge node it keeps the instant of the last
+    message heard from the node. A silence longer than `limit_s` raises one
+    alarm: at the first `check` that finds it, or at the arrival that ends
+    it when no check came first. C.4 names the monitor and gives it no
+    limit, so the caller gives one.
+
+    A silence shows only as time passes, so the caller calls `check` on its
+    own schedule, and an alarm is as late as that schedule makes it. A node
+    the monitor has never heard is not watched.
+
+    An NDEATH is not a message from the node: a server publishes it from
+    the will. It does not end a silence, and it raises no alarm, since this
+    monitor is the one that reads silence alone. STATE messages and
+    commands are not from an edge node and are left out.
+    """
+
+    def __init__(self, *, limit_s: float) -> None:
+        if (
+            isinstance(limit_s, bool)
+            or not isinstance(limit_s, int | float)
+            or not math.isfinite(limit_s)
+            or limit_s <= 0.0
+        ):
+            raise ConnectionFaultError(
+                f"a gap monitor has a finite limit above 0 seconds, and got {limit_s!r}"
+            )
+        self._limit_s = float(limit_s)
+        self._nodes: dict[tuple[str, str], _Heard] = {}
+        self._order = _Arrivals()
+
+    @property
+    def limit_s(self) -> float:
+        return self._limit_s
+
+    def observe(self, at_s: float, message: Message) -> MessageGapAlarm | None:
+        """Take one arrival. The alarm of the silence it ends, when no check raised it."""
+        self._order.take(at_s)
+        kind = message.message_type
+        if kind in _NOT_FROM_A_NODE:
+            return None
+        key = _node_of(message)
+        if kind is MessageType.NDEATH:
+            return None
+        node = self._nodes.get(key)
+        if node is None:
+            node = self._nodes[key] = _Heard(at_s)
+            node.arrivals = 1
+            return None
+        alarm = self._alarm(node, key, at_s)
+        node.arrivals += 1
+        node.last_s = at_s
+        node.in_alarm = False
+        return alarm
+
+    def check(self, at_s: float) -> tuple[MessageGapAlarm, ...]:
+        """The alarms of the silences longer than the limit at `at_s`, in order of node."""
+        self._order.take(at_s)
+        alarms = [self._alarm(node, key, at_s) for key, node in sorted(self._nodes.items())]
+        return tuple(alarm for alarm in alarms if alarm is not None)
+
+    def counts(self, group_id: str, edge_node_id: str) -> MessageGapCounts:
+        """What the monitor has counted for one edge node, all zero for one it has not heard."""
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            return MessageGapCounts(0, 0, False)
+        return MessageGapCounts(node.arrivals, node.alarms, node.in_alarm)
+
+    def _alarm(self, node: _Heard, key: tuple[str, str], at_s: float) -> MessageGapAlarm | None:
+        silent_s = at_s - node.last_s
+        if node.in_alarm or silent_s <= self._limit_s:
+            return None
+        node.in_alarm = True
+        node.alarms += 1
+        return MessageGapAlarm(at_s, key[0], key[1], node.last_s, silent_s, self._limit_s)
+
+
+@dataclass(frozen=True, slots=True)
+class BirthRateAlarm:
+    """An edge node was born more often than the limit of its chart allows."""
+
+    #: Sim time of the NBIRTH that took the count over the limit, seconds.
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: NBIRTH messages of the node in the window, this one among them.
+    births: int
+    window_s: float
+    limit: int
+
+
+@dataclass(frozen=True, slots=True)
+class BirthObservation:
+    """What a births chart made of one NBIRTH."""
+
+    at_s: float
+    group_id: str
+    edge_node_id: str
+    #: NBIRTH messages of the node in the window, this one among them. The
+    #: point the chart plots.
+    births: int
+    #: The alarm this NBIRTH raised. None for one that raised none.
+    alarm: BirthRateAlarm | None
+
+
+@dataclass(frozen=True, slots=True)
+class BirthRateCounts:
+    """What a births chart has counted for one edge node."""
+
+    #: Every NBIRTH heard from the node.
+    births: int
+    alarms: int
+    in_alarm: bool
+
+
+class _Born:
+    __slots__ = ("alarms", "births", "in_alarm", "window")
+
+    def __init__(self) -> None:
+        self.births = 0
+        self.alarms = 0
+        self.in_alarm = False
+        self.window: deque[float] = deque()
+
+
+class BirthRateMonitor:
+    """The births-per-hour chart C.4 names for F-DEV-CRASHLOOP, on one listener's arrivals.
+
+    The chart reads the topic of each NBIRTH and the instant it arrives,
+    and no answer key. For each edge node it counts the NBIRTH messages
+    that arrived in the last `window_s`, the newest among them. One alarm
+    is raised when the count goes over `limit`, and no other until an
+    NBIRTH finds the count back at or under it.
+
+    `window_s` is an hour unless the caller gives another. C.4 names the
+    chart and gives it no limit, so the caller gives one. The chart reads a
+    birth only: a count that falls as time passes shows at the next NBIRTH
+    and not before.
+    """
+
+    def __init__(self, *, limit: int, window_s: float = 3_600.0) -> None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ConnectionFaultError(
+                f"a births chart has a limit of 1 birth or more, and got {limit!r}"
+            )
+        if (
+            isinstance(window_s, bool)
+            or not isinstance(window_s, int | float)
+            or not math.isfinite(window_s)
+            or window_s <= 0.0
+        ):
+            raise ConnectionFaultError(
+                f"a births chart has a finite window above 0 seconds, and got {window_s!r}"
+            )
+        self._limit = limit
+        self._window_s = float(window_s)
+        self._nodes: dict[tuple[str, str], _Born] = {}
+        self._order = _Arrivals()
+
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    @property
+    def window_s(self) -> float:
+        return self._window_s
+
+    def observe(self, at_s: float, message: Message) -> BirthObservation | None:
+        """Take one arrival, and say what it shows. None for anything but an NBIRTH."""
+        self._order.take(at_s)
+        if message.message_type is not MessageType.NBIRTH:
+            return None
+        key = _node_of(message)
+        node = self._nodes.setdefault(key, _Born())
+        node.births += 1
+        node.window.append(at_s)
+        while node.window[0] <= at_s - self._window_s:
+            node.window.popleft()
+        births = len(node.window)
+        alarm = None
+        if births <= self._limit:
+            node.in_alarm = False
+        elif not node.in_alarm:
+            node.in_alarm = True
+            node.alarms += 1
+            alarm = BirthRateAlarm(at_s, key[0], key[1], births, self._window_s, self._limit)
+        return BirthObservation(at_s, key[0], key[1], births, alarm)
+
+    def counts(self, group_id: str, edge_node_id: str) -> BirthRateCounts:
+        """What the chart has counted for one edge node, all zero for one it has not heard."""
+        node = self._nodes.get((group_id, edge_node_id))
+        if node is None:
+            return BirthRateCounts(0, 0, False)
+        return BirthRateCounts(node.births, node.alarms, node.in_alarm)

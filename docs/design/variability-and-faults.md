@@ -826,6 +826,11 @@ Field notes:
 | F-IT-CHANGE       | Bad configuration change to the broker                                    | Latency or loss steps at a time that coincides with a change record                                                                                                                            | step                                       | `change_time`, `effect` (latency, loss, auth), `magnitude`                        | IT ops                    | change-failure-rate metric, onset-versus-change-window correlation                                 | instance plus the change record id, so the correlation can be scored                                                |
 | F-CV-OCCLUSION    | Camera occluded or lighting changes                                       | CV counts diverge from RFID counts while RFID is demonstrably healthy                                                                                                                          | step or ramp                               | `occlusion_fraction`, `illuminance_delta`                                         | vision                    | sensor-disagreement audit finding, CV-versus-RFID reconciliation                                   | instance plus the true CV miss rate, so the audit can be scored on attributing the disagreement to the right sensor |
 
+Status update 2026-12-24: F-NET-REORDER is built for the messages of one edge
+node, in `twinflow.sensors.transport`. `docs/design/iot-fleet.md` 5.3,
+thirteenth entry, records the mechanics the two parameters are given and
+what the answer key holds. The other F-NET rows of this table have no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

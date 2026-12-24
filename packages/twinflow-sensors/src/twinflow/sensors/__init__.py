@@ -31,6 +31,8 @@ travels with it, and the check that the second is nowhere in the first.
 `device` owns one device of a catalog type: the steps above put in the
 order the design gives them, at one address. `edge_node` owns the edge node
 that hosts such devices on one session, and the nodes of a fleet.
+`transport` owns the path a message takes from an edge node to whoever
+hears it, and the fault that delivers its messages out of order.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -339,6 +341,13 @@ from twinflow.sensors.temperature import (
     TemperatureSensor,
     TemperatureSensorConfig,
 )
+from twinflow.sensors.transport import (
+    REORDER_FAULT_ID,
+    REORDER_MODE_ID,
+    DeliveredMessage,
+    ReorderPath,
+    TransportFaultError,
+)
 from twinflow.sensors.vibration import (
     BEARING_FAULT_ID,
     MOTOR_IDLE,
@@ -407,6 +416,7 @@ __all__ = [
     "DeadbandFilter",
     "DeadbandKind",
     "DeadbandPolicy",
+    "DeliveredMessage",
     "DevicePlacement",
     "Diagnosis",
     "DipolePattern",
@@ -493,6 +503,8 @@ __all__ = [
     "READING_SCHEMA",
     "REBIRTH_METRIC",
     "REGULATORY_LIMITS",
+    "REORDER_FAULT_ID",
+    "REORDER_MODE_ID",
     "RF_CONSTANTS",
     "ReadAggregate",
     "ReadRateSamples",
@@ -501,6 +513,7 @@ __all__ = [
     "Region",
     "RegulatoryError",
     "RegulatoryLimit",
+    "ReorderPath",
     "ResourceSelector",
     "RfError",
     "RoundSupply",
@@ -535,6 +548,7 @@ __all__ = [
     "TemperatureReading",
     "TemperatureSensor",
     "TemperatureSensorConfig",
+    "TransportFaultError",
     "VIBRATION_PARAMETER",
     "Vec3",
     "VibrationChannelConfig",

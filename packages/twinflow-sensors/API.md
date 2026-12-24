@@ -1031,6 +1031,49 @@ share a device id, when a placement names a type the catalog does not hold,
 when a scheduled fault is on a device the fleet does not hold or holds as
 another type, and when `deadband` names a type no placement is of.
 
+## Delivery path and reorder fault (`transport`)
+
+| Symbol                | What it is                                                              |
+| --------------------- | ----------------------------------------------------------------------- |
+| `ReorderPath`         | The delivery path of one edge node under its F-NET-REORDER instances    |
+| `DeliveredMessage`    | One message as it arrives, with its place in the send and arrival order |
+| `TransportFaultError` | A fault instance or a send the path refuses. A `ValueError`             |
+| `REORDER_FAULT_ID`    | `"F-NET-REORDER"`                                                       |
+| `REORDER_MODE_ID`     | `"out_of_order_delivery"`                                               |
+
+`ReorderPath(faults=(), streams=None)` takes `FaultInstance` values whose
+`mode_id` is `out_of_order_delivery` and whose `params` are exactly
+`reorder_p`, a number above 0 and at most 1, and `max_displacement`, an
+integer of 1 or more. `streams` is a callable from a stream name to a
+generator with `random()` and `integers(low, high)`. The path asks it for
+`fault_stream("F-NET-REORDER", instance_id)` at the first send the instance
+acts on. The constructor raises `TransportFaultError` for another mode, a
+missing or unknown parameter, a parameter out of range, two instances of
+one id, two instances whose windows overlap, and a fault with no `streams`.
+
+| Member                | What it returns                                                          |
+| --------------------- | ------------------------------------------------------------------------ |
+| `send(at_s, message)` | The `DeliveredMessage` values that arrive on this send, in arrival order |
+| `flush()`             | Every held message, in the order their turns would have come             |
+| `ground_truth()`      | One record for each message that arrived after one sent later than it    |
+| `faults`              | The instances, in order of onset                                         |
+| `held`                | How many messages are sent and have not arrived                          |
+| `sent`, `delivered`   | Counts of messages handed to the path and arrived                        |
+| `reordered`           | Count of messages that arrived out of order                              |
+
+`send` raises `TransportFaultError` for an instant that is not finite and
+for one before the last send, in both cases before any draw. A send inside
+a fault window takes one draw, and two when the message is held. A send
+outside every window takes none.
+
+`DeliveredMessage` has `position` (place in the send order, from zero), `arrival`
+(place in the arrival order, from zero), `sent_s`, `message` (the object
+that was sent), `instance_id` (the instance that held it, or `None`), and
+`late` (whether a message sent later arrived first).
+
+A record of `ground_truth()` is a `dict` with `fault_id`, `mode_id`,
+`instance_id`, `position`, `arrival`, `sent_s`, `topic`, and `seq`.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

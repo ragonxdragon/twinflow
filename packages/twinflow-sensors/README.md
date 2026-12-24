@@ -1069,6 +1069,112 @@ Not built: nothing hashes the artifact into a run manifest, no
 `iot.fault.injected.v1` event is published, and a sampled fault has no
 repair time.
 
+### The faults of an edge node are in the same file
+
+A fault that acts on an edge node as a whole is listed under `node_faults`,
+with the edge node where a sensor fault has a device and a type:
+
+```yaml
+format: 1
+faults: []
+node_faults:
+  - instance_id: F-NET-LATENCY.0001
+    edge_node_id: line-01
+    mode_id: uplink_latency_inflation
+    onset_s: 21600
+    clear_s: 32400
+    params: { median_multiplier: 4.0, sigma_log_delta: 0.3 }
+  - instance_id: F-DEV-CLOCKDRIFT.0001
+    edge_node_id: line-01
+    mode_id: clock_step
+    onset_s: 43200
+    clear_s: 46800
+    params: { jump_s: 45 }
+  - instance_id: F-DEV-DROP.0001
+    edge_node_id: line-02
+    mode_id: link_flap
+    onset_s: 57600
+    clear_s: 64800
+    params: { mean_up_s: 1800, mean_down_s: 600 }
+```
+
+`NODE_FAULT_MODES` lists the seven modes that are built:
+
+| Mode                       | Fault class      | Acts on    | Taken by           |
+| -------------------------- | ---------------- | ---------- | ------------------ |
+| `out_of_order_delivery`    | F-NET-REORDER    | order      | `ReorderPath`      |
+| `uplink_latency_inflation` | F-NET-LATENCY    | latency    | `LatencyPath`      |
+| `link_flap`                | F-DEV-DROP       | connection | `down_windows`     |
+| `watchdog_reset`           | F-DEV-CRASHLOOP  | connection | `down_windows`     |
+| `clock_drift_ppm`          | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
+| `clock_step`               | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
+| `sntp_unreachable`         | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
+
+`schedule.for_node` returns the instances of one edge node, and of one
+fault class when the caller names it, which is what the module of the class
+takes:
+
+```python
+from twinflow.sensors import CLOCKDRIFT_FAULT_ID, LATENCY_FAULT_ID, LatencyPath, clock_trajectory
+
+schedule = load_fault_schedule("two_nodes.yaml", catalog, edge_nodes=["line-01", "line-02"])
+path = LatencyPath("line-01", streams, faults=schedule.for_node("line-01", LATENCY_FAULT_ID))
+clock = clock_trajectory(until_s=86400.0, faults=schedule.for_node("line-01", CLOCKDRIFT_FAULT_ID))
+```
+
+The load holds a node fault to TF-C520, TF-C523, TF-C524, and TF-C526 of
+the table above, and to four rules of its own:
+
+| Code      | What the load refuses                                                     |
+| --------- | ------------------------------------------------------------------------- |
+| `TF-C528` | A `mode_id` that is not a node fault mode that is built                   |
+| `TF-C529` | An instance or a parameter the module of the mode refuses                 |
+| `TF-C530` | An edge node the caller's fleet does not hold                             |
+| `TF-C531` | Two instances on one part of one edge node that are active at one instant |
+
+TF-C529 runs the check the module of the mode makes before it runs an
+instance, so a schedule that loads is one each module takes. One fault at a
+time acts on a part of a node, and a second may start at the instant the
+first clears. The two connection classes share a part, because a node
+driven through its down windows refuses two windows that overlap.
+
+`packages/twinflow-sensors/tests/test_scheduled_node_run.py` runs a day of
+the file above at seed 11, with six vibration sensors below each node and a
+resync every hour. The run from the file is the run from the same instances
+written in code, message for message. What the listener of each node finds:
+
+| Node      | Monitor               | Clean day    | Day of the file                                                     |
+| --------- | --------------------- | ------------ | ------------------------------------------------------------------- |
+| `line-01` | Latency monitor       | no alarm     | one alarm, at the first message of the slow uplink                  |
+| `line-01` | Timestamp-delta chart | one alarm    | that alarm, one at the clock step, and eight during the slow uplink |
+| `line-02` | Latency monitor       | one alarm    | no alarm                                                            |
+| `line-02` | Timestamp-delta chart | three alarms | four alarms                                                         |
+
+Two findings are in that table. A slow uplink moves the timestamp-delta
+chart of a node whose clock is right: the delta of an arrival is the
+latency of the path less the offset of the clock, and the chart alarms
+eight times in the three hours the uplink is slow. And the limits of the
+chart and the objective of the latency monitor are those fitted on a clean
+day of `line-01`. They do not hold a clean day of `line-02`, whose clock
+and uplink are its own.
+
+On `line-02` the listener hears the will of the node at 57,600 s and its
+births at 58,405.053 s. The six readings of the one step inside that window
+are not sent.
+
+The artifact carries `node_faults` when the schedule holds one and not
+otherwise. A node fault is never sampled, since no catalog entry declares a
+hazard for one. `schedule_labels` names the node faults of a schedule as it
+names its sensor faults, and `catalog_fleet` refuses a node fault on an
+edge node no placement is on.
+
+Not built for node faults: an answer-key record, since the instant a node
+fault is detectable from depends on the messages of the run. Until there is
+one, `write_fault_run_files` refuses a schedule that holds a node fault.
+The whole-device modes of `docs/design/iot-fleet.md` 5.12 that have no
+code. One call that builds the path, the clock, and the connection driver
+of a node from a schedule.
+
 ## A sample becomes a reading and an answer key
 
 An `ObservedSample` holds what the device reports and, beside it, the value
@@ -2191,7 +2297,9 @@ them apart:
   latency monitor alarms once on it with no latency fault acting, and stays
   silent on a clock that gains as much.
 - The delta is latency less offset, so a latency fault moves the chart as
-  well. No test here holds a figure for that.
+  well. A slow uplink of four times the median raises eight alarms on the
+  chart in three hours, with a clock that is right. The figure is from
+  `packages/twinflow-sensors/tests/test_scheduled_node_run.py`.
 
 Not built: the auth-failure rate chart, since nothing mints a token or
 checks a certificate. Limits the chart sets for itself. A rule past a point

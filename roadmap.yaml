@@ -1199,10 +1199,13 @@ work_packages:
     # holds the schedule those transforms read, from a file or from a seed.
     # host.py is in the tree with the Sparkplug host application session,
     # and the edge node session holds its births for its primary host.
-    # The package stays planned: the device and network faults and the fifty
-    # devices are not built, and the compatibility kit the gate names has
-    # not run. docs/design/iot-fleet.md 5.3 and 5.4 list what each module
-    # does and does not.
+    # device.py and edge_node.py run fifty devices of the two shipped types
+    # below five edge nodes, and a test delivers their day to a host session.
+    # The package stays planned: the device and network faults are not
+    # built, the fifty devices are of two types because one category file
+    # ships, and the compatibility kit the gate names has not run.
+    # docs/design/iot-fleet.md 5.3 and 5.4 list what each module does and
+    # does not.
     status: planned
   - id: WP-P3-05
     title: "Manage the fleet and predict maintenance"

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- add the edge node that hosts catalog devices and a fleet of fifty
 - add the catalog device that runs the sampling chain in order
 - split a sample into its reading and its answer key, and check the key never leaks
 - add the tier-0 deadband and count the samples it holds back

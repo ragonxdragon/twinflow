@@ -318,12 +318,23 @@ def test_inv_cat_6_every_device_and_network_fault_is_in_the_fault_mapping_table(
 
 # INV-CAT-7.
 
+# One device of every shipped type below one edge node, and the alias table
+# its session assigns.
 _DUMP = (
-    "from twinflow.sensors import load_sensor_catalog; "
+    "from twinflow.kernel import SimClock; "
+    "from twinflow.rng import generator_for; "
+    "from twinflow.sensors import CatalogDevice, CatalogEdgeNode, SparkplugIds, "
+    "load_sensor_catalog; "
     "import sys; "
     "catalog = load_sensor_catalog(sys.argv[1]); "
     "print(repr(catalog.channel_bindings())); "
-    "print(repr(catalog))"
+    "print(repr(catalog)); "
+    "devices = [CatalogDevice(entry, SparkplugIds(group_id='twinflow:dc-01:conveyance', "
+    "edge_node_id='line-01', device_id=entry.type_id.replace('_', '-')), "
+    "lambda stream: generator_for(stream, base_seed=1)) for entry in catalog.entries]; "
+    "node = CatalogEdgeNode('twinflow:dc-01:conveyance', 'line-01', devices, "
+    "clock=SimClock(tick_hz=1000)); "
+    "print(repr(node.session.alias_table()))"
 )
 
 
@@ -340,10 +351,12 @@ def _dump_under(hash_seed: str) -> str:
 
 
 def test_inv_cat_7_two_hash_seeds_load_the_same_catalog_in_the_same_order():
-    # TODO(WP-P3-03): hold the Sparkplug alias table as well, once one is
-    # assigned from the catalog. The binding order it follows is held here.
     first = _dump_under("0")
 
-    assert first.count("\n") == 2
+    # The binding order, the catalog, and the alias table, one line each.
+    assert first.count("\n") == 3
+    aliases = first.splitlines()[2]
+    assert "('rtd-pt100', 'motor_temp_c')" in aliases
+    assert "('vibration-velocity-iso', 'vibration_rms_mm_s')" in aliases
     assert first == _dump_under("1")
     assert first == _dump_under("4242")

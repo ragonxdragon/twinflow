@@ -707,6 +707,15 @@ class EdgeNodeSession:
     def is_connected(self) -> bool:
         return self._connected
 
+    @property
+    def is_born(self) -> bool:
+        """Whether the NBIRTH and every DBIRTH of this session have gone out.
+
+        It is the condition a data message is published under, so a caller
+        that would rather not sample for nothing asks before it does.
+        """
+        return self._connected and self._node_born and set(self._devices) <= self._born
+
     def connect(self) -> WillRegistration:
         """Open a session and return the NDEATH to register as the will.
 

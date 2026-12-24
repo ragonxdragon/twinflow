@@ -87,6 +87,10 @@ Refusals are deliberate and each has a test: publishing before `connect()`,
 a DBIRTH before NBIRTH, a DDATA from a device that has not birthed, and a
 metric no birth certificate declared.
 
+`is_connected` says whether a session is open. `is_born` says whether the
+NBIRTH and every DBIRTH of the session have gone out, which is the condition
+a data message is published under.
+
 ### Primary host
 
 `EdgeNodeSession(..., primary_host_id=None, servers=())` takes the host
@@ -955,8 +959,13 @@ channel the entry does not declare. It raises `SignalModelError`,
 | `metric_specs`          | One `MetricSpec` per channel: `uns_parameter`, datatype, unit, and `range` when declared |
 | `uns_path(channel_id)`  | `ids.to_uns_path` of the channel's `uns_parameter`                                       |
 | `published(channel_id)` | How many readings the channel has published, which is the `seq` of the next one          |
+| `due(at_s)`             | The channels whose cadence has come round at `at_s`, in declared order                   |
 | `counters`              | The `BufferCounters` every channel moves                                                 |
 | `dropouts`              | How many samples a dropout removed                                                       |
+
+`due(at_s)` returns a channel with a periodic `publish_policy` when it has
+taken no sample yet, and after that once its `interval_s` has passed since
+its last sample. A channel whose policy is `event` is never returned.
 
 `sample(ctx, channels=None)` returns one `ChannelOutcome` for each channel,
 in the order the entry declares them. `channels` names the channels to
@@ -976,6 +985,51 @@ is the `reading_record` of a published sample and `None` otherwise.
 `session.device_data(device_id, changed_metrics(outcomes))`, or `None` when
 no outcome has a reading. `changed_metrics(outcomes)` maps the `metric` of
 each outcome with a reading to its `observed_value`.
+
+## Edge node of catalog devices (`edge_node`)
+
+| Symbol            | What it is                                                                   |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `CatalogEdgeNode` | One `EdgeNodeSession` and the `CatalogDevice` children it hosts              |
+| `NodeStep`        | What one instant produced on a node: `outcomes` and `messages`               |
+| `DevicePlacement` | Where a device of a fleet is: `device_id`, `type_id`, `edge_node_id`         |
+| `catalog_fleet`   | Builds the nodes of a fleet from a catalog, placements, and a fault schedule |
+
+`CatalogEdgeNode(group_id, edge_node_id, devices, *, clock, epoch_ms=0, node_metrics=(), primary_host_id=None, servers=())`
+builds the session with the `metric_specs` of each device. The keyword
+arguments are those of `EdgeNodeSession`. It raises `CatalogDeviceError`
+when `devices` is empty, when a device is addressed below another group or
+edge node, and when two devices share an id.
+
+| Member              | What it returns                                                      |
+| ------------------- | -------------------------------------------------------------------- |
+| `session`           | The `EdgeNodeSession`. The caller connects it                        |
+| `ids`               | The `SparkplugIds` of the node, with an empty device id              |
+| `devices`           | The devices, in order of device id                                   |
+| `device(device_id)` | One device, or `CatalogDeviceError` naming the ones the node hosts   |
+| `counters`          | A `BufferCounters` holding the sum over the devices                  |
+| `births()`          | The NBIRTH and then the DBIRTH of each device, in order of device id |
+| `sample(contexts)`  | A `NodeStep`                                                         |
+
+`sample(contexts)` takes one `SampleContext` for every device, or a mapping
+from device id to context, and a device the mapping does not name takes no
+sample. For each device it samples the channels `device.due(ctx.at_s)`
+returns and calls `device.ddata`. `NodeStep.outcomes` is a tuple of
+`(device_id, ChannelOutcome)` in order of device id and then of channel.
+`NodeStep.messages` holds one DDATA for each device that published, in order
+of device id. It raises `RuntimeError` when the session is not born, before
+any sample is taken, and `CatalogDeviceError` when the mapping names a
+device the node does not host.
+
+`catalog_fleet(catalog, group_id, placements, streams, *, clock, epoch_ms=0, schedule=None, deadband=None, primary_host_id=None, servers=())`
+returns the nodes in order of edge node id. `streams` is the callable
+`CatalogDevice` takes. `schedule` is a `SensorFaultSchedule`, and each
+device takes `schedule.for_device` of its id. `deadband` is one
+`DeadbandPolicy` for every channel of every device, or a mapping from
+`type_id` to policy. It raises `CatalogDeviceError` when two placements
+share a device id, when a placement names a type the catalog does not hold,
+when a scheduled fault is on a device the fleet does not hold or holds as
+another type, and when `deadband` names a type no placement is of.
 
 ## Package metadata
 

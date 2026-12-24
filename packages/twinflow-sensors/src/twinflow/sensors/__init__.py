@@ -29,7 +29,8 @@ count of the ones it holds back. `records` owns the two records a sample
 becomes, the reading a device publishes and the answer key that never
 travels with it, and the check that the second is nowhere in the first.
 `device` owns one device of a catalog type: the steps above put in the
-order the design gives them, at one address.
+order the design gives them, at one address. `edge_node` owns the edge node
+that hosts such devices on one session, and the nodes of a fleet.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -120,6 +121,12 @@ from twinflow.sensors.diagnose import (
     reflection_from_vswr,
     votes,
     vswr_from_reflection,
+)
+from twinflow.sensors.edge_node import (
+    CatalogEdgeNode,
+    DevicePlacement,
+    NodeStep,
+    catalog_fleet,
 )
 from twinflow.sensors.fault_schedule import (
     FAULT_SCHEDULE_FORMAT,
@@ -380,6 +387,7 @@ __all__ = [
     "CatalogDegradation",
     "CatalogDevice",
     "CatalogDeviceError",
+    "CatalogEdgeNode",
     "CatalogEntry",
     "CatalogFailureMode",
     "CatalogMsa",
@@ -399,6 +407,7 @@ __all__ = [
     "DeadbandFilter",
     "DeadbandKind",
     "DeadbandPolicy",
+    "DevicePlacement",
     "Diagnosis",
     "DipolePattern",
     "Disposition",
@@ -453,6 +462,7 @@ __all__ = [
     "MissCause",
     "MotorVibration",
     "NAMESPACE",
+    "NodeStep",
     "OCCLUSION_LOSS_DB",
     "ObservedSample",
     "Orientation",
@@ -540,6 +550,7 @@ __all__ = [
     "best_q",
     "beta_scaled",
     "bind_channel",
+    "catalog_fleet",
     "center_frequency_hz",
     "changed_metrics",
     "check_antenna",

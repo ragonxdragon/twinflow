@@ -1,8 +1,8 @@
-"""Chart statistics: Pareto, histogram bin rules, run chart, box plot, pie, and calendar grid.
+"""Chart statistics: Pareto, histogram, run chart, box plot, pie, calendar grid, concentration.
 
 docs/design/lss-engine.md section 2.3 lists the calls, 3.10 lists the fields of
-four of the results, 5.17 states the behavior, and 7.5.6 and 7.5.9 state the
-checks VG-CHT-01 to VG-CHT-05 and VG-CHT-07:
+five of the results, 5.17 states the behavior, and 7.5.6 and 7.5.9 state the
+checks VG-CHT-01 to VG-CHT-07:
 
     pareto(counts)              categories by descending count, with cumulative shares
     histogram(sample, spec, rule)   bins by sturges, freedman_diaconis, or scott
@@ -10,6 +10,7 @@ checks VG-CHT-01 to VG-CHT-05 and VG-CHT-07:
     box_plot(samples)           the five-number summary, fences, and outliers of each group
     pie(counts)                 shares of a whole, for a few slices
     hoddow(series)              counts, means, and spread over a calendar grid
+    concentration(events, layout)   defect counts per station and defect kind
 
 Each function returns the numbers a chart draws. Nothing here draws.
 
@@ -56,6 +57,10 @@ days 29 to 31 are week 5. A cell with no value has a count of 0 and no mean. A
 cell with one value has no standard deviation. The grid reads each timestamp's
 own calendar fields and converts no time zone.
 
+`concentration` counts defects into one cell per station and defect kind. The
+stations come from the layout, in its order, so a station with no defect keeps
+its row of zeros. Each cell also carries its share of all defects.
+
 Choices the design leaves open:
 
 - The design gives no fields for `ParetoResult` and `HistogramResult`, and no
@@ -79,7 +84,14 @@ Choices the design leaves open:
   module's. The seasons are not named winter or summer, because those names
   swap between hemispheres.
 
-Not built here: the concentration diagram, the X-Y map, and rendering.
+- `concentration` takes `(station_id, defect_kind)` pairs and the layout as an
+  ordered list of station ids. The defect kinds are the ones the events hold,
+  in sorted order, unless the caller declares them, and a declared kind with
+  no defect keeps its column of zeros. An event at a station the layout lacks,
+  or of a kind the caller did not declare, is refused. The design does not say
+  what such an event does.
+
+Not built here: the X-Y map and rendering.
 """
 
 from __future__ import annotations
@@ -103,6 +115,7 @@ from twinflow.lss.errors import InsufficientDataError, LssError
 __all__ = [
     "BoxPlotGroup",
     "BoxPlotResult",
+    "ConcentrationResult",
     "GridKind",
     "HistogramResult",
     "HistogramRule",
@@ -113,6 +126,7 @@ __all__ = [
     "QuantileMethod",
     "RunChartResult",
     "box_plot",
+    "concentration",
     "histogram",
     "hoddow",
     "pareto",
@@ -239,6 +253,22 @@ class BoxPlotResult(BaseModel):
     groups: tuple[BoxPlotGroup, ...]
     quantile_method: QuantileMethod
     fence_multiplier: float
+
+
+class ConcentrationResult(BaseModel):
+    """Defect counts per station and defect kind, with each cell's share of all defects.
+
+    `counts` and `shares` have one entry per station, in the layout's order,
+    and each entry has one value per defect kind.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    stations: tuple[str, ...]
+    kinds: tuple[str, ...]
+    counts: tuple[tuple[int, ...], ...]
+    shares: tuple[tuple[float, ...], ...]
+    total: int
 
 
 class HoddowResult(BaseModel):
@@ -662,4 +692,72 @@ def hoddow(series: Sequence[tuple[datetime, float]], *, kind: GridKind = "hoddow
         means=tuple(means),
         dispersion=tuple(spreads),
         n=len(series),
+    )
+
+
+def _names(values: Sequence[str], what: str) -> tuple[str, ...]:
+    """A list of distinct non-empty names, kept in the order given."""
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise LssError(f"{what} is a list of names")
+    seen: set[str] = set()
+    for value in values:
+        if not isinstance(value, str) or not value:
+            raise LssError(f"{what} holds {value!r}, which is not a non-empty name")
+        if value in seen:
+            raise LssError(f"{what} names {value!r} more than once")
+        seen.add(value)
+    return tuple(values)
+
+
+def concentration(
+    events: Sequence[tuple[str, str]],
+    layout: Sequence[str],
+    *,
+    kinds: Sequence[str] | None = None,
+) -> ConcentrationResult:
+    """Count defects into one cell per station and defect kind.
+
+    `events` holds `(station_id, defect_kind)` pairs. `layout` is the stations
+    in the order they are drawn. `kinds` declares the defect kinds and their
+    order, and without it they are the kinds the events hold, sorted. No
+    events give the layout with every count zero.
+    """
+    stations = _names(layout, "the layout")
+    if not stations:
+        raise LssError("the layout needs at least one station")
+    if isinstance(events, (str, bytes)) or not isinstance(events, Sequence):
+        raise LssError("concentration takes a sequence of (station_id, defect_kind) pairs")
+    pairs: list[tuple[str, str]] = []
+    for position, event in enumerate(events):
+        if isinstance(event, (str, bytes)) or not isinstance(event, Sequence) or len(event) != 2:
+            raise LssError(f"event {position} is not a (station_id, defect_kind) pair")
+        station, kind = event
+        if not isinstance(station, str) or not isinstance(kind, str) or not kind:
+            raise LssError(f"event {position} is not a (station_id, defect_kind) pair of names")
+        if station not in stations:
+            raise LssError(f"event {position} is at station {station!r}, which the layout lacks")
+        pairs.append((station, kind))
+    if kinds is None:
+        columns = tuple(sorted({kind for _, kind in pairs}))
+    else:
+        columns = _names(kinds, "kinds")
+        for position, (_, kind) in enumerate(pairs):
+            if kind not in columns:
+                raise LssError(f"event {position} is of kind {kind!r}, which kinds does not list")
+
+    row_of = {station: row for row, station in enumerate(stations)}
+    column_of = {kind: column for column, kind in enumerate(columns)}
+    counts = [[0] * len(columns) for _ in stations]
+    for station, kind in pairs:
+        counts[row_of[station]][column_of[kind]] += 1
+    total = len(pairs)
+    return ConcentrationResult(
+        stations=stations,
+        kinds=columns,
+        counts=tuple(tuple(row) for row in counts),
+        shares=tuple(
+            tuple(to_float(Fraction(count, total)) if total else 0.0 for count in row)
+            for row in counts
+        ),
+        total=total,
     )

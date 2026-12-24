@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 from itertools import combinations, groupby
@@ -21,7 +22,15 @@ from scipy import stats
 
 from twinflow.lss import charts
 from twinflow.lss.capability import SpecLimits
-from twinflow.lss.charts import box_plot, histogram, hoddow, pareto, pie, run_chart
+from twinflow.lss.charts import (
+    box_plot,
+    concentration,
+    histogram,
+    hoddow,
+    pareto,
+    pie,
+    run_chart,
+)
 from twinflow.lss.errors import InsufficientDataError, LssError
 from twinflow.rng import StreamRegistry
 
@@ -748,3 +757,123 @@ def test_the_readme_grid_example_prints_what_the_readme_shows() -> None:
         grid.means[monday][eight],
         grid.dispersion[monday][eight],
     ) == (3, 12.0, 2.0)
+
+
+# VG-CHT-06
+
+LAYOUT = ["receive", "putaway", "pick", "pack", "ship"]
+
+
+def test_a_concentration_counts_each_station_and_kind_in_layout_order() -> None:
+    # Six defects: two torn at pack, one torn at ship, two wrong_item at pick,
+    # one mislabel at pack. Shares are each count over six.
+    events = [
+        ("pack", "torn"),
+        ("pick", "wrong_item"),
+        ("ship", "torn"),
+        ("pack", "mislabel"),
+        ("pack", "torn"),
+        ("pick", "wrong_item"),
+    ]
+
+    result = concentration(events, LAYOUT)
+
+    assert result.stations == tuple(LAYOUT)
+    assert result.kinds == ("mislabel", "torn", "wrong_item")
+    assert result.total == 6
+    assert result.counts == ((0, 0, 0), (0, 0, 0), (0, 0, 2), (1, 2, 0), (0, 1, 0))
+    assert result.shares[2] == (0.0, 0.0, float(Fraction(1, 3)))
+    assert result.shares[3] == (float(Fraction(1, 6)), float(Fraction(1, 3)), 0.0)
+    assert result.shares[4] == (0.0, float(Fraction(1, 6)), 0.0)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_vg_cht_06_every_cell_equals_the_injected_count(seed: int) -> None:
+    rng = _stream(seed)
+    kinds = ["dent", "mislabel", "torn", "wrong_item"]
+    injected = rng.integers(0, 40, size=(len(LAYOUT), len(kinds)))
+    injected[1, :] = 0
+    injected[:, 2] = 0
+    events = [
+        (station, kind)
+        for row, station in enumerate(LAYOUT)
+        for column, kind in enumerate(kinds)
+        for _ in range(int(injected[row, column]))
+    ]
+    order = rng.permutation(len(events))
+
+    result = concentration([events[int(i)] for i in order], LAYOUT, kinds=kinds)
+
+    assert result.kinds == tuple(kinds)
+    assert result.counts == tuple(tuple(int(count) for count in row) for row in injected)
+    assert result.total == int(injected.sum()) > 0
+    assert result.counts[1] == (0, 0, 0, 0)
+    assert [row[2] for row in result.counts] == [0] * len(LAYOUT)
+    assert math.fsum(share for row in result.shares for share in row) == pytest.approx(
+        1.0, rel=1e-12
+    )
+
+
+def test_vg_cht_06_no_events_give_the_layout_with_zero_counts() -> None:
+    bare = concentration([], LAYOUT)
+    declared = concentration([], LAYOUT, kinds=["torn", "dent"])
+
+    assert bare.stations == tuple(LAYOUT)
+    assert bare.kinds == ()
+    assert bare.counts == ((),) * 5
+    assert bare.total == 0
+    assert declared.kinds == ("torn", "dent")
+    assert declared.counts == ((0, 0),) * 5
+    assert declared.shares == ((0.0, 0.0),) * 5
+
+
+station_names = st.sampled_from(LAYOUT)
+kind_names = st.sampled_from(["dent", "mislabel", "torn"])
+
+
+@pytest.mark.property
+@settings(max_examples=100, deadline=None)
+@given(events=st.lists(st.tuples(station_names, kind_names), max_size=60))
+def test_a_concentration_matches_a_count_of_the_pairs(events: list[tuple[str, str]]) -> None:
+    result = concentration(events, LAYOUT)
+    tally = Counter(events)
+
+    assert result.total == len(events) == sum(sum(row) for row in result.counts)
+    assert result.kinds == tuple(sorted({kind for _, kind in events}))
+    for row, station in enumerate(result.stations):
+        for column, kind in enumerate(result.kinds):
+            assert result.counts[row][column] == tally[(station, kind)]
+            assert result.shares[row][column] == float(
+                Fraction(tally[(station, kind)], len(events))
+            )
+    assert concentration(events[::-1], LAYOUT) == result
+
+
+@pytest.mark.parametrize(
+    ("events", "layout", "kwargs", "message"),
+    [
+        ([("dock", "torn")], LAYOUT, {}, "station 'dock', which the layout lacks"),
+        ([("pack", "torn")], LAYOUT, {"kinds": ["dent"]}, "kind 'torn', which kinds does not"),
+        ([("pack", "torn")], [], {}, "at least one station"),
+        ([("pack", "torn")], ["pack", "pack"], {}, "names 'pack' more than once"),
+        ([("pack", "torn")], "pack", {}, "the layout is a list of names"),
+        ([("pack", "torn")], ["pack", ""], {}, "not a non-empty name"),
+        ([("pack", "torn")], LAYOUT, {"kinds": ["torn", "torn"]}, "names 'torn' more than once"),
+        ([("pack", "torn")], LAYOUT, {"kinds": "torn"}, "kinds is a list of names"),
+        ([("pack",)], LAYOUT, {}, "event 0 is not a"),
+        (["pack"], LAYOUT, {}, "event 0 is not a"),
+        ([("pack", 3)], LAYOUT, {}, "pair of names"),
+        ([("pack", "")], LAYOUT, {}, "pair of names"),
+        ("pack", LAYOUT, {}, "takes a sequence"),
+    ],
+)
+def test_a_concentration_refuses_what_it_cannot_place(events, layout, kwargs, message) -> None:
+    with pytest.raises(LssError, match=message):
+        concentration(events, layout, **kwargs)
+
+
+def test_the_readme_concentration_example_gives_what_the_readme_shows() -> None:
+    result = concentration([("pack", "torn"), ("pick", "wrong_item")], ["receive", "pick", "pack"])
+
+    assert result.kinds == ("torn", "wrong_item")
+    assert result.counts == ((0, 0), (0, 1), (1, 0))

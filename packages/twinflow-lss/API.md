@@ -42,6 +42,8 @@ are the names this package owns, by module.
 | `hoddow`                  | `charts`     | function | Counts, means, and standard deviations over a calendar grid                       |
 | `HoddowResult`            | `charts`     | class    | The grid's labels and one count, mean, and standard deviation per cell            |
 | `GridKind`                | `charts`     | type     | The two grid names                                                                |
+| `concentration`           | `charts`     | function | Defect counts and shares per station and defect kind                              |
+| `ConcentrationResult`     | `charts`     | class    | The stations, the kinds, and one count and share per cell                         |
 | `cpm`                     | `schedule`   | function | Both passes, slack, critical paths, and PERT estimates of a plan                  |
 | `plan_from_mapping`       | `schedule`   | function | A checked plan from a parsed mapping of the declared shape                        |
 | `ImprovementPlan`         | `schedule`   | class    | The ordered tasks of one improvement plan                                         |

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- count defects into one cell per station and defect kind
 - rank what-ifs against the current state with a Pugh matrix and a stoplight
 - sort a timestamped series into a day-by-hour or season-by-week grid
 - schedule an improvement plan by critical path with PERT estimates

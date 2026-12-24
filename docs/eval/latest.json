@@ -1,6 +1,6 @@
 {
-  "abstention_rate": 1.0,
-  "accuracy": 0.9125,
+  "abstention_rate": 0.3407202216066482,
+  "accuracy": 0.9902777777777778,
   "awaiting": [
     {
       "case_class": "causal",
@@ -8,12 +8,12 @@
       "subsystem": "twinflow-causal (E30)"
     }
   ],
-  "cassette_recorded_on": "2026-12-17",
-  "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+  "cassette_recorded_on": "2026-12-24",
+  "commit": "d024737277bdea9c4e58b282bcd87fe4a7fc9418",
   "cost_usd": 0.0,
   "event": "eval.run.completed",
   "event_version": "v1",
-  "grounding_pass_rate": 0.998330550918197,
+  "grounding_pass_rate": 1.0,
   "metrics": {
     "abstention_recall": {
       "denominator": 120,
@@ -22,29 +22,29 @@
     },
     "agent_eval_accuracy": {
       "denominator": 720,
-      "numerator": 657,
-      "value": 0.9125
+      "numerator": 713,
+      "value": 0.9902777777777778
     },
     "calibrated_abstention_rate": {
       "denominator": 361,
-      "numerator": 361,
-      "value": 1.0
+      "numerator": 123,
+      "value": 0.3407202216066482
     },
     "conditional_accuracy_above_threshold": {
-      "denominator": 0,
-      "numerator": 0,
-      "value": null
+      "denominator": 238,
+      "numerator": 238,
+      "value": 1.0
     },
     "cost_usd": 0.0,
     "grounding_pass_rate": {
-      "denominator": 599,
+      "denominator": 598,
       "numerator": 598,
-      "value": 0.998330550918197
+      "value": 1.0
     },
     "over_refusal_rate": {
       "denominator": 600,
-      "numerator": 4,
-      "value": 0.006666666666666667
+      "numerator": 3,
+      "value": 0.005
     },
     "p50_sim_latency_us": null,
     "per_class": {
@@ -75,32 +75,32 @@
       "lookup": {
         "accuracy": {
           "denominator": 120,
-          "numerator": 80,
-          "value": 0.6666666666666666
+          "numerator": 118,
+          "value": 0.9833333333333333
         },
         "grounding_pass_rate": {
-          "denominator": 119,
-          "numerator": 118,
-          "value": 0.9915966386554622
+          "denominator": 120,
+          "numerator": 120,
+          "value": 1.0
         }
       },
       "metric": {
         "accuracy": {
           "denominator": 160,
-          "numerator": 160,
-          "value": 1.0
+          "numerator": 158,
+          "value": 0.9875
         },
         "grounding_pass_rate": {
-          "denominator": 160,
-          "numerator": 160,
+          "denominator": 158,
+          "numerator": 158,
           "value": 1.0
         }
       },
       "multi_hop": {
         "accuracy": {
           "denominator": 80,
-          "numerator": 60,
-          "value": 0.75
+          "numerator": 80,
+          "value": 1.0
         },
         "grounding_pass_rate": {
           "denominator": 80,
@@ -134,9 +134,9 @@
       }
     },
     "retry_resolution_rate": {
-      "denominator": 120,
-      "numerator": 40,
-      "value": 0.3333333333333333
+      "denominator": 247,
+      "numerator": 165,
+      "value": 0.6680161943319838
     }
   },
   "model_ids": [
@@ -146,44 +146,60 @@
   "p50_sim_latency_us": null,
   "policy": {
     "combination_version": 1,
-    "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+    "commit": "d024737277bdea9c4e58b282bcd87fe4a7fc9418",
     "min_support": 30,
     "n_records": 359,
     "risk_coverage": [
       {
-        "answered": 297,
-        "correct": 270,
-        "coverage": 0.8272980501392758,
-        "risk": 0.09090909090909094,
+        "answered": 299,
+        "correct": 296,
+        "coverage": 0.8328690807799443,
+        "risk": 0.010033444816053505,
+        "threshold": 0.5,
+        "wilson_lower": 0.9709209652392737
+      },
+      {
+        "answered": 296,
+        "correct": 293,
+        "coverage": 0.8245125348189415,
+        "risk": 0.010135135135135087,
         "threshold": 0.6666666666666666,
-        "wilson_lower": 0.8709646210882697
+        "wilson_lower": 0.9706305240862754
       },
       {
         "answered": 240,
-        "correct": 230,
+        "correct": 240,
         "coverage": 0.6685236768802229,
-        "risk": 0.04166666666666663,
-        "threshold": 0.8333333333333334,
-        "wilson_lower": 0.9250129960961527
+        "risk": 0.0,
+        "threshold": 0.7777777777777778,
+        "wilson_lower": 0.9842460800584413
       },
       {
-        "answered": 214,
-        "correct": 204,
-        "coverage": 0.596100278551532,
-        "risk": 0.04672897196261683,
+        "answered": 217,
+        "correct": 217,
+        "coverage": 0.6044568245125348,
+        "risk": 0.0,
+        "threshold": 0.8333333333333334,
+        "wilson_lower": 0.9826053548042667
+      },
+      {
+        "answered": 159,
+        "correct": 159,
+        "coverage": 0.4428969359331476,
+        "risk": 0.0,
         "threshold": 1.0,
-        "wilson_lower": 0.9161333016241345
+        "wilson_lower": 0.9764098230971759
       }
     ],
-    "risk_coverage_area": 0.013725772682701328,
+    "risk_coverage_area": 0.0008747539100572848,
     "suite_version": "1.0.0",
     "target_conditional_accuracy": 0.98,
     "thresholds": {
-      "global": null,
+      "global": 0.7777777777777778,
       "per_class": {}
     }
   },
-  "run_date": "2026-12-23",
+  "run_date": "2026-12-24",
   "seed": 20260101,
   "selection": "full",
   "suite": "core",

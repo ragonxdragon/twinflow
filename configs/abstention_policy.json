@@ -1,39 +1,55 @@
 {
   "combination_version": 1,
-  "commit": "1a903b72436ce2d134e138cc396c7d1b1f017559",
+  "commit": "d024737277bdea9c4e58b282bcd87fe4a7fc9418",
   "min_support": 30,
   "n_records": 359,
   "risk_coverage": [
     {
-      "answered": 297,
-      "correct": 270,
-      "coverage": 0.8272980501392758,
-      "risk": 0.09090909090909094,
+      "answered": 299,
+      "correct": 296,
+      "coverage": 0.8328690807799443,
+      "risk": 0.010033444816053505,
+      "threshold": 0.5,
+      "wilson_lower": 0.9709209652392737
+    },
+    {
+      "answered": 296,
+      "correct": 293,
+      "coverage": 0.8245125348189415,
+      "risk": 0.010135135135135087,
       "threshold": 0.6666666666666666,
-      "wilson_lower": 0.8709646210882697
+      "wilson_lower": 0.9706305240862754
     },
     {
       "answered": 240,
-      "correct": 230,
+      "correct": 240,
       "coverage": 0.6685236768802229,
-      "risk": 0.04166666666666663,
-      "threshold": 0.8333333333333334,
-      "wilson_lower": 0.9250129960961527
+      "risk": 0.0,
+      "threshold": 0.7777777777777778,
+      "wilson_lower": 0.9842460800584413
     },
     {
-      "answered": 214,
-      "correct": 204,
-      "coverage": 0.596100278551532,
-      "risk": 0.04672897196261683,
+      "answered": 217,
+      "correct": 217,
+      "coverage": 0.6044568245125348,
+      "risk": 0.0,
+      "threshold": 0.8333333333333334,
+      "wilson_lower": 0.9826053548042667
+    },
+    {
+      "answered": 159,
+      "correct": 159,
+      "coverage": 0.4428969359331476,
+      "risk": 0.0,
       "threshold": 1.0,
-      "wilson_lower": 0.9161333016241345
+      "wilson_lower": 0.9764098230971759
     }
   ],
-  "risk_coverage_area": 0.013725772682701328,
+  "risk_coverage_area": 0.0008747539100572848,
   "suite_version": "1.0.0",
   "target_conditional_accuracy": 0.98,
   "thresholds": {
-    "global": null,
+    "global": 0.7777777777777778,
     "per_class": {}
   }
 }

@@ -1724,6 +1724,29 @@ row says the six-in-a-row-increasing rule fires first under F-DEV-DRIFT. At
 readings is 0.02 C, and the rule that fires on every one of 20 devices is
 the run of nine on one side. The test does not assert the six-in-a-row rule.
 
+Status update 2026-12-24, fifth entry: `FaultInjector.detectable_from` is
+built. It returns the `detectable_from` of variability-and-faults.md C.3 for
+one instance taken alone: the earliest instant its effect is beyond `k` noise
+standard deviations of the channel, with `k` defaulting to 3 and the noise
+read from the channel's noise block (the stationary deviation for AR(1)).
+
+C.3 says the instant is computed from the fault parameters and the declared
+sensor model, and gives no rule per fault. The rules are this module's:
+
+- A drift with a slope: the instant the slope alone reaches the threshold.
+  With a walk and no slope: the instant the root mean square of the walk
+  reaches it.
+- A held fixed value, a held rail, and a calibration loss: the onset when
+  the change from the level the caller passes is beyond the threshold, and
+  never otherwise.
+- A held not-a-number and a dropout: the onset.
+- A held last value and a noise rise: never. Neither moves the level, and
+  C.3 defines the instant by the level.
+
+Never is `None`, which `twinflow.fleet.InjectedFault` cannot hold, so a
+caller scoring such a fault chooses its instant. 9.22 records what the
+instant does to the scoring of a drift.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.
@@ -4115,6 +4138,21 @@ at its default setting, raises `LeakageError`. The scenario does not pass its al
 accountant for that reason. The question is which side
 moves: a `detectable_from` defined for the detector's own averaging window, or a leakage rule that
 starts at the onset.
+
+Status update 2026-12-24: a second fault shows the same thing, on chart rules
+and not an EWMA. `FaultInjector.detectable_from` computes the C.3 instant for
+a sensor fault. For a drift of 0.5 C a day on `rtd_pt100`, whose noise is
+0.35 C, it is 50.4 hours after the onset. On 20 devices the run of nine above
+the center line of an individuals chart is complete a median 25 hours after
+the onset and at most 40, and the first point above the upper limit comes at
+a median 29 hours. `MttdAccountant` at its default raises `LeakageError` on
+the run rule's alarms. With leakage recorded it scores 20 of 20 of them as
+leakage and reports a detection rate of 0, and it scores 19 of 20 of the
+first points above the limit as leakage. `tests/test_sensor_fault_detection.py`
+pins those figures. The healthy arm of the same test puts a point beyond a
+limit on 13 of the 20 devices in the same ten days, so some of the early
+single points are chance, and the leakage rule does not tell a chance alarm
+from an early detection. The question is unchanged.
 
 **9.23. What the first build of the fleet and predictive maintenance code leaves out.** Recorded
 2026-12-23. 2.8 describes a package `twinflow-pdm`. The code is the module `twinflow.fleet.pdm`,

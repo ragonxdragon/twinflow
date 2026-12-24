@@ -60,10 +60,30 @@ clean value, a tag `kind:mode_id` for each active fault, and the instance
 ids. The answer key is ground truth. It goes to the ground-truth store and
 never travels with the reading (5.12).
 
+The detectable instant. C.3 defines `detectable_from` as the earliest sim
+time at which the effect of a fault on the observed signal exceeds `k` noise
+standard deviations, computed from the fault parameters and the declared
+sensor model. `FaultInjector.detectable_from` is that instant for one
+instance, taken alone, with the noise the channel declares:
+
+    drift        with a slope, the instant the slope alone reaches the
+                 threshold. With a walk and no slope, the instant the root
+                 mean square of the walk reaches it.
+    stuck_at     `fixed` and the rails: the onset when the held value is
+                 further than the threshold from the level, and never
+                 otherwise. `nan`: the onset. `last`: never, since a held
+                 last value sits inside the noise and its signature is a
+                 spread that collapses.
+    calibration  the onset when `gain_error * level + offset_error` is
+                 beyond the threshold, and never otherwise.
+    noise_up     never: it moves the spread and leaves the level.
+    dropout      the onset.
+
+Never is None, and so is an instant at or after the instance clears.
+
 Not here: the `quality` of a reading, the rounding of step 4 (the caller
-rounds the reported value with `BoundChannel.quantize`), the
-`detectable_from` instant of C.3, the fault schedule of C.2, the
-`duty_cycle` of F-DEV-NOISEUP, burst dropout, and the device-scope and
+rounds the reported value with `BoundChannel.quantize`), the fault schedule
+of C.2, the `duty_cycle` of F-DEV-NOISEUP, burst dropout, and the device-scope and
 network faults of C.4, which act on a session and not on a sample. The
 entry-point group of 5.3 is not read, so a transform registers through
 `register_fault_mode` only.
@@ -78,7 +98,7 @@ from typing import Any, Protocol
 
 from twinflow.config import nearest
 from twinflow.sensors.catalog import CatalogChannel, CatalogEntry, CatalogFailureMode
-from twinflow.sensors.signal_models import ChannelSample
+from twinflow.sensors.signal_models import ChannelSample, noise_sd
 
 __all__ = [
     "FAULT_TRANSFORMS",
@@ -163,6 +183,14 @@ class FaultTransform(Protocol):
 
         `value` is None once a sample is dropped. `rng` is the generator of
         the instance, or None for a transform that does not draw.
+        """
+        ...
+
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        """The earliest instant the effect of the fault is beyond `threshold`.
+
+        `level` is the fault-free level of the channel, for a fault whose
+        effect depends on it. None when the effect never gets there.
         """
         ...
 
@@ -291,6 +319,7 @@ class FaultInjector:
             link = _Link(instance, f"{mode.kind}:{mode.mode_id}", transform, rng)
             chain.append(((order, instance.onset_s, instance.instance_id), link))
         self._owner = f"{entry.type_id}.{channel_id}"
+        self._noise_sd = noise_sd(entry, channel_id)
         self._chain = tuple(link for _, link in sorted(chain, key=lambda item: item[0]))
         self._last_s: float | None = None
 
@@ -329,6 +358,32 @@ class FaultInjector:
     def series(self, samples: Sequence[ChannelSample]) -> tuple[ObservedSample, ...]:
         """One observed sample per sample, in the order given."""
         return tuple(self.apply(sample) for sample in samples)
+
+    def detectable_from(
+        self, instance_id: str, *, level: float | None = None, k: float = 3.0
+    ) -> float | None:
+        """The earliest instant the effect of one instance is beyond `k` noise deviations.
+
+        The `detectable_from` of variability-and-faults.md C.3, with `k` its
+        `scoring.detectability_k`. The noise is the channel's declared noise,
+        and the instance is taken alone, as if no other fault were active.
+        `level` is the fault-free level of the channel, which a stuck value
+        and a calibration loss are measured against. None when the effect
+        never gets that far, or not before the instance clears.
+        """
+        if not k > 0:
+            raise FaultTransformError(f"k is {k:g}, which is not above 0")
+        for link in self._chain:
+            if link.instance.instance_id == instance_id:
+                at_s = link.transform.detectable_from(k * self._noise_sd, level)
+                clear_s = link.instance.clear_s
+                if at_s is None or (clear_s is not None and at_s >= clear_s):
+                    return None
+                return at_s
+        raise FaultTransformError(
+            f"{self._owner} applies no instance named {instance_id}; it applies "
+            + (", ".join(link.instance.instance_id for link in self._chain) or "none")
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,6 +428,14 @@ class _Stateless:
         return None
 
 
+def _level(context_owner: str, level: float | None) -> float:
+    if level is None:
+        raise FaultTransformError(
+            f"{context_owner} is measured against the level of the channel, and none was given"
+        )
+    return level
+
+
 # The five kinds.
 
 
@@ -403,6 +466,11 @@ class _Drift(_Stateless):
         self._onset_s = context.instance.onset_s
         self._last_s = self._onset_s
         self._walk = 0.0
+
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        if self._rate > 0:
+            return self._onset_s + threshold / self._rate * _DAY_S
+        return self._onset_s + (threshold / self._sigma) ** 2 * _DAY_S
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
         if self.draws:
@@ -438,6 +506,8 @@ class _StuckAt:
                 "fixed and with no other"
             )
         self._follow = mode == "last"
+        self._owner = context.owner
+        self._onset_s = context.instance.onset_s
         self._held: float | None = None
         if mode == "fixed":
             self._held = _number(context, "stuck_value")
@@ -451,6 +521,14 @@ class _StuckAt:
                 )
             low, high = context.channel.range
             self._held = high if mode == "rail_high" else low
+
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        if self._follow:
+            return None
+        held = self._held
+        if held is None or math.isnan(held):
+            return self._onset_s
+        return self._onset_s if abs(held - _level(self._owner, level)) > threshold else None
 
     def idle(self, value: float | None, sample: ChannelSample) -> None:
         if self._follow and value is not None:
@@ -476,6 +554,12 @@ class _Calibration(_Stateless):
                 f"{context.owner} has neither a gain_error nor an offset_error other than 0, "
                 "so it changes nothing"
             )
+        self._owner = context.owner
+        self._onset_s = context.instance.onset_s
+
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        effect = self._gain * _level(self._owner, level) + self._offset
+        return self._onset_s if abs(effect) > threshold else None
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
         if value is None:
@@ -496,6 +580,9 @@ class _NoiseUp(_Stateless):
                 "which is not above 1"
             )
 
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        return None
+
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
         if value is None:
             return None
@@ -515,6 +602,10 @@ class _Dropout(_Stateless):
                 "which is not above 0 and at most 1"
             )
         self.draws = self._probability < 1
+        self._onset_s = context.instance.onset_s
+
+    def detectable_from(self, threshold: float, level: float | None) -> float | None:
+        return self._onset_s
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
         if self.draws and not float(rng.random()) < self._probability:

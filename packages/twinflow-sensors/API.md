@@ -571,6 +571,7 @@ optional. Nothing in the repository reads them from the catalog.
 | `SIGNAL_MODELS`          | The registry `bind_channel` reads unless it is handed another                     |
 | `register_signal_model`  | `SIGNAL_MODELS.register`, a decorator taking the kind                             |
 | `noise_stream`           | `sensor.<measurand>.<device_id>.noise`, the stream a channel's noise draws        |
+| `noise_sd`               | The standard deviation of a channel's noise term, stationary for AR(1)            |
 | `drift_stream`           | `sensor.<measurand>.<device_id>.drift`, the stream a channel's drift draws        |
 | `unit_offset_stream`     | `provision.device.<device_id>.unit_offset`, the stream of a device's offsets      |
 | `provision_unit_offsets` | The unit offset of each channel of one device, one draw a channel                 |
@@ -616,10 +617,10 @@ it, and it does not clip to `range`.
 
 | Symbol                   | What it is                                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `FaultInjector`          | The faults of one channel of one device: `apply(sample)` and `series(samples)`                          |
+| `FaultInjector`          | The faults of one channel of one device: `apply`, `series`, and `detectable_from`                       |
 | `FaultInstance`          | One instance of a failure mode: `instance_id`, `mode_id`, `onset_s`, `clear_s`, `params`                |
 | `ObservedSample`         | `at_s`, `observed_value`, `unit`, and the answer key: `clean_value`, `fault_tags`, `fault_instance_ids` |
-| `FaultTransform`         | The protocol of a transform: `draws`, `idle(value, sample)`, `apply(value, sample, rng)`                |
+| `FaultTransform`         | The protocol of a transform: `draws`, `idle`, `apply`, and `detectable_from`                            |
 | `FaultContext`           | What a transform factory is handed: the mode, the instance, the channel, the merged `params`            |
 | `FaultTransformRegistry` | The transforms registered for the fault kinds, one per kind                                             |
 | `FAULT_TRANSFORMS`       | The registry a `FaultInjector` reads unless it is handed another                                        |
@@ -650,10 +651,18 @@ A `FaultInstance` is active on a sample at `at_s` when
 The chain order is the order of `entry.failure_modes`, then `onset_s`, then
 `instance_id`. A tag in `fault_tags` is `kind:mode_id`.
 
+`detectable_from(instance_id, *, level=None, k=3.0)` returns the earliest
+instant the effect of one instance, taken alone, is beyond `k` times
+`noise_sd(entry, channel_id)`. It returns `None` when the effect never gets
+that far or the instance clears first. It raises `FaultTransformError` when
+the injector applies no such instance, when `k` is not above 0, and when a
+`stuck_at` or `calibration` instance is asked without a `level`.
+
 A factory registered for a kind takes a `FaultContext` and returns a
 transform. `idle` is called with each sample the instance is not active on,
 and `apply` with each one it is active on. `value` is `None` once a sample is
-dropped.
+dropped. `detectable_from(threshold, level)` returns the instant the effect
+passes `threshold`, or `None`.
 
 ## Package metadata
 

@@ -1671,6 +1671,59 @@ an interval that holds the offset the device was provisioned with, and a
 crossed study with devices as appraisers returns the channel's noise as
 repeatability and the spread of the offsets as appraiser variation.
 
+Status update 2026-12-24, fourth entry: step 3 is built for the faults of one
+channel, in `twinflow.sensors.faults`. With it every term of the
+reading sum of B.10 has code behind it.
+
+A `FaultInjector` takes the instances of a schedule, finds the transform
+registered for the `kind` of each instance's failure mode, and applies the
+active ones to each sample in the order the entry declares the modes. Five
+kinds have a transform: `drift`, `stuck_at`, `calibration`, `noise_up`, and
+`dropout`. An `ObservedSample` carries the reported value beside the answer
+key, which is the clean value, a tag `kind:mode_id` for each active fault,
+and the instance ids. A transform takes no draw from the channel's streams. A
+transform that needs randomness draws from
+`fault.<fault_id>.<instance_id>.progression`, and a test holds the clean
+series of a channel equal with three faults active and with none.
+
+`rtd_pt100` now declares three failure modes, and
+`tests/test_sensor_fault_detection.py` sends each to a detector in this
+repository: a held rail value to the plausibility band of
+`TemperatureSensor`, an excess drift to an individuals chart of the LSS
+engine, and a calibration loss to its linearity study.
+
+Six choices go past what 2.3, 5.2, and 5.12 state:
+
+- The kinds are named here. The design gives `kind: drift` and
+  `kind: read_rate_loss` in the example of 3.1 and does not list the kinds.
+  The parameters of a kind carry the names variability-and-faults.md C.4
+  gives its fault class. The names in the 5.12 table are read as mode ids,
+  which is how the 3.1 example uses `antenna_cable_degradation`.
+- A transform is built per instance and has the methods `idle` and `apply`
+  on a running value. 2.3 sketches `apply(sample, params, ctx)`.
+- `ChannelSample` stays the clean sample, and the reported value is on a new
+  type, `ObservedSample`. It has no `quality`.
+- The end of a stuck-at fault is the `clear_s` of its instance. The
+  `duration_s` of C.4 is refused as a parameter, so an end is said one way.
+- A `stuck_at` rail reads the channel's `range`. `rtd_pt100` declares no
+  range, so its mode is `fixed` and an instance gives the held value.
+- `rate_multiplier`, the parameter of the 3.1 example, is not read. The sign
+  of a device's healthy drift is inside its bound channel, so a multiple of
+  that drift cannot be formed from a sample.
+
+Not built: the fault schedule of C.2 and `FaultInjector` as its reader,
+`iot.fault.injected.v1`, `detectable_from`, the `duty_cycle` of
+F-DEV-NOISEUP, burst dropout, the other drift, stuck-at, and calibration
+modes 5.12 names, and every fault of a device or a network. INV-CAT-2 and
+`test_every_class_has_four_signatures` are not built. `rtd_pt100` declares no
+dropout, because nothing in the tree watches the channel for a gap.
+
+The drift test records one thing the design's C.4 row does not predict. That
+row says the six-in-a-row-increasing rule fires first under F-DEV-DRIFT. At
+0.5 C a day on hourly readings with a noise of 0.35 C, the drift between two
+readings is 0.02 C, and the rule that fires on every one of 20 devices is
+the run of nine on one side. The test does not assert the six-in-a-row rule.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

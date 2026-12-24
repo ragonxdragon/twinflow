@@ -1961,6 +1961,55 @@ reading that a gateway or a buffer fills, the ground-truth Delta root and
 the agent session of 5.12 that INV-GT-1 is tested against,
 `ground_truth/rul.parquet`, and the run manifest.
 
+Status update 2026-12-24, eleventh entry: the chain of 5.2 is put in order
+in `twinflow.sensors.device`, and a channel is bound to a `UnsPath` and a
+Sparkplug metric.
+
+A `CatalogDevice` is one device of one `CatalogEntry` at one `SparkplugIds`.
+For each channel it runs steps 2 to 5 of 5.2 on one sample: the bound
+channel gives the clean value, the fault injector changes it, the result is
+rounded to the resolution, and the deadband publishes it or holds it back.
+The outcome carries the reading of a published sample and the answer-key
+record of every sample. `metric_specs` declares one Sparkplug metric per
+channel under its `uns_parameter`, so the alias of 5.3 is the one
+`EdgeNodeSession` assigns at DBIRTH, and `ddata` hands the published values
+of one instant to that session.
+
+`packages/twinflow-sensors/tests/test_device.py` builds a device from the
+shipped `rtd_pt100` with a drift and a held value, carries ten days of
+hourly samples through an `EdgeNodeSession` to a `HostAppSession`, and
+asserts three things. The host holds the last published reading under the
+metric `motor_temp_c`. Every reading validates against the published
+schema. `label_leaks` finds no fault label in the readings, the messages,
+the mirror records, or the state of the host.
+
+Six things the design leaves open, and what the module does:
+
+- 5.2 does not say whether the clean value is rounded. Only the reported
+  value is, since the clean value is the answer key and not a reading.
+- 5.2 step 5 counts a suppressed sample. It does not say how a sample a
+  dropout removed is counted. It is never offered to the deadband, it is in
+  no count of `BufferCounters`, and the device counts it as a dropout.
+- 2.6 lists `BufferCounters` and does not say whether one is kept per
+  channel or per device. One is kept per device, and every channel moves it.
+- 4.4 puts `seq` in the D-07 order `(sim_ts, producer_id, seq)` and does not
+  say whether the producer of a reading is its device or its channel. The
+  published schema counts the readings of one channel from zero, and the
+  device follows it.
+- The generators are injected. The device takes a callable from a stream
+  name to its generator and asks once for each name, so the package still
+  imports nothing of `twinflow.rng`. It asks for the stream of every fault
+  instance, whether or not the transform draws.
+- An instant earlier than the last sample of a due channel is refused before
+  any channel is sampled, so a refused call moves no stream.
+
+Not built: step 1 of 5.2, so the caller gives the state, the load, and the
+environment of each sample. The coroutine that samples a channel at its
+cadence. A channel of a datatype other than `Float` or `Double`. The
+`quality` of a reading on the Sparkplug metric. A device of the shipped
+`vibration_velocity_iso` with its `bearing_wear`, which changes the twin and
+is applied by `MotorVibration`.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

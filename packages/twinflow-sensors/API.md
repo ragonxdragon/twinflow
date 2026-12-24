@@ -923,6 +923,60 @@ result equals `schedule.digest()`.
 is the order of the schedule. It skips a blank line and raises `ValueError`
 on a line that is not a JSON object.
 
+## Catalog device (`device`)
+
+| Symbol               | What it is                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `CatalogDevice`      | One device of one catalog entry at one address, sampled in the order of the chain    |
+| `ChannelOutcome`     | What became of one sample of one channel: its reading, if any, and its answer key    |
+| `changed_metrics`    | The metric values `EdgeNodeSession.device_data` takes, from the readings of outcomes |
+| `CatalogDeviceError` | A device that cannot be built from its entry, or a sample it cannot take             |
+
+`CatalogDevice(entry, ids, streams, *, faults=(), deadband=None)` takes a
+`CatalogEntry`, the `SparkplugIds` of the device, and a callable that
+returns the generator of a named stream. It calls `streams` once for each
+name: `unit_offset_stream` of the device, `noise_stream` of each channel,
+`drift_stream` of each channel that drifts, and `fault_stream` of each fault
+instance whose mode targets a channel. `faults` are `FaultInstance` values.
+`deadband` is a `DeadbandPolicy` for every channel, or a mapping from
+channel id to policy, and a channel with none publishes every sample.
+
+It raises `CatalogDeviceError` when `ids` has no device id, when a channel
+is of a datatype other than `Float` or `Double`, and when `deadband` names a
+channel the entry does not declare. It raises `SignalModelError`,
+`FaultTransformError`, and `DeadbandError` as `bind_channel`,
+`FaultInjector`, and `deadband_for` do.
+
+| Member                  | What it returns                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `entry`, `ids`          | What the device was built from                                                           |
+| `device_id`             | `ids.device_id`                                                                          |
+| `channels`              | The channel ids, in the order the entry declares them                                    |
+| `metric_specs`          | One `MetricSpec` per channel: `uns_parameter`, datatype, unit, and `range` when declared |
+| `uns_path(channel_id)`  | `ids.to_uns_path` of the channel's `uns_parameter`                                       |
+| `published(channel_id)` | How many readings the channel has published, which is the `seq` of the next one          |
+| `counters`              | The `BufferCounters` every channel moves                                                 |
+| `dropouts`              | How many samples a dropout removed                                                       |
+
+`sample(ctx, channels=None)` returns one `ChannelOutcome` for each channel,
+in the order the entry declares them. `channels` names the channels to
+sample, and a channel not named takes no sample and no draw. It raises
+`CatalogDeviceError` for a channel the entry does not declare, and for an
+instant earlier than the last sample of a channel it would sample. That
+check is made for every channel before one is sampled.
+
+A `ChannelOutcome` has `channel_id`, `metric`, `observed`, `disposition`,
+`decision`, `reading`, and `ground_truth`. `observed` is the
+`ObservedSample` after the rounding, and it holds the answer key. `reading`
+is the `reading_record` of a published sample and `None` otherwise.
+`decision` is the `DeadbandDecision`, and `None` for a dropped sample.
+`ground_truth` is the `ground_truth_record` of the sample.
+
+`ddata(session, outcomes)` returns
+`session.device_data(device_id, changed_metrics(outcomes))`, or `None` when
+no outcome has a reading. `changed_metrics(outcomes)` maps the `metric` of
+each outcome with a reading to its `observed_value`.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

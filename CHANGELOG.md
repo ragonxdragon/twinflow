@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- predict the crossing of a fault that accelerates with a ramp model
 - publish the sensor reading subject and measure the historian's stored bytes
 - fit a nonlinear model by Levenberg-Marquardt from a start value
 - add twinflow-fleet with a device registry, health scoring, and predictive maintenance

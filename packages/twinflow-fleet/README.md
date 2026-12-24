@@ -63,9 +63,10 @@ supports a trend that never reaches the limit.
 - `twinflow.fleet.pdm`: the duty-cycle correction, window features, bearing
   defect frequencies, and band energies. The trend side has Mann-Kendall,
   Theil-Sen, least squares, an EWMA change detector, and the time-to-threshold
-  interval, and `assess` runs them in order. `IsolationForestDetector` is the
-  learned detector, and `bakeoff` scores every detector on the same labeled
-  incidents.
+  interval, and `assess` runs them in order. `PowerRamp` fits a ramp that may
+  speed up, with its own onset, and `assess_ramp` runs it behind the same
+  alarm. `IsolationForestDetector` is the learned detector, and `bakeoff`
+  scores every detector on the same labeled incidents.
 
 ## How it is checked
 
@@ -75,20 +76,62 @@ scenario in the repository's `tests/test_bearing_trend.py`. It plays a motor
 with `twinflow-sensors`, predicts with this package, and scores the prediction
 against a crossing time computed from the fault's own parameters.
 
+## Two trend models
+
+`assess` fits a straight line from the change the alarm points back to, which
+is step 4 of the design as written. `assess_ramp` fits
+
+```text
+level(t) = center + scale * (t - onset) ** exponent    after the onset
+level(t) = center                                      before it
+```
+
+to the whole watched series. For each onset and exponent it tries, the best
+scale has a closed form, so the fit is a search over a fixed grid of 64 onsets
+and 36 exponents from 0.5 to 4.0. It uses no iterative solver and gives the
+same answer for the same input.
+
+The interval is a profile region. A curve is supported when its sum of squares
+is at most the best one times `1 + z**2 / (n - 3)`, with `z` the normal
+quantile of the confidence level. The interval runs from the earliest crossing
+of a supported curve to the latest. It has no upper bound when a supported
+curve never rises toward the limit.
+
+On the bearing scenario, with the interval built for 95%:
+
+| Fault shape                     | Straight line, held of 20 seeds | Ramp, held of 20 seeds |
+| ------------------------------- | ------------------------------- | ---------------------- |
+| Straight ramp, exponent 1.0     | 18                              | 19                     |
+| Accelerating ramp, exponent 2.1 | 0                               | 19                     |
+
+At the standing seed the accelerating fault reaches the limit on day 13.80.
+The ramp prediction that would raise a work order is made on day 8.3, and its
+interval is day 11.60 to day 37.06. `tests/test_bearing_trend.py` pins every
+figure in this section.
+
 The health invariants INV-HS-1 to INV-HS-7 and INV-MTTD-1 of
 [docs/design/iot-fleet.md](../../docs/design/iot-fleet.md) section 7.2 are
 tests in `tests/test_health.py` and `tests/test_registry.py`.
 
 ## Limits
 
-- The trend is a straight line. On a bearing fault that accelerates toward
-  failure, the whole predicted interval falls after the true crossing, at
-  every one of 20 seeds. The scenario test pins that as a fact. A curved
-  trend model is not built.
-- The interval covers the slope alone. On a straight ramp, the prediction
-  that would raise a work order held the true crossing at 18 of 20 seeds,
-  and `tests/test_bearing_trend.py` pins the count. The interval is built for
-  95%.
+- The straight line of `assess` is late on a bearing fault that accelerates
+  toward failure. Its whole predicted interval falls after the true crossing,
+  at every one of 20 seeds. `assess_ramp` is the model for that shape.
+- The straight-line interval covers the slope alone. On a straight ramp, the
+  prediction that would raise a work order held the true crossing at 18 of 20
+  seeds. The interval is built for 95%.
+- The ramp interval rests on two assumptions. The wear follows a power law
+  from one onset, which is the shape the `F-MECH-BEARING` fault declares, and
+  the scenario's fault is played from that same shape. The noise has one
+  spread and no memory from reading to reading. Wear of another shape, or
+  noise that drifts, is not tested.
+- The ramp interval is wide. At the standing seed it spans 25 days around a
+  crossing 5.5 days out. It is as fine as its grid, and it is cut at exponent
+  0.5 and at exponent 4.0. A fit reports `exponent_at_edge` when a supported
+  curve sits at either end.
+- No caller picks between the two models. A work order raised from either is
+  not published, because `maintenance.workorder.requested.v1` is not built.
 - The default rating tables are defined by this repository. They come from no
   published table, and an adopting organization replaces them.
 - The Action Priority rating method is not built, and `HealthConfig` refuses

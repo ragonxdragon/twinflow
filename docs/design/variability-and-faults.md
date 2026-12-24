@@ -866,6 +866,15 @@ and the figures measured. The token, certificate, and historian failures of
 the signature have no code, and neither do the three detectors this table
 names for the class.
 
+Status update 2026-12-24, seventh entry: two of the three detectors this
+table names for F-DEV-CLOCKDRIFT are built in the same module, the
+timestamp-delta control chart as `TimestampDeltaMonitor` and the
+monotone-clock invariant on ingest order as `TimestampOrderMonitor`.
+`docs/design/iot-fleet.md` 5.3, twenty-fourth entry, records the choices
+made past this table, the figures measured, and the signatures the class
+shares with F-NET-REORDER and F-NET-LATENCY. The auth-failure rate chart
+has no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

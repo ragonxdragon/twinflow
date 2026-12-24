@@ -1415,6 +1415,37 @@ offset is at least `auth_tolerance_s`, and None when there is none.
 `now()` raises `ClockFaultError` for a reading before tick zero and for an
 instant past the end of the trajectory.
 
+### Clock monitors
+
+| Symbol                                                   | What it is                                                       |
+| -------------------------------------------------------- | ---------------------------------------------------------------- |
+| `TimestampDeltaMonitor(*, lower_s, upper_s, epoch_ms=0)` | The timestamp-delta control chart, for each edge node            |
+| `TimestampDeltaObservation`                              | What the chart made of one arrival: `delta_s` and `alarm`        |
+| `TimestampDeltaAlarm`                                    | A delta left the limits: `delta_s`, `lower_s`, `upper_s`         |
+| `TimestampDeltaCounts`                                   | `arrivals`, `outside`, `alarms`, `in_alarm`                      |
+| `TimestampOrderMonitor()`                                | The monotone-clock invariant on ingest order, for each edge node |
+| `TimestampOrderAlarm`                                    | A timestamp went back: `timestamp_ms`, `previous_ms`, `back_s`   |
+| `TimestampOrderCounts`                                   | `arrivals`, `alarms`                                             |
+
+`TimestampDeltaMonitor.observe(at_s, message)` returns a
+`TimestampDeltaObservation`, or None for a STATE message, an NCMD, a DCMD,
+and an NDEATH. `delta_s` is `at_s` less the payload timestamp, with
+`epoch_ms` taken off the timestamp first. A delta at a limit is inside it.
+The arrival that takes the delta of an edge node outside the limits carries
+a `TimestampDeltaAlarm`, and no other does until a delta of that node is
+back inside. It raises `ClockFaultError` for limits that are not finite or
+not in order, for an arrival earlier than the one before it, and for a
+topic with fewer than four levels.
+
+`TimestampOrderMonitor.observe(at_s, message)` returns a
+`TimestampOrderAlarm` when the payload timestamp is less than that of the
+arrival before it from the same edge node, and None otherwise. Two equal
+timestamps raise none. The four message types the chart does not judge are
+not judged here, and are not the arrival the next one is held against.
+
+`counts(group_id, edge_node_id)` on either monitor returns its counts for
+one edge node, all zero for a node it has not heard.
+
 ## Counter rate (`counter_rate`)
 
 | Symbol                                                           | What it is                                                         |

@@ -19,7 +19,9 @@ motor's vibration channel and the bearing fault that degrades it. `catalog`
 owns the sensor catalog: the YAML that declares a sensor type, and the load
 that refuses a type that breaks a rule of the catalog. `signal_models` owns
 the models a catalog channel is sampled by, one per signal-model kind, and
-the registry that finds the model of a kind. Nothing here
+the registry that finds the model of a kind. `faults` owns the
+faults that change what a channel reports, one transform per fault kind, and
+the injector that applies the instances of a schedule. Nothing here
 imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
@@ -93,6 +95,18 @@ from twinflow.sensors.diagnose import (
     reflection_from_vswr,
     votes,
     vswr_from_reflection,
+)
+from twinflow.sensors.faults import (
+    FAULT_TRANSFORMS,
+    FaultContext,
+    FaultInjector,
+    FaultInstance,
+    FaultTransform,
+    FaultTransformError,
+    FaultTransformRegistry,
+    ObservedSample,
+    fault_stream,
+    register_fault_mode,
 )
 from twinflow.sensors.gen2 import (
     ANNEX_D_LOOP,
@@ -324,6 +338,13 @@ __all__ = [
     "Evaluation",
     "Exclusion",
     "FAULT_CATALOG_IDS",
+    "FAULT_TRANSFORMS",
+    "FaultContext",
+    "FaultInjector",
+    "FaultInstance",
+    "FaultTransform",
+    "FaultTransformError",
+    "FaultTransformRegistry",
     "FrameOutcome",
     "GROUP_DELIMITER",
     "HALF_WAVE_DIPOLE_GAIN_DBI",
@@ -349,6 +370,7 @@ __all__ = [
     "MotorVibration",
     "NAMESPACE",
     "OCCLUSION_LOSS_DB",
+    "ObservedSample",
     "Orientation",
     "PassRead",
     "PatchPattern",
@@ -455,6 +477,7 @@ __all__ = [
     "evidence",
     "exclusions_by_reason",
     "expected_frame_throughput",
+    "fault_stream",
     "format_report",
     "frame_outcome",
     "free_space_path_loss_db",
@@ -480,6 +503,7 @@ __all__ = [
     "read_probability",
     "reflection_from_vswr",
     "region_of",
+    "register_fault_mode",
     "register_signal_model",
     "require_compliant",
     "rician_survival",

@@ -17,7 +17,8 @@ baseline, unit offset, drift, noise, and fault overlay, quantized to the
 resolution. The level is the baseline term, with its lag when the kind has
 one. The bound channel adds the unit offset of its device, the drift term,
 and the noise term, white or colored, and it rounds a value to the channel's
-resolution when asked. The fault overlay is not built. A channel that
+resolution when asked. The fault overlay is `twinflow.sensors.faults`,
+which acts on the sample this module returns. A channel that
 declares a drift of a kind nothing here samples, or a degradation rate, or a
 unit offset the caller gave no value for, is refused at bind, since sampling
 it without that term would give a series the entry does not describe.
@@ -80,7 +81,7 @@ step 3 and those act on the sample this module returns. It rounds to the
 nearest multiple of `resolution`, to the even one on a tie, and it does not
 clip to `range`: B.10 says a reading is never clipped.
 
-Not here: the fault transforms of step 3 and the deadband of step 5. The
+Not here: the deadband of step 5. The
 entry-point group of 5.3 is not read, so a model registers through
 `register_signal_model` only.
 """
@@ -152,6 +153,8 @@ class ChannelSample:
     drift: float = 0.0
     #: The offset of this device, the same in every sample. Ground truth.
     unit_offset: float = 0.0
+    #: The noise term alone. Ground truth, like the level.
+    noise: float = 0.0
 
 
 class SignalModel(Protocol):
@@ -304,6 +307,7 @@ class BoundChannel:
             unit=self._channel.unit,
             drift=drift,
             unit_offset=self._unit_offset,
+            noise=noise,
         )
 
     def quantize(self, value: float) -> float:

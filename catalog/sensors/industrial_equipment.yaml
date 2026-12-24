@@ -101,10 +101,38 @@
         msa_note: >
           No variance components are declared, because no gauge study in this
           repository reads this channel.
+  # The modes run in this order when several are active on one sample, so the
+  # held value comes last and is reported as it is. Each mode is here because
+  # a detector in this repository catches it, and
+  # tests/test_sensor_fault_detection.py holds each signature below. A
+  # dropout is not declared: nothing in the tree watches this channel for a
+  # gap.
   failure_modes:
+    - mode_id: calibration_loss
+      catalog_id: F-DEV-CALIB
+      kind: calibration
+      # An instance gives the gain_error, the offset_error, or both.
+      target_channel: temperature
+      detection_signature: >
+        The bias of the reading grows with the temperature measured. A
+        linearity study over five reference temperatures returns the gain
+        error as the slope of bias against reference.
+    - mode_id: excess_drift
+      catalog_id: F-DEV-DRIFT
+      kind: drift
+      # An instance gives the drift_rate_per_day, on top of the drift the
+      # channel declares for a healthy probe.
+      target_channel: temperature
+      detection_signature: >
+        On an individuals chart fitted before the onset, a run of nine
+        readings on one side of the center line begins, and the readings then
+        pass the control limit on that side and stay beyond it.
     - mode_id: held_at_rail
       catalog_id: F-DEV-STUCK
-      kind: stuck_at_rail
+      kind: stuck_at
+      # The channel declares no range, so a rail has no value to take from
+      # it. An instance gives the held value as its stuck_value.
+      params: { mode: fixed }
       target_channel: temperature
       detection_signature: >
         A reading held at a rail is outside the plausibility band, so

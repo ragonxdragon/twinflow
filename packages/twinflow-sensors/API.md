@@ -558,6 +558,38 @@ whole segment.
 A failure mode's `hazard`, `params`, `severity`, and `pf_interval_hours` are
 optional. Nothing in the repository reads them from the catalog.
 
+## Signal models (`signal_models`)
+
+| Symbol                  | What it is                                                                  |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `bind_channel`          | Binds one channel of a catalog entry to the model of its kind               |
+| `BoundChannel`          | One channel of one device: `sample(ctx, rng)` and `series(contexts, rng)`   |
+| `SampleContext`         | The instant of a sample and what the twin reports: state, load, environment |
+| `ChannelSample`         | `at_s`, the noise-free `level`, the `clean_value` with noise, and `unit`    |
+| `SignalModel`           | The protocol of a model: `level(ctx) -> float`                              |
+| `SignalModelRegistry`   | The models registered for the kinds, one per kind                           |
+| `SIGNAL_MODELS`         | The registry `bind_channel` reads unless it is handed another               |
+| `register_signal_model` | `SIGNAL_MODELS.register`, a decorator taking the kind                       |
+| `noise_stream`          | `sensor.<measurand>.<device_id>.noise`, the stream a channel's noise draws  |
+| `SignalModelError`      | A channel a model cannot sample as declared, or a sample it cannot take     |
+
+`steady_state`, `duty_cycled`, and `first_order_lag` are registered. README.md
+gives the baseline and the parameters each one reads. `bind_channel` raises
+`SignalModelError` when the kind has no model, or when the model refuses the
+baseline, the noise, or a parameter. The message begins with
+`type_id.channel_id`.
+
+A factory registered for a kind takes the `CatalogChannel` and that owner
+name, and returns a model. `SignalModelRegistry.register` refuses a kind
+outside `SIGNAL_MODEL_KINDS`, and it refuses a second factory for a kind with
+both providers named.
+
+A `BoundChannel` holds the state of its model, so each device binds its own.
+Samples go in time order. A sample before the last one is refused.
+
+`rng` is injected and is used through `rng.normal(0.0, sigma)`. Build it with
+`twinflow.rng.generator_for(noise_stream(channel, device_id), base_seed=...)`.
+
 ## Package metadata
 
 | Symbol        | What it is                                                             |

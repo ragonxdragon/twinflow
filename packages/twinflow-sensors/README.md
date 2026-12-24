@@ -542,20 +542,78 @@ type whose signal a module here produces and whose reading other code
 consumes. Its numbers are the defaults of `VibrationChannelConfig`, and
 `tests/test_sensor_catalog.py` fails when the two differ. The same test
 imports the code each capability names and finds the test each one cites.
-`MotorVibration` does not read the catalog. It keeps its own defaults.
+`MotorVibration` does not read the catalog. It keeps its own defaults, and the
+same test holds the entry, sampled by the model of its kind, equal to
+`MotorVibration` in every window.
 
 What the load does not check:
 
 - A unit is checked for presence. It is not checked against the UCUM code
   list, which is not in the tree.
-- A signal-model kind is one of the twelve the design names. Its parameters
-  are carried unread, because no signal-model registry exists to check them.
+- A signal-model kind is one of the twelve the design names. The load carries
+  its parameters unread. The model of the kind checks them when a channel is
+  bound.
 - The `kind` of a failure mode is a name. No fault injector exists to resolve
   it.
 - `attaches_to` is checked against the selector grammar. It is not resolved
   against a facility profile.
 - `TF-C508` compares the selector text. Two different selectors that select
   the same resource are not found.
+
+## A catalog channel is sampled by the model of its kind
+
+`bind_channel` looks up the signal-model kind a channel names, hands the
+channel to the model registered for that kind, and returns a `BoundChannel`.
+Nothing in that chain knows the sensor type, so a new type that reuses a kind
+is a catalog entry and no code.
+
+```python
+from twinflow.rng import generator_for
+from twinflow.sensors import SampleContext, bind_channel, load_sensor_catalog, noise_stream
+
+entry = load_sensor_catalog("catalog/sensors").entry("vibration_velocity_iso")
+channel = bind_channel(entry, "velocity_rms")
+rng = generator_for(noise_stream(channel.channel, "conv-02-motor"), base_seed=7)
+
+channel.sample(SampleContext(at_s=0.0, state="idle"), rng)
+# ChannelSample(at_s=0.0, level=0.2, clean_value=0.35295929456464536, unit='mm/s')
+channel.sample(SampleContext(at_s=900.0, state="running"), rng)
+# ChannelSample(at_s=900.0, level=2.0, clean_value=2.1408473329458744, unit='mm/s')
+```
+
+A model returns the noise-free `level` at one instant, from the time and from
+what the twin reports in the `SampleContext`. The bound channel adds the noise
+and returns both. `level` is ground truth and a detector does not read it.
+`clean_value` is the reading before any fault is applied.
+
+Three of the twelve kinds have a model:
+
+| Kind              | Level                                                 | Baseline                                           | Parameters                         |
+| ----------------- | ----------------------------------------------------- | -------------------------------------------------- | ---------------------------------- |
+| `steady_state`    | The baseline, with no dynamics                        | `{kind: constant, value}`                          | none                               |
+| `duty_cycled`     | The level of the twin state, approached with settling | `{kind: by_state, <state>: level}`                 | `settling_s`, default 0            |
+| `first_order_lag` | `dx/dt = (x_env - x) / tau + k * load`                | `{kind: constant, value}` or `{kind: environment}` | `tau_s`, `gain_per_load` default 0 |
+
+The noise block is `{kind: gaussian, sigma}`, which takes one draw per sample,
+or `{kind: none}`, which takes none.
+
+`duty_cycled` and `first_order_lag` step exactly. Between two samples the
+state, the load, and the environment are taken as constant at the values of
+the later sample, and the level moves by the closed-form solution over the
+gap. Two steps of half a gap land where one step of the whole gap does, so
+the series does not depend on the sample period.
+
+A model refuses a parameter it does not read, by name, when the channel is
+bound. A misspelled `settling_s` cannot leave a channel on the default.
+
+The parameter names are this package's. The design says a kind's parameters
+are validated by its model and does not list them.
+
+Not built: the other nine kinds, a unit offset, a drift, colored noise, the
+fault transforms, quantization, the deadband, and the entry-point group for a
+model outside this repository. `bind_channel` refuses a channel that declares
+a drift or a degradation rate, so no channel is sampled without a term its
+entry declares. A model registers through `register_signal_model`.
 
 ## Determinism
 

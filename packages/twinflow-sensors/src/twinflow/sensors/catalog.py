@@ -40,8 +40,8 @@ What the load does not check, each for a stated reason:
 - A unit is checked for presence. The UCUM code list is not in the tree, so
   gate VG-IOT-05 is not met by this module.
 - A signal-model kind is one of the twelve of section 3.2 (INV-CAT-3), and
-  its parameters are carried unread. No signal-model registry exists, and
-  the parameters belong to the model.
+  its parameters are carried unread. They belong to the model of the kind,
+  which checks them when `twinflow.sensors.signal_models` binds the channel.
 - The `kind` of a failure mode is a name. No injector exists to resolve it
   against (INV-CAT-2).
 - `attaches_to` is checked against the selector grammar. Whether it selects

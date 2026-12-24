@@ -1,0 +1,411 @@
+"""Signal models: the code that samples a channel a catalog entry declares.
+
+WP-P3-03, docs/design/iot-fleet.md 5.2 step 2 and 5.3. A catalog channel
+names a signal-model kind and gives it a baseline block, a noise block, and
+parameters. `bind_channel` looks the kind up in a registry, hands the channel
+to the model registered for it, and returns a `BoundChannel` that samples.
+Nothing in that chain knows the sensor type, so a new type that reuses a
+kind is a catalog entry and no code.
+
+A model answers one question: the noise-free level at one instant, given the
+time and what the twin reports. The bound channel adds the noise. Keeping
+the two apart is what lets one noise rule serve every kind, and it keeps the
+noise-free level available as ground truth.
+
+docs/design/variability-and-faults.md B.10 writes a reading as one sum:
+baseline, unit offset, drift, noise, and fault overlay, quantized to the
+resolution. The level is the baseline term, with its lag when the kind has
+one, and the noise here is the white noise term. The other terms are not
+built. A channel that declares a drift, or a degradation rate, is refused at
+bind, since sampling it without that term would give a series the entry does
+not describe.
+
+Three of the twelve kinds of section 3.2 are registered here:
+
+    steady_state     the baseline, with no dynamics
+    duty_cycled      a level chosen by the twin state, approached with a
+                     settling time constant
+    first_order_lag  dx/dt = (x_env - x) / tau + k * load
+
+`duty_cycled` and `first_order_lag` step exactly. Between two samples the
+state, the load, and the environment are taken as constant at the values of
+the later sample, and the level moves by the closed-form solution over the
+gap. Two steps of half the gap land where one step of the whole gap does.
+
+The parameter names below are this module's. The design says a kind's
+parameters are validated by its model and does not list them.
+
+    steady_state     baseline {kind: constant, value}
+    duty_cycled      baseline {kind: by_state, <state>: level, ...}
+                     params   {settling_s}, default 0
+    first_order_lag  baseline {kind: constant, value} or {kind: environment}
+                     params   {tau_s, gain_per_load}, gain default 0
+    noise            {kind: gaussian, sigma} or {kind: none}
+
+A parameter a model does not know is refused by name, so a misspelled one
+cannot leave a channel on a default.
+
+The noise generator is injected. The stream is `noise_stream(channel,
+device_id)`, which is `sensor.<measurand>.<device_id>.noise` (5.29), and
+`twinflow.rng.generator_for` is the only place a generator is built. A
+Gaussian noise block takes one draw per sample, and `kind: none` takes none.
+
+Not here: the unit offset, the drift, and colored noise of B.10. The fault
+transforms of step 3, the quantization of step 4, and the deadband of step 5
+act on a sample after this module returns it, and none of them is built. The
+entry-point group of 5.3 is not read, so a model registers through
+`register_signal_model` only.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from twinflow.config import nearest
+from twinflow.sensors.catalog import (
+    SIGNAL_MODEL_KINDS,
+    CatalogBlock,
+    CatalogChannel,
+    CatalogEntry,
+)
+
+__all__ = [
+    "SIGNAL_MODELS",
+    "BoundChannel",
+    "ChannelSample",
+    "SampleContext",
+    "SignalModel",
+    "SignalModelError",
+    "SignalModelRegistry",
+    "bind_channel",
+    "noise_stream",
+    "register_signal_model",
+]
+
+
+class SignalModelError(ValueError):
+    """A channel a model cannot sample as declared, or a sample it cannot take."""
+
+
+@dataclass(frozen=True, slots=True)
+class SampleContext:
+    """What a model may read for one sample: the instant, and what the twin reports."""
+
+    #: Sim time of the sample, seconds.
+    at_s: float
+    #: The state of the subsystem the channel is attached to, such as `running`.
+    state: str | None = None
+    #: The load on that subsystem, in the unit the channel's gain is written for.
+    load: float = 0.0
+    #: The value the measured quantity has in the surroundings, for a channel
+    #: that moves toward it.
+    environment: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ChannelSample:
+    """One sample of one channel, before any fault is applied."""
+
+    at_s: float
+    #: The noise-free level. Ground truth: a detector does not read it.
+    level: float
+    #: The level with the channel's noise on it.
+    clean_value: float
+    unit: str
+
+
+class SignalModel(Protocol):
+    """The noise-free level of one channel. An instance holds one channel's state."""
+
+    def level(self, ctx: SampleContext) -> float: ...
+
+
+#: Builds the model of one channel. `owner` is `type_id.channel_id`, for messages.
+ModelFactory = Callable[[CatalogChannel, str], SignalModel]
+
+
+class SignalModelRegistry:
+    """The models registered for the signal-model kinds, one per kind."""
+
+    def __init__(self) -> None:
+        self._factories: dict[str, ModelFactory] = {}
+
+    def register(self, kind: str) -> Callable[[ModelFactory], ModelFactory]:
+        """Register the decorated factory for one kind. A kind has one provider."""
+        if kind not in SIGNAL_MODEL_KINDS:
+            raise SignalModelError(
+                f"{kind!r} is not a signal-model kind; "
+                f"the kinds are {', '.join(SIGNAL_MODEL_KINDS)}"
+            )
+
+        def decorator(factory: ModelFactory) -> ModelFactory:
+            if kind in self._factories:
+                raise SignalModelError(
+                    f"signal-model kind {kind!r} has two providers: "
+                    f"{_provider(self._factories[kind])} and {_provider(factory)}"
+                )
+            self._factories[kind] = factory
+            return factory
+
+        return decorator
+
+    def kinds(self) -> tuple[str, ...]:
+        """The kinds that have a model, in the order of `SIGNAL_MODEL_KINDS`."""
+        return tuple(kind for kind in SIGNAL_MODEL_KINDS if kind in self._factories)
+
+    def build(self, channel: CatalogChannel, owner: str) -> SignalModel:
+        """A new model for one channel, holding no state from any other."""
+        factory = self._factories.get(channel.signal_kind)
+        if factory is None:
+            raise SignalModelError(
+                f"{owner} uses the kind {channel.signal_kind!r}, which has no model; "
+                f"the kinds with one are {', '.join(self.kinds()) or 'none'}"
+            )
+        return factory(channel, owner)
+
+
+def _provider(factory: ModelFactory) -> str:
+    return f"{factory.__module__}.{getattr(factory, '__qualname__', repr(factory))}"
+
+
+#: The registry `bind_channel` reads unless it is handed another.
+SIGNAL_MODELS = SignalModelRegistry()
+register_signal_model = SIGNAL_MODELS.register
+
+
+def noise_stream(channel: CatalogChannel, device_id: str) -> str:
+    """The name of the RNG stream one device's channel draws its noise from."""
+    return f"sensor.{channel.measurand}.{device_id}.noise"
+
+
+class BoundChannel:
+    """One channel of one device, ready to sample.
+
+    It holds the model's state, so two devices of one type each bind their
+    own. Samples are taken in time order.
+    """
+
+    def __init__(self, owner: str, channel: CatalogChannel, model: SignalModel) -> None:
+        if channel.drift.kind != "none":
+            raise SignalModelError(
+                f"{owner} declares a drift of kind {channel.drift.kind!r}, which nothing here "
+                "samples; a series without it would not be the one the entry describes"
+            )
+        if channel.degradation is not None and channel.degradation.rate_per_day:
+            raise SignalModelError(
+                f"{owner} declares a degradation rate of "
+                f"{channel.degradation.rate_per_day:g} a day, which nothing here applies"
+            )
+        self._owner = owner
+        self._channel = channel
+        self._model = model
+        self._sigma = _noise_sigma(channel.noise, owner)
+
+    @property
+    def channel(self) -> CatalogChannel:
+        return self._channel
+
+    def sample(self, ctx: SampleContext, rng: Any) -> ChannelSample:
+        """One sample at `ctx`. `rng` is the generator of this channel's noise stream."""
+        level = self._model.level(ctx)
+        if not math.isfinite(level):
+            raise SignalModelError(f"{self._owner} has a level of {level} at {ctx.at_s} s")
+        noise = 0.0 if self._sigma is None else float(rng.normal(0.0, self._sigma))
+        return ChannelSample(
+            at_s=ctx.at_s, level=level, clean_value=level + noise, unit=self._channel.unit
+        )
+
+    def series(self, contexts: Sequence[SampleContext], rng: Any) -> tuple[ChannelSample, ...]:
+        """One sample per context, in the order given."""
+        return tuple(self.sample(ctx, rng) for ctx in contexts)
+
+
+def bind_channel(
+    entry: CatalogEntry, channel_id: str, *, registry: SignalModelRegistry = SIGNAL_MODELS
+) -> BoundChannel:
+    """Bind one channel of a catalog entry to the model registered for its kind.
+
+    Raises `SignalModelError` when the kind has no model, or when the model
+    refuses the channel's baseline, noise, or parameters.
+    """
+    channel = entry.channel(channel_id)
+    owner = f"{entry.type_id}.{channel_id}"
+    return BoundChannel(owner, channel, registry.build(channel, owner))
+
+
+# Reading a block's parameters.
+
+
+def _only(pairs: Sequence[tuple[str, Any]], allowed: Sequence[str], owner: str, where: str) -> None:
+    for name, _ in pairs:
+        if name not in allowed:
+            hint = nearest(name, list(allowed))
+            known = ", ".join(allowed) or "none"
+            raise SignalModelError(
+                f"{owner} {where} has the parameter {name!r}, which its model does not read"
+                + (f"; did you mean {hint!r}?" if hint else f"; it reads: {known}")
+            )
+
+
+def _number(value: Any, name: str, owner: str, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SignalModelError(f"{owner} {where} needs a number for {name!r}, got {value!r}")
+    if not math.isfinite(value):
+        raise SignalModelError(f"{owner} {where} has {name!r} of {value}, which is not finite")
+    return float(value)
+
+
+def _required(block: CatalogBlock, name: str, owner: str, where: str) -> float:
+    value = block.get(name)
+    if value is None:
+        raise SignalModelError(f"{owner} {where} of kind {block.kind!r} needs {name!r}")
+    return _number(value, name, owner, where)
+
+
+def _param(
+    pairs: Sequence[tuple[str, Any]], name: str, owner: str, default: float | None = None
+) -> float:
+    for key, value in pairs:
+        if key == name:
+            return _number(value, name, owner, "signal_model.params")
+    if default is None:
+        raise SignalModelError(f"{owner} signal_model.params needs {name!r}")
+    return default
+
+
+def _noise_sigma(noise: CatalogBlock, owner: str) -> float | None:
+    """The standard deviation of a Gaussian noise block, or None for `kind: none`."""
+    if noise.kind == "none":
+        _only(noise.params, (), owner, "noise")
+        return None
+    if noise.kind == "gaussian":
+        _only(noise.params, ("sigma",), owner, "noise")
+        sigma = _required(noise, "sigma", owner, "noise")
+        if sigma < 0:
+            raise SignalModelError(f"{owner} noise has a sigma of {sigma:g}, which is below zero")
+        return sigma
+    raise SignalModelError(
+        f"{owner} has noise of kind {noise.kind!r}, which nothing here samples; "
+        "the kinds are gaussian and none"
+    )
+
+
+def _gap(owner: str, last_s: float, at_s: float) -> float:
+    if at_s < last_s:
+        raise SignalModelError(
+            f"{owner} is sampled at {at_s:g} s after {last_s:g} s; samples go in time order"
+        )
+    return at_s - last_s
+
+
+# The models.
+
+
+@register_signal_model("steady_state")
+class _SteadyState:
+    """The baseline, with no dynamics."""
+
+    def __init__(self, channel: CatalogChannel, owner: str) -> None:
+        if channel.baseline.kind != "constant":
+            raise SignalModelError(
+                f"{owner} is steady_state with a baseline of kind {channel.baseline.kind!r}; "
+                "a steady_state channel has a constant baseline"
+            )
+        _only(channel.baseline.params, ("value",), owner, "baseline")
+        _only(channel.signal_params, (), owner, "signal_model.params")
+        self._value = _required(channel.baseline, "value", owner, "baseline")
+
+    def level(self, ctx: SampleContext) -> float:
+        return self._value
+
+
+@register_signal_model("duty_cycled")
+class _DutyCycled:
+    """A level chosen by the twin state, approached with a settling time constant."""
+
+    def __init__(self, channel: CatalogChannel, owner: str) -> None:
+        if channel.baseline.kind != "by_state":
+            raise SignalModelError(
+                f"{owner} is duty_cycled with a baseline of kind {channel.baseline.kind!r}; "
+                "a duty_cycled channel has a by_state baseline, one level per state"
+            )
+        if not channel.baseline.params:
+            raise SignalModelError(f"{owner} baseline of kind 'by_state' names no state")
+        _only(channel.signal_params, ("settling_s",), owner, "signal_model.params")
+        self._owner = owner
+        self._levels = tuple(
+            (state, _number(level, state, owner, "baseline"))
+            for state, level in channel.baseline.params
+        )
+        self._settling_s = _param(channel.signal_params, "settling_s", owner, default=0.0)
+        if self._settling_s < 0:
+            raise SignalModelError(f"{owner} has a settling_s of {self._settling_s:g}, below zero")
+        self._last: tuple[float, float] | None = None
+
+    def level(self, ctx: SampleContext) -> float:
+        target = self._target(ctx.state)
+        level = target
+        if self._last is not None:
+            last_s, last_level = self._last
+            gap = _gap(self._owner, last_s, ctx.at_s)
+            if self._settling_s > 0:
+                level = target + (last_level - target) * math.exp(-gap / self._settling_s)
+        self._last = (ctx.at_s, level)
+        return level
+
+    def _target(self, state: str | None) -> float:
+        for name, level in self._levels:
+            if name == state:
+                return level
+        states = ", ".join(name for name, _ in self._levels)
+        raise SignalModelError(
+            f"{self._owner} has no level for the state {state!r}; its states are {states}"
+        )
+
+
+@register_signal_model("first_order_lag")
+class _FirstOrderLag:
+    """`dx/dt = (x_env - x) / tau + k * load`, stepped exactly between samples."""
+
+    def __init__(self, channel: CatalogChannel, owner: str) -> None:
+        baseline = channel.baseline
+        if baseline.kind == "constant":
+            _only(baseline.params, ("value",), owner, "baseline")
+            self._fixed: float | None = _required(baseline, "value", owner, "baseline")
+        elif baseline.kind == "environment":
+            _only(baseline.params, (), owner, "baseline")
+            self._fixed = None
+        else:
+            raise SignalModelError(
+                f"{owner} is first_order_lag with a baseline of kind {baseline.kind!r}; "
+                "its baseline is constant, or environment to follow what the twin reports"
+            )
+        _only(channel.signal_params, ("gain_per_load", "tau_s"), owner, "signal_model.params")
+        self._owner = owner
+        self._tau_s = _param(channel.signal_params, "tau_s", owner)
+        if not self._tau_s > 0:
+            raise SignalModelError(f"{owner} has a tau_s of {self._tau_s:g}, which is not above 0")
+        self._gain = _param(channel.signal_params, "gain_per_load", owner, default=0.0)
+        self._last: tuple[float, float] | None = None
+
+    def level(self, ctx: SampleContext) -> float:
+        settled = self._settled(ctx)
+        level = settled
+        if self._last is not None:
+            last_s, last_level = self._last
+            gap = _gap(self._owner, last_s, ctx.at_s)
+            level = settled + (last_level - settled) * math.exp(-gap / self._tau_s)
+        self._last = (ctx.at_s, level)
+        return level
+
+    def _settled(self, ctx: SampleContext) -> float:
+        """Where the level comes to rest under the inputs of one context."""
+        environment = self._fixed if self._fixed is not None else ctx.environment
+        if environment is None:
+            raise SignalModelError(
+                f"{self._owner} follows the environment, and the sample at {ctx.at_s:g} s has none"
+            )
+        return environment + self._gain * ctx.load * self._tau_s

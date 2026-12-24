@@ -27,15 +27,22 @@ from pathlib import Path
 import pytest
 import yaml
 
+from twinflow.rng import generator_for
 from twinflow.sensors import (
     BEARING_FAULT_ID,
     FAULT_CATALOG_IDS,
     SENSOR_CATALOG_SCHEMA,
     SIGNAL_MODEL_KINDS,
+    SIGNAL_MODELS,
     VIBRATION_PARAMETER,
+    MotorVibration,
+    SampleContext,
     SensorCatalog,
     VibrationChannelConfig,
+    bind_channel,
     load_sensor_catalog,
+    noise_stream,
+    shift_schedule,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -116,6 +123,39 @@ def test_the_vibration_entry_fails_the_way_the_bearing_fault_does(catalog):
 
     assert mode.catalog_id == BEARING_FAULT_ID
     assert mode.target_channel == entry.channels[0].channel_id
+
+
+def test_every_shipped_channel_binds_to_a_model_that_is_registered(catalog):
+    assert set(catalog.signal_model_kinds()) <= set(SIGNAL_MODELS.kinds())
+    for entry in catalog.entries:
+        for channel in entry.channels:
+            assert bind_channel(entry, channel.channel_id).channel is channel
+
+
+def test_the_vibration_entry_sampled_by_its_kind_is_the_vibration_model_sample_for_sample(catalog):
+    # The entry and a generic model give what the module written for this one
+    # type gives: the same noise-free level and the same reading in every
+    # window, to the last bit, on the stream the bearing trend test draws from.
+    device = "conv-02-motor"
+    entry = catalog.entry("vibration_velocity_iso")
+    channel = bind_channel(entry, "velocity_rms")
+    stream = noise_stream(channel.channel, device)
+    model = MotorVibration(VibrationChannelConfig(device_id=device))
+    states = shift_schedule(
+        14, sample_period_s=model.config.sample_period_s, first_day_hours=10.0, last_day_hours=18.0
+    )
+
+    written = model.series(states, generator_for(stream, base_seed=20260101))
+    contexts = [
+        SampleContext(at_s=at, state=state) for at, state in zip(written.times, states, strict=True)
+    ]
+    sampled = channel.series(contexts, generator_for(stream, base_seed=20260101))
+
+    assert stream == f"sensor.vibration.{device}.noise"
+    assert len(sampled) == 14 * 96
+    assert tuple(sample.level for sample in sampled) == written.clean
+    assert tuple(sample.clean_value for sample in sampled) == written.observed
+    assert {"running", "idle"} == set(states)
 
 
 def test_the_vibration_selector_selects_a_motor_and_nothing_shallower(catalog):

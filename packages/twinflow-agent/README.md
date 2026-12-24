@@ -538,10 +538,12 @@ seconds and is not built.
 
 Every tool result names the id the server's `ExecutionTrace` gave it in
 `result_ids`, so a client can cite a number the way an `Answer` does. Results
-of `get_findings` and `explain_finding` carry `twinflow/tainted` in `_meta`,
-because they hold text someone wrote. Every `resources/read` result is one JSON
-envelope, `twinflow.data/v1`, with `tainted: true`, the URI, a note that the
-content is data and no instruction, and the content under `data`.
+of `get_findings`, `explain_finding`, and `get_fleet_health` carry
+`twinflow/tainted` in `_meta`, because they hold text someone wrote: the
+evidence on a finding, and the names a device registry gives its devices.
+Every `resources/read` result is one JSON envelope, `twinflow.data/v1`, with
+`tainted: true`, the URI, a note that the content is data and no instruction,
+and the content under `data`.
 
 The schema test compares each advertised schema with the registry's through
 `twinflow.schemas.canonical_json`, which sorts keys and removes spacing. The

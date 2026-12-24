@@ -303,6 +303,8 @@ def test_an_mcp_client_lists_the_tool_and_reads_the_same_result(registry):
 
     result = reply["result"]
     assert result["isError"] is False
+    # A device registry names its devices, so the result holds text someone wrote.
+    assert result["_meta"]["twinflow/tainted"] is True
     held = result["structuredContent"]
     assert [row["device_id"] for row in held["devices"]] == [MOTOR, READER]
     assert held["devices"][0]["active_modes"][0]["rpn"] == 800

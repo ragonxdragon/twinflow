@@ -18,6 +18,13 @@ For each channel of its entry, one sample goes through steps 2 to 5 of 5.2:
 5. The deadband publishes the sample or holds it back. A sample a dropout
    removed is never offered to it.
 
+A channel is published as `Float`, as `Double`, or as one of the eight
+whole-number datatypes from `Int8` to `UInt64`. A whole-number channel
+declares a resolution that is a whole number, so step 4 leaves a whole
+number, and its reading and its metric carry an `int`. A value the datatype
+cannot carry, a negative one on an unsigned channel or one past the width,
+is refused when it is sampled: nothing here wraps it or holds it at a limit.
+
 A published sample becomes a reading, numbered from zero on its channel. A
 sample of any of the three ends, published, held back, or dropped, becomes
 an answer-key record.
@@ -41,8 +48,8 @@ declares.
 
 Not here: step 1 of 5.2, which reads the state of the twin through
 `attaches_to`, so the caller gives the `SampleContext`. A coroutine on the
-sim clock, so the caller steps it. A channel whose
-datatype is not `Float` or `Double`. Clipping to `range`, on which 5.2 step 4
+sim clock, so the caller steps it. A channel whose datatype is not a number,
+such as `Boolean`, `String`, or an array. Clipping to `range`, on which 5.2 step 4
 and variability-and-faults.md B.10 disagree. Store and forward, so
 `BufferCounters.dropped` and `buffered` stay at zero.
 """
@@ -93,8 +100,21 @@ __all__ = [
     "changed_metrics",
 ]
 
+#: The whole-number datatypes, each with the least and the greatest value it
+#: carries.
+_WHOLE: dict[DataType, tuple[int, int]] = {
+    DataType.Int8: (-(2**7), 2**7 - 1),
+    DataType.Int16: (-(2**15), 2**15 - 1),
+    DataType.Int32: (-(2**31), 2**31 - 1),
+    DataType.Int64: (-(2**63), 2**63 - 1),
+    DataType.UInt8: (0, 2**8 - 1),
+    DataType.UInt16: (0, 2**16 - 1),
+    DataType.UInt32: (0, 2**32 - 1),
+    DataType.UInt64: (0, 2**64 - 1),
+}
+
 #: The datatypes a sampled channel is published as.
-_SAMPLED = (DataType.Float, DataType.Double)
+_SAMPLED = (DataType.Float, DataType.Double, *_WHOLE)
 
 
 class CatalogDeviceError(ValueError):
@@ -129,6 +149,9 @@ class _Channel:
     drift_rng: Any
     injector: FaultInjector
     deadband: DeadbandFilter
+    #: The least and the greatest value of a whole-number datatype. None for
+    #: a channel published as Float or Double.
+    whole: tuple[int, int] | None = None
     seq: int = 0
     last_s: float | None = None
 
@@ -176,10 +199,18 @@ class CatalogDevice:
         self._channels: dict[str, _Channel] = {}
         for channel in entry.channels:
             owner = f"{entry.type_id}.{channel.channel_id}"
-            if DataType[channel.datatype] not in _SAMPLED:
+            datatype = DataType[channel.datatype]
+            if datatype not in _SAMPLED:
                 raise CatalogDeviceError(
                     f"{owner} is of datatype {channel.datatype}, and a sampled channel is "
-                    "published as Float or Double"
+                    "published as Float, as Double, or as a whole number from Int8 to UInt64"
+                )
+            whole = _WHOLE.get(datatype)
+            if whole is not None and not _whole_steps(channel.resolution):
+                raise CatalogDeviceError(
+                    f"{owner} is of datatype {channel.datatype} with a resolution of "
+                    f"{channel.resolution}; a whole-number channel is rounded to a whole "
+                    "number, so its resolution is a whole number of 1 or more"
                 )
             offset = offsets[channel.channel_id] if channel.unit_offset_sigma is not None else None
             bound = bind_channel(
@@ -209,6 +240,7 @@ class CatalogDevice:
                     policies.get(channel.channel_id, DeadbandPolicy()),
                     counters=self.counters,
                 ),
+                whole=whole,
             )
 
     # ------------------------------------------------------------- what it is
@@ -336,6 +368,15 @@ class CatalogDevice:
                 channel_id, channel.metric, observed, dropped, None, None, truth(observed, dropped)
             )
         value = channel.bound.quantize(observed.observed_value)
+        if channel.whole is not None and math.isfinite(value):
+            least, greatest = channel.whole
+            if not least <= value <= greatest:
+                raise CatalogDeviceError(
+                    f"{self._entry.type_id}.{channel_id} of {device_id} reports {value:g} at "
+                    f"{ctx.at_s:g} s, and its datatype "
+                    f"{channel.bound.channel.datatype} carries {least} to {greatest}; a "
+                    "value it cannot carry is refused and not wrapped"
+                )
         observed = dataclasses.replace(observed, observed_value=value)
         decision = channel.deadband.offer(observed.at_s, value)
         if not decision.published:
@@ -353,6 +394,10 @@ class CatalogDevice:
             seq=seq,
             edge_node_id=self._ids.edge_node_id,
         )
+        if channel.whole is not None and reading["observed_value"] is not None:
+            # The reading is the metric value of the DDATA, and a whole-number
+            # datatype is carried in an integer field.
+            reading = {**reading, "observed_value": int(reading["observed_value"])}
         return ChannelOutcome(
             channel_id,
             channel.metric,
@@ -408,6 +453,11 @@ def _is_due(channel: _Channel, at_s: float) -> bool:
     interval = float(policy.get("interval_s"))
     waited = at_s - channel.last_s
     return waited > interval or math.isclose(waited, interval, rel_tol=1e-9)
+
+
+def _whole_steps(resolution: float | None) -> bool:
+    """Whether a resolution is a whole number of 1 or more."""
+    return resolution is not None and resolution >= 1 and resolution == int(resolution)
 
 
 def changed_metrics(outcomes: Sequence[ChannelOutcome]) -> dict[str, Any]:

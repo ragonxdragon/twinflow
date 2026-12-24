@@ -946,8 +946,11 @@ instance whose mode targets a channel. `faults` are `FaultInstance` values.
 channel id to policy, and a channel with none publishes every sample.
 
 It raises `CatalogDeviceError` when `ids` has no device id, when a channel
-is of a datatype other than `Float` or `Double`, and when `deadband` names a
-channel the entry does not declare. It raises `SignalModelError`,
+is of a datatype other than `Float`, `Double`, and the eight whole-number
+datatypes `Int8` to `UInt64`, when a whole-number channel has a `resolution`
+that is not a whole number of 1 or more, and when `deadband` names a channel
+the entry does not declare. `sample` raises it when a whole-number channel
+reports a value its datatype cannot carry. It raises `SignalModelError`,
 `FaultTransformError`, and `DeadbandError` as `bind_channel`,
 `FaultInjector`, and `deadband_for` do.
 

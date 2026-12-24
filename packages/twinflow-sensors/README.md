@@ -632,7 +632,10 @@ a `unit_offset_sigma` is refused at bind, and so is one with no
 `resolution`, a negative rate, or a `rollover` that is not a whole number of
 counts. The design gives the kind as a "monotone non-decreasing accumulator
 with rollover" (`docs/design/iot-fleet.md` 3.2) and no more, so the rate,
-the hold, and the size of a count are assumptions of this package.
+the hold, and the size of a count are assumptions of this package. The count
+is kept in a float, which holds every whole number up to 2^53, so a
+`rollover` above 2^53 counts is refused, and a register with no rollover is
+refused once it passes that many.
 
 The noise block and the drift block are read by the bound channel, so they
 serve every kind:
@@ -1274,13 +1277,23 @@ as 850.0 with the `seq` 61. A test carries such a run through an
 under the metric `motor_temp_c`, and `label_leaks` finds no fault label in
 the readings, the messages, the mirror records, or what the host holds.
 
+A channel is published as `Float`, as `Double`, or as one of the eight
+whole-number datatypes from `Int8` to `UInt64`.
+`docs/design/sensor-catalog.md` D.3.2 gives a monotone counter `UInt64` and
+a count in a window `UInt32`. A whole-number channel declares a `resolution`
+that is a whole number, so the rounding of step 4 leaves a whole number, and
+its reading and its Sparkplug metric carry an `int`. A value the datatype
+cannot carry, a negative one on an unsigned channel or one past its width,
+raises `CatalogDeviceError` when it is sampled. Nothing wraps it or holds it
+at a limit.
+
 Not built: step 1 of 5.2, which reads the state of the twin through
 `attaches_to`, so the caller gives each `SampleContext`. No coroutine runs
 on the sim clock: the caller steps it, and `device.due(at_s)` names the
-channels whose interval has come round. A channel whose datatype is not
-`Float` or `Double` is refused. A fault that changes the twin and not the
-reading, such as
-`bearing_wear`, is refused. A reading is not clipped to `range`. The
+channels whose interval has come round. A channel whose datatype is not a
+number, such as `Boolean`, `String`, or an array, is refused. A fault that
+changes the twin and not the reading, such as `bearing_wear`, is refused. A
+reading is not clipped to `range`. The
 `quality` of a reading does not reach the Sparkplug metric.
 
 ## An edge node hosts catalog devices

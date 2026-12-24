@@ -25,6 +25,20 @@ are the names this package owns, by module.
 | `TrendFit`                | `trend`      | class    | The fitted line or the Weibull shape and scale, with what an interval needs       |
 | `ThresholdTime`           | `trend`      | class    | The point estimate, the two ends, and whether the interval is bounded             |
 | `TrendModel`              | `trend`      | type     | The three model names                                                             |
+| `pareto`                  | `charts`     | function | Categories by descending count, with cumulative shares                            |
+| `histogram`               | `charts`     | function | Equal bins by the Sturges, Freedman-Diaconis, or Scott rule                       |
+| `run_chart`               | `charts`     | function | Runs about the median, judged against every arrangement                           |
+| `box_plot`                | `charts`     | function | The five-number summary, fences, and outliers of each group                       |
+| `pie`                     | `charts`     | function | Shares of a whole, for a few slices                                               |
+| `ParetoResult`            | `charts`     | class    | The sorted rows and the total                                                     |
+| `ParetoRow`               | `charts`     | class    | One category with its count, share, and cumulative share                          |
+| `HistogramResult`         | `charts`     | class    | Edges, counts, the rule, and what falls outside a spec                            |
+| `RunChartResult`          | `charts`     | class    | Run counts, three probabilities, and a verdict per rule                           |
+| `BoxPlotResult`           | `charts`     | class    | The groups and the quantile method they share                                     |
+| `BoxPlotGroup`            | `charts`     | class    | One group's five numbers, fences, whisker ends, and outlier ids                   |
+| `PieResult`               | `charts`     | class    | Labels, counts, and shares in the order given                                     |
+| `HistogramRule`           | `charts`     | type     | The three rule names                                                              |
+| `QuantileMethod`          | `charts`     | type     | The two quartile methods                                                          |
 | `select_chart`            | `spc`        | function | The chart a data type and subgroup size call for                                  |
 | `evaluate_rules`          | `spc`        | function | Western Electric and Nelson rule windows over sigma units                         |
 | `ChartSpec`               | `spc`        | class    | Which chart, over what data, with which rule sets                                 |

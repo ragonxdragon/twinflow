@@ -3086,6 +3086,29 @@ selection rule rather than at "the checker".
 | VG-SCH-01 | schema conformance and additive-only evolution        | none; this is a contract assertion                                                                                                          | software_invariant         | every published finding validates against `/schemas/finding/v1.json`, every published event carries the envelope of 4.1, and a schema-diff test fails any non-additive change within a major version. Falsified by a validation failure or a non-additive diff                                                                                                                                                                                    |
 | VG-SCH-02 | registry coverage of the public API                   | none; this is a coverage assertion                                                                                                          | software_invariant         | as 7.5.4: every public statistical callable names a gate, every named gate exists, and every gate is named. Falsified by an unnamed callable, a dangling id, or an orphan gate                                                                                                                                                                                                                                                                    |
 
+Status update 2026-12-24: `twinflow.lss.charts` holds `pareto`, `histogram`, `run_chart`,
+`box_plot`, and `pie`, and `packages/twinflow-lss/tests/test_charts.py` runs VG-CHT-01 to
+VG-CHT-05. The module returns numbers and draws nothing. `concentration`, `xy_map`, `hoddow`, and
+rendering through `twinflow_artifact.svg` are not built, so VG-CHT-06 to VG-CHT-08 are not run.
+
+These choices are the module's, where this document gives none. A run chart's two verdicts come
+from the exact distribution of the arrangements of the points above and below the median, all
+equally likely under no pattern. The count of runs is `too_few` or `too_many` when its tail
+probability is at most `alpha / 2`, and the longest run is `long` when the probability of a run
+that long or longer is at most `alpha`, with `alpha` 0.05 by default. A point on the median is in
+no run and ends none. `ParetoResult` and `HistogramResult` have no field list in 3.10, and their
+fields are the module's. The calls take keyword arguments and not a `cfg` object. `box_plot`
+takes groups already split and no `by` argument, and it adds the whisker ends to the fields 3.10
+lists. A histogram's bins are equal and span the sample from its smallest value to its largest.
+The Scott width uses the constant `(24 sqrt(pi))^(1/3)` and the standard deviation on `n - 1`.
+A total of zero gives each count a share of 0.0 in `pareto` and in `pie`.
+
+VG-CHT-02 keeps `retrieved_by_author: false` on its three papers, which were not read. The
+tests hold each rule to its formula on a constructed sample, hold the Sturges and
+Freedman-Diaconis bins to numpy's estimators of the same names, and hold the two widths to the
+ratio their formulas give on a normal sample. The `@val_gate` decorator of 7.5.4 is not built,
+and nothing else in the workspace calls the module.
+
 ### 7.6 Reporting and the README claim
 
 `twinflow-lss validate report` generates `docs/VALIDATION.md` containing every gate with its id,

@@ -60,6 +60,8 @@ and `run_capability_report` tools read.
 - `twinflow.lss.trend`: linear and exponential trend fits on the least squares
   core, a Weibull hazard fit by maximum likelihood, and the time at which a
   fitted trend reaches a threshold, with an interval.
+- `twinflow.lss.charts`: the numbers behind a Pareto chart, a histogram, a run
+  chart, a box plot, and a pie.
 
 ## Trends and time to threshold
 
@@ -121,6 +123,63 @@ The module has four limits:
 - Nothing else in the workspace calls this module. `twinflow.fleet.pdm`
   computes its own time to threshold from a slope interval.
 
+## Chart statistics
+
+`twinflow.lss.charts` returns the numbers a chart draws. It draws nothing.
+
+```python
+from twinflow.lss import box_plot, histogram, pareto, run_chart
+
+reasons = pareto({"damaged": 12, "late": 30, "wrong_item": 12, "other": 6})
+print([(row.category, row.cumulative_share) for row in reasons.rows])
+
+chart = run_chart([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+print(chart.runs_about_median, chart.expected_runs, chart.patterns)
+
+bins = histogram(list(range(1, 17)), rule="sturges")
+print(bins.bin_count, bins.edges, bins.counts)
+
+weights = {f"p{i}": value for i, value in enumerate([2, 3, 4, 5, 6, 7, 8, 9, 10, 30])}
+box = box_plot({"line-1": weights}).groups[0]
+print(box.q1, box.median, box.q3, box.fences, box.outlier_ids)
+```
+
+```text
+[('late', 0.5), ('damaged', 0.7), ('wrong_item', 0.9), ('other', 1.0)]
+2 6.0 {'runs_about_median': 'too_few', 'longest_run': 'long'}
+5 (1.0, 4.0, 7.0, 10.0, 13.0, 16.0) (3, 3, 3, 3, 4)
+4.0 6.5 9.0 (-3.5, 16.5) ('p9',)
+```
+
+| Call        | What it returns                                                                    |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `pareto`    | categories by descending count, ties by name, each with its cumulative share       |
+| `histogram` | equal bins whose count comes from `sturges`, `freedman_diaconis`, or `scott`       |
+| `run_chart` | runs about the median, the expected count, the longest run, and two verdicts       |
+| `box_plot`  | each group's five numbers, Tukey fences, whisker ends, and the ids outside them    |
+| `pie`       | each count as a share of the whole, refused past six slices unless the limit moves |
+
+A run chart's two verdicts are exact. Under no pattern, every arrangement of
+the points above and below the median is equally likely. The series above has
+two runs, and 2 of the 252 arrangements of five and five have two or fewer, so
+the count of runs is `too_few` at the default `alpha` of 0.05. 10 of the 252
+have a run of five or more, so the longest run is `long`. A point on the median
+is in no run and ends none.
+
+A quartile follows a named method, `tukey_hinges` by default or `linear`, and
+the result says which. Shares and quartiles are computed in exact rational
+arithmetic and rounded once.
+
+The module has five limits:
+
+- It does not draw. No SVG and no text table comes out of it.
+- The concentration diagram, the X-Y map, and the hour-of-day grid of the
+  design are not built.
+- `box_plot` takes groups that are already split.
+- A total of zero has no shares, so `pareto` and `pie` return each count with
+  a share of 0.0.
+- Nothing else in the workspace calls this module.
+
 ## How it is validated
 
 Each validation gate in `gates.yaml` names a test in `tests/` and the reference
@@ -151,6 +210,26 @@ digits.
   threshold holds the true time in 0.9025 of them. The design's band is 0.885
   to 0.915. The samples run through the same algebra written on arrays, and a
   test holds that form to `time_to_threshold` on the first 200 samples.
+
+`tests/test_charts.py` runs the five chart checks that sections 7.5.6 and 7.5.9
+of the same design name, VG-CHT-01 to VG-CHT-05. Each expected value is worked
+by hand in the test, counted over every arrangement, or taken from numpy's
+histogram estimators:
+
+- The counts behind a run chart's probabilities equal what listing every
+  arrangement gives, for sides of up to six and six points. The three
+  probabilities of five series equal the tail shares of the listed
+  arrangements.
+- The Sturges and Freedman-Diaconis bins equal the edges and counts numpy
+  returns for the same sample. The Scott width equals numpy's times the square
+  root of `n / (n - 1)`, because numpy takes the standard deviation on `n` and
+  this module on `n - 1`.
+- On 1,001 evenly spaced normal quantiles the Freedman-Diaconis width stands
+  to the Scott width within half a percent of 0.7729, the ratio the two
+  formulas give for a normal.
+
+The three papers the design names for the histogram rules were not read. The
+design marks them unread.
 
 ### Nonlinear regression, dataset by dataset
 

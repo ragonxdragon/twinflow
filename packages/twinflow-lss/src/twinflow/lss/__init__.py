@@ -6,7 +6,9 @@ checker, each validated against a published reference (see the gates named in
 each module's docstring). Rule violations, capability shortfalls, and gage
 failures become uniform ``Finding`` records, the stream the agent tools read.
 Trend fits and the time at which a trend reaches a threshold are in
-``twinflow.lss.trend``, whose docstring names its own checks.
+``twinflow.lss.trend``, and the numbers behind a Pareto chart, a histogram, a
+run chart, a box plot, and a pie are in ``twinflow.lss.charts``. Each of those
+two docstrings names its own checks.
 
 The modules are the API; this package re-exports the names a caller reaches
 for first.
@@ -22,6 +24,22 @@ from twinflow.lss.capability import (
     capability_indices,
     dpmo,
     sigma_level,
+)
+from twinflow.lss.charts import (
+    BoxPlotGroup,
+    BoxPlotResult,
+    HistogramResult,
+    HistogramRule,
+    ParetoResult,
+    ParetoRow,
+    PieResult,
+    QuantileMethod,
+    RunChartResult,
+    box_plot,
+    histogram,
+    pareto,
+    pie,
+    run_chart,
 )
 from twinflow.lss.core import least_squares, polynomial_fit, summarize
 from twinflow.lss.cycle_time import CycleTimeStandard, cycle_time_findings
@@ -64,6 +82,8 @@ from twinflow.lss.trend import ThresholdTime, TrendFit, TrendModel, fit_trend, t
 __version__ = "0.1.0"
 
 __all__ = [
+    "BoxPlotGroup",
+    "BoxPlotResult",
     "CONSTANTS",
     "CapabilityConfig",
     "CapabilityResult",
@@ -77,11 +97,18 @@ __all__ = [
     "FindingSeverity",
     "GageRRResult",
     "GageStudy",
+    "HistogramResult",
+    "HistogramRule",
     "HypothesisConfig",
     "LimitPolicy",
     "MsaConfig",
     "NonlinearFit",
+    "ParetoResult",
+    "ParetoRow",
+    "PieResult",
+    "QuantileMethod",
     "RULE_SETS",
+    "RunChartResult",
     "SpecLimits",
     "SubjectRef",
     "TestResult",
@@ -91,6 +118,7 @@ __all__ = [
     "Violation",
     "__version__",
     "adjust",
+    "box_plot",
     "capability",
     "capability_findings",
     "capability_indices",
@@ -103,10 +131,14 @@ __all__ = [
     "fit_trend",
     "gage_rr",
     "gage_rr_findings",
+    "histogram",
     "least_squares",
     "nonlinear_least_squares",
     "one_way_anova",
+    "pareto",
+    "pie",
     "polynomial_fit",
+    "run_chart",
     "select_chart",
     "sigma_level",
     "sort_findings",

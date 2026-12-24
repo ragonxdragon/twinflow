@@ -1186,11 +1186,12 @@ work_packages:
       - VAL-GATE-NIST-004
     brick: twinflow-fleet
     release: v0.4.0
-    # The four deliverables are in the tree and both gates run. The package
-    # stays planned on one thing. The scenario clause of VAL-GATE-PDM-001 is
-    # met on a straight bearing ramp and unmet on an accelerating one
-    # (docs/design/iot-fleet.md 9.21).
-    status: planned
+    # The four deliverables are in the tree and both gates run. The scenario
+    # clause of VAL-GATE-PDM-001 is met on the straight and the accelerating
+    # bearing ramp by the ramp model of docs/design/iot-fleet.md 9.24. The
+    # straight line of 5.14 step 4 stays late on the accelerating one. What
+    # 5.14 and 2.10 name and this package leaves out is listed in 9.23.
+    status: done
   - id: WP-P3-06
     title: "Close the loop out to the ERP stub and the CMMS queue"
     phase: P3

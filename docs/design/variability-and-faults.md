@@ -754,6 +754,13 @@ of C.4 that are built, under `node_faults`. Section 5.3 of
 load, the choices made past this section, and the figures measured. A node
 fault is never sampled, and its answer-key record is not built.
 
+Status update 2026-12-24, fourth entry: a node fault has an answer-key
+record, and `write_fault_run_files` writes it to `ground_truth/faults.jsonl`
+with the records of the sensor faults. The instant a node fault is
+detectable from is given by the caller after the run, where C.3 has it
+computed from the parameters. Section 5.3 of `docs/design/iot-fleet.md`,
+twenty-eighth entry, states why.
+
 ### C.3 The ground-truth record
 
 One record per fault instance, written to `runs/<run_id>/ground_truth/faults.jsonl`, plus a per-timestep companion series for degradation faults at `runs/<run_id>/ground_truth/rul.parquet`.

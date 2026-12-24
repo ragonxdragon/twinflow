@@ -86,8 +86,9 @@ scenario opts in. The explicit load takes the end of the window as
 which the caller sets to the end of the window.
 
 `SensorFaultSchedule.ground_truth` is the answer key of the sensor faults of
-a schedule. A node fault has no record in it: the instant one is detectable
-from depends on the messages of the run. The key is one
+a schedule. `node_ground_truth` is the answer key of its node faults. The
+instant a node fault is detectable from depends on the messages of the run,
+so the caller gives it for each instance, after the run. The key is one
 `FaultGroundTruth` for each fault, carrying the fields docs/design/iot-fleet.md
 4.6 gives `iot.fault.injected.v1`, the end of the fault, and where the
 instance came from. Its `detectable_from_sim_ts` is the instant
@@ -222,8 +223,11 @@ class FaultGroundTruth:
     #: The fault class, such as F-DEV-DRIFT.
     fault_id: str
     instance_id: str
+    #: The device of a sensor fault, and the edge node of a node fault.
     device_id: str
-    channel_id: str
+    #: The channel of a sensor fault. None for a node fault, which acts on
+    #: no one channel.
+    channel_id: str | None
     mode_id: str
     #: The `catalog_id` of the mode. It is the fault class again.
     catalog_id: str
@@ -339,6 +343,68 @@ class SensorFaultSchedule:
                     params=tuple(sorted(params.items())),
                     inject_sim_ts=fault.onset_s,
                     detectable_from_sim_ts=detectable,
+                    clear_sim_ts=fault.clear_s,
+                    schedule_source=fault.source,
+                )
+            )
+        return tuple(truth)
+
+    def node_ground_truth(
+        self, detectable_from: Mapping[str, float | None]
+    ) -> tuple[FaultGroundTruth, ...]:
+        """The answer key of every node fault, in the order of the schedule.
+
+        `detectable_from` maps the instance id of each node fault to the
+        first instant the run shows the fault at, or to None for a fault
+        the run does not show. The module of each fault class says what
+        that instant is: the arrival of the first message a path acted on,
+        the first loss of a connection, the arrival of the first message a
+        clock stamped differently. A record carries the edge node as its
+        `device_id` and no `channel_id`.
+
+        Raises `ValueError` when a node fault has no entry, when an entry
+        names no node fault of the schedule, and when an instant is not
+        finite or is before the onset of its fault.
+        """
+        known = {fault.instance_id for fault in self.node_faults}
+        missing = sorted(known - set(detectable_from))
+        if missing:
+            raise ValueError(
+                "the answer key of a node fault needs the instant the run shows it at, and "
+                f"none was given for {', '.join(missing)}; give None for a fault the run "
+                "does not show"
+            )
+        unknown = sorted(set(detectable_from) - known)
+        if unknown:
+            raise ValueError(
+                f"an instant was given for {', '.join(unknown)}, which is not a node fault "
+                f"of the schedule; its node faults are {', '.join(sorted(known)) or 'none'}"
+            )
+        truth = []
+        for fault in self.node_faults:
+            shown_s = detectable_from[fault.instance_id]
+            if shown_s is not None:
+                if isinstance(shown_s, bool) or not math.isfinite(shown_s):
+                    raise ValueError(
+                        f"{fault.instance_id} is said to show at {shown_s!r}, which is not a "
+                        "finite number of seconds"
+                    )
+                if shown_s < fault.onset_s:
+                    raise ValueError(
+                        f"{fault.instance_id} is said to show at {shown_s:g} s, before its "
+                        f"onset at {fault.onset_s:g} s"
+                    )
+            truth.append(
+                FaultGroundTruth(
+                    fault_id=fault.catalog_id,
+                    instance_id=fault.instance_id,
+                    device_id=fault.edge_node_id,
+                    channel_id=None,
+                    mode_id=fault.mode_id,
+                    catalog_id=fault.catalog_id,
+                    params=tuple(sorted(fault.params)),
+                    inject_sim_ts=fault.onset_s,
+                    detectable_from_sim_ts=None if shown_s is None else float(shown_s),
                     clear_sim_ts=fault.clear_s,
                     schedule_source=fault.source,
                 )

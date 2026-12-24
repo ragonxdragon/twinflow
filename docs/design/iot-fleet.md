@@ -2817,6 +2817,43 @@ run directory does not hold a key with faults missing. The whole-device
 modes with no code. One call that builds the parts of a node from a
 schedule.
 
+Status update 2026-12-24, twenty-eighth entry: a node fault has an
+answer-key record, and a run directory holds the key of every fault of its
+schedule.
+
+`SensorFaultSchedule.node_ground_truth` returns one record for each node
+fault, with the fields 4.6 gives `iot.fault.injected.v1`, the end of the
+fault, and where the instance came from. `write_fault_run_files` writes
+those records with the records of the sensor faults, in one order, and no
+longer refuses a schedule that holds a node fault.
+
+`packages/twinflow-sensors/tests/test_scheduled_node_run.py` writes the run
+directory of the day of the twenty-seventh entry and reads it back. The
+slow uplink shows 0.031 s after its onset, at the arrival of the first
+message it acted on. The clock step shows 0.017 s after its onset, at the
+arrival of the first message stamped differently. The link shows at the
+instant of its first loss. No message of the day carries a label of the
+schedule.
+
+Three things the design leaves open, and what the module does:
+
+- C.3 of `docs/design/variability-and-faults.md` has `detectable_from`
+  computed from the parameters of the fault and the declared sensor model.
+  A node fault acts on no sensor model. The instant a run shows one at
+  depends on which message is the first it acts on, so the caller gives it
+  after the run, and an instance with no instant is refused.
+- 4.6 gives the record a `device_id` and a `channel_id`. A node fault has
+  an edge node and no channel. Its record carries the edge node as the
+  `device_id`, which is the id the accountant of `twinflow.fleet` matches a
+  detection on, and `channel_id` is null.
+- Nothing says in what order a key lists two kinds of fault. The file is in
+  order of onset and then of instance id, both kinds together, which is the
+  order it had with sensor faults alone.
+
+Not built: the instant a run shows a node fault at, computed for the
+caller. Each detection test computes it from the answer key of its module
+or from a clean run of the same seed.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

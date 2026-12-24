@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- give a node fault an answer-key record
 - list the faults of an edge node in the fault schedule file
 - model an edge node that cannot reach its time server
 - stamp a reading with the time its node believes

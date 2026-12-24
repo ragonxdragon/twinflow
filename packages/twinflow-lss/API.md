@@ -108,6 +108,7 @@ are the names this package owns, by module.
 | `equivalence`                  | `hypothesis`   | function | Two one-sided tests against a margin                                               |
 | `one_way_anova`                | `hypothesis`   | function | A one-way ANOVA table in exact arithmetic                                          |
 | `compare_many`                 | `hypothesis`   | function | Every pairwise comparison across several groups                                    |
+| `compare_many_multivariate`    | `hypothesis`   | function | Wilks' lambda across several groups on several variables                           |
 | `adjust`                       | `hypothesis`   | function | Benjamini-Hochberg or Bonferroni adjustment                                        |
 | `correlate`                    | `hypothesis`   | function | A Pearson or Spearman correlation with a Fisher interval                           |
 | `CorrelationMethod`            | `hypothesis`   | type     | The two correlation methods                                                        |

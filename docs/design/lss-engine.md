@@ -2311,6 +2311,18 @@ lambda is an exact function of Hotelling's T-squared, and VG-HYP-25 holds that i
 VG-HYP-12 holds the Tukey two-group identity. A published worked example for three or more
 groups is OQ-19.
 
+Status update 2026-12-24: `compare_many_multivariate` is built in `twinflow.lss.hypothesis`, and
+VG-HYP-25 is tested with the derivation in `packages/twinflow-lss/tests/test_manova.py`. Its
+docstring writes the F approximation out. The formula was not taken from a retrieved source. The
+tests hold it to three things: Hotelling's T-squared for two groups, the one-way analysis of
+variance for one variable, and the rejection rate of seeded samples with no difference. Four
+choices are the function's. A group is batched when any one variable is serially correlated, and
+every variable is cut into the same batches. Normality is checked one variable at a time. Equal
+variance is checked one variable at a time, and the covariances between variables are not
+compared. The test is Wilks' lambda whatever the checks say, and the sentence says when a check
+failed. The test name is `manova_wilks`, the rule id is `R-MANOVA`, and the effect size is
+`1 - lambda^(1/t)`. The `run_manova` tool of section 2.7 is not built, and OQ-19 stands.
+
 ### 5.19 Schedule views: Gantt, operator-machine chart, CPM, and PERT
 
 Additions beyond the source, 1.5. Two generated drawings and one computed schedule.

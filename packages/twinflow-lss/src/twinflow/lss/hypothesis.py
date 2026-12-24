@@ -25,6 +25,11 @@ to scipy's, and measure the interval's coverage on seeded samples. The interval
 is the Fisher transform with a standard error of ``1 / sqrt(n - 3)`` for both
 methods, which is this module's choice for Spearman: the design names the
 transform and no variance for the rank coefficient.
+
+``compare_many_multivariate`` is design section 5.18, and check VG-HYP-25
+holds it to the two-group identity between Wilks' lambda and Hotelling's
+T-squared. Its docstring writes the F approximation out and says where its
+assumption checks differ from section 5.7.1.
 """
 
 from __future__ import annotations
@@ -40,7 +45,7 @@ from scipy import optimize, stats
 
 from twinflow.lss._exact import as_fraction, power_of_ten, scaled_integers, sqrt_fraction
 from twinflow.lss.core import summarize
-from twinflow.lss.errors import InsufficientDataError, LssError
+from twinflow.lss.errors import InsufficientDataError, LssError, SingularCovarianceError
 
 __all__ = [
     "AnovaTable",
@@ -59,6 +64,7 @@ __all__ = [
     "check_assumptions",
     "compare",
     "compare_many",
+    "compare_many_multivariate",
     "correlate",
     "equivalence",
     "one_way_anova",
@@ -73,6 +79,7 @@ TestName = Literal[
     "one_way_anova",
     "welch_anova",
     "kruskal_wallis",
+    "manova_wilks",
     "tost",
     "pearson",
     "spearman",
@@ -827,6 +834,233 @@ def compare_many(
         practically_significant=None,
         decision=decision,
         verdict_sentence=_sentence(test, None, None, p, decision, None, cfg),
+        n_effective=report.n_effective,
+    )
+
+
+def _joint_batches(
+    rows: np.ndarray, cfg: HypothesisConfig
+) -> tuple[IndependenceCheck, np.ndarray, int | None]:
+    """Check each variable of one group for serial correlation, and batch the rows together.
+
+    The check reports the variable whose lag-1 autocorrelation is largest in
+    size. When any variable is past the threshold the rows are cut into the
+    same batches for every variable, so a batch mean is still one row.
+    """
+    count, variables = rows.shape
+    rhos = [
+        summarize(rows[:, j].tolist()).lag1_autocorrelation if count > 2 else None
+        for j in range(variables)
+    ]
+    known = [(abs(rho), j) for j, rho in enumerate(rhos) if rho is not None]
+    worst = max(known)[1] if known else None
+    rho = rhos[worst] if worst is not None else None
+    correlated = rho is not None and abs(rho) > cfg.rho_threshold
+    size = count // cfg.min_batches
+    batched = correlated and size >= 2
+    check = IndependenceCheck(
+        lag1_autocorrelation=rho,
+        threshold=cfg.rho_threshold,
+        verdict="correlated" if correlated else "independent",
+        batched=batched,
+        n_batches=cfg.min_batches if batched else None,
+    )
+    if not batched:
+        return check, rows, worst
+    means = rows[: cfg.min_batches * size].reshape(cfg.min_batches, size, variables).mean(axis=1)
+    return check, means, worst
+
+
+def _multivariate_groups(groups: object) -> list[np.ndarray]:
+    if isinstance(groups, (str, bytes)) or not isinstance(groups, Sequence | np.ndarray):
+        raise LssError("groups must be a sequence of groups, each rows of several variables")
+    data = []
+    for index, group in enumerate(groups):
+        try:
+            rows = np.asarray(group, dtype=float)
+        except (TypeError, ValueError) as error:
+            raise LssError(f"group {index} must be rows of numbers of one length") from error
+        if rows.ndim != 2 or rows.shape[1] < 1:
+            raise LssError(f"group {index} must be rows of numbers of one length")
+        if not np.all(np.isfinite(rows)):
+            raise LssError(f"group {index} holds a non-finite value")
+        data.append(rows)
+    if len(data) < 2:
+        raise InsufficientDataError("a comparison needs at least two groups")
+    widths = sorted({rows.shape[1] for rows in data})
+    if len(widths) > 1:
+        raise LssError(f"every group must carry the same variables, got row lengths {widths}")
+    return data
+
+
+def _log_determinant(centered: np.ndarray, scale: np.ndarray) -> float:
+    """The log of `det(C' C)` for centered rows `C`, from the diagonal of a QR factor."""
+    diagonal = np.abs(np.diag(np.linalg.qr(centered / scale, mode="r")))
+    if diagonal.min() <= diagonal.max() * centered.shape[1] * np.finfo(float).eps:
+        raise SingularCovarianceError(
+            "the variables are linearly dependent within the groups to working precision, so "
+            "Wilks' lambda is undefined; drop or combine the dependent variables"
+        )
+    return 2.0 * float(np.sum(np.log(diagonal)))
+
+
+def compare_many_multivariate(
+    groups: Sequence[Sequence[Sequence[float]]] | Sequence[np.ndarray],
+    cfg: HypothesisConfig | None = None,
+) -> TestResult:
+    """Compare the mean vectors of k groups on several variables: Wilks' lambda.
+
+    `groups[g][r][j]` is variable `j` of row `r` in group `g`. Design section
+    5.18. With `E` the sums of squares and cross products within the groups
+    and `H` those between them, the statistic is
+
+        lambda = det(E) / det(E + H)
+
+    and both determinants come from QR factors of the centered rows, so
+    neither matrix is formed. With `p` variables, `h = k - 1`, and `e` the
+    within degrees of freedom, the F approximation is
+
+        t   = sqrt((p^2 h^2 - 4) / (p^2 + h^2 - 5)), or 1 when that is 0 / 0
+        df1 = p h
+        df2 = (e + h - (p + h + 1) / 2) t - (p h - 2) / 2
+        F   = ((1 - lambda^(1/t)) / lambda^(1/t)) (df2 / df1)
+
+    The F distribution is exact when `p` is 1 or 2 or `h` is 1 or 2, and an
+    approximation otherwise. The result's `statistic` is lambda, its `df` is
+    `(df1, df2)`, and the sentence carries F. The effect size is
+    `1 - lambda^(1/t)`.
+
+    The assumption checks follow section 5.7.1 with three differences, each
+    recorded in the trace. A group is batched when any one of its variables
+    is serially correlated, and every variable is cut into the same batches.
+    Normality is checked one variable at a time in each group, which joint
+    normality requires and does not guarantee. Equal variance is checked one
+    variable at a time, and the report carries the variable with the smallest
+    p-value; the covariances between variables are not compared. The test is
+    Wilks' lambda whatever the checks say, because the design names no other
+    test for several variables. The sentence says when a check failed: a
+    variable that is not normal, a spread that differs, or a group that is
+    serially correlated and too short to batch.
+
+    The more variables a group carries, the more often one of them passes the
+    correlation threshold by chance. Batching then costs rows and not
+    validity.
+    """
+    cfg = cfg or HypothesisConfig()
+    data = _multivariate_groups(groups)
+    variables = data[0].shape[1]
+    trace = ["pairing: independent, a multivariate comparison takes no pairing"]
+    independence, effective = [], []
+    for index, rows in enumerate(data):
+        check, used, worst = _joint_batches(rows, cfg)
+        independence.append(check)
+        effective.append(used)
+        trace.append(
+            f"independence[{index}]: largest lag-1 r = {check.lag1_autocorrelation}"
+            f" on variable {worst}, {check.verdict}"
+            + (f", rows batched into {check.n_batches} means" if check.batched else "")
+        )
+    count = sum(len(rows) for rows in effective)
+    error_df = count - len(effective)
+    if min(len(rows) for rows in effective) < 3 or error_df < variables:
+        raise InsufficientDataError(
+            f"{variables} variables in {len(effective)} groups need at least 3 rows in each "
+            f"group and {variables} within degrees of freedom, got groups of "
+            f"{[len(rows) for rows in effective]}"
+        )
+    normality = []
+    for index, rows in enumerate(effective):
+        for j in range(variables):
+            check = _normality(rows[:, j].tolist(), cfg)
+            normality.append(check)
+            trace.append(
+                f"normality[{index}] variable {j}: {check.test} statistic "
+                f"{check.statistic:.6g}, p {check.p_value:.4g}, {check.verdict}"
+            )
+    spreads = []
+    for j in range(variables):
+        result = stats.levene(*[rows[:, j] for rows in effective], center="median")
+        spreads.append((float(result.pvalue), j, float(result.statistic)))
+    p_spread, j_spread, statistic_spread = min(spreads)
+    equal_variance = VarianceCheck(
+        test="brown_forsythe_levene",
+        statistic=statistic_spread,
+        p_value=p_spread,
+        verdict="equal" if p_spread > cfg.alpha_assumption else "unequal",
+    )
+    trace.append(
+        f"equal variance: Brown-Forsythe on each variable, smallest p {p_spread:.4g} on "
+        f"variable {j_spread}, {equal_variance.verdict}; covariances are not compared"
+    )
+    outliers = tuple(
+        tuple(sorted({i for j in range(variables) for i in _outliers(rows[:, j].tolist())}))
+        for rows in data
+    )
+    trace.append(
+        "outliers by median +/- 3 MAD on any variable, reported and kept: "
+        f"{[len(found) for found in outliers]}"
+    )
+    report = AssumptionReport(
+        paired=False,
+        pairing_lost=False,
+        n_per_group=tuple(len(rows) for rows in data),
+        n_effective=tuple(len(rows) for rows in effective),
+        independence=tuple(independence),
+        normality=tuple(normality),
+        equal_variance=equal_variance,
+        outliers=outliers,
+        decision_trace=tuple(trace),
+    )
+
+    stacked = np.vstack(effective)
+    total = stacked - stacked.mean(axis=0)
+    within = np.vstack([rows - rows.mean(axis=0) for rows in effective])
+    peaks = np.max(np.abs(within), axis=0)
+    if np.any(peaks == 0):
+        raise SingularCovarianceError(
+            "a variable is constant within every group, so Wilks' lambda is undefined; "
+            "drop that variable"
+        )
+    scale = np.array([2.0 ** math.ceil(math.log2(peak)) for peak in peaks])
+    wilks = math.exp(_log_determinant(within, scale) - _log_determinant(total, scale))
+    hypothesis_df = len(effective) - 1
+    spread = variables**2 + hypothesis_df**2 - 5
+    root_order = math.sqrt((variables**2 * hypothesis_df**2 - 4) / spread) if spread > 0 else 1.0
+    df1 = float(variables * hypothesis_df)
+    df2 = (error_df + hypothesis_df - (variables + hypothesis_df + 1) / 2.0) * root_order - (
+        variables * hypothesis_df - 2
+    ) / 2.0
+    root = wilks ** (1.0 / root_order)
+    f_value = (1.0 - root) / root * df2 / df1
+    p = float(stats.f.sf(f_value, df1, df2))
+    decision: Literal["reject", "fail_to_reject"] = "reject" if p < cfg.alpha else "fail_to_reject"
+    normal = all(check.verdict == "accept" for check in normality)
+    unbatched = any(check.verdict == "correlated" and not check.batched for check in independence)
+    figures = f"Wilks' lambda {wilks:.4g}, F({df1:g}, {df2:g}) = {f_value:.4g}, p = {p:.3g}"
+    sentence = (
+        f"manova_wilks: the group mean vectors differ ({figures})."
+        if decision == "reject"
+        else f"manova_wilks: no significant difference at alpha {cfg.alpha:g} ({figures})."
+    )
+    if not normal or unbatched or equal_variance.verdict == "unequal":
+        sentence += " An assumption check failed, and no other test is offered here."
+    return TestResult(
+        test="manova_wilks",
+        family="parametric",
+        selection_rule="R-MANOVA",
+        why_selected=report,
+        statistic=wilks,
+        df=(df1, df2),
+        p_value=p,
+        alpha=cfg.alpha,
+        critical_value=None,
+        estimate=None,
+        estimate_ci=None,
+        effect_size=EffectSize(name="wilks_eta_squared", value=1.0 - root),
+        mde=None,
+        practically_significant=None,
+        decision=decision,
+        verdict_sentence=sentence,
         n_effective=report.n_effective,
     )
 

@@ -35,9 +35,13 @@ that drifts, and one stream for each fault instance. A fault never draws
 from a channel's stream (rule R6 of docs/design/variability-and-faults.md),
 so a device with a fault and one without report the same clean values.
 
+`due` names the channels whose cadence has come round, so a caller that
+steps the clock samples each channel at the interval its `publish_policy`
+declares.
+
 Not here: step 1 of 5.2, which reads the state of the twin through
-`attaches_to`, so the caller gives the `SampleContext`. The process that
-samples a channel at the cadence of its `publish_policy`. A channel whose
+`attaches_to`, so the caller gives the `SampleContext`. A coroutine on the
+sim clock, so the caller steps it. A channel whose
 datatype is not `Float` or `Double`. Clipping to `range`, on which 5.2 step 4
 and variability-and-faults.md B.10 disagree. Store and forward, so
 `BufferCounters.dropped` and `buffered` stay at zero.
@@ -46,6 +50,7 @@ and variability-and-faults.md B.10 disagree. Store and forward, so
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -255,6 +260,20 @@ class CatalogDevice:
         """How many readings the channel has published. It is the `seq` of the next one."""
         return self._channel(channel_id).seq
 
+    def due(self, at_s: float) -> tuple[str, ...]:
+        """The channels whose cadence has come round at `at_s`, in declared order.
+
+        A channel with a periodic `publish_policy` is due at the first
+        instant it is asked about, and after that once its `interval_s` has
+        passed since its last sample. An instant before that, or before the
+        last sample, finds it not due. A channel whose policy is `event` has
+        no cadence and is never due: the caller names it when its event
+        happens.
+        """
+        return tuple(
+            channel_id for channel_id, channel in self._channels.items() if _is_due(channel, at_s)
+        )
+
     # ---------------------------------------------------------------- sampling
 
     def sample(
@@ -378,6 +397,17 @@ class CatalogDevice:
                     f"its channels are {', '.join(declared) or 'none'}"
                 )
         return dict(deadband)
+
+
+def _is_due(channel: _Channel, at_s: float) -> bool:
+    policy = channel.bound.channel.publish_policy
+    if policy.kind != "periodic":
+        return False
+    if channel.last_s is None:
+        return True
+    interval = float(policy.get("interval_s"))
+    waited = at_s - channel.last_s
+    return waited > interval or math.isclose(waited, interval, rel_tol=1e-9)
 
 
 def changed_metrics(outcomes: Sequence[ChannelOutcome]) -> dict[str, Any]:

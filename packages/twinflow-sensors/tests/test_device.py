@@ -135,12 +135,12 @@ ENTRY = """\
 """
 
 
-def _entry(root: Path, datatype: str = "Float") -> CatalogEntry:
+def _entry(root: Path, datatype: str = "Float", text: str = ENTRY) -> CatalogEntry:
     sensors = root / "catalog" / "sensors"
     sensors.mkdir(parents=True, exist_ok=True)
     (root / "catalog" / "capabilities.yaml").write_text(REGISTRY, encoding="utf-8")
     (sensors / "industrial_equipment.yaml").write_text(
-        ENTRY.format(datatype=datatype), encoding="utf-8"
+        text.format(datatype=datatype), encoding="utf-8"
     )
     return load_sensor_catalog(sensors).entry("test_type")
 
@@ -239,6 +239,55 @@ def test_a_channel_the_entry_does_not_declare_is_refused_with_the_ones_it_does(t
         device.uns_path("valve")
     with pytest.raises(CatalogDeviceError, match="no channel 'valve'"):
         device.published("valve")
+
+
+# The cadence.
+
+
+def test_a_periodic_channel_is_due_at_first_and_then_once_its_interval_has_passed(tmp_path):
+    # The channel `value` publishes every 60 s and the channel `other` every 600 s.
+    device = _device(_entry(tmp_path))
+
+    assert device.due(0.0) == ("value", "other")
+    device.sample(SampleContext(at_s=0.0))
+    assert device.due(59.0) == ()
+    assert device.due(60.0) == ("value",)
+    device.sample(SampleContext(at_s=60.0), device.due(60.0))
+    assert device.due(119.9) == ()
+    assert device.due(600.0) == ("value", "other")
+
+
+def test_a_channel_is_not_due_at_an_instant_before_its_last_sample(tmp_path):
+    device = _device(_entry(tmp_path))
+    device.sample(SampleContext(at_s=1200.0))
+
+    assert device.due(30.0) == ()
+    assert device.due(1200.0) == ()
+
+
+def test_stepping_by_what_is_due_samples_each_channel_at_its_interval(tmp_path):
+    device = _device(_entry(tmp_path))
+    taken = {"value": [], "other": []}
+
+    # Steps of 0.1 s are not whole in binary, and the count still comes out.
+    for step in range(12_001):
+        at_s = step * 0.1
+        for outcome in device.sample(SampleContext(at_s=at_s), device.due(at_s)):
+            taken[outcome.channel_id].append(at_s)
+
+    assert len(taken["value"]) == 21
+    assert len(taken["other"]) == 3
+    assert taken["value"][:3] == pytest.approx([0.0, 60.0, 120.0])
+
+
+def test_a_channel_published_on_an_event_has_no_cadence_and_is_never_due(tmp_path):
+    on_event = ENTRY.replace("{{ kind: periodic, interval_s: 600 }}", "{{ kind: event }}")
+    device = _device(_entry(tmp_path, text=on_event))
+
+    assert device.due(0.0) == ("value",)
+    device.sample(SampleContext(at_s=0.0), ["other"])
+    assert device.due(86400.0) == ("value",)
+    assert device.published("other") == 1
 
 
 # The streams.

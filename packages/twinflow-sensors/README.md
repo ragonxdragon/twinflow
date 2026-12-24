@@ -1247,12 +1247,99 @@ under the metric `motor_temp_c`, and `label_leaks` finds no fault label in
 the readings, the messages, the mirror records, or what the host holds.
 
 Not built: step 1 of 5.2, which reads the state of the twin through
-`attaches_to`, so the caller gives each `SampleContext`. Nothing samples a
-channel at the cadence of its `publish_policy`; the caller names the
-channels that are due. A channel whose datatype is not `Float` or `Double`
-is refused. A fault that changes the twin and not the reading, such as
+`attaches_to`, so the caller gives each `SampleContext`. No coroutine runs
+on the sim clock: the caller steps it, and `device.due(at_s)` names the
+channels whose interval has come round. A channel whose datatype is not
+`Float` or `Double` is refused. A fault that changes the twin and not the
+reading, such as
 `bearing_wear`, is refused. A reading is not clipped to `range`. The
 `quality` of a reading does not reach the Sparkplug metric.
+
+## An edge node hosts catalog devices
+
+A Sparkplug edge node is one MQTT client session, and a device is a logical
+child of it with no session of its own (`docs/design/iot-fleet.md` 3.3). A
+`CatalogEdgeNode` is that pair for devices built from the catalog. Its
+session is born with the metrics its devices declare, so a birth
+certificate and a data message cannot name different metrics.
+
+`catalog_fleet` builds the nodes of a fleet from placements: which device is
+of which catalog type, below which edge node. A `SensorFaultSchedule` passed
+as `schedule` gives each device its faults.
+
+```python
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.rng import generator_for
+from twinflow.sensors import DevicePlacement, SampleContext, catalog_fleet
+
+placements = [
+    DevicePlacement("line-01-m01-temp", "rtd_pt100", "line-01"),
+    DevicePlacement("line-01-m01-vib", "vibration_velocity_iso", "line-01"),
+    DevicePlacement("line-02-m01-temp", "rtd_pt100", "line-02"),
+]
+clock = SimClock(tick_hz=1_000)
+nodes = catalog_fleet(
+    catalog,
+    "twinflow:dc-01:conveyance",
+    placements,
+    lambda stream: generator_for(stream, base_seed=11),
+    clock=clock,
+)
+for node in nodes:
+    node.session.connect()
+    births = node.births()  # the NBIRTH, then each DBIRTH in order of device id
+
+for step in range(97):  # one day, a step every 900 s
+    at_s = step * 900.0
+    clock.advance_to(SimInstant(int(at_s * 1_000)))
+    for node in nodes:
+        taken = node.sample(SampleContext(at_s=at_s, state="running", environment=18.0))
+        taken.messages  # one DDATA for each device that published
+        taken.outcomes  # (device_id, ChannelOutcome) of every sample taken
+```
+
+`node.sample` asks each device which of its channels are due and samples
+those. `CatalogDevice.due(at_s)` is that question: a channel with a periodic
+`publish_policy` is due at the first instant, and then once its `interval_s`
+has passed since its last sample. Above, the probe is sampled every hour and
+the vibration channel every 900 s, from one loop.
+
+A node samples only while its session is born, which `session.is_born`
+says. Store and forward is not built, so a sample taken with the session
+down would have nowhere to go, and the node refuses the step before any
+draw. A device id is unique in the fleet. A scheduled fault names a device
+the fleet holds, as the type it holds it as, or `catalog_fleet` refuses the
+schedule with the instance named.
+
+`tests/test_edge_node.py` runs fifty devices of the two shipped types, 25
+temperature probes and 25 vibration sensors, below five edge nodes for one
+day. The schedule gives one probe a drift and holds another at a rail for
+six hours. The probes carry a deadband of 0.35 C with a six-hour heartbeat.
+
+| Count over the day                            | Value |
+| --------------------------------------------- | ----- |
+| Samples generated                             | 3,050 |
+| Samples published                             | 2,749 |
+| Samples the deadband held back, all on probes | 301   |
+| NBIRTH, DBIRTH and DDATA messages             | 2,804 |
+
+Every message is delivered to a `HostAppSession`. The host ends the day
+holding five nodes and fifty devices online, each with the last reading its
+device published. The two faults act on their devices and on no other.
+`label_leaks` finds no fault label in the messages, the mirror records, or
+the state of the host. A second run of the same seed publishes the same
+messages in the same order, and a run of another seed does not.
+
+`test_catalog_entry_needs_no_code` writes a type into a catalog at run time,
+builds a fleet of one device of it, and reads its first reading from the
+mirror topic `twinflow/dc-01/conveyance/line-03/pump-07-flow/flow_l_min`.
+No module is imported between the load and the reading.
+
+Not built: the `EdgeNodeSpec` of 3.3 and the facility file a fleet is read
+from. Store and forward. The node metrics of a session, such as
+`sf_dropped_records`. The faults of a device or a network, which act on the
+session. Seven of the eight catalog categories have no file, so the fifty
+devices are of the two types that ship.
 
 ## Determinism
 

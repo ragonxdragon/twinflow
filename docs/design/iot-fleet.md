@@ -2010,6 +2010,57 @@ cadence. A channel of a datatype other than `Float` or `Double`. The
 `vibration_velocity_iso` with its `bearing_wear`, which changes the twin and
 is applied by `MotorVibration`.
 
+Status update 2026-12-24, twelfth entry: an edge node of catalog devices and
+a fleet of fifty are built in `twinflow.sensors.edge_node`.
+
+A `CatalogEdgeNode` is the pair 3.3 describes: one `EdgeNodeSession` and the
+`CatalogDevice` children it hosts. The session is built from the metrics the
+devices declare. `births` returns the NBIRTH and each DBIRTH, and `sample`
+samples every channel that is due and returns one DDATA for each device that
+published. `CatalogDevice.due` is the cadence of 5.2: a periodic channel is
+due at the first instant and then once its `interval_s` has passed since its
+last sample. `catalog_fleet` builds the nodes of a fleet from placements and
+a `SensorFaultSchedule`.
+
+`packages/twinflow-sensors/tests/test_edge_node.py` runs fifty devices of
+the two shipped types below five edge nodes for one day, with a drift on one
+probe and a held value on another, and delivers every message to a
+`HostAppSession`. The day generates 3,050 samples and publishes 2,749 of
+them, and the deadband on the probes holds back 301. The host ends holding
+five nodes and fifty devices online, each with the last reading its device
+published. No fault label is in the messages, the mirror records, or the
+state of the host. Two runs of one seed publish the same messages in the
+same order.
+
+Two tests the design names are closed by it. `test_catalog_entry_needs_no_code`
+of 3.2 now reads the reading of a type written at run time from its UNS
+topic. The test of INV-CAT-7 in `tests/test_sensor_catalog.py` now holds the
+Sparkplug alias table of one device of every shipped type equal under three
+hash seeds, beside the binding order it already held.
+
+Five things the design leaves open, and what the module does:
+
+- 5.2 makes each channel a coroutine on the sim clock. The caller steps the
+  clock and the node asks each device what is due, so no kernel process is
+  made. A step longer than an interval takes one sample and does not catch
+  up.
+- A channel whose `publish_policy` is `event` has no cadence and is never
+  due. The caller names it.
+- 3.3 gives a device id as unique in the fleet. `catalog_fleet` refuses a
+  second device of one id, on any node.
+- A node whose session is not born takes no sample. 5.6 buffers a sample
+  taken while the session is down, and store and forward is not built.
+- Devices are kept in order of the bytes of their id, which is the order the
+  session sorts its alias table by.
+
+Not built: `EdgeNodeSpec`, with the agent kind, the gateway, and the client
+id of 3.3, and the facility file a fleet is read from. A `DevicePlacement`
+carries three fields of the `DeviceSpec` in `twinflow.fleet`, and nothing
+here reads that type. The node metrics of 5.6. Store and forward. The
+faults of a device or a network. Seven of the eight category files, so the
+fifty devices are of two types and the failure modes they carry are the
+four the two entries declare.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

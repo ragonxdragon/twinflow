@@ -370,6 +370,24 @@ def test_a_schedule_file_puts_the_fault_a_hand_built_instance_does_on_a_shipped_
             rtd, samples, by_hand
         )
 
+    # The answer key of the schedule is what the fleet accountant scores
+    # against, with the detectable instant the drift test computes by hand.
+    truth = schedule.ground_truth(catalog)
+    assert [record.device_id for record in truth] == DEVICES
+    for record in truth:
+        assert record.detectable_from_sim_ts is not None
+        injected = InjectedFault(
+            instance_id=record.instance_id,
+            fault_id=record.fault_id,
+            device_id=record.device_id,
+            mode_id=record.mode_id,
+            inject_sim_ts=record.inject_sim_ts,
+            detectable_from_sim_ts=record.detectable_from_sim_ts,
+            clear_sim_ts=record.clear_sim_ts,
+        )
+        assert injected.fault_id == "F-DEV-DRIFT"
+        assert injected.detectable_from_sim_ts == pytest.approx((baseline + 50.4) * HOUR, rel=1e-12)
+
     # An hour earlier the onset is inside the window the chart is fitted on.
     with pytest.raises(ConfigError, match="TF-C526"):
         load_fault_schedule(path, catalog, devices=fleet, baseline_until_s=(baseline + 1) * HOUR)

@@ -66,6 +66,15 @@ scenario opts in. The explicit load takes the end of the window as
 `faults_in_baseline: true`. Sampling starts its hazard clock at `start_s`,
 which the caller sets to the end of the window.
 
+`SensorFaultSchedule.ground_truth` is the answer key of a schedule: one
+`FaultGroundTruth` for each fault, carrying the fields docs/design/iot-fleet.md
+4.6 gives `iot.fault.injected.v1`, the end of the fault, and where the
+instance came from. Its `detectable_from_sim_ts` is the instant
+`twinflow.sensors.detectable_instant` computes, the `detectable_from` of C.3.
+The record is ground truth (R7): it belongs beside a run and never in a
+reading, a topic, or a table a detector reads. Nothing here writes it
+anywhere.
+
 Nothing here is a set (D-03). A schedule holds its faults in order of onset,
 then of instance id.
 """
@@ -98,12 +107,14 @@ from twinflow.sensors.faults import (
     FaultInstance,
     FaultTransformError,
     FaultTransformRegistry,
+    detectable_instant,
 )
 
 __all__ = [
     "FAULT_SCHEDULE_FORMAT",
     "FAULT_SCHEDULE_SCHEMA",
     "FAULT_SCHEDULE_STREAM",
+    "FaultGroundTruth",
     "ScheduledFault",
     "SensorFaultSchedule",
     "load_fault_schedule",
@@ -155,6 +166,48 @@ class ScheduledFault:
 
 
 @dataclass(frozen=True, slots=True)
+class FaultGroundTruth:
+    """The answer key of one scheduled fault. A detector never reads one."""
+
+    #: The fault class, such as F-DEV-DRIFT.
+    fault_id: str
+    instance_id: str
+    device_id: str
+    channel_id: str
+    mode_id: str
+    #: The `catalog_id` of the mode. It is the fault class again.
+    catalog_id: str
+    #: The parameters the transform reads: the mode's with the instance's
+    #: laid over them, sorted by name.
+    params: tuple[tuple[str, Any], ...]
+    #: Sim time the effect starts, seconds.
+    inject_sim_ts: float
+    #: The earliest instant the effect stands clear of the noise. None for a
+    #: fault whose effect never does, or not before it clears.
+    detectable_from_sim_ts: float | None
+    #: Sim time the effect ends. None for a fault that does not clear.
+    clear_sim_ts: float | None
+    #: `explicit` or `stochastic`.
+    schedule_source: str
+
+    def as_record(self) -> dict[str, Any]:
+        """The fields by name, with `params` a mapping, ready to be written as JSON."""
+        return {
+            "fault_id": self.fault_id,
+            "instance_id": self.instance_id,
+            "device_id": self.device_id,
+            "channel_id": self.channel_id,
+            "mode_id": self.mode_id,
+            "catalog_id": self.catalog_id,
+            "params": dict(self.params),
+            "inject_sim_ts": self.inject_sim_ts,
+            "detectable_from_sim_ts": self.detectable_from_sim_ts,
+            "clear_sim_ts": self.clear_sim_ts,
+            "schedule_source": self.schedule_source,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class SensorFaultSchedule:
     """Every fault instance of a run, in order of onset and then of instance id."""
 
@@ -169,6 +222,57 @@ class SensorFaultSchedule:
     def for_device(self, device_id: str) -> tuple[FaultInstance, ...]:
         """The instances of one device, as a `FaultInjector` of any of its channels takes them."""
         return tuple(fault.instance() for fault in self.faults if fault.device_id == device_id)
+
+    def ground_truth(
+        self,
+        catalog: SensorCatalog,
+        *,
+        levels: Mapping[tuple[str, str], float] | None = None,
+        k: float = 3.0,
+        registry: FaultTransformRegistry = FAULT_TRANSFORMS,
+    ) -> tuple[FaultGroundTruth, ...]:
+        """The answer key of every fault, in the order of the schedule.
+
+        `levels` maps `(device_id, channel_id)` to the fault-free level of
+        that channel. A held value and a calibration loss are measured
+        against it, and a schedule that holds one needs the level of its
+        channel. `k` is the number of noise standard deviations an effect
+        has to pass to be detectable.
+        """
+        levels = levels or {}
+        truth = []
+        for fault in self.faults:
+            entry = catalog.entry(fault.type_id)
+            mode = _mode(entry.failure_modes, fault.mode_id)
+            if mode is None:
+                raise FaultTransformError(
+                    f"{fault.instance_id} is of mode {fault.mode_id!r}, which "
+                    f"{fault.type_id} does not declare"
+                )
+            detectable = detectable_instant(
+                entry,
+                fault.instance(),
+                level=levels.get((fault.device_id, mode.target_channel)),
+                k=k,
+                registry=registry,
+            )
+            params = {**dict(mode.params), **dict(fault.params)}
+            truth.append(
+                FaultGroundTruth(
+                    fault_id=mode.catalog_id,
+                    instance_id=fault.instance_id,
+                    device_id=fault.device_id,
+                    channel_id=mode.target_channel,
+                    mode_id=mode.mode_id,
+                    catalog_id=mode.catalog_id,
+                    params=tuple(sorted(params.items())),
+                    inject_sim_ts=fault.onset_s,
+                    detectable_from_sim_ts=detectable,
+                    clear_sim_ts=fault.clear_s,
+                    schedule_source=fault.source,
+                )
+            )
+        return tuple(truth)
 
     def to_json(self) -> str:
         """The schedule as the artifact: one line of JSON with sorted keys."""

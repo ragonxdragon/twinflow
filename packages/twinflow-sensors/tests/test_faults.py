@@ -26,6 +26,7 @@ from twinflow.sensors import (
     FaultTransformRegistry,
     SampleContext,
     bind_channel,
+    detectable_instant,
     fault_stream,
     load_sensor_catalog,
     noise_stream,
@@ -634,7 +635,11 @@ def _detectable(root: Path, kind: str, params: str, **options) -> float | None:
     entry = _entry(root, _mode(kind, params), channel_extra=channel_extra)
     instance = FaultInstance("F-1", f"a_{kind}", 1000.0, clear_s=clear_s)
     rngs = {"F-1": Counting()}
-    return FaultInjector(entry, "value", [instance], rngs=rngs).detectable_from("F-1", **options)
+    at_s = FaultInjector(entry, "value", [instance], rngs=rngs).detectable_from("F-1", **options)
+    # The function a schedule calls gives the same instant, with no injector
+    # and no generator.
+    assert detectable_instant(entry, instance, **options) == at_s
+    return at_s
 
 
 def test_a_slope_is_detectable_when_it_alone_has_climbed_k_noise_deviations(tmp_path):
@@ -817,3 +822,14 @@ def test_the_stream_of_an_instance_carries_its_class_id_once():
     assert fault_stream("F-DEV-DRIFT", "F-DEV-DRIFTER") == (
         "fault.F-DEV-DRIFT.F-DEV-DRIFTER.progression"
     )
+
+
+def test_the_detectable_instant_of_an_instance_in_no_injector_is_refused_for_a_mode_not_declared(
+    tmp_path,
+):
+    entry = _entry(tmp_path, _mode("drift", "{ drift_rate_per_day: 0.5 }"))
+
+    with pytest.raises(FaultTransformError, match="'a_stuck_at', which test_type does not declare"):
+        detectable_instant(entry, FaultInstance("F-1", "a_stuck_at", 0.0))
+    with pytest.raises(FaultTransformError, match="not above 0"):
+        detectable_instant(entry, FaultInstance("F-1", "a_drift", 0.0), k=-1.0)

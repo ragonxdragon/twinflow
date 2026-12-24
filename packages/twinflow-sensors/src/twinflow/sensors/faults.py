@@ -112,6 +112,7 @@ __all__ = [
     "FaultTransformError",
     "FaultTransformRegistry",
     "ObservedSample",
+    "detectable_instant",
     "fault_stream",
     "register_fault_mode",
 ]
@@ -382,19 +383,56 @@ class FaultInjector:
         and a calibration loss are measured against. None when the effect
         never gets that far, or not before the instance clears.
         """
-        if not k > 0:
-            raise FaultTransformError(f"k is {k:g}, which is not above 0")
         for link in self._chain:
             if link.instance.instance_id == instance_id:
-                at_s = link.transform.detectable_from(k * self._noise_sd, level)
-                clear_s = link.instance.clear_s
-                if at_s is None or (clear_s is not None and at_s >= clear_s):
-                    return None
-                return at_s
+                return _instant(link.transform, link.instance, self._noise_sd, level, k)
         raise FaultTransformError(
             f"{self._owner} applies no instance named {instance_id}; it applies "
             + (", ".join(link.instance.instance_id for link in self._chain) or "none")
         )
+
+
+def detectable_instant(
+    entry: CatalogEntry,
+    instance: FaultInstance,
+    *,
+    level: float | None = None,
+    k: float = 3.0,
+    registry: FaultTransformRegistry = FAULT_TRANSFORMS,
+) -> float | None:
+    """The earliest instant the effect of one fault instance is beyond `k` noise deviations.
+
+    What `FaultInjector.detectable_from` returns, for an instance that is in
+    no injector. It reads the parameters and the declared noise and takes no
+    sample, so an instance whose transform draws needs no generator here. A
+    schedule calls it to write the answer key of each fault.
+    """
+    mode = next((mode for mode in entry.failure_modes if mode.mode_id == instance.mode_id), None)
+    if mode is None:
+        raise FaultTransformError(
+            f"{instance.instance_id} is of mode {instance.mode_id!r}, which "
+            f"{entry.type_id} does not declare"
+        )
+    owner = f"{entry.type_id}.{mode.target_channel} {mode.mode_id} ({instance.instance_id})"
+    params = {**dict(mode.params), **dict(instance.params)}
+    context = FaultContext(mode, instance, entry.channel(mode.target_channel), owner, params)
+    deviation = noise_sd(entry, mode.target_channel)
+    return _instant(registry.build(context), instance, deviation, level, k)
+
+
+def _instant(
+    transform: FaultTransform,
+    instance: FaultInstance,
+    deviation: float,
+    level: float | None,
+    k: float,
+) -> float | None:
+    if not k > 0:
+        raise FaultTransformError(f"k is {k:g}, which is not above 0")
+    at_s = transform.detectable_from(k * deviation, level)
+    if at_s is None or (instance.clear_s is not None and at_s >= instance.clear_s):
+        return None
+    return at_s
 
 
 @dataclass(frozen=True, slots=True)

@@ -900,9 +900,34 @@ the shape of the explicit file. `schedule.digest()` is its SHA-256.
 equal digest, which is how a replay carries a schedule forward unchanged.
 The order a file lists its faults in does not reach the artifact.
 
-Not built: nothing writes the artifact into a run directory or hashes it
-into a run manifest, no ground-truth record or `iot.fault.injected.v1` event
-is made from a schedule, and a sampled fault has no repair time.
+`schedule.ground_truth(catalog)` is the answer key of the schedule: one
+`FaultGroundTruth` for each fault, with the fields
+`docs/design/iot-fleet.md` 4.6 gives `iot.fault.injected.v1`, the end of the
+fault, and whether it was listed or sampled.
+
+```python
+truth = schedule.ground_truth(catalog, levels={("conv-01-motor", "temperature"): 18.0})
+truth[1].as_record()
+# {'fault_id': 'F-DEV-DRIFT', 'instance_id': 'F-DEV-DRIFT.0001', 'device_id': 'conv-00-motor',
+#  'channel_id': 'temperature', 'mode_id': 'excess_drift', 'catalog_id': 'F-DEV-DRIFT',
+#  'params': {'drift_rate_per_day': 0.5}, 'inject_sim_ts': 864000.0,
+#  'detectable_from_sim_ts': 1045440.0, 'clear_sim_ts': None, 'schedule_source': 'explicit'}
+```
+
+`detectable_from_sim_ts` is the instant `detectable_instant` computes, the one
+`FaultInjector.detectable_from` returns, and is `None` for a fault whose
+effect never clears the noise. A held value and a calibration loss are
+measured against the level of their channel, so the schedule above, which
+holds a rail value on `conv-01-motor`, is given the level of that channel
+and refuses to answer without it. The record is the answer
+key: it belongs beside a run, and never in a reading, a topic, or a table a
+detector reads. `tests/test_sensor_fault_detection.py` builds the
+`twinflow.fleet.InjectedFault` of each of 20 scheduled drifts from it.
+
+Not built: nothing writes the artifact or the answer key into a run
+directory or hashes the artifact into a run manifest, no
+`iot.fault.injected.v1` event is published, and a sampled fault has no
+repair time.
 
 ## Determinism
 

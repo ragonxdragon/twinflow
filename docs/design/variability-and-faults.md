@@ -740,6 +740,13 @@ Status update 2026-12-24: both modes are built for sensor faults, in
 it makes past this section, and what is not built. Nothing writes the
 artifact to `runs/<run_id>/fault_schedule.json` yet.
 
+Status update 2026-12-24, second entry:
+`twinflow.sensors.write_fault_run_files` writes the artifact to
+`fault_schedule.json` below a run directory and the answer key of the
+schedule to `ground_truth/faults.jsonl`, and returns the SHA-256 of each.
+No run manifest records the two digests yet. The tenth entry of the same
+section 5.3 states the choices.
+
 ### C.3 The ground-truth record
 
 One record per fault instance, written to `runs/<run_id>/ground_truth/faults.jsonl`, plus a per-timestep companion series for degradation faults at `runs/<run_id>/ground_truth/rul.parquet`.

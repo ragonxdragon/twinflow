@@ -25,8 +25,10 @@ the registry that finds the model of a kind. `faults` owns the
 faults that change what a channel reports, one transform per fault kind, and
 the injector that applies the instances of a schedule. `deadband` owns the
 last step of the sampling chain: which samples a device publishes, and the
-count of the ones it holds back. Nothing here
-imports a domain sibling: twinflow.sensors sits in the domain layer and the
+count of the ones it holds back. `records` owns the two records a sample
+becomes, the reading a device publishes and the answer key that never
+travels with it, and the check that the second is nowhere in the first.
+Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
 layered contract forbids the edge, so the devices publish value objects and
 something above wires them to a transport.
 
@@ -218,6 +220,20 @@ from twinflow.sensors.read_zone import (
     round_supply,
     singulation_probability,
 )
+from twinflow.sensors.records import (
+    ANSWER_KEY_FIELDS,
+    FAULT_GROUND_TRUTH_FILE,
+    FAULT_SCHEDULE_FILE,
+    READING_SCHEMA,
+    Disposition,
+    FaultRunFiles,
+    ground_truth_record,
+    label_leaks,
+    read_fault_ground_truth,
+    reading_record,
+    schedule_labels,
+    write_fault_run_files,
+)
 from twinflow.sensors.regulatory import (
     REGULATORY_LIMITS,
     BeamwidthRule,
@@ -335,6 +351,7 @@ __version__ = "0.1.0"
 __all__ = [
     "ABSOLUTE_ZERO_C",
     "ANNEX_D_LOOP",
+    "ANSWER_KEY_FIELDS",
     "ASSERTIONS",
     "Antenna",
     "Assertion",
@@ -373,6 +390,7 @@ __all__ = [
     "DeadbandPolicy",
     "Diagnosis",
     "DipolePattern",
+    "Disposition",
     "DockScene",
     "EPC",
     "EPC_LENGTH",
@@ -381,6 +399,8 @@ __all__ = [
     "Evaluation",
     "Exclusion",
     "FAULT_CATALOG_IDS",
+    "FAULT_GROUND_TRUTH_FILE",
+    "FAULT_SCHEDULE_FILE",
     "FAULT_SCHEDULE_FORMAT",
     "FAULT_SCHEDULE_SCHEMA",
     "FAULT_SCHEDULE_STREAM",
@@ -389,6 +409,7 @@ __all__ = [
     "FaultGroundTruth",
     "FaultInjector",
     "FaultInstance",
+    "FaultRunFiles",
     "FaultTransform",
     "FaultTransformError",
     "FaultTransformRegistry",
@@ -448,6 +469,7 @@ __all__ = [
     "QosRow",
     "Quality",
     "RAW_PARAMETER",
+    "READING_SCHEMA",
     "REBIRTH_METRIC",
     "REGULATORY_LIMITS",
     "RF_CONSTANTS",
@@ -538,8 +560,10 @@ __all__ = [
     "format_report",
     "frame_outcome",
     "free_space_path_loss_db",
+    "ground_truth_record",
     "host_application_coverage",
     "in_scope_assertions",
+    "label_leaks",
     "linear_polarization_loss_db",
     "link_terms",
     "load_fault_schedule",
@@ -561,7 +585,9 @@ __all__ = [
     "pose_read_probabilities",
     "provision_unit_offsets",
     "qos_and_retain_for",
+    "read_fault_ground_truth",
     "read_probability",
+    "reading_record",
     "reflection_from_vswr",
     "region_of",
     "register_fault_mode",
@@ -573,6 +599,7 @@ __all__ = [
     "run_host_application_conformance",
     "run_inventory",
     "sample_read_rates",
+    "schedule_labels",
     "search",
     "shift_schedule",
     "singulation_probability",
@@ -586,4 +613,5 @@ __all__ = [
     "whatif_reaim_antenna",
     "whatif_set_conveyor_speed",
     "whatif_set_power",
+    "write_fault_run_files",
 ]

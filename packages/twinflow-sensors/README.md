@@ -1025,10 +1025,124 @@ key: it belongs beside a run, and never in a reading, a topic, or a table a
 detector reads. `tests/test_sensor_fault_detection.py` builds the
 `twinflow.fleet.InjectedFault` of each of 20 scheduled drifts from it.
 
-Not built: nothing writes the artifact or the answer key into a run
-directory or hashes the artifact into a run manifest, no
+`write_fault_run_files`, below, writes the artifact and the answer key into
+a run directory.
+
+Not built: nothing hashes the artifact into a run manifest, no
 `iot.fault.injected.v1` event is published, and a sampled fault has no
 repair time.
+
+## A sample becomes a reading and an answer key
+
+An `ObservedSample` holds what the device reports and, beside it, the value
+before any fault and the faults that were active. The two halves go to
+different places, so `records` takes them apart
+(`docs/design/iot-fleet.md` 4.4). Below, `series` is ten days of hourly
+samples of `conv-01-motor` under the schedule above, in still air at 18 C
+with base seed 3, as `FaultInjector.series` returns them. Sample 120 is the
+first hour of the held value.
+
+```python
+from twinflow.sensors import ground_truth_record, reading_record
+
+observed = series[120]
+reading = reading_record(
+    observed,
+    device_id="conv-01-motor",
+    channel_id="temperature",
+    uns_path="twinflow/dc-01/receiving/inbound-line-01/conv-01-motor/temperature_c",
+    seq=120,
+)
+# {'device_id': 'conv-01-motor', 'channel_id': 'temperature',
+#  'uns_path': 'twinflow/dc-01/receiving/inbound-line-01/conv-01-motor/temperature_c',
+#  'observed_value': 850.0, 'unit': 'Cel', 'quality': 'good', 'device_ts': 432000.0, 'seq': 120}
+
+truth = ground_truth_record(observed, device_id="conv-01-motor", channel_id="temperature", seq=120)
+# {'device_id': 'conv-01-motor', 'channel_id': 'temperature', 'device_ts': 432000.0, 'seq': 120,
+#  'disposition': 'published', 'clean_value': 18.378862435845537,
+#  'fault_tags': ['stuck_at:held_at_rail'], 'fault_instance_ids': ['F-DEV-STUCK.0001']}
+```
+
+The reading is the payload of `twinflow.telemetry.sensor_reading` and
+validates against `schemas/telemetry/sensor_reading/v1.json`. It holds no
+field of the answer key. Its `quality` says only whether a value was read. A
+value that is not finite is published as null with the quality `bad`, and
+any other value is `good`, so the 850 C above is `good` here. The
+plausibility band that marks it bad belongs to `TemperatureSensor`. A sample
+the device did not report makes no reading, and `reading_record` refuses it.
+
+One answer-key record is written for each sample generated, so the answer
+key has no gap where the telemetry has one:
+
+| `disposition` | What became of the sample            | `seq`                     |
+| ------------- | ------------------------------------ | ------------------------- |
+| `published`   | The device published a reading of it | The `seq` of that reading |
+| `deadbanded`  | The deadband held it back            | null                      |
+| `dropped`     | A dropout removed it                 | null                      |
+
+A record whose disposition contradicts its sample is refused: a `dropped`
+sample is the one with no reported value, and only a `published` sample has
+a `seq`. The pair is joined by the device, the channel, and the `seq`. The
+design joins it by `reading_event_id`, the id of an event envelope, and
+nothing at this layer makes an envelope.
+
+`label_leaks` is the check behind rule R7 of
+`docs/design/variability-and-faults.md`: nothing a detector reads holds a
+fault label. It walks a mapping, a list, a tuple, or a dataclass to any
+depth and returns each place the answer key shows. A leak is a field named
+as the answer key is named (`ANSWER_KEY_FIELDS`), or a string that holds a
+fault instance id or a fault class id of the run.
+
+```python
+from twinflow.sensors import label_leaks, schedule_labels
+
+labels = schedule_labels(schedule)
+# ('F-DEV-DRIFT', 'F-DEV-DRIFT.0001', 'F-DEV-STUCK', 'F-DEV-STUCK.0001')
+label_leaks(reading, labels=labels)
+# ()
+label_leaks(truth, labels=labels)
+# ('field clean_value at $.clean_value',
+#  'field fault_instance_ids at $.fault_instance_ids',
+#  'label F-DEV-STUCK at $.fault_instance_ids[0]',
+#  'label F-DEV-STUCK.0001 at $.fault_instance_ids[0]',
+#  'field fault_tags at $.fault_tags')
+```
+
+`test_no_label_leakage` in `tests/test_records.py` runs the check over the
+readings of a faulted `rtd_pt100`, the Sparkplug messages that carry them,
+and the mirror records of those messages, and finds nothing. It then runs
+the same check over the answer key of the same series, where it finds the
+labels, so the check cannot pass by finding nothing anywhere.
+
+`write_fault_run_files` writes the two fault files of a run directory:
+
+```python
+from twinflow.sensors import read_fault_ground_truth, write_fault_run_files
+
+files = write_fault_run_files(
+    "runs/run_0001", schedule, catalog, levels={("conv-01-motor", "temperature"): 18.0}
+)
+files.faults                                # 2
+files.schedule_sha256 == schedule.digest()  # True
+[record["instance_id"] for record in read_fault_ground_truth("runs/run_0001")]
+# ['F-DEV-STUCK.0001', 'F-DEV-DRIFT.0001']
+```
+
+`runs/run_0001/fault_schedule.json` holds the bytes of `schedule.to_json()`,
+and `load_fault_schedule` reads it back to an equal schedule.
+`runs/run_0001/ground_truth/faults.jsonl` holds one line for each fault, the
+`as_record()` of its `FaultGroundTruth` with sorted keys. The answer key is
+built before either file is written, so a schedule it cannot be built for
+leaves the directory as it was. A run directory is written once, and a file
+that is already there is refused. `read_fault_ground_truth` is for the
+harness that scores a detector, and a detector never calls it.
+
+Not built: the event envelope and the subject that carry a reading; the
+fields of a reading that a gateway or a buffer fills (`ingest_ts`,
+`clock_epoch_id`, `sparkplug_alias`, `replayed`, `buffer_latency_s`); the
+quality `uncertain`; the ground-truth Delta root and the agent session of
+`docs/design/iot-fleet.md` 5.12; `ground_truth/rul.parquet`; and the run
+manifest that records the two digests.
 
 ## Determinism
 

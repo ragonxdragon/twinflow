@@ -1437,12 +1437,67 @@ the host asks at the first message out of order. In both of those the node
 answers with a rebirth, which is why more messages are sent, and the host
 ends the day with every device online at the reading a clean path leaves.
 
+### A monitor tells it from the arrivals
+
+C.4 names two detectors for the class: a monotone source timestamp counter
+and a reorder rate monitor. A `ReorderMonitor` is both. It reads what a
+listener has, the topic, the `seq`, and the source timestamp of each message
+in the order they arrive, and it reads no answer key.
+
+```python
+from twinflow.sensors import ReorderBasis, ReorderMonitor
+
+monitor = ReorderMonitor(basis=ReorderBasis.SEQ, window=30, alarm_rate=0.1)
+
+for delivery in path.send(at_s, message):
+    seen = monitor.observe(delivery.arrived_s, delivery.message)
+    seen.behind_seq  # the seq is behind one already taken from the node
+    seen.behind_timestamp  # the source timestamp went backwards
+    seen.alarm  # a ReorderAlarm when the share of the window reaches the limit
+
+monitor.counts("twinflow:dc-01:conveyance", "line-01")
+```
+
+For each edge node the monitor keeps two counts. One is of arrivals whose
+source timestamp is before one already taken, which is the counter C.4
+names. The other is of arrivals whose `seq` is behind one already taken
+since the node's last NBIRTH. The rate monitor is the share of the last
+`window` arrivals that `basis` calls out of order. Once a window is full it
+raises one alarm when the share reaches `alarm_rate`, and no other until the
+share has fallen below it. C.4 gives the monitor no window and no limit, so
+the caller gives both.
+
+`tests/test_reorder_monitor.py` puts the monitor on the far side of the path
+for the day above, with no host and so no rebirth.
+
+| Run                                    | Out of order, answer key | Behind by `seq` | Behind by timestamp |
+| -------------------------------------- | ------------------------ | --------------- | ------------------- |
+| Held messages flushed each step        | 63                       | 63              | 0                   |
+| Held messages carried to the next step | 87                       | 87              | 27                  |
+
+The `seq` count names the same messages as the answer key in both runs. The
+timestamp counter is right about each message it counts and misses the
+rest: an edge node stamps every message of one instant with one timestamp,
+so two of them that change places show no timestamp going backwards. Flushed
+at the end of its step, a late message is overtaken only by messages of its
+own instant, and the counter reads zero.
+
+`tests/test_reorder_detection.py`, at the root of the repository, hands the
+alarms to the accountant of `twinflow.fleet`, which scores time to detect.
+With a window of 30 arrivals and a limit of 0.1, the monitor on the `seq`
+basis alarms at hour 6.5, which is 1,800 s after the first message out of
+order arrives. That alarm is a true positive. The share dips below the limit
+once while the fault acts, and a second alarm follows at hour 14. The
+accountant gives a fault one alarm and scores the second a false positive,
+though it falls inside the fault. A clean day raises no alarm. On the
+timestamp basis the same fault raises no alarm and is scored a miss.
+
 Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
 that removes duplicates. F-NET-LATENCY, F-NET-BROKER and F-NET-BUFOVERFLOW.
 A transport fault in the fault schedule file, whose modes are the channel
-modes of a catalog entry. The two detectors C.4 names for the class, a
-monotone source timestamp counter and a reorder rate monitor. A path that
-keeps the order of one topic while it changes the order between topics.
+modes of a catalog entry. A path that keeps the order of one topic while it
+changes the order between topics. A monitor that follows `seq` across a
+rebirth it did not see, or tells a message more than 127 behind.
 
 ## Determinism
 

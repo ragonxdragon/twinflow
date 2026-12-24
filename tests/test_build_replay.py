@@ -151,6 +151,12 @@ def test_the_page_says_the_answers_are_recorded_and_measure_nothing(site: Path):
     assert "do not measure accuracy" in context
 
 
+def test_the_page_names_a_refusal_only_when_a_recorded_turn_is_one(site: Path):
+    transcript = _transcript(site)
+    refused = any(turn["status"] == "abstained" for turn in transcript["turns"])
+    assert ("refusal" in transcript["context"]) is refused
+
+
 def test_a_changed_request_stops_the_build_and_never_calls_a_model(build_replay):
     answers = importlib.import_module("recorded_answers")
     stage = answers.record()

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- keep the boot record of a node that reboots and score the crash loop rule
 - run the six node monitors in one listener that emits a detection record
 - build the fleet of a fault schedule in one call
 - give a node fault an answer-key record

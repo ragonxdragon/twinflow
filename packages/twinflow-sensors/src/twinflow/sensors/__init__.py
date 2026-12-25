@@ -48,6 +48,8 @@ clock, the connection, and the paths of each edge node with its node faults
 applied, and the instant a run shows each of those faults at.
 `listener` owns the listener that runs the six node monitors for each edge
 node, and the detection it makes of each alarm.
+`boot` owns the boot record of a device: the reason of its reset and the
+counts it keeps across boots.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -62,6 +64,15 @@ never restates it, so the publish side and the historian cannot drift.
 
 from __future__ import annotations
 
+from twinflow.sensors.boot import (
+    CRASH_LOOP_THRESHOLD,
+    CRASH_LOOP_WINDOW_S,
+    FAULT_RESET_REASONS,
+    BootError,
+    BootLog,
+    BootRecord,
+    ResetReason,
+)
 from twinflow.sensors.catalog import (
     FAULT_CATALOG_IDS,
     SENSOR_CAPABILITIES_SCHEMA,
@@ -503,12 +514,17 @@ __all__ = [
     "BirthRateAlarm",
     "BirthRateCounts",
     "BirthRateMonitor",
+    "BootError",
+    "BootLog",
+    "BootRecord",
     "BoundChannel",
     "BufferCounters",
     "CLOCKDRIFT_FAULT_ID",
     "CLOCK_DRIFT_MODE_ID",
     "CLOCK_STEP_MODE_ID",
     "CRASHLOOP_FAULT_ID",
+    "CRASH_LOOP_THRESHOLD",
+    "CRASH_LOOP_WINDOW_S",
     "Candidate",
     "CarriedMessage",
     "CarriedStep",
@@ -567,6 +583,7 @@ __all__ = [
     "Exclusion",
     "FAULT_CATALOG_IDS",
     "FAULT_GROUND_TRUTH_FILE",
+    "FAULT_RESET_REASONS",
     "FAULT_SCHEDULE_FILE",
     "FAULT_SCHEDULE_FORMAT",
     "FAULT_SCHEDULE_SCHEMA",
@@ -682,6 +699,7 @@ __all__ = [
     "ReorderMonitor",
     "ReorderObservation",
     "ReorderPath",
+    "ResetReason",
     "ResourceSelector",
     "RfError",
     "RoundSupply",

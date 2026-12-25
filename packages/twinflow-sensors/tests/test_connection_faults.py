@@ -29,6 +29,8 @@ from twinflow.sensors import (
     DROP_FAULT_ID,
     LINK_FLAP_MODE_ID,
     WATCHDOG_RESET_MODE_ID,
+    BootLog,
+    BootRecord,
     CatalogDevice,
     CatalogEdgeNode,
     ConnectionChange,
@@ -40,6 +42,7 @@ from twinflow.sensors import (
     HostAppSession,
     Message,
     MessageType,
+    ResetReason,
     SampleContext,
     SparkplugIds,
     down_windows,
@@ -741,3 +744,113 @@ def test_the_will_and_the_birth_of_each_session_carry_one_bdseq_through_its_wrap
     state = rig.host.node(GROUP, NODE)
     assert (state.online, state.bd_seq) == (True, 300 % 256)
     assert len(rig.sampled_at) == 600
+
+
+# The boot record of a node.
+
+
+def _booted(windows: tuple[DownWindow, ...], until_s: float) -> Rig:
+    rig = Rig(windows)
+    rig.hear(rig.driver.start())
+    rig.to(until_s)
+    return rig
+
+
+def _entered(boots: tuple[BootRecord, ...]) -> list[tuple[int, float]]:
+    """The boot count and the instant of each boot that entered a crash loop."""
+    return [
+        (boot.boot_count, round(boot.at_s, 3))
+        for before, boot in zip(boots, boots[1:], strict=False)
+        if boot.crash_loop_count > before.crash_loop_count
+    ]
+
+
+def test_a_node_that_starts_reports_a_power_on_boot():
+    rig = Rig()
+
+    rig.hear(rig.driver.start(120.0))
+
+    assert rig.driver.boots == (BootRecord(NODE, 120.0, ResetReason.POWERON, None, 1, 0, 0),)
+
+
+def test_each_return_from_a_crash_is_a_boot_that_reports_the_uptime_before_it():
+    windows = (
+        DownWindow(CRASH, WATCHDOG_RESET_MODE_ID, 1_000.0, 1_045.0),
+        DownWindow(CRASH, WATCHDOG_RESET_MODE_ID, 1_600.0, 1_645.0),
+    )
+
+    rig = _booted(windows, 2_000.0)
+
+    # The node is up from its boot to its next crash: 1,000 s, and then
+    # 555 s. The task watchdog is the reason of each reset.
+    second = BootRecord(NODE, 1_045.0, ResetReason.TASK_WDT, 1_000.0, 2, 0, 0)
+    third = BootRecord(NODE, 1_645.0, ResetReason.TASK_WDT, 555.0, 3, 0, 0)
+    assert [change.boot for change in rig.changes] == [None, second, None, third]
+    assert rig.driver.boots[1:] == (second, third)
+    assert rig.driver.boots[0].reset_reason is ResetReason.POWERON
+
+
+def test_a_node_whose_link_flaps_keeps_running_and_does_not_boot():
+    rig = _booted((one(1_000.0, 2_000.0), one(3_000.0, 3_500.0)), 4_000.0)
+
+    assert [change.up for change in rig.changes] == [False, True, False, True]
+    assert [change.boot for change in rig.changes] == [None, None, None, None]
+    assert len(rig.driver.boots) == 1
+    assert rig.driver.connects == 3
+
+
+def test_a_driver_counts_its_boots_in_the_log_it_is_given():
+    log = BootLog(NODE, crash_loop_threshold=1, firmware_version="1.4.0")
+    driver = DroppingEdgeNode(
+        Rig().node, (DownWindow(CRASH, WATCHDOG_RESET_MODE_ID, 10.0, 20.0),), boot_log=log
+    )
+    driver.start()
+
+    lost = driver.change()
+    change = driver.change()
+
+    assert (lost.up, lost.boot) == (False, None)
+    assert change.boot is not None
+    assert (change.boot.crash_loop_count, change.boot.firmware_version) == (1, "1.4.0")
+    assert driver.boots == log.records
+
+
+def test_a_crash_loop_with_a_period_of_ten_minutes_is_no_crash_loop_by_the_boot_rule():
+    windows = down_windows(crash(), Streams(), until_s=300 * 600.0)
+
+    boots = _booted(windows, 300 * 600.0).driver.boots
+
+    # 300 crashes a period of 600 s apart. The rule of 5.9 asks for five
+    # fault boots inside 600 s, and the window never holds more than two.
+    assert len(boots) == 301
+    assert {boot.reset_reason for boot in boots[1:]} == {ResetReason.TASK_WDT}
+    assert boots[-1].crash_loop_count == 0
+    uptimes = [cast(float, boot.uptime_before_reset_s) for boot in boots[1:]]
+    assert (round(min(uptimes), 3), round(max(uptimes), 3)) == (15.963, 580.853)
+
+
+def test_a_crash_loop_of_a_short_period_is_entered_at_its_fifth_crash():
+    fault = crash(6 * HOUR, 7 * HOUR, crash_period_s=100.0, boot_time_s=20.0, jitter_s=10.0)
+    windows = down_windows(fault, Streams(), until_s=24 * HOUR)
+
+    boots = _booted(windows, 8 * HOUR).driver.boots
+
+    assert (len(windows), len(boots)) == (36, 37)
+    # The sixth boot of the node is its fifth after a crash, 423.947 s
+    # after the onset of the fault.
+    assert _entered(boots) == [(6, 22023.947)]
+    assert boots[-1].crash_loop_count == 1
+    assert round(cast(float, boots[1].uptime_before_reset_s), 3) == 21605.321
+
+
+def test_a_period_at_the_edge_of_the_rule_enters_the_loop_four_times_in_one_fault():
+    fault = crash(6 * HOUR, 7 * HOUR, crash_period_s=150.0)
+    windows = down_windows(fault, Streams(), until_s=24 * HOUR)
+
+    boots = _booted(windows, 8 * HOUR).driver.boots
+
+    # Four periods of 150 s are the 600 s of the window, so the jitter of
+    # each crash decides whether the window holds four fault boots or five.
+    assert len(boots) == 25
+    assert _entered(boots) == [(6, 22256.841), (9, 22707.814), (16, 23747.526), (18, 24052.92)]
+    assert boots[-1].crash_loop_count == 4

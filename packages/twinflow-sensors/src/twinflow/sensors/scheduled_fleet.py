@@ -213,7 +213,7 @@ class ScheduledEdgeNode:
 
     def start(self, at_s: float = 0.0) -> tuple[CarriedMessage, ...]:
         """Open the first session of the node at `at_s`, and return the births that arrive."""
-        return self._carry(at_s, self._driver.start())
+        return self._carry(at_s, self._driver.start(at_s))
 
     def change(self) -> tuple[CarriedMessage, ...]:
         """Lose the connection or open it again, and return what arrives of it.

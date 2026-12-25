@@ -688,3 +688,26 @@ def test_a_ground_truth_record_is_written_as_json_with_no_value_left_out(tmp_pat
         "clear_sim_ts": 10800.0,
         "schedule_source": "explicit",
     }
+
+
+def test_the_injected_record_is_the_nine_key_fields_of_the_event_and_no_more(tmp_path):
+    catalog = _catalog(tmp_path)
+    schedule = load_fault_schedule(_write(tmp_path, SCHEDULE), catalog)
+    truth = schedule.ground_truth(catalog)[0]
+
+    record = truth.injected_record()
+
+    # The end of the fault and where the instance came from stay in the
+    # answer-key row. 4.6 gives the end to iot.fault.cleared.v1.
+    assert list(record) == [
+        "fault_id",
+        "instance_id",
+        "device_id",
+        "channel_id",
+        "mode_id",
+        "catalog_id",
+        "params",
+        "inject_sim_ts",
+        "detectable_from_sim_ts",
+    ]
+    assert record == {key: truth.as_record()[key] for key in record}

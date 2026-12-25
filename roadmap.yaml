@@ -1226,6 +1226,8 @@ work_packages:
     # the boot events in forensics.py.
     # read_rate.py holds the read rate fault of one portal, a step or a
     # ramp, and a test puts a p-chart on six portals of them.
+    # Three records of the chain have a published schema: the boot record,
+    # the injected fault, and the detected fault.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

@@ -980,6 +980,8 @@ is `None` when the effect never clears the noise. `levels` maps
 `(device_id, channel_id)` to the fault-free level of a channel, and the call
 raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
 none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
+`injected_record()` returns the nine key fields of `iot.fault.injected.v1`
+alone, the payload `schemas/iot/fault_injected/v1.json` publishes.
 
 `node_ground_truth(detectable_from)` returns one `FaultGroundTruth` for each
 node fault, in the order of the schedule. `detectable_from` maps the
@@ -1398,7 +1400,11 @@ read over the arrivals it holds, and no alarm is raised.
 
 `BootLog(device_id, *, crash_loop_threshold=5, crash_loop_window_s=600.0,
 fault_reset_reasons=FAULT_RESET_REASONS, firmware_version=None,
-firmware_hash=None, ota_slot=None)` starts with no boot.
+firmware_hash=None, ota_slot=None)` starts with no boot. It raises
+`BootError` for an empty `firmware_version`, a `firmware_hash` that is not
+64 lowercase hexadecimal characters, and an `ota_slot` that is not `a` or
+`b`. `BootRecord.record()` is the payload
+`schemas/iot/device_boot/v1.json` publishes.
 
 | Member                                                                   | What it is                                             |
 | ------------------------------------------------------------------------ | ------------------------------------------------------ |

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/iot/fault_injected/v1.json",
+  "title": "twinflow injected fault",
+  "description": "One fault instance a run injects: the nine key fields docs/design/iot-fleet.md section 4.6 lists for iot.fault.injected.v1. It is ground truth. A scorer reads it and a detector never does, and it never travels beside a reading. Every time in it is sim time in seconds.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fault_id",
+    "instance_id",
+    "device_id",
+    "channel_id",
+    "mode_id",
+    "catalog_id",
+    "params",
+    "inject_sim_ts",
+    "detectable_from_sim_ts"
+  ],
+  "properties": {
+    "fault_id": {
+      "description": "The fault class of docs/design/variability-and-faults.md, such as F-DEV-DRIFT.",
+      "type": "string",
+      "pattern": "^F-[A-Z0-9]+(-[A-Z0-9]+)+$"
+    },
+    "instance_id": {
+      "description": "The instance: the fault class, a dot, and a serial of four or more digits.",
+      "type": "string",
+      "pattern": "^F-[A-Z0-9]+(-[A-Z0-9]+)+\\.[0-9]{4,}$"
+    },
+    "device_id": {
+      "description": "The device the fault acts on. For a fault of an edge node as a whole, the id of the edge node.",
+      "type": "string",
+      "minLength": 1
+    },
+    "channel_id": {
+      "description": "The channel the fault acts on. Null for a fault of an edge node, which acts on no one channel.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "mode_id": {
+      "description": "The failure mode of the instance.",
+      "type": "string",
+      "minLength": 1
+    },
+    "catalog_id": {
+      "description": "The fault class the mode belongs to. It equals fault_id.",
+      "type": "string",
+      "pattern": "^F-[A-Z0-9]+(-[A-Z0-9]+)+$"
+    },
+    "params": {
+      "description": "The parameters the fault acts with, by name: those of the mode with those of the instance laid over them.",
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "type": ["number", "string", "boolean", "null"] }
+    },
+    "inject_sim_ts": {
+      "description": "The instant the effect starts.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "detectable_from_sim_ts": {
+      "description": "The earliest instant the effect stands clear of the noise, never before inject_sim_ts. Null for a fault whose effect never does, or not before it clears.",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "x-twinflow-unit": "s"
+    }
+  }
+}

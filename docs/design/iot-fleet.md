@@ -4207,6 +4207,37 @@ section gives three outcomes and none for a repeat.
 Not built: a rule for the modes of a sensor fault, and an outcome for a
 repeat.
 
+Status update 2026-12-25: the accountant can score a repeat.
+
+`MttdConfig` takes `repeat_is_false_positive`, true by default. Set to
+false, a detection that fits no unmatched fault and fits a fault a
+detection has already found is a `repeat`. The outcome names that fault,
+the earliest one if several fit, and gives the seconds from the instant
+the fault could be seen. A repeat is not a detection, so the summaries of
+`fleet.mttd.v1` are the same with the setting on or off. A detection that
+fits no fault is still a false positive. The default keeps every scored
+figure of the tree as it was.
+
+This section gives three outcomes and leakage, and
+`docs/design/variability-and-faults.md` C.6 calls an alarm outside every
+window a false positive and says nothing of a second alarm inside one. So
+the setting, and the outcome `repeat` the `match_kind` of
+`fleet.fault.matched.v1` takes, are an assumption of
+`twinflow.fleet.health`. 6.7 does not list the setting.
+
+Measured with the setting off:
+
+- The schema day above, with the compatibility rule, has 4 true
+  positives, 2 misses, 5 repeats, and no false positive.
+- The clock drift of 200 ppm in `tests/test_clock_detection.py` has 1
+  true positive and 11 repeats, each a whole hour after the first.
+- The fleet day of `tests/test_scheduled_fleet_scoring.py` has 5 true
+  positives, 1 repeat (the second window of the flapping link), and 12
+  false positives. Eight of the twelve are the clock chart of a node
+  whose uplink is slow, and four are the alarms of the clean day.
+
+Not built: a rule for the modes of a sensor fault.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

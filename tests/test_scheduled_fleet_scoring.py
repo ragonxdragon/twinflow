@@ -519,3 +519,35 @@ def test_no_detection_record_of_the_day_holds_the_answer_key(day, limits, schedu
     # answer-key record of a node fault does.
     assert {record["device_id"] for record in records} == set(NODES)
     assert {record["channel_id"] for record in records} == {None}
+
+
+def test_with_repeats_marked_the_false_positives_left_are_alarms_on_no_fault(day, limits, run_dir):
+    _, heard = day
+    injected = _injected(run_dir)
+    detections = _listen(heard, limits)
+    config = MttdConfig(grace_s=QUARTER, leakage_is_fatal=True, repeat_is_false_positive=False)
+    accountant = MttdAccountant(
+        config=config,
+        compatible_modes={CLOCK_DRIFT_MODE_ID: [CLOCK_STEP_MODE_ID, SNTP_UNREACHABLE_MODE_ID]},
+    )
+
+    outcomes = accountant.match(injected, detections)
+
+    kinds = [outcome.match_kind for outcome in outcomes]
+    by_event = {one.event_id: one for one in detections}
+    repeats = sorted(
+        (
+            by_event[outcome.detected_event_id or ""].detector_id,
+            by_event[outcome.detected_event_id or ""].device_id,
+            outcome.injected_fault_id,
+            round(by_event[outcome.detected_event_id or ""].detect_sim_ts, 3),
+        )
+        for outcome in outcomes
+        if outcome.match_kind == "repeat"
+    )
+    # One of the thirteen is a second alarm on a fault that is found: the
+    # second window of the flapping link. The twelve that are left fit no
+    # fault of the day: eight read a slow uplink as a clock that is off, and
+    # four are the alarms of the clean day.
+    assert repeats == [("message_gap_monitor", "line-02", "F-DEV-DROP.0001", 39600.0)]
+    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (5, 12)

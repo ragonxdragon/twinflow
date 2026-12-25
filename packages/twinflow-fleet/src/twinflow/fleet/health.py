@@ -507,7 +507,7 @@ class DetectedFault(BaseModel):
         )
 
 
-MatchKind = Literal["false_positive", "leakage", "miss", "true_positive"]
+MatchKind = Literal["false_positive", "leakage", "miss", "repeat", "true_positive"]
 
 
 class FaultMatch(BaseModel):
@@ -521,7 +521,8 @@ class FaultMatch(BaseModel):
     injected_fault_id: str | None
     fault_class: str | None
     #: Seconds from `detectable_from_sim_ts` to the detection. None for a miss
-    #: and for a false positive.
+    #: and for a false positive. A repeat names the fault found before it and
+    #: gives the seconds from the instant that fault was detectable.
     latency_s: float | None
 
 
@@ -556,6 +557,9 @@ class MttdConfig(BaseModel):
     match_window_s: float = Field(default=3600.0, gt=0)
     grace_s: float = Field(default=300.0, ge=0)
     leakage_is_fatal: bool = True
+    #: Whether a detection in the window of a fault that is found already is
+    #: a false positive. 6.7 does not list this setting.
+    repeat_is_false_positive: bool = True
 
 
 class MttdAccountant:
@@ -569,6 +573,15 @@ class MttdAccountant:
     A match earlier than `detectable_from_sim_ts` is leakage: the detector
     fired before the signal could have told it anything. It raises by default
     and is otherwise recorded, and it is never counted as a detection.
+
+    A detection that fits no unmatched fault is a false positive. With
+    `repeat_is_false_positive` off, such a detection is a `repeat` when it
+    fits a fault a detection matched before it, the earliest one if there
+    are several. A repeat is not counted as a detection, so the summaries
+    are the same with the setting on or off. The setting is an ASSUMPTION
+    of this module: 5.13 gives three outcomes and leakage, and
+    variability-and-faults.md C.6 calls an alarm outside every window a
+    false positive and does not say what a second alarm inside one is.
     """
 
     def __init__(
@@ -591,6 +604,13 @@ class MttdAccountant:
             return fault.clear_sim_ts + self.config.grace_s
         return fault.detectable_from_sim_ts + self.config.match_window_s
 
+    def _fits(self, fault: InjectedFault, detection: DetectedFault) -> bool:
+        return (
+            fault.device_id == detection.device_id
+            and self._is_compatible(detection.mode_id_guess, fault.mode_id)
+            and fault.inject_sim_ts <= detection.detect_sim_ts <= self._window_end(fault)
+        )
+
     def match(
         self, injected: Sequence[InjectedFault], detections: Sequence[DetectedFault]
     ) -> tuple[FaultMatch, ...]:
@@ -606,23 +626,12 @@ class MttdAccountant:
                 (
                     fault
                     for fault in faults
-                    if fault.instance_id not in matched
-                    and fault.device_id == detection.device_id
-                    and self._is_compatible(detection.mode_id_guess, fault.mode_id)
-                    and fault.inject_sim_ts <= detection.detect_sim_ts <= self._window_end(fault)
+                    if fault.instance_id not in matched and self._fits(fault, detection)
                 ),
                 None,
             )
             if found is None:
-                outcomes.append(
-                    FaultMatch(
-                        match_kind="false_positive",
-                        detected_event_id=detection.event_id,
-                        injected_fault_id=None,
-                        fault_class=None,
-                        latency_s=None,
-                    )
-                )
+                outcomes.append(self._unmatched(faults, matched, detection))
                 continue
             latency = detection.detect_sim_ts - found.detectable_from_sim_ts
             if latency < 0:
@@ -663,6 +672,36 @@ class MttdAccountant:
             if fault.instance_id not in matched
         )
         return tuple(outcomes)
+
+    def _unmatched(
+        self, faults: Sequence[InjectedFault], matched: set[str], detection: DetectedFault
+    ) -> FaultMatch:
+        """The outcome of a detection no unmatched fault fits."""
+        again = None
+        if not self.config.repeat_is_false_positive:
+            again = next(
+                (
+                    fault
+                    for fault in faults
+                    if fault.instance_id in matched and self._fits(fault, detection)
+                ),
+                None,
+            )
+        if again is None:
+            return FaultMatch(
+                match_kind="false_positive",
+                detected_event_id=detection.event_id,
+                injected_fault_id=None,
+                fault_class=None,
+                latency_s=None,
+            )
+        return FaultMatch(
+            match_kind="repeat",
+            detected_event_id=detection.event_id,
+            injected_fault_id=again.instance_id,
+            fault_class=again.fault_id,
+            latency_s=detection.detect_sim_ts - again.detectable_from_sim_ts,
+        )
 
     def summarize(
         self, injected: Sequence[InjectedFault], detections: Sequence[DetectedFault]

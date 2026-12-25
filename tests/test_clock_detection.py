@@ -501,3 +501,26 @@ def test_a_clock_that_loses_time_reads_as_a_slow_uplink_to_the_latency_monitor(c
     assert _latency_alarms(clean) == (LatencyCounts(1159, 0, 0, False), [])
     assert _latency_alarms(slow) == (LatencyCounts(1159, 216, 1, False), [900.028])
     assert _latency_alarms(fast) == (LatencyCounts(1159, 0, 0, False), [])
+
+
+def test_with_repeats_marked_the_hourly_alarms_of_a_drift_are_repeats(catalog, clean, limits):
+    fault = _drift(200.0)
+    faulted = _run(catalog, [fault])
+    watch = _watch(faulted, limits)
+    injected = _injected(fault, clean, faulted)
+    accountant = MttdAccountant(
+        config=MttdConfig(grace_s=QUARTER, leakage_is_fatal=True, repeat_is_false_positive=False),
+        compatible_modes={CLOCK_DRIFT_MODE_ID: [CLOCK_STEP_MODE_ID, SNTP_UNREACHABLE_MODE_ID]},
+    )
+
+    outcomes = accountant.match([injected], _detections(watch.alarms))
+
+    kinds = [outcome.match_kind for outcome in outcomes]
+    assert (kinds.count("true_positive"), kinds.count("repeat")) == (1, 11)
+    assert kinds.count("false_positive") == 0
+    # Each repeat names the drift and falls a whole hour after the first.
+    repeats = [outcome for outcome in outcomes if outcome.match_kind == "repeat"]
+    assert {outcome.injected_fault_id for outcome in repeats} == {fault.instance_id}
+    assert [round(outcome.latency_s or 0.0) for outcome in repeats] == [
+        hour * 3600 for hour in range(1, 12)
+    ]

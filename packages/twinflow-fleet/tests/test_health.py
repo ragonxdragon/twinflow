@@ -356,6 +356,125 @@ def test_a_detection_matches_the_earliest_open_fault_on_its_device_and_only_once
     assert outcomes[0].latency_s == 3000.0
 
 
+def _repeats() -> MttdAccountant:
+    return MttdAccountant(config=MttdConfig(repeat_is_false_positive=False))
+
+
+def test_a_second_detection_of_a_found_fault_is_a_repeat_when_the_setting_says_so():
+    faults = [
+        _fault(1, "motor-01", 1000.0, detectable=2000.0, clear=50000.0),
+        _fault(2, "motor-01", 3000.0, detectable=4000.0, clear=50000.0),
+    ]
+    detections = [
+        _detection("d1", "motor-01", 5000.0),
+        _detection("d2", "motor-01", 6000.0),
+        _detection("d3", "motor-01", 7000.0),
+        _detection("d4", "motor-09", 5000.0),
+    ]
+
+    outcomes = _repeats().match(faults, detections)
+
+    # The third detection fits both faults, which are found, and is a repeat
+    # of the earlier one. A detection on a device with no fault is not.
+    assert [(o.detected_event_id, o.match_kind, o.injected_fault_id) for o in outcomes] == [
+        ("d1", "true_positive", "F-MECH-BEARING.0001"),
+        ("d4", "false_positive", None),
+        ("d2", "true_positive", "F-MECH-BEARING.0002"),
+        ("d3", "repeat", "F-MECH-BEARING.0001"),
+    ]
+    assert (outcomes[3].fault_class, outcomes[3].latency_s) == ("F-MECH-BEARING", 5000.0)
+    assert MttdConfig().repeat_is_false_positive is True
+
+
+def test_a_repeat_is_inside_the_window_of_the_fault_and_of_a_mode_that_fits():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=5000.0)
+    first = _detection("d1", "motor-01", 2000.0)
+
+    def second(at: float, mode: str = "bearing_wear") -> str:
+        outcomes = _repeats().match([fault], [first, _detection("d2", "motor-01", at, mode)])
+        return outcomes[1].match_kind
+
+    assert second(5300.0) == "repeat"
+    assert second(5301.0) == "false_positive"
+    assert second(3000.0, mode="vibration_high") == "false_positive"
+
+
+def test_a_detection_after_recorded_leakage_is_the_detection_and_not_a_repeat():
+    fault = _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0)
+    detections = [_detection(f"d{at}", "motor-01", float(at)) for at in (2500, 4500, 6000)]
+    accountant = MttdAccountant(
+        config=MttdConfig(leakage_is_fatal=False, repeat_is_false_positive=False)
+    )
+
+    outcomes = accountant.match([fault], detections)
+
+    assert [o.match_kind for o in outcomes] == ["leakage", "true_positive", "repeat"]
+    assert [o.latency_s for o in outcomes] == [-1500.0, 500.0, 2000.0]
+
+
+def test_the_summaries_do_not_count_a_repeat():
+    faults = [_fault(1, "motor-01", 1000.0, detectable=2000.0, clear=50000.0)]
+    detections = [_detection(f"d{index}", "motor-01", 3000.0 + index) for index in range(4)]
+
+    assert _repeats().summarize(faults, detections) == MttdAccountant().summarize(
+        faults, detections
+    )
+    (summary,) = _repeats().summarize(faults, detections)
+    assert (summary.n_detected, summary.mttd_mean_s) == (1, 1000.0)
+
+
+@given(
+    faults=st.lists(
+        st.tuples(
+            st.sampled_from(["motor-01", "motor-02"]),
+            st.floats(min_value=0.0, max_value=5000.0),
+            st.floats(min_value=0.0, max_value=2000.0),
+            st.one_of(st.none(), st.floats(min_value=0.0, max_value=8000.0)),
+        ),
+        max_size=5,
+    ),
+    detections=st.lists(
+        st.tuples(
+            st.sampled_from(["motor-01", "motor-02", "motor-03"]),
+            st.floats(min_value=0.0, max_value=20000.0),
+        ),
+        max_size=12,
+    ),
+)
+def test_the_setting_turns_some_false_positives_into_repeats_and_changes_nothing_else(
+    faults, detections
+):
+    injected = [
+        _fault(
+            index,
+            device,
+            inject,
+            detectable=inject + wait,
+            clear=None if lasts is None else inject + wait + lasts,
+        )
+        for index, (device, inject, wait, lasts) in enumerate(faults)
+    ]
+    detected = [
+        _detection(f"d{index}", device, at) for index, (device, at) in enumerate(detections)
+    ]
+    config = MttdConfig(leakage_is_fatal=False)
+    plain = MttdAccountant(config=config).match(injected, detected)
+    marked = MttdAccountant(
+        config=config.model_copy(update={"repeat_is_false_positive": False})
+    ).match(injected, detected)
+
+    assert len(marked) == len(plain)
+    found = {o.injected_fault_id for o in plain if o.match_kind == "true_positive"}
+    for before, after in zip(plain, marked, strict=True):
+        if after.match_kind != "repeat":
+            assert after == before
+            continue
+        assert before.match_kind == "false_positive"
+        assert after.detected_event_id == before.detected_event_id
+        assert after.injected_fault_id in found
+        assert after.latency_s is not None and after.latency_s >= 0.0
+
+
 def test_a_fault_that_never_clears_closes_its_window_after_the_match_window():
     fault = _fault(1, "motor-01", 0.0, detectable=1000.0)
     accountant = MttdAccountant(config=MttdConfig(match_window_s=3600.0))

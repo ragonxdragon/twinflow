@@ -40,6 +40,7 @@ from twinflow.fleet import (
     HeapExhaustionDetector,
     InjectedFault,
     MttdAccountant,
+    MttdConfig,
 )
 from twinflow.kernel import SimClock, SimInstant
 from twinflow.rng import generator_for
@@ -827,4 +828,48 @@ def test_with_the_compatibility_rule_a_guess_counts_for_any_mode_of_its_class(
         "heap_exhaustion_rule",
         "message_gap_monitor",
     ]
+    assert len(outcomes) == 11
+
+
+def test_with_repeats_marked_no_alarm_of_the_day_is_a_false_positive(day, catalog, schedule):
+    fleet, heard = day
+    truth = _truth(fleet, catalog, schedule)
+    alarms = [(one.detector_id, one.record()) for one in _hear(fleet, heard).detections]
+    alarms.extend((record["detector_id"], record) for record in _rule_records(fleet))
+    faults = [
+        InjectedFault.from_record(one.injected_record(), clear_sim_ts=one.clear_sim_ts)
+        for one in truth
+    ]
+    detections = [
+        DetectedFault.from_record(record, event_id=f"{detector_id}-{index:04d}")
+        for index, (detector_id, record) in enumerate(alarms)
+    ]
+    rule = node_mode_compatibility({CRASH_LOOP_MODE_ID: CRASHLOOP_FAULT_ID})
+    accountant = MttdAccountant(
+        config=MttdConfig(repeat_is_false_positive=False), compatible_modes=rule
+    )
+
+    outcomes = accountant.match(faults, detections)
+
+    repeats = sorted(
+        (
+            (outcome.detected_event_id or "").rsplit("-", 1)[0],
+            outcome.injected_fault_id,
+            round(outcome.latency_s or 0.0, 3),
+        )
+        for outcome in outcomes
+        if outcome.match_kind == "repeat"
+    )
+    # Each of the five second alarms names the fault it repeats, with the
+    # seconds from the instant that fault could be seen.
+    assert repeats == [
+        ("births_per_hour_chart", "F-DEV-CRASHLOOP.0001", 215.359),
+        ("crash_loop_rule", "F-DEV-CRASHLOOP.0001", 418.626),
+        ("heap_exhaustion_rule", "F-DEV-CRASHLOOP.0001", 1224.193),
+        ("heap_exhaustion_rule", "F-DEV-CRASHLOOP.0001", 2420.516),
+        ("message_gap_monitor", "F-DEV-DROP.0001", 18000.0),
+    ]
+    kinds = [outcome.match_kind for outcome in outcomes]
+    assert (kinds.count("true_positive"), kinds.count("miss")) == (4, 2)
+    assert kinds.count("false_positive") == 0
     assert len(outcomes) == 11

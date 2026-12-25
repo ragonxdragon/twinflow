@@ -25,11 +25,15 @@ A `DroppingEdgeNode` drives one `CatalogEdgeNode` through such windows. When
 the connection is lost the session closes with nothing published, and the
 driver hands back the will the session registered at its last CONNECT, which
 is the NDEATH a server publishes on the node's behalf. While the node is
-down it takes no sample and no draw, as an edge node with no session does.
-When the node returns it connects again, which takes the next `bdSeq`, and
-publishes its birth certificates.
+down its devices take their samples and their draws as on any other
+instant, and nothing is sent: rule R6 of C.1 has a fault gate a publish and
+never change the draws a stream takes. When the node returns it connects
+again, which takes the next `bdSeq`, and publishes its birth certificates.
 
-Five things here are an ASSUMPTION of this module. The mapping table of
+Six things here are an ASSUMPTION of this module. A sample that falls while
+the node is down is taken and not sent in a crash loop as with a lost link,
+though a node that is booting samples nothing: the draws of a sensor are
+then the draws of the clean run. The mapping table of
 5.12 lists five modes and three classes in its dropped connections row and
 does not pair them, and `link_flap` is taken as a mode of F-DEV-DROP. A
 link that flaps is down from the onset of its instance. The jitter of a
@@ -262,8 +266,10 @@ class DroppingEdgeNode:
     The caller owns the clock. `next_change_s` is the next instant the
     connection changes. The caller sets the clock of the node to it and
     calls `change`, which loses the connection or opens it again and returns
-    what a listener hears. `sample` is `CatalogEdgeNode.sample` while the
-    node is up, and returns None, with no draw taken, while it is down.
+    what a listener hears. `sample` is `CatalogEdgeNode.sample`. While the
+    node is down its step holds the outcomes of the samples, each one the
+    deadband passed `unsent`, no message, and the count of the DDATA that
+    were not sent.
     """
 
     def __init__(self, node: CatalogEdgeNode, windows: Sequence[DownWindow]) -> None:
@@ -349,8 +355,8 @@ class DroppingEdgeNode:
         self._next += 1
         return ConnectionChange(window.up_s, window.instance_id, True, self._open())
 
-    def sample(self, contexts: SampleContext | Mapping[str, SampleContext]) -> NodeStep | None:
-        """Sample the devices of the node while it is up. None while it is down.
+    def sample(self, contexts: SampleContext | Mapping[str, SampleContext]) -> NodeStep:
+        """Sample the devices of the node, and publish while it is up.
 
         A sample at or after `next_change_s` is refused: the caller performs
         the change first, so that no sample goes out on a session that was
@@ -368,9 +374,7 @@ class DroppingEdgeNode:
                 f"the connection of edge node {self._node.ids.edge_node_id!r} changes at "
                 f"{change_s:g} s; perform the change before a sample at {latest_s:g} s"
             )
-        if not self._up:
-            return None
-        return self._node.sample(contexts)
+        return self._node.sample(contexts, connected=self._up)
 
     def ground_truth(self) -> tuple[dict[str, Any], ...]:
         """One record an instance: its class, its mode, and its windows in time order.

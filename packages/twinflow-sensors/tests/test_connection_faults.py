@@ -33,6 +33,7 @@ from twinflow.sensors import (
     CatalogEdgeNode,
     ConnectionChange,
     ConnectionFaultError,
+    Disposition,
     DownWindow,
     DroppingEdgeNode,
     FaultInstance,
@@ -386,7 +387,10 @@ class Rig:
         self.driver = DroppingEdgeNode(self.node, windows)
         self.heard: list[tuple[float, Message]] = []
         self.changes: list[ConnectionChange] = []
+        #: The instants the node sampled with a connection to send on.
         self.sampled_at: list[float] = []
+        #: How many DDATA the node did not send.
+        self.unsent = 0
 
     def hear(self, messages: tuple[Message, ...]) -> None:
         for message in messages:
@@ -403,9 +407,13 @@ class Rig:
         self.clock.advance_to(SimInstant(int(at_s * 1_000)))
 
     def sample(self, at_s: float) -> bool:
+        """Sample the node at `at_s`. Whether it had a connection to send on."""
         self.to(at_s)
+        up = self.driver.is_up
         taken = self.driver.sample(SampleContext(at_s=at_s, state="running", environment=18.0))
-        if taken is None:
+        self.unsent += taken.unsent
+        if not up:
+            assert taken.messages == ()
             return False
         self.sampled_at.append(at_s)
         self.hear(taken.messages)
@@ -483,15 +491,25 @@ def test_a_loss_publishes_nothing_from_the_node_and_hands_back_its_will():
     assert rig.driver.next_change_s == 2_000.0
 
 
-def test_a_node_that_is_down_takes_no_sample_and_no_draw():
+def test_a_node_that_is_down_takes_its_samples_and_sends_none():
     rig = Rig((one(1_000.0, 2_000.0),))
     rig.hear(rig.driver.start())
     assert rig.sample(900.0)
-    before = rig.node.counters.generated
+    rig.to(1_800.0)
 
-    assert not rig.sample(1_800.0)
+    step = rig.driver.sample(SampleContext(at_s=1_800.0, state="running", environment=18.0))
 
-    assert rig.node.counters.generated == before == 6
+    # Rule R6: the fault gates the publish. Each device takes its sample and
+    # its draw, numbers the reading, and the node sends nothing.
+    assert (step.messages, step.unsent) == ((), 6)
+    assert [(outcome.disposition, outcome.reading) for _, outcome in step.outcomes] == [
+        (Disposition.UNSENT, None)
+    ] * 6
+    assert [outcome.ground_truth["seq"] for _, outcome in step.outcomes] == [1] * 6
+    counters = rig.node.counters
+    assert (counters.generated, counters.published, counters.dropped) == (12, 6, 6)
+    assert counters.balanced
+    assert [device.unsent for device in rig.node.devices] == [1] * 6
     assert rig.host.node(GROUP, NODE).online is False
 
 
@@ -619,12 +637,17 @@ def test_a_day_of_a_flapping_link_has_a_gap_for_each_window_and_a_birth_after_it
     assert clean.kinds() == {"NBIRTH": 1, "DBIRTH": 6, "DDATA": 576}
     assert rig.kinds() == {"NBIRTH": 7, "DBIRTH": 42, "DDATA": 498, "NDEATH": 6}
     assert (rig.driver.connects, rig.driver.losses) == (7, 6)
-    # Thirteen of the 96 steps fall inside a window, and none of them is sampled.
+    # Thirteen of the 96 steps fall inside a window. Each is sampled, and
+    # none of its 78 readings is sent.
     assert len(rig.sampled_at) == 83
     assert not any(
         window.down_s <= at_s < window.up_s for at_s in rig.sampled_at for window in windows
     )
-    assert (rig.node.counters.generated, clean.node.counters.generated) == (498, 576)
+    assert rig.unsent == 13 * 6
+    faulted, usual = rig.node.counters, clean.node.counters
+    assert (faulted.generated, faulted.published, faulted.dropped) == (576, 498, 78)
+    assert (usual.generated, usual.published, usual.dropped) == (576, 576, 0)
+    assert faulted.balanced
 
 
 def test_a_host_follows_the_node_offline_and_online_through_the_day():
@@ -647,7 +670,7 @@ def test_a_host_follows_the_node_offline_and_online_through_the_day():
         assert inside == [MessageType.NDEATH]
 
 
-def test_a_sample_not_taken_takes_no_draw_so_the_day_after_a_gap_is_not_the_clean_day():
+def test_a_sample_not_sent_takes_its_draw_so_the_day_after_a_gap_is_the_clean_day():
     rig, windows = _flapping_day()
     clean = Rig().run(96)
 
@@ -663,11 +686,13 @@ def test_a_sample_not_taken_takes_no_draw_so_the_day_after_a_gap_is_not_the_clea
     after = [key for key in faulted if key[0] > windows[0].up_s]
     assert len(before) == 23 * 6
     assert all(faulted[key].payload.metrics == usual[key].payload.metrics for key in before)
-    # Each sample takes the next draw of its stream, and the samples of the
-    # window took none, so a sample after it reads what the clean day read
-    # some steps earlier.
-    assert after
-    assert not any(faulted[key].payload.metrics == usual[key].payload.metrics for key in after)
+    # Each sample takes the next draw of its stream, and the samples of a
+    # window took theirs, so a sample after it reads what the clean day
+    # reads at the same instant. The 78 the node did not send are the
+    # readings the clean day has and this one does not.
+    assert len(after) == 498 - 23 * 6
+    assert all(faulted[key].payload.metrics == usual[key].payload.metrics for key in after)
+    assert len(usual) - len(faulted) == 78
 
 
 def test_no_message_of_the_day_carries_the_answer_key():

@@ -15,9 +15,10 @@ a dropout, makes no reading and is refused.
 
 `ground_truth_record` builds the companion: the clean value, the fault tags,
 and the fault instance ids of one sample. One is written for every sample
-generated, also for one the deadband suppressed and for one a dropout
-removed, so the answer key has no gap where the telemetry does. Its
-`disposition` says which of the three happened.
+generated, also for one the deadband suppressed, for one a dropout removed,
+and for one a node with no connection did not send, so the answer key has
+no gap where the telemetry does. Its `disposition` says which of the four
+happened.
 
 `label_leaks` is the check behind rule R7. It walks anything a detector could
 be handed and returns each place the answer key shows: a field named as the
@@ -112,6 +113,9 @@ class Disposition(StrEnum):
     DEADBANDED = "deadbanded"
     #: A dropout removed it, and the device reported nothing.
     DROPPED = "dropped"
+    #: The device numbered it for publishing, and its edge node had no
+    #: connection to send it on. Nothing here buffers it.
+    UNSENT = "unsent"
 
 
 def reading_record(
@@ -191,16 +195,18 @@ def ground_truth_record(
     """The answer key of one sample. It goes to the ground-truth store only.
 
     `seq` is the `seq` of the reading the record joins, and is given exactly
-    when the sample was published. `stamp` is the stamp the reading took.
+    when the sample was published or was numbered and not sent. `stamp` is
+    the stamp the reading took.
     With one, the record carries the `device_ts` and the `clock_epoch_id`
     of the reading, and `sim_ts`, the sim time of the sample, beside them:
     how far the clock was off is part of the answer key.
     """
     disposition = Disposition(disposition)
-    if (seq is None) == (disposition is Disposition.PUBLISHED):
+    if (seq is None) == (disposition in (Disposition.PUBLISHED, Disposition.UNSENT)):
         raise ValueError(
             f"{device_id}.{channel_id} at {observed.at_s:g} s is {disposition.value} with the "
-            f"seq {seq!r}; a published sample has the seq of its reading and no other has one"
+            f"seq {seq!r}; a sample that was published or not sent has the seq of its "
+            "reading and no other has one"
         )
     if (observed.observed_value is None) != (disposition is Disposition.DROPPED):
         raise ValueError(

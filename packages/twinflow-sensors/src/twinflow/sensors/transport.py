@@ -653,6 +653,14 @@ class LatencyPath:
 
     `streams` returns the generator of a named stream. `entity_id` names the
     path in the stream its latency is drawn from.
+
+    Rule R6 of variability-and-faults.md C.1 has a fault leave the draws of
+    every stream but its own as they are. Two calls keep the stream of the
+    path to that when a fault changes which messages the node sends. `skip`
+    takes the draw of a message the node did not send. And a `send` that
+    names a `stream` takes the draw of its message from that stream, which
+    is how a message that only a fault causes, a will or a rebirth, is
+    carried.
     """
 
     def __init__(
@@ -703,6 +711,8 @@ class LatencyPath:
         self.sent = 0
         #: How many messages a fault instance acted on.
         self.inflated = 0
+        #: How many draws were taken for a message the node did not send.
+        self.skipped = 0
 
     @property
     def stream(self) -> str:
@@ -714,7 +724,7 @@ class LatencyPath:
         """The instances of the path, in order of onset."""
         return tuple(inflation.instance for inflation in self._inflations)
 
-    def send(self, at_s: float, message: Message) -> DeliveredMessage:
+    def send(self, at_s: float, message: Message, *, stream: str | None = None) -> DeliveredMessage:
         """Hand the path the next message of the node, and return its arrival.
 
         Every send takes one draw from the stream of the path, with a fault
@@ -723,6 +733,10 @@ class LatencyPath:
         `duty_cycle` below 1 is active on takes one more, from the stream of
         the instance. A send at an instant before the last one is refused
         before any draw.
+
+        `stream` names the stream the draw of this message comes from, in
+        place of the stream of the path. It is the stream of the fault
+        instance for a message that instance caused.
         """
         if not math.isfinite(at_s):
             raise TransportFaultError(f"a message is sent at a finite instant, and got {at_s}")
@@ -735,9 +749,7 @@ class LatencyPath:
         position = self.sent
         self.sent += 1
 
-        if self._rng is None:
-            self._rng = self._streams(self._stream)
-        draw = float(self._rng.normal(0.0, 1.0))
+        draw = float(self._generator(stream).normal(0.0, 1.0))
         median_s, sigma_log = self._median_s, self._sigma_log
         inflation = self._acting(at_s)
         instance_id: str | None = None
@@ -750,6 +762,31 @@ class LatencyPath:
         arrived_s = max(at_s + median_s * math.exp(sigma_log * draw), self._last_arrival_s)
         self._last_arrival_s = arrived_s
         return DeliveredMessage(position, position, at_s, arrived_s, message, instance_id, False)
+
+    def skip(self, count: int = 1) -> None:
+        """Take the draws of `count` messages the node did not send.
+
+        Nothing arrives. The stream of the path is then where it is on a
+        run whose node sent them.
+        """
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise TransportFaultError(
+                f"a path skips a whole number of messages of 0 or more, and got {count!r}"
+            )
+        for _ in range(count):
+            self._generator(None).normal(0.0, 1.0)
+        self.skipped += count
+
+    def _generator(self, stream: str | None) -> Any:
+        if stream is None:
+            if self._rng is None:
+                self._rng = self._streams(self._stream)
+            return self._rng
+        rng = self._generators.get(stream)
+        if rng is None:
+            rng = self._streams(stream)
+            self._generators[stream] = rng
+        return rng
 
     def ground_truth(self) -> tuple[dict[str, Any], ...]:
         """The answer key of the path: one record an instance, in order of onset.

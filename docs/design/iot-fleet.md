@@ -2927,6 +2927,93 @@ which the connection driver refuses. A resync period for each node. Limits
 of the monitors of a listener for each node, which the scoring test fits
 itself. The `fleet.fault.detected.v1` event of an alarm.
 
+Status update 2026-12-24, thirtieth entry: a connection fault changed the
+draws of streams that are not its own, and the sensor chain now holds rule
+R6 for every fault it builds.
+
+Rule R6 of `docs/design/variability-and-faults.md` C.1 has a fault change a
+sample, replace a value, or gate a publish, and never take the draws of a
+subsystem. The check that section names, `draw_counts_invariant_under_faults`,
+was run on the day of `packages/twinflow-sensors/tests/test_scheduled_fleet.py`
+with each node fault alone. Three of the five classes passed. Two did not:
+
+- A crash loop took the stream of the latency path of its node from 292
+  draws to 322. The wills and the births the fault caused drew their
+  latency there.
+- A link that flaps took the noise stream of each sensor below its node
+  from 96 draws to 95, and the stream of the path from 292 to 294. A node
+  that was down took no sample, which is the sixth choice of the twentieth
+  entry, and the will and the births drew on the path.
+
+Every sample and every arrival after the first window was then not the one
+of a clean run. The twentieth entry states that, and the twenty-seventh and
+the twenty-ninth measured days it had moved.
+
+What is changed:
+
+- A node that is down takes every sample that is due. Each device takes its
+  draws, passes the sample through the deadband, and numbers it, and the
+  node builds no DDATA. The outcome of such a sample is the new disposition
+  `unsent`, and its answer-key record keeps the `seq`.
+  `DroppingEdgeNode.sample` returns a step with no message where it
+  returned nothing.
+- The latency path skips one draw for each message a node did not send.
+- The will and the births a connection fault causes draw their latency
+  from `fault.<fault_id>.<serial>.latency`.
+
+`packages/twinflow-sensors/tests/test_draw_counts_invariant.py` holds the
+check. It runs a day of two nodes at seed 11, each with three vibration
+sensors and one temperature probe, with each of eight faults alone and with
+the eight together: drift, calibration loss and a held value on the probes,
+and a reorder fault, a slow uplink, a crash loop, a fast clock and a link
+that flaps on the nodes. A clean day draws from 22 streams, and on each of
+the nine days the count of every one of them is its count on the clean day.
+The faults draw from their own streams: the reorder fault 33 times, the
+slow uplink 26, the crash loop 6 and 36, the link that flaps 2 and 6, and
+the other four not at all. Each of the 624 samples measures what it
+measures on the clean day, and a reading both days sent arrives at the same
+instant on both. Carried with neither rule, the same day takes 353 draws
+from the stream of the first path where the clean day takes 317.
+
+Figures of earlier entries that moved, each measured again at seed 11:
+
+- Twentieth entry. On the day of six sensors below one node the host still
+  hears 498 DDATA where a clean day has 576. Each of the 498 now carries
+  the metrics of the clean day's DDATA of that instant, and the 78 not sent
+  are in the counters of the node as dropped.
+- Twenty-seventh entry. The README table of that day had no latency alarm
+  and four chart alarms on `line-02`. The alarms of the day of the file are
+  the alarms of its clean day: one from the latency monitor and three from
+  the timestamp-delta chart.
+- Twenty-ninth entry. The clock that runs fast shows 900.005 s after its
+  onset, where that entry has 900.012 s. The crash loop is detected
+  1,231.072 s after it shows, where it has 1,231.071 s. The scored day
+  raises 18 alarms and 13 are false positives, where it has 17 and 12:
+  eight from the chart under a slow uplink, one from the gap monitor at the
+  second window, and the four alarms a clean day of that fleet raises, at
+  the instants it raises them.
+
+Four things the design leaves open, and what the modules do:
+
+- 5.6 buffers a sample taken with no connection, and store and forward is
+  not built. R6 says a fault gates a publish. The sample is taken, and
+  what is gated is the DDATA.
+- Nothing says whether a sample that is not sent moves the deadband or
+  takes a `seq`. Both happen as at any other instant, so a reading after a
+  window has the `seq` it has on a clean run, and the numbers no listener
+  hears are the loss.
+- INV-SF-1 has five terms and none for a sample that is neither buffered
+  nor sent. An unsent sample is counted as dropped, and
+  `CatalogDevice.unsent` counts them apart.
+- A node in a crash loop samples through its boot time as a node with a
+  lost link does. A device that is restarting may take no sample at all,
+  and then the draws its sensors skip are draws R6 has them take.
+
+Not built: the kernel draw counter of `twinflow.kernel.numeric`, so the
+test counts draws with a proxy around each generator. The check for a
+fault outside the sensor chain. `test_telemetry_faults_are_physically_inert`,
+which needs the physical KPI series of a run.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

@@ -1215,6 +1215,8 @@ work_packages:
     # offset reaches a tolerance, and two monitors that detect it. A node
     # on such a clock stamps its readings with the believed time and the
     # clock epoch.
+    # A test counts the draws of every stream of a day and holds that no
+    # fault of the chain changes the count of a stream that is not its own.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

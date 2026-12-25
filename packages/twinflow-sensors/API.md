@@ -983,7 +983,7 @@ time acts on.
 | ------------------------- | ---------------------------------------------------------------------------------------------- |
 | `reading_record`          | The payload of one reading, as `telemetry/sensor_reading/v1.json` fixes it                     |
 | `ground_truth_record`     | The answer key of one sample: clean value, fault tags, fault instance ids, and its disposition |
-| `Disposition`             | What became of a sample: `published`, `deadbanded`, `dropped`                                  |
+| `Disposition`             | What became of a sample: `published`, `deadbanded`, `dropped`, `unsent`                        |
 | `label_leaks`             | Each place a document shows the answer key                                                     |
 | `schedule_labels`         | The instance ids and the fault class ids of a schedule, sorted                                 |
 | `ANSWER_KEY_FIELDS`       | The six field names `label_leaks` reports wherever they are a key or a field                   |
@@ -1010,9 +1010,10 @@ returns `device_id`, `channel_id`, `device_ts`, `seq`, `disposition`,
 `clean_value`, `fault_tags`, and `fault_instance_ids`. With a `stamp`,
 `device_ts` is the time of the stamp, and the record also has
 `clock_epoch_id` and `sim_ts`, which is `observed.at_s`. `disposition` is a
-`Disposition` or its text. It raises `ValueError` when a `published` sample
-has no `seq`, when another disposition has one, when a `dropped` sample has
-a reported value, and when another disposition has none.
+`Disposition` or its text. It raises `ValueError` when a `published` or an
+`unsent` sample has no `seq`, when another disposition has one, when a
+`dropped` sample has a reported value, and when another disposition has
+none.
 
 `reading_order_key(record)` returns `(device_id, epoch, device_ts)`, where
 `epoch` is the whole number after the last colon of `clock_epoch_id`, and 0
@@ -1080,15 +1081,21 @@ reports a value its datatype cannot carry. It raises `SignalModelError`,
 | `due(at_s)`             | The channels whose cadence has come round at `at_s`, in declared order                   |
 | `counters`              | The `BufferCounters` every channel moves                                                 |
 | `dropouts`              | How many samples a dropout removed                                                       |
+| `unsent`                | How many samples the device numbered and its edge node did not send                      |
 
 `due(at_s)` returns a channel with a periodic `publish_policy` when it has
 taken no sample yet, and after that once its `interval_s` has passed since
 its last sample. A channel whose policy is `event` is never returned.
 
-`sample(ctx, channels=None, *, stamp=None)` returns one `ChannelOutcome` for
-each channel, in the order the entry declares them. `channels` names the
-channels to sample, and a channel not named takes no sample and no draw.
-`stamp` is a `ClockStamp`, and the two records of each sample take it. It raises
+`sample(ctx, channels=None, *, stamp=None, connected=True)` returns one
+`ChannelOutcome` for each channel, in the order the entry declares them.
+`channels` names the channels to sample, and a channel not named takes no
+sample and no draw. `stamp` is a `ClockStamp`, and the two records of each
+sample take it. `connected` false is a device whose edge node has no
+connection: the sample takes its draws, passes the deadband and takes its
+`seq` as at any other instant, the outcome of a sample the deadband let
+through is `unsent` with no reading, and the counters hold it as dropped.
+It raises
 `CatalogDeviceError` for a channel the entry does not declare, and for an
 instant earlier than the last sample of a channel it would sample. That
 check is made for every channel before one is sampled.
@@ -1110,7 +1117,7 @@ each outcome with a reading to its `observed_value`.
 | Symbol            | What it is                                                                   |
 | ----------------- | ---------------------------------------------------------------------------- |
 | `CatalogEdgeNode` | One `EdgeNodeSession` and the `CatalogDevice` children it hosts              |
-| `NodeStep`        | What one instant produced on a node: `outcomes` and `messages`               |
+| `NodeStep`        | What one instant produced on a node: `outcomes`, `messages`, and `unsent`    |
 | `DevicePlacement` | Where a device of a fleet is: `device_id`, `type_id`, `edge_node_id`         |
 | `catalog_fleet`   | Builds the nodes of a fleet from a catalog, placements, and a fault schedule |
 
@@ -1130,7 +1137,8 @@ edge node, and when two devices share an id.
 | `births()`          | The NBIRTH and then the DBIRTH of each device, in order of device id |
 | `sample(contexts)`  | A `NodeStep`                                                         |
 
-`sample(contexts)` takes one `SampleContext` for every device, or a mapping
+`sample(contexts, *, connected=True)` takes one `SampleContext` for every
+device, or a mapping
 from device id to context, and a device the mapping does not name takes no
 sample. For each device it samples the channels `device.due(ctx.at_s)`
 returns and calls `device.ddata`. `NodeStep.outcomes` is a tuple of
@@ -1138,10 +1146,12 @@ returns and calls `device.ddata`. `NodeStep.outcomes` is a tuple of
 `NodeStep.messages` holds one DDATA for each device that published, in order
 of device id. A node whose clock is a `DeviceClock` passes
 `clock.stamp(device_id)` to `device.sample`, so the records of the sample
-carry the time the session writes on the DDATA. It raises `RuntimeError`
-when the session is not born, before any sample is taken, and
-`CatalogDeviceError` when the mapping names a device the node does not
-host.
+carry the time the session writes on the DDATA. `connected` false is a node
+with no connection: each device samples with `connected` false, no DDATA is
+built, and `NodeStep.unsent` counts the devices with an `unsent` outcome.
+It raises `RuntimeError` when the session is not born and `connected` is
+true, before any sample is taken, and `CatalogDeviceError` when the mapping
+names a device the node does not host.
 
 `catalog_fleet(catalog, group_id, placements, streams, *, clock, epoch_ms=0, schedule=None, deadband=None, primary_host_id=None, servers=())`
 returns the nodes in order of edge node id. `streams` is the callable
@@ -1253,8 +1263,8 @@ NDEATH ends it until the next NBIRTH.
 
 `LatencyPath(entity_id, streams, *, median_s=0.015, sigma_log=0.7, faults=())`
 takes the entity id that names its stream and a callable that returns the
-generator of a named stream. `send(at_s, message)` returns one
-`DeliveredMessage`: `position` and `arrival` are the place in the send
+generator of a named stream. `send(at_s, message, *, stream=None)` returns
+one `DeliveredMessage`: `position` and `arrival` are the place in the send
 order, `arrived_s` is the send plus the latency and is never before the
 arrival of the message sent before it, `instance_id` is the fault instance
 that acted on the message or `None`, and `late` is false.
@@ -1265,6 +1275,13 @@ message makes it
 the same `Z`. Each send takes one draw from the stream of the path. A send
 in the window of an instance whose `duty_cycle` is below 1 takes one more,
 from `fault_stream("F-NET-LATENCY", instance_id)`.
+
+Two calls keep the stream of the path where a clean run has it. A message
+a fault caused, such as the will of a lost connection, is sent with
+`stream` naming a stream of that fault, and its `Z` is drawn there.
+`skip(count=1)` takes the draws of `count` messages a node did not send and
+delivers nothing. It raises `TransportFaultError` for a count that is not a
+whole number of 0 or more. `skipped` counts them.
 
 `sent` counts the messages handed to the path and `inflated` the ones an
 instance acted on. `stream` is the name of the path's stream, and `faults`
@@ -1356,17 +1373,17 @@ its `down_s`. `DownWindow.fault_id` is the class of its mode.
 `ConnectionFaultError` for two that overlap and for a node with a primary
 host application.
 
-| Member             | What it is                                                             |
-| ------------------ | ---------------------------------------------------------------------- |
-| `start()`          | Opens the first session and returns the NBIRTH and each DBIRTH         |
-| `next_change_s`    | The next instant the connection changes, or `None`                     |
-| `change()`         | Performs that change and returns a `ConnectionChange`                  |
-| `sample(contexts)` | `CatalogEdgeNode.sample` while the node is up, `None` while it is down |
-| `ground_truth()`   | One record an instance, with its windows                               |
-| `is_up`            | Whether the node holds a connection                                    |
-| `connects`         | How many sessions the node has opened                                  |
-| `losses`           | How many times the node has lost its connection                        |
-| `node`, `windows`  | The node, and its windows in time order                                |
+| Member             | What it is                                                              |
+| ------------------ | ----------------------------------------------------------------------- |
+| `start()`          | Opens the first session and returns the NBIRTH and each DBIRTH          |
+| `next_change_s`    | The next instant the connection changes, or `None`                      |
+| `change()`         | Performs that change and returns a `ConnectionChange`                   |
+| `sample(contexts)` | `CatalogEdgeNode.sample`, with `connected` false while the node is down |
+| `ground_truth()`   | One record an instance, with its windows                                |
+| `is_up`            | Whether the node holds a connection                                     |
+| `connects`         | How many sessions the node has opened                                   |
+| `losses`           | How many times the node has lost its connection                         |
+| `node`, `windows`  | The node, and its windows in time order                                 |
 
 `change()` expects the clock of the node at `next_change_s`. On a loss it
 calls `EdgeNodeSession.connection_lost()` and returns the will of the
@@ -1552,7 +1569,10 @@ For each edge node it builds a `DeviceClock` from the F-DEV-CLOCKDRIFT
 instances of the node, a `DroppingEdgeNode` from the down windows of its
 F-DEV-DROP and F-DEV-CRASHLOOP instances, a `ReorderPath` from its
 F-NET-REORDER instances, and a `LatencyPath` named with the edge node id
-from its F-NET-LATENCY instances. It raises `CatalogDeviceError` for what
+from its F-NET-LATENCY instances. The will and the births a connection
+fault causes are sent on the path with the stream
+`fault_stream(fault_id, instance_id, "latency")`. It raises
+`CatalogDeviceError` for what
 `catalog_fleet` refuses, `ScheduledFleetError` when `skew_ppm` leaves an
 edge node out or names one no placement is on, and the error of a part for
 an instance the part refuses.
@@ -1572,7 +1592,9 @@ The caller owns the clock of the run. Before `start`, `change`, and
   every device, or a mapping from device id to context, and a device id no
   node holds raises `ScheduledFleetError`. The messages of a node are sent
   at the latest instant its contexts name. A node with no connection takes
-  no sample and no draw, and its step has `up` false.
+  its samples and sends none: its step has `up` false, outcomes that are
+  `unsent`, and nothing carried, and its latency path skips one draw for
+  each device that did not send.
 - `flush(at_s=None)` releases every message a reorder path holds.
 - `detectable_from()` maps the instance id of each node fault to the
   instant the run has shown it at, or to `None`. It is the

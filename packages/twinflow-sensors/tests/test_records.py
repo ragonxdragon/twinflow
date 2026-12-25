@@ -328,7 +328,8 @@ def test_an_answer_key_record_is_json_as_it_stands():
 @pytest.mark.parametrize(
     ("value", "arguments", "message"),
     [
-        (20.0, {}, "a published sample has the seq of its reading"),
+        (20.0, {}, "a sample that was published or not sent has the seq of its reading"),
+        (20.0, {"disposition": "unsent"}, "published or not sent has the seq of its reading"),
         (20.0, {"disposition": "deadbanded", "seq": 3}, "and no other has one"),
         (None, {"disposition": "dropped", "seq": 3}, "and no other has one"),
         (None, {"seq": 3}, "a dropped sample is the one with no reported value"),
@@ -343,9 +344,19 @@ def test_an_answer_key_record_refuses_a_disposition_its_sample_contradicts(
         _truth(_observed(value), **arguments)
 
 
-def test_an_answer_key_record_refuses_a_disposition_that_is_not_one_of_the_three():
+def test_an_answer_key_record_refuses_a_disposition_that_is_not_one_of_the_four():
     with pytest.raises(ValueError, match="lost"):
         _truth(_observed(20.0), disposition=cast(Any, "lost"), seq=0)
+
+
+def test_a_sample_a_node_did_not_send_keeps_its_seq_in_the_answer_key():
+    truth = _truth(_observed(20.0), disposition="unsent", seq=7)
+
+    # The device numbered the reading, so a listener sees the loss as a gap
+    # in `seq`, and the key says which sample the gap is.
+    assert (truth["disposition"], truth["seq"], truth["clean_value"]) == ("unsent", 7, 20.0)
+    with pytest.raises(ValueError, match="a dropped sample is the one with no reported value"):
+        _truth(_observed(None), disposition="unsent", seq=7)
 
 
 def test_every_generated_sample_has_an_answer_key_and_only_a_published_one_has_a_reading(

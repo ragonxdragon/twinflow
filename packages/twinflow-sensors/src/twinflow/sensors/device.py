@@ -192,6 +192,9 @@ class CatalogDevice:
         self.counters = BufferCounters()
         #: How many samples a dropout removed. They are in no count of `counters`.
         self.dropouts = 0
+        #: How many samples the device numbered while its edge node had no
+        #: connection. They are in the `dropped` of `counters`.
+        self.unsent = 0
         policies = self._policies(deadband)
         faults = tuple(faults)
         catalog_ids = {mode.mode_id: mode.catalog_id for mode in entry.failure_modes}
@@ -290,7 +293,11 @@ class CatalogDevice:
         return self._channel(channel_id).path
 
     def published(self, channel_id: str) -> int:
-        """How many readings the channel has published. It is the `seq` of the next one."""
+        """How many readings the channel has numbered. It is the `seq` of the next one.
+
+        A reading the node could not send has its number too, so a listener
+        sees the loss as a gap.
+        """
         return self._channel(channel_id).seq
 
     def due(self, at_s: float) -> tuple[str, ...]:
@@ -315,6 +322,7 @@ class CatalogDevice:
         channels: Sequence[str] | None = None,
         *,
         stamp: ClockStamp | None = None,
+        connected: bool = True,
     ) -> tuple[ChannelOutcome, ...]:
         """One sample of each channel at `ctx`, in the order the entry declares them.
 
@@ -326,6 +334,12 @@ class CatalogDevice:
         one, the reading and the answer-key record of each sample carry its
         time and its clock epoch. The model is still sampled at `ctx.at_s`:
         a clock that is off moves what a record says, not what was measured.
+
+        `connected` is whether the edge node of the device has a connection.
+        Without one the sample is taken as on any other instant: the model,
+        the faults, and the deadband each take the draws and keep the state
+        they would. A sample the deadband passes takes its `seq`, makes no
+        reading, and is `unsent`.
         """
         if channels is None:
             due = list(self._channels)
@@ -341,7 +355,7 @@ class CatalogDevice:
                     f"{self._entry.type_id}.{channel_id} of {self.device_id} is sampled at "
                     f"{ctx.at_s:g} s after {last_s:g} s; samples go in time order"
                 )
-        return tuple(self._sample(channel_id, ctx, stamp) for channel_id in due)
+        return tuple(self._sample(channel_id, ctx, stamp, connected) for channel_id in due)
 
     def ddata(self, session: EdgeNodeSession, outcomes: Sequence[ChannelOutcome]) -> Message | None:
         """The DDATA of the readings among `outcomes`, or None when there is none.
@@ -355,7 +369,7 @@ class CatalogDevice:
     # --------------------------------------------------------------- internals
 
     def _sample(
-        self, channel_id: str, ctx: SampleContext, stamp: ClockStamp | None
+        self, channel_id: str, ctx: SampleContext, stamp: ClockStamp | None, connected: bool
     ) -> ChannelOutcome:
         channel = self._channels[channel_id]
         channel.last_s = ctx.at_s
@@ -399,6 +413,22 @@ class CatalogDevice:
             )
         seq = channel.seq
         channel.seq += 1
+        if not connected:
+            # The deadband counted the sample as published. No reading of it
+            # leaves the node, so it is a dropped record of INV-SF-1.
+            self.counters.published -= 1
+            self.counters.dropped += 1
+            self.unsent += 1
+            unsent = Disposition.UNSENT
+            return ChannelOutcome(
+                channel_id,
+                channel.metric,
+                observed,
+                unsent,
+                decision,
+                None,
+                truth(observed, unsent, seq),
+            )
         reading = reading_record(
             observed,
             device_id=device_id,

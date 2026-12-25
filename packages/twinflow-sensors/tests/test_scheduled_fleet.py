@@ -33,6 +33,7 @@ from twinflow.sensors import (
     CatalogDeviceError,
     ConnectionFaultError,
     DevicePlacement,
+    Disposition,
     SampleContext,
     ScheduledFleet,
     ScheduledFleetError,
@@ -244,7 +245,7 @@ def test_the_fleet_gives_the_instant_the_run_shows_each_fault_at(every_part):
         "F-NET-REORDER.0001": 7200.018,
         "F-NET-LATENCY.0001": 21600.028,
         "F-DEV-CRASHLOOP.0001": 36005.321,
-        "F-DEV-CLOCKDRIFT.0001": 51300.012,
+        "F-DEV-CLOCKDRIFT.0001": 51300.005,
         "F-DEV-DROP.0001": 36000.0,
         "F-DEV-CLOCKDRIFT.0002": None,
         "F-NET-REORDER.0002": None,
@@ -325,7 +326,7 @@ def test_the_instant_of_a_clock_fault_is_the_first_stamp_the_fault_moved(catalog
     # The clock is right at the onset, where the two runs stamp alike, and
     # 360 ms fast at the next sample.
     assert fleet.detectable_from()[FAST.instance_id] == min(moved)
-    assert round(min(moved) - FAST.onset_s, 3) == 900.012
+    assert round(min(moved) - FAST.onset_s, 3) == 900.005
     assert all(mine.arrived_s == theirs.arrived_s for mine, theirs in pairs)
 
 
@@ -501,13 +502,24 @@ def test_two_nodes_that_change_at_one_instant_change_in_order_of_their_ids(catal
         "line-02",
     ]
     assert fleet.detectable_from() == {twin.instance_id: 10 * HOUR, FLAP.instance_id: 10 * HOUR}
-    # Both nodes are down, and a sample of the fleet takes none.
+    # Both nodes are down. A sample of the fleet takes the samples of each
+    # device and sends none, and each latency path takes the draws of the
+    # three messages its node did not send.
     _advance(run, 10 * HOUR + 60.0)
     steps = fleet.sample(SampleContext(at_s=10 * HOUR + 60.0, state="running", environment=18.0))
-    assert [(taken.edge_node_id, taken.up, taken.outcomes, taken.carried) for taken in steps] == [
-        ("line-01", False, (), ()),
-        ("line-02", False, (), ()),
+    assert [
+        (
+            taken.edge_node_id,
+            taken.up,
+            [outcome.disposition for _, outcome in taken.outcomes],
+            taken.carried,
+        )
+        for taken in steps
+    ] == [
+        ("line-01", False, [Disposition.UNSENT] * 3, ()),
+        ("line-02", False, [Disposition.UNSENT] * 3, ()),
     ]
+    assert [node.latency.skipped for node in fleet.nodes] == [3, 3]
 
 
 def test_a_context_for_each_device_samples_the_devices_it_names(catalog):

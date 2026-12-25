@@ -40,6 +40,7 @@ from twinflow.sensors.catalog import SensorCatalog
 from twinflow.sensors.deadband import BufferCounters, DeadbandPolicy
 from twinflow.sensors.device import CatalogDevice, CatalogDeviceError, ChannelOutcome
 from twinflow.sensors.device_clock import DeviceClock
+from twinflow.sensors.records import Disposition
 from twinflow.sensors.signal_models import SampleContext
 from twinflow.sensors.sparkplug import EdgeNodeSession, Message, MetricSpec, SparkplugIds
 
@@ -74,6 +75,9 @@ class NodeStep:
     outcomes: tuple[tuple[str, ChannelOutcome], ...]
     #: One DDATA for each device that published a sample, in order of device id.
     messages: tuple[Message, ...]
+    #: How many DDATA the node did not send for want of a connection: one
+    #: for each device with a sample that is `unsent`.
+    unsent: int = 0
 
 
 class CatalogEdgeNode:
@@ -173,7 +177,12 @@ class CatalogEdgeNode:
         birth = self._session.node_birth()
         return (birth, *(self._session.device_birth(device_id) for device_id in self._devices))
 
-    def sample(self, contexts: SampleContext | Mapping[str, SampleContext]) -> NodeStep:
+    def sample(
+        self,
+        contexts: SampleContext | Mapping[str, SampleContext],
+        *,
+        connected: bool = True,
+    ) -> NodeStep:
         """Sample every channel that is due, and publish what the deadband lets through.
 
         `contexts` is one context for every device, or a context for each
@@ -184,8 +193,14 @@ class CatalogEdgeNode:
         A node whose clock is a `DeviceClock` stamps the records of each
         sample with the time that clock believes and its clock epoch, which
         is the time the session writes on the DDATA.
+
+        `connected` false is a node with no connection. Its devices take
+        their samples and their draws as on any other instant, no DDATA is
+        built, and the step counts the ones that were not sent. Rule R6 of
+        docs/design/variability-and-faults.md C.1 has a fault gate a publish
+        and never change the draws a stream takes.
         """
-        if not self._session.is_born:
+        if connected and not self._session.is_born:
             raise RuntimeError(
                 f"edge node {self.ids.edge_node_id!r} has not published its birth certificates; "
                 "a sample taken now has no session to go out on, and nothing here buffers it"
@@ -202,18 +217,22 @@ class CatalogEdgeNode:
             }
         outcomes: list[tuple[str, ChannelOutcome]] = []
         messages: list[Message] = []
+        unsent = 0
         for device_id, ctx in by_device.items():
             device = self._devices[device_id]
             due = device.due(ctx.at_s)
             if not due:
                 continue
             stamp = self._clock.stamp(device_id) if isinstance(self._clock, DeviceClock) else None
-            sampled = device.sample(ctx, due, stamp=stamp)
+            sampled = device.sample(ctx, due, stamp=stamp, connected=connected)
             outcomes.extend((device_id, outcome) for outcome in sampled)
+            if not connected:
+                unsent += any(outcome.disposition is Disposition.UNSENT for outcome in sampled)
+                continue
             message = device.ddata(self._session, sampled)
             if message is not None:
                 messages.append(message)
-        return NodeStep(tuple(outcomes), tuple(messages))
+        return NodeStep(tuple(outcomes), tuple(messages), unsent)
 
 
 def catalog_fleet(

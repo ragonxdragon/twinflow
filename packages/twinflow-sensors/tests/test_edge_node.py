@@ -289,6 +289,54 @@ def test_a_node_that_is_not_born_takes_no_sample_and_no_draw(catalog):
     assert node.counters.generated == 3
 
 
+def test_a_step_with_no_connection_takes_its_samples_and_builds_no_ddata(catalog):
+    clock, usual_clock = SimClock(tick_hz=1_000), SimClock(tick_hz=1_000)
+    node, usual = _born(catalog, clock), _born(catalog, usual_clock)
+    steps, usual_steps = [], []
+    for index, connected in enumerate((True, False, True)):
+        at_s = index * QUARTER
+        _advance(clock, at_s)
+        _advance(usual_clock, at_s)
+        steps.append(node.sample(ctx(at_s), connected=connected))
+        usual_steps.append(usual.sample(ctx(at_s)))
+
+    lost = steps[1]
+    assert (lost.messages, lost.unsent) == ((), 2)
+    assert [
+        (device_id, outcome.disposition, outcome.reading) for device_id, outcome in lost.outcomes
+    ] == [
+        ("m01-vib", Disposition.UNSENT, None),
+        ("m02-vib", Disposition.UNSENT, None),
+    ]
+    # The sample is the one a connected node takes, and so is every later one.
+    for step, usual_step in zip(steps, usual_steps, strict=True):
+        assert [outcome.observed for _, outcome in step.outcomes] == [
+            outcome.observed for _, outcome in usual_step.outcomes
+        ]
+    # A reading keeps the number it has on the connected node, so the loss
+    # shows as the number a listener never hears.
+    assert [outcome.ground_truth["seq"] for _, outcome in lost.outcomes] == [1, 1]
+    assert [outcome.ground_truth["seq"] for _, outcome in steps[2].outcomes] == [2, 2]
+    # The session sent nothing, so its own sequence number does not move.
+    assert [message.payload.seq for message in steps[2].messages] == [7, 8]
+    assert [message.payload.seq for message in usual_steps[2].messages] == [9, 10]
+    counters = node.counters
+    assert (counters.generated, counters.published, counters.dropped) == (7, 5, 2)
+    assert counters.balanced
+    assert [device.unsent for device in node.devices] == [0, 1, 1]
+
+
+def test_a_node_that_is_not_born_and_not_connected_takes_its_samples(catalog):
+    node, usual = _node(catalog), _born(catalog)
+
+    step = node.sample(ctx(0.0), connected=False)
+
+    assert (step.messages, step.unsent) == ((), 3)
+    assert [outcome.observed for _, outcome in step.outcomes] == [
+        outcome.observed for _, outcome in usual.sample(ctx(0.0)).outcomes
+    ]
+
+
 def test_a_step_samples_the_channels_that_are_due_and_publishes_one_ddata_a_device(catalog):
     clock = SimClock(tick_hz=1_000)
     node = _born(catalog, clock)

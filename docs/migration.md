@@ -37,9 +37,11 @@ version carrier, and a migration story has to cover each one separately.
 | Event schemas             | `MAJOR.MINOR` per subject                                             | `schemas/registry.yaml`                                         |
 | Facility config           | The `version` key inside the file, whose only accepted value is `"1"` | `schemas/config/facility/v1.json`                               |
 
-The MCP contract is the fifth row in the design and has no carrier yet, because
-the MCP server is not built. Work package WP-P3-01 in `roadmap.yaml` delivers it
-at v0.4.0.
+The MCP contract is the fifth row in the design. The server is in the tree on
+stdio, in `packages/twinflow-agent/src/twinflow/agent/mcp.py`, and its carrier
+is the `since_version` of each tool, which the server sends as
+`twinflow/since_version`. No gate compares the tools of one release with the
+next, and work package WP-P3-01 in `roadmap.yaml` stays `planned`.
 
 The recorded run directory is not one of the four contracts, and it is the
 artifact a user is most likely to hold across an upgrade. It is the four files

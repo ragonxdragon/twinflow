@@ -24,13 +24,13 @@ test that holds it, or says that nothing holds it yet.
 
 ## 1. Version numbers below 1.0.0
 
-| Rule                                                                            | Source                                                                             |
-| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Releases follow Semantic Versioning 2.0.0                                       | The header of `CHANGELOG.md`                                                       |
-| One minor version per phase, and v1.0.0 at the end of phase P5                  | [Roadmap](https://github.com/ragonxdragon/twinflow/blob/main/ROADMAP.md) section 3 |
-| Until P5 completes, a minor bump carries the weight a major carries after 1.0.0 | [Foundations section 5.8](design/foundations.md#58-versioning-and-releases-c9)     |
-| Every package carries one version, lockstep across the workspace                | Foundations section 5.8; every `__version__` in `packages/` reads `0.1.0`          |
-| Each event schema subject has its own `MAJOR.MINOR`, separate from the release  | Foundations section 5.5, and `schemas/registry.yaml`                               |
+| Rule                                                                            | Source                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Releases follow Semantic Versioning 2.0.0                                       | The header of `CHANGELOG.md`                                                                                       |
+| One minor version per phase, and v1.0.0 at the end of phase P5                  | [Roadmap](https://github.com/ragonxdragon/twinflow/blob/main/ROADMAP.md) section 3                                 |
+| Until P5 completes, a minor bump carries the weight a major carries after 1.0.0 | [Foundations section 5.8](design/foundations.md#58-versioning-and-releases-c9)                                     |
+| Every package carries one version, lockstep across the workspace                | Foundations section 5.8; every `__version__` in `packages/` reads `0.1.0`, on `main` and at each of the three tags |
+| Each event schema subject has its own `MAJOR.MINOR`, separate from the release  | Foundations section 5.5, and `schemas/registry.yaml`                                                               |
 
 Semantic Versioning 2.0.0 item 4 says a major version of zero is for initial
 development. Under it, anything can change at any time, and the public API is
@@ -38,7 +38,8 @@ not stable. twinflow is at major zero. The rows in section 2 are the
 exceptions this repository holds itself to anyway, and each one is a check
 rather than an intention.
 
-The only tag is `v0.1.0`. Everything on `main` after it is unreleased.
+There are three tags: `v0.1.0`, `v0.2.0`, and `v0.3.0`. Everything on `main`
+after `v0.3.0` is unreleased.
 
 ## 2. What is promised below 1.0.0
 
@@ -58,15 +59,15 @@ The only tag is `v0.1.0`. Everything on `main` after it is unreleased.
 
 ## 3. What is not promised below 1.0.0
 
-| Not promised                                         | Why, and what would change it                                                                                                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A stable Python API between minor releases           | Foundations 5.8 assigns the check to gate `SEMVER-1` and the tool griffe. Neither is in the tree: the root `pyproject.toml` lists griffe as a dependency still to arrive |
-| A stable REST response shape between minor releases  | Gate `SEMVER-2` diffs a committed `api/openapi.v1.json`. That file and its `just api-spec` recipe do not exist                                                           |
-| An older release reading a run a newer release wrote | `Envelope` forbids unknown attributes, so an older reader refuses a newer attribute. This is deliberate and stays so after 1.0.0                                         |
-| A stable run directory layout                        | The layout carries no format version. See section 6                                                                                                                      |
-| A per-subject payload schema for events              | Envelope v1 declares `data` as a free object. Only the envelope, the facility config, the metric registry, and `ops/release_tagged` have published schemas               |
-| An MCP contract of any kind                          | The MCP server is not built. Work package WP-P3-01 delivers it at v0.4.0                                                                                                 |
-| A schema snapshot id per release                     | Foundations 5.7 designs one. `schemas/registry.yaml` has no such field yet                                                                                               |
+| Not promised                                         | Why, and what would change it                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A stable Python API between minor releases           | Foundations 5.8 assigns the check to gate `SEMVER-1` and the tool griffe. Neither is in the tree: the root `pyproject.toml` lists griffe as a dependency still to arrive                                                                      |
+| A stable REST response shape between minor releases  | Gate `SEMVER-2` diffs a committed `api/openapi.v1.json`. That file and its `just api-spec` recipe do not exist                                                                                                                                |
+| An older release reading a run a newer release wrote | `Envelope` forbids unknown attributes, so an older reader refuses a newer attribute. This is deliberate and stays so after 1.0.0                                                                                                              |
+| A stable run directory layout                        | The layout carries no format version. See section 6                                                                                                                                                                                           |
+| A payload schema for every event                     | Envelope v1 declares `data` as a free object. Four event payloads have a published schema on `main`, the last four rows of the first table in section 4. The other events have none                                                           |
+| A stable MCP tool list between releases              | The MCP server is in the tree on stdio, in `packages/twinflow-agent/src/twinflow/agent/mcp.py`. Each tool names the release it arrived in, and no gate compares the tools of one release with the next. Work package WP-P3-01 stays `planned` |
+| A schema snapshot id per release                     | Foundations 5.7 designs one. `schemas/registry.yaml` has no such field yet                                                                                                                                                                    |
 
 ## 4. The compatibility table
 
@@ -75,21 +76,51 @@ Foundations section 5.7 places this table in `CHANGELOG.md` and gives gate
 `CHANGELOG.md` nor the gate exists yet, so the table lives here until they do.
 Every cell is read from the tag or from the tree.
 
-| Release    | envelope | config/facility | config/metrics | ops/release_tagged | Run directory | REST      | Reads runs from                | Reads configs from                                |
-| ---------- | -------- | --------------- | -------------- | ------------------ | ------------- | --------- | ------------------------------ | ------------------------------------------------- |
-| v0.1.0     | 1.0      | 1.0             | 1.0            | absent             | absent        | absent    | No run format exists           | Facility `version: "1"`                           |
-| Unreleased | 1.0      | 1.0             | 1.0            | 1.0                | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
+The first table has one row for each subject of `schemas/registry.yaml`, in
+the order of that file, and the version of the subject at each release.
+
+| Subject                        | v0.1.0 | v0.2.0 | v0.3.0 | Unreleased |
+| ------------------------------ | ------ | ------ | ------ | ---------- |
+| `envelope`                     | 1.0    | 1.0    | 1.0    | 1.0        |
+| `config/metrics`               | 1.0    | 1.0    | 1.0    | 1.0        |
+| `config/sensor_catalog`        | absent | absent | absent | 1.0        |
+| `config/sensor_capabilities`   | absent | absent | absent | 1.0        |
+| `config/sensor_fault_schedule` | absent | absent | absent | 1.0        |
+| `config/facility`              | 1.0    | 1.0    | 1.0    | 1.0        |
+| `ops/release_tagged`           | absent | 1.0    | 1.0    | 1.0        |
+| `agent/eval_result`            | absent | absent | 1.0    | 1.0        |
+| `telemetry/sensor_reading`     | absent | absent | absent | 1.0        |
+| `iot/device_boot`              | absent | absent | absent | 1.0        |
+| `iot/fault_injected`           | absent | absent | absent | 1.0        |
+| `fleet/fault_detected`         | absent | absent | absent | 1.0        |
+
+The second table has what each release reads and serves.
+
+| Release    | Run directory | REST      | Reads runs from                | Reads configs from                                |
+| ---------- | ------------- | --------- | ------------------------------ | ------------------------------------------------- |
+| v0.1.0     | absent        | absent    | No run format exists           | Facility `version: "1"`                           |
+| v0.2.0     | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
+| v0.3.0     | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
+| Unreleased | four files    | `/api/v1` | Run directories in this format | Facility `version: "1"`, v0.1.0 profiles included |
 
 How to check each cell:
 
-- The schema columns come from `git show v0.1.0:schemas/registry.yaml` and
-  from `schemas/registry.yaml` on `main`. `git diff --stat v0.1.0 -- schemas/`
-  shows that `ops/release_tagged/v1.json` is the only file added since the tag
-  and that no published file changed.
+- The subject table comes from `git show <tag>:schemas/registry.yaml` for
+  each tag and from `schemas/registry.yaml` on `main`.
+  `tests/test_compatibility_page.py` reads the same files and fails when a
+  cell disagrees, when a subject has no row, or when a tag has no column.
+- No published file changed after the release that added it.
+  `git diff --stat v0.1.0 -- schemas/envelope schemas/config/facility schemas/config/metrics`,
+  `git diff --stat v0.2.0 -- schemas/ops`, and
+  `git diff --stat v0.3.0 -- schemas/agent` each print nothing.
 - The run directory and REST columns for v0.1.0 come from
   `git ls-tree -r --name-only v0.1.0`. Neither
   `packages/twinflow-storage/src/twinflow/storage/adapters/files.py` nor
-  `packages/twinflow-api` is in the tag.
+  `packages/twinflow-api` is in the tag. Both are in v0.2.0.
+- The run directory is the same four files from v0.2.0 on.
+  `git diff --stat v0.2.0 -- packages/twinflow-storage/src/twinflow/storage/adapters/files.py`
+  prints nothing, so the writer and the reader of a run are the ones v0.2.0
+  shipped.
 - The config column rests on
   [Migration story section 4](migration.md#4-moving-a-facility-config-forward):
   the facility schema differ reports no incompatible change from v0.1.0, and
@@ -157,8 +188,12 @@ it is a review item.
   and `MIG-2` from foundations sections 5.5, 5.7, and 5.8 are not built.
 - `compare_schemas` compares top-level `properties` only. A change inside a
   nested object passes it.
-- No CI job runs the differ against the previous tag. Section 4 was checked by
-  hand.
+- No CI job runs the differ against the previous tag.
+  `tests/test_compatibility_page.py` holds the subject table of section 4 to
+  the registry of each tag. The second table was checked by hand.
+- No tag changed `__version__`. Every package reads `0.1.0` at `v0.2.0` and
+  at `v0.3.0`, so the lockstep version does not say which release a package
+  is from.
 - `scripts/checks/release-gate.py` maps a `Removed` heading in `CHANGELOG.md`
   to a required major bump and has no rule for major zero. Read literally, a
   removal before P5 asks for v1.0.0, which disagrees with the foundations

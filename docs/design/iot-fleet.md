@@ -3538,6 +3538,70 @@ past this section. The rule raises no loop for a device that crashes less
 often than five times in `crash_loop_window_s`, and it has no hysteresis.
 VG-IOT-13 is not run, and the brownout model is not built.
 
+Status update 2026-12-24, second entry: the duplicate client id rule of
+the table above is built, and it raises an edge node whose link flaps.
+
+`DuplicateClientDetector` in `twinflow.fleet.forensics` takes the boot
+events and the NBIRTH messages of a fleet in order. A birth with a boot
+since the birth before it is the session of that boot. A birth with none
+is a `bdseq_without_boot`, and the first raises `duplicate_client_id`
+unless the caller gives a higher threshold.
+
+Measured at seed 11 in `tests/test_duplicate_client_forensics.py`, on a day
+of three edge nodes of `twinflow.sensors`:
+
+| Edge node | Fault of the day                | Births | Boots | `bdseq_without_boot` | Raised |
+|-----------|---------------------------------|--------|-------|----------------------|--------|
+| `line-01` | crash loop, a crash every 600 s | 13     | 13    | 0                    | no     |
+| `line-02` | link that flaps, four returns   | 5      | 1     | 4                    | yes    |
+| `line-03` | none                            | 1      | 1     | 0                    | no     |
+
+The rule leaves the crash loop alone, since a boot comes before each of
+its sessions. It raises `line-02` at 36,805.059 s, with the birth of the
+first return of a link that dropped at 36,000 s. The state change built
+from that signal quarantines the node in the registry, and the accountant
+scores the detection a false positive: the day has no two clients on one
+id. The node has one client, and the registry lets a quarantined device
+leave that state only by being retired.
+
+The same test opens two sessions on one `edge_node_id` that take the
+connection from each other, which is S-IOT-12 with no broker and no ACL.
+The rule raises the pair at the first birth of the second client. Both
+clients report a first boot with `boot_count` 1, and the detector takes the
+second report for the first delivered again.
+
+A threshold does not tell the two cases apart. At a threshold of N the
+link is raised at its Nth return and the pair at its Nth takeover. The
+link of the day returns four times, so it stays under a threshold of five
+and a link that returned once more would not.
+
+One count that the rule does not read differs between them. A single
+client takes the next `bdSeq` at each CONNECT, so each of its births
+carries the `bdSeq` of the birth before plus one, wrapping after 255. Two
+clients each count their own. The detector counts the births that are out
+of step: none for any node of the day, and 4 of the 7 births that follow
+the first for the pair, whose births carry 0, 0, 1, 1, 2, 2, 3, 3. The
+count is on the signal as `bdseq_out_of_step`, and nothing acts on it.
+
+Five things this section leaves open, and what the module does:
+
+- "Faster" has no number. The signal is raised at the first birth with no
+  boot, and the threshold is the caller's to raise.
+- A `bdSeq` increment is counted as an NBIRTH of the edge node, since the
+  values of two clients on one id do not rise together.
+- One signal is raised for an edge node.
+- A boot event whose `boot_count` is not above the last taken from the
+  node is a repeat and answers for no birth.
+- That each of two clients keeps a `bdSeq` of its own is the model of this
+  repository's session and was not checked against a broker.
+
+Not built: the broker that gives the session of one client id to the
+newer client, so the takeover in the test is two sessions opened in turn
+30 s apart. The ACL that refuses the publishes of a quarantined device. A
+rule that reads `bdseq_out_of_step`, and what a listener that missed a
+birth would make of it. The state change itself, which the test builds
+from the signal.
+
 ### 5.10 Hold-after-N
 
 After `hold_after_consecutive_failures` (default 5) consecutive connect or publish failures, the

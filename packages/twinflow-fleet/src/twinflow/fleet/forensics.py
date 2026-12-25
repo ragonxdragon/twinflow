@@ -60,20 +60,24 @@ that is not one too.
 
 A `HeapExhaustionDetector` takes the boot events of a fleet in order and
 reads the ones whose reason is `panic`. 5.9 says the low-water mark
-"trends down" and gives no test. Four things here are an ASSUMPTION of
+"trends down" and gives no test. Five things here are an ASSUMPTION of
 this module: the trend is the Mann-Kendall test of `twinflow.fleet.pdm`,
 at a level of 0.05 unless the caller gives another; it is taken over the
 last ten panic boots of the device unless the caller gives another
 window, and over no fewer than three; one signal is raised when the test
 first says the series falls, and no other until a boot finds it does not;
-and a boot that reports no `free_heap_min_bytes` is not read. With no tie
-among the values, the two-sided test at 0.05 can not say a series falls
-on fewer than five boots.
+a caller that gives a `confirm` above 1 has the signal wait until the
+test has said so at that many panic boots in a row, and a boot at which
+it does not starts the wait again; and a boot that reports no
+`free_heap_min_bytes` is not read. With no tie among the values, the
+two-sided test at 0.05 can not say a series falls on fewer than five
+boots.
 
 The test is run again at every panic boot, so a flat low-water mark with
 some scatter is given many chances to look like a fall.
 `tests/test_heap_exhaustion_forensics.py`, at the root of the repository,
-measures how often that happens.
+measures how often that happens, and how much of it a `confirm` and a
+longer window take away.
 
 Each signal has a `detected_record`, the seven key fields 4.6 lists for
 `fleet.fault.detected.v1` and the payload
@@ -425,12 +429,14 @@ class HeapExhaustionSignal(BaseModel):
 
 
 class _Heap:
-    __slots__ = ("boot_count", "falling", "marks")
+    __slots__ = ("boot_count", "falling", "marks", "streak")
 
     def __init__(self, window: int) -> None:
         self.boot_count = -1
         #: The instant and the low-water mark of each boot in the window.
         self.marks: deque[tuple[float, int]] = deque(maxlen=window)
+        #: Boots in a row, the newest among them, at which the test found a fall.
+        self.streak = 0
         self.falling = False
 
 
@@ -438,16 +444,23 @@ class HeapExhaustionDetector:
     """The heap exhaustion rule of 5.9, over the boot events of a fleet.
 
     `window` is how many boots the trend is taken over, the newest among
-    them, and `alpha` is the level of the Mann-Kendall test. 5.9 gives
-    neither, and both are the caller's to change.
+    them, and `alpha` is the level of the Mann-Kendall test. `confirm` is
+    how many boots in a row the test has to find the fall at before the
+    signal is raised: 1 raises it at the first. 5.9 gives none of the
+    three, and each is the caller's to change.
     """
 
-    def __init__(self, *, window: int = 10, alpha: float = 0.05) -> None:
+    def __init__(self, *, window: int = 10, alpha: float = 0.05, confirm: int = 1) -> None:
         if isinstance(window, bool) or not isinstance(window, int) or window < 3:
             raise ValueError(
                 f"a heap trend is taken over 3 boots or more, and got a window of {window!r}"
             )
+        if isinstance(confirm, bool) or not isinstance(confirm, int) or confirm < 1:
+            raise ValueError(
+                f"a heap trend is confirmed at 1 boot or more in a row, and got {confirm!r}"
+            )
         self.window = window
+        self.confirm = confirm
         self._test = MannKendall(alpha=alpha)
         self._devices: dict[str, _Heap] = {}
 
@@ -471,7 +484,8 @@ class HeapExhaustionDetector:
         if len(device.marks) < 3:
             return None
         result = self._test.test([mark for _, mark in device.marks])
-        falling = result.trend == "decreasing"
+        device.streak = device.streak + 1 if result.trend == "decreasing" else 0
+        falling = device.streak >= self.confirm
         entered = falling and not device.falling
         device.falling = falling
         if not entered:
@@ -487,6 +501,6 @@ class HeapExhaustionDetector:
         )
 
     def falling(self, device_id: str) -> bool:
-        """Whether the last panic boot taken from the device found its heap falling."""
+        """Whether the fall of the heap of the device stands confirmed at its last panic boot."""
         device = self._devices.get(device_id)
         return device is not None and device.falling

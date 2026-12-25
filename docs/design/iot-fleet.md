@@ -3826,6 +3826,68 @@ Four things the design leaves open, and what the module does:
 Not built: the envelope of the event, and a subscriber that carries a
 record from a rule to the accountant. The brownout correlation.
 
+Status update 2026-12-24, fifth entry: the heap rule can wait for a set
+count of boots, and with a longer window that wait raises no flat loop of
+200 and still every leak of a tenth of the scatter.
+
+`HeapExhaustionDetector` takes a `confirm`: the count of panic boots in a
+row at which the test has to find the fall before the signal is raised. A
+boot at which the test finds none starts the wait again and arms the rule
+for another signal. The default is 1, which is the rule of the third
+entry, so a caller that gives none sees no change.
+
+Measured at seed 11 in `tests/test_heap_exhaustion_forensics.py`, on the
+loops of the third entry: 200 of each kind, 36 crashes a loop, a uniform
+scatter of 2,000 bytes either side, and a level of 0.05.
+
+| Loops of 200            | Window | Confirm | Raised | Signals | Median boot of the first signal |
+|-------------------------|--------|---------|--------|---------|---------------------------------|
+| flat heap               | 10     | 1       | 81     | 99      | 20                              |
+| flat heap               | 10     | 3       | 15     | 15      | 24                              |
+| flat heap               | 20     | 3       | 12     | 12      | 21.5                            |
+| flat heap               | 20     | 5       | 0      | 0       | none                            |
+| leak, 100 bytes a crash | 20     | 5       | 140    | 156     | 24                              |
+| leak, 200 bytes a crash | 10     | 3       | 151    | 198     | 18                              |
+| leak, 200 bytes a crash | 20     | 3       | 200    | 239     | 16                              |
+| leak, 200 bytes a crash | 20     | 5       | 200    | 215     | 18                              |
+| leak, 400 bytes a crash | 10     | 1       | 200    | 667     | 9                               |
+| leak, 400 bytes a crash | 10     | 3       | 200    | 449     | 12                              |
+| leak, 400 bytes a crash | 20     | 3       | 200    | 200     | 12                              |
+| leak, 400 bytes a crash | 20     | 5       | 200    | 200     | 14                              |
+
+A wait alone, on the window of ten boots, trades leaks for flat loops. A
+`confirm` of 3 raises 15 flat loops where the rule with no wait raises 81,
+and it raises 151 of the leaks of 200 bytes a crash where the rule with no
+wait raises 197. On a window of ten boots the test does not find a slow
+fall at three boots in a row in every loop.
+
+A window of 20 boots with the wait keeps the leaks. With a `confirm` of 5
+no flat loop is raised, every leak of 200 bytes and of 400 bytes a crash
+is, and the 200 leaks of 400 bytes raise 200 signals where the rule of the
+third entry raises 667. The cost is time: half of those leaks are named by
+the fourteenth boot, where the rule with no wait names half by the ninth.
+The leak of 100 bytes a crash, a twentieth of the scatter, is raised in
+140 loops of 200 by that setting, and in 164 by the rule of the third
+entry.
+
+Three things this section leaves open, and what the module does:
+
+- The design gives no count of boots to wait. The count is the caller's,
+  and the default of 1 is no wait.
+- The boots of the wait are counted in a row. One boot at which the test
+  finds no fall puts the count back to zero.
+- With no tie among the figures, the test can not find a fall before the
+  fifth panic boot, so a `confirm` of 3 can not name a leak before the
+  seventh.
+
+The figures are those of one seed, one scatter, and loops of 36 crashes,
+and no test here says how they move for another. The default is not
+changed: which window and which wait a fleet runs is a choice for the
+reader of this table.
+
+Not built: a correction of the level for the repeated test. The brownout
+correlation.
+
 ### 5.10 Hold-after-N
 
 After `hold_after_consecutive_failures` (default 5) consecutive connect or publish failures, the

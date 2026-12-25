@@ -111,6 +111,10 @@ The second reason is patents. Section 3 grants "a perpetual, worldwide, non-excl
 
 The commercial option is why `CLA.md` exists. A dual license only holds when one party can relicense the whole work. A contribution arriving under Apache-2.0 alone cannot be shipped in a commercially licensed copy, so the second option would break the first time an outside pull request merged. `CLA.md` grants the maintainer that relicensing right while leaving the contributor holding their own copyright. [LICENSING.md](LICENSING.md) states both options and what each one costs the reader.
 
+### D15 note: the MPL-2.0 rows
+
+Status update 2026-12-24: the D15 row says the table has no MPL-2.0 row. `CONTRIBUTING.md` now carries two: MPL-2.0 is accepted for a development dependency and refused for one shipped at run time. `hypothesis` is in the lock under the first.
+
 ### D16 note: not numpy's default, and why that is the point
 
 `PCG64` is numpy's default bit generator, and it was this project's first choice for exactly that reason: it is the construction a reader of numpy code already knows. That argument lost.
@@ -120,6 +124,8 @@ The numpy reference guide page "Upgrading PCG64 with PCG64DXSM" states the weakn
 The switch removes one thing and buys nothing else. `PCG64DXSM` replaces the XSL-RR output function with the DXSM one, which the same page describes as a "xorshift-multiply" construction with "much better avalanche properties". With that function in place, a collision needs two streams close in the 128-bit state space and the 127-bit increment space at once, which the page calls "less likely than the negligible chance of colliding in the 128-bit internal SeedSequence pool". numpy publishes no birthday number for `PCG64DXSM`, and this document does not invent one. `docs/design/variability-and-faults.md` section A.1a computes both bounds and records the missing one as an open question.
 
 Two practical facts made the change cheap on 2026-08-09 and would have made it expensive later. numpy seeds `PCG64DXSM` through the same routine it uses for `PCG64`, so the seeded state and increment are bit-identical and only generation differs, which keeps the cross-language derivation intact. And no known-answer corpus existed yet. The first golden artifact in the repository is the RNG corpus in Phase 0a, and the Rust device agent is tested against that same file in Phase 1, so every day after the freeze adds a file to regenerate and, later, a second language to coordinate.
+
+Status update 2026-12-24: the Rust device agent moved to P3 under R33 of [ROADMAP.md](ROADMAP.md), so the second reader of the corpus arrives at P3 and not in Phase 1.
 
 ---
 
@@ -508,7 +514,7 @@ The rules, stated precisely so they can be tested:
 | OT does not reach out  | `ot` is declared `internal: true`, so devices have no default gateway. Nothing on the OT segment initiates a connection to the internet, which is the same constraint that makes the air-gapped edge language model necessary rather than decorative |
 | Identity, not location | Devices authenticate to the broker with mTLS client certificates from the internal CA. Broker ACLs restrict each device to publishing only under its own UNS prefix, so a compromised device cannot impersonate another area                         |
 
-These are asserted in CI, not just documented:
+The two static rows are asserted in CI, by `scripts/checks/compose-segmentation-gate.py` under `just lint`. The two runtime rows are specified, and no test runs them yet:
 
 | Assertion                                                              | Method                                 |
 |------------------------------------------------------------------------|----------------------------------------|

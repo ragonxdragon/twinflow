@@ -56,7 +56,7 @@ A known-answer test is the strongest cheap test available. The RNG corpus is
 regenerated and compared by `tools/gen_rng_kat.py --check`, so a change to the
 derivation is caught at the commit that makes it rather than absorbed into a
 later run. The corpus is frozen early on purpose: every day it does not exist
-adds a file that will need regenerating, and phase P1 adds a second language
+adds a file that will need regenerating, and phase P3 adds a second language
 reading the same file.
 
 A property test earns its place where the input space is too large to enumerate

@@ -69,10 +69,8 @@ own answer key. A message the first holds is late by the hold, which a
 listener reads as latency.
 
 Not here: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. A transport
-fault in the fault schedule file, whose modes are the channel modes of a
-catalog entry. A path that keeps the order of one topic while it changes
-the order between topics.
+that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. A path that
+keeps the order of one topic while it changes the order between topics.
 """
 
 from __future__ import annotations

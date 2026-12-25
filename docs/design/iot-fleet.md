@@ -2854,6 +2854,79 @@ Not built: the instant a run shows a node fault at, computed for the
 caller. Each detection test computes it from the answer key of its module
 or from a clean run of the same seed.
 
+Status update 2026-12-24, twenty-ninth entry: one call builds the fleet of
+a schedule, and the fleet keeps the instant a run shows each node fault at.
+
+`scheduled_fleet` in `twinflow.sensors.scheduled_fleet` builds, for every
+edge node of a fleet, the clock, the connection driver, and the two paths
+of the entries above from the node faults a schedule lists for the node. A
+message meets them in that order: the node stamps it, sends it while it has
+a connection, the reorder path may hold it, and the latency path delivers
+it. No part is changed. `packages/twinflow-sensors/tests/test_scheduled_node_run.py`
+holds that the fleet built in one call hears the day of the twenty-seventh
+entry message for message as the parts wired by hand hear it.
+
+The fleet keeps the first instant the run shows each node fault at, and
+gives the mapping the twenty-eighth entry has the caller give. The three
+instants of that entry, read there off a second, clean day, are the ones
+the fleet keeps while it runs the first.
+
+`packages/twinflow-sensors/tests/test_scheduled_fleet.py` runs a day of two
+nodes of three vibration sensors at seed 11 with a fault on every part of
+the first node. A reorder fault shows 0.018 s after its onset, a slow
+uplink 0.028 s, a crash loop 5.321 s, and a link that flaps at its onset. A
+clock that runs 400 parts per million fast is right at its onset and shows
+900.012 s after it, at the next sample. A clock fault whose skew is the
+skew the clock has, and a reorder window that is over before the node next
+sends, never show, and the day with them is the day without them.
+
+`tests/test_scheduled_fleet_scoring.py` runs a day of two nodes of six
+vibration sensors with one fault of each of the five node classes, writes
+the run directory with the instants of the fleet, and scores the alarms of
+the six monitors against the key read back, with leakage fatal. Each fault
+is detected by the monitor of its class: the reorder fault 1,800.01 s after
+it shows, the slow uplink 0.423 s, the clock step at once, the flapping
+link 900 s, and the crash loop 1,231.071 s. The day raises 17 alarms and 12
+are scored false positives. Eight are the timestamp-delta chart of a node
+whose uplink is slow and whose clock is right, one is the gap monitor at
+the second window of the flapping link, and three are the chart on a
+message no fault acted on. A clean day of the same fleet raises four
+alarms under chart limits fitted on that day for each node.
+
+Six things the design leaves open, and what the module does:
+
+- 5.12 has the schedule compute `detectable_from_sim_ts` before the run,
+  and C.3 of `docs/design/variability-and-faults.md` has it computed from
+  the parameters of the fault. For a node fault the fleet reads it off the
+  run. For a reorder fault it is the arrival of the first message that
+  came after a message sent later than it. For a latency fault it is the
+  arrival of the first message the instance slowed. For a clock fault it
+  is the arrival of the first message whose stamp the instance moved. An
+  arrival is the instant a listener past both paths has the message.
+- For a connection fault the instant is the first loss itself and not the
+  arrival of the will, which is what the detection test of the twenty-first
+  entry scores against.
+- A stamp is judged at the send, against the stamp the same clock gives
+  with the instance left out, each to a tick of the clock of the run. A
+  fault that moves no stamp by a tick has no instant. The will of a loss is
+  not judged, since the session stamped it at its connect.
+- A fault the run has not shown, or never shows, has no instant, and its
+  record carries a null `detectable_from_sim_ts`.
+- The reorder path holds a message until later ones are sent, and nothing
+  says how long a held message waits when none is. The caller flushes. In
+  the day of the test one held message is the last of its step: flushed at
+  the end of the step it arrives 11 ms after it was sent, and not flushed
+  it waits 900.023 s and arrives out of order.
+- The skew of each node is drawn with `provision_skew_ppm` unless the
+  caller gives it, one resync period holds for the fleet, and two nodes
+  whose connections change at one instant change in order of edge node id.
+
+Not built: a reorder path that releases a held message after a time. A
+fleet from a schedule whose nodes wait for a primary host application,
+which the connection driver refuses. A resync period for each node. Limits
+of the monitors of a listener for each node, which the scoring test fits
+itself. The `fleet.fault.detected.v1` event of an alarm.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

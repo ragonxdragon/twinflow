@@ -233,8 +233,8 @@ def catalog_fleet(
 
     `streams` returns the generator of a named stream, as `CatalogDevice`
     takes it. `schedule` gives each device its faults. Its node faults are
-    not applied here: the caller builds the path, the clock, and the
-    connection driver of a node from `schedule.for_node`. `deadband` is one
+    not applied here: `scheduled_fleet` builds the path, the clock, and the
+    connection driver of each node from them. `deadband` is one
     policy for every channel of every device, or a policy for each `type_id`
     it names. `clock` is one clock for every edge node, or the clock of each
     edge node by its id, which is how one node drifts and the next does not.

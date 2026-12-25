@@ -88,7 +88,8 @@ which the caller sets to the end of the window.
 `SensorFaultSchedule.ground_truth` is the answer key of the sensor faults of
 a schedule. `node_ground_truth` is the answer key of its node faults. The
 instant a node fault is detectable from depends on the messages of the run,
-so the caller gives it for each instance, after the run. The key is one
+so the call takes it for each instance, after the run, and a fleet built by
+`twinflow.sensors.scheduled_fleet` keeps it as it runs. The key is one
 `FaultGroundTruth` for each fault, carrying the fields docs/design/iot-fleet.md
 4.6 gives `iot.fault.injected.v1`, the end of the fault, and where the
 instance came from. Its `detectable_from_sim_ts` is the instant

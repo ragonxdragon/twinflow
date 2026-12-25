@@ -2275,7 +2275,8 @@ never change the draws a stream takes. On the day above, every DDATA the
 host hears carries the metrics of the clean day's DDATA of that instant,
 and the 78 the node did not send are in its counters as dropped.
 
-Six things here are modeling assumptions of this package. The design's
+Six things here are modeling assumptions of this package, and the section
+on the boot record below lists four more. The design's
 mapping table lists five modes and three classes in its dropped connections
 row and does not pair them, and `link_flap` is taken as a mode of
 F-DEV-DROP. A link that flaps is down from the onset of its instance. The
@@ -2286,10 +2287,111 @@ samples through its boot time as a node with a lost link does, where a
 device that is restarting may take no sample at all.
 
 Not built: `n_devices` and `correlated`, the two parameters that spread one
-F-DEV-DROP instance over a fleet. The step onset of F-DEV-DROP. The uptime
-and the configuration a reboot resets, since a node publishes neither. The
-deadband memory of a device, which a reboot would lose and the driver
-keeps. A node with a primary host application.
+F-DEV-DROP instance over a fleet. The step onset of F-DEV-DROP. The
+configuration a reboot resets, since a node has none. The deadband memory
+of a device, which a reboot would lose and the driver keeps. A node with a
+primary host application.
+
+### A node that reboots keeps a boot record
+
+`docs/design/iot-fleet.md` 5.9 has a device report at every boot why it
+reset, and 4.3 lists the key fields of that record. A `BootLog` keeps the
+counts of one device, and a `BootRecord` is one boot.
+
+```python
+from twinflow.sensors import BootLog, ResetReason
+
+log = BootLog("line-01")
+log.boot(0.0, ResetReason.POWERON)
+for crash in range(1, 6):
+    at_s = 100.0 * crash
+    boot = log.boot(at_s, ResetReason.TASK_WDT, reset_at_s=at_s - 20.0)
+
+boot.boot_count  # 6
+boot.uptime_before_reset_s  # 80.0
+boot.crash_loop_count  # 1
+log.in_crash_loop  # True
+boot.record()["reset_reason"]  # "task_wdt"
+```
+
+`ResetReason` has the sixteen reasons 5.9 lists. The log counts the boots
+from 1, the boots whose reason is `brownout`, and the crash loops the
+device has entered. The rule of a crash loop is the one 5.9 gives the
+fleet: at least `crash_loop_threshold` boots with a reason of the fault set
+inside `crash_loop_window_s`. The defaults are those of the `crash_loop`
+block of 6.4: five boots, 600 s, and the reasons `panic`, `int_wdt`,
+`task_wdt`, `wdt`, `brownout`, and `cpu_lockup`. `record()` is a mapping
+with the eleven key fields of 4.3. Its `free_heap_min_bytes` and
+`ota_pending_verify` are null, and its firmware version, firmware hash, and
+OTA slot are what the caller gave the log, or null.
+
+A `DroppingEdgeNode` keeps a log for its node. `start(at_s)` is a boot with
+the reason `poweron`. The return from a `watchdog_reset` window is a boot
+with the reason `task_wdt`: the reset is the start of the window, the boot
+is its end, and `change().boot` is the record. The return of a link that
+flapped is no boot, since the node kept running. `driver.boots` holds the
+records so far, and `DroppingEdgeNode(node, windows, boot_log=log)` counts
+in a log the caller built.
+
+`packages/twinflow-sensors/tests/test_connection_faults.py` holds the
+figures below, at seed 11.
+
+- The crash loop of 300 crashes above, with a period of 600 s. The node
+  boots 301 times and is up for between 15.963 s and 580.853 s before each
+  reset. Its `crash_loop_count` stays 0: crashes 600 s apart are never five
+  inside 600 s.
+- A crash every 100 s with a boot of 20 s and a jitter of 10 s, from hour 6
+  to hour 7. The node crashes 36 times and counts one crash loop, at its
+  sixth boot, 423.947 s after the onset.
+- A crash every 150 s with a boot of 45 s and a jitter of 30 s, over the
+  same hour. Four periods are the 600 s of the window, so the jitter of
+  each crash decides whether the window holds four fault boots or five. The
+  node enters a crash loop four times in one fault, at its boots 6, 9, 16,
+  and 18.
+
+`tests/test_crash_loop_forensics.py`, at the root of the repository, hands
+the boots to `twinflow.fleet`. It runs a day of two nodes from
+`scheduled_fleet`. The node `line-01` has the loop of 100 s from hour 6 to
+hour 7, and `line-02` has a loop of 600 s from hour 12 to hour 18. Each
+boot record becomes an `iot.device.boot.v1` event of the fleet package, 74
+in the day. The test gives each event a firmware version, a firmware hash,
+and an OTA slot, which the event needs and a node of this package does not
+have. The registry of the fleet ends the day holding 37 boots for each
+node, one crash loop for `line-01`, and none for `line-02`.
+
+`CrashLoopDetector` of `twinflow.fleet` holds the same rule on the fleet
+side. It raises one signal in the day, for `line-01` at 22,023.947 s, on
+five fault boots since 21,625.321 s. That is the boot the node counts its
+own loop at. The test scores the rule and the births chart with the
+accountant of the fleet, from the answer key the run wrote. A fault shows
+at its first crash.
+
+| Detector                               | Loop of 100 s on `line-01`      | Loop of 600 s on `line-02`        |
+| -------------------------------------- | ------------------------------- | --------------------------------- |
+| Rule of 5.9 on the boot records        | 418.626 s after the fault shows | missed                            |
+| Births chart, limit two births an hour | 215.374 s after the fault shows | 1,233.635 s after the fault shows |
+
+The rule finds a loop only when five crashes fit inside 600 s. C.4 gives
+F-DEV-CRASHLOOP the parameter `crash_period_s` and sets no value for it, so
+a loop slower than the rule is a fault of the class that the rule does not
+raise. The births chart raises both, and it is the first of the two on the
+fast loop, since three births in an hour come before five boots do.
+
+Four things here are modeling assumptions. 4.3 names `crash_loop_count`
+and no rule for it: it rises by one at the boot that makes the rule true
+when the boot before it did not. A boot with a reason outside the fault set
+does not count toward the rule and does not end a loop. A crash of
+`watchdog_reset` reports `task_wdt`, one of the three watchdog reasons of
+5.9. And `uptime_before_reset_s` is null on the first boot of a log.
+
+The list of reasons is the list of 5.9. The ESP-IDF page that section
+takes it from was not read for this module, and VG-IOT-13, which holds the
+list to that page, is not run.
+
+Not built: a message that carries the boot record, so a caller reads
+`driver.boots`. The brownout model of 5.9, so no node here reports a
+`brownout` reset. The heap figure. The other crash loop modes of 5.12,
+`panic_loop`, `heap_leak`, and `brownout_crash_loop`.
 
 ### Two monitors tell a silent node and a node born too often
 
@@ -2352,8 +2454,9 @@ it scores the first a true positive and the four that follow as false
 positives, though each falls inside a window of the fault.
 
 Not built: the fleet-health heartbeat timeout, which is a part of fleet
-health. The uptime monitor and the configuration compliance audit, since a
-node publishes no uptime and no configuration.
+health. The uptime monitor, since no monitor here reads the uptime a boot
+record carries. The configuration compliance audit, since a node has no
+configuration.
 
 ## The clock of an edge node drifts
 

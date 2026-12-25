@@ -2,12 +2,13 @@
 
     registry.py   DeviceRegistry, the projection of device and fleet events
     health.py     HealthScorer and MttdAccountant: the score, and time to detect
+    forensics.py  CrashLoopDetector: the crash loop signal, from boot events
     pdm.py        the trend on a corrected signal and the time to a limit
     model_registry.py   ModelRegistry: each model version, and its lineage
     alarms.py     AlarmManager: dedupe, chatter, the rate per role, and the shelf
     report.py     FleetHealthHistory: the fleet's health over one window of a run
 
-docs/design/iot-fleet.md sections 3.3, 3.4, 5.13, and 5.14 hold the design,
+docs/design/iot-fleet.md sections 3.3, 3.4, 5.9, 5.13, and 5.14 hold the design,
 docs/design/ai-layer.md 5.12 holds the model registry's and 5.2 the report's, and
 docs/design/dashboard-replay.md 2.3 and 5.6 hold the alarm manager's.
 """
@@ -34,6 +35,13 @@ from twinflow.fleet.alarms import (
     ShelfAudit,
     ShelfEntry,
     SuppressedRule,
+)
+from twinflow.fleet.forensics import (
+    CRASH_LOOP_MODE_ID,
+    CRASH_LOOP_SEVERITY_FLOOR,
+    CrashLoopConfig,
+    CrashLoopDetector,
+    CrashLoopSignal,
 )
 from twinflow.fleet.health import (
     DetectedFault,
@@ -163,10 +171,15 @@ __all__ = [
     "AlarmTotals",
     "BearingFrequencies",
     "BearingGeometry",
+    "CRASH_LOOP_MODE_ID",
+    "CRASH_LOOP_SEVERITY_FLOOR",
     "CertIssued",
     "CertRenewed",
     "CertRevoked",
     "ComplianceViolation",
+    "CrashLoopConfig",
+    "CrashLoopDetector",
+    "CrashLoopSignal",
     "DeploymentLineage",
     "DetectedFault",
     "DetectionHistory",

@@ -34,6 +34,7 @@ from twinflow.sensors import (
     ConnectionFaultError,
     DevicePlacement,
     Disposition,
+    ResetReason,
     SampleContext,
     ScheduledFleet,
     ScheduledFleetError,
@@ -595,4 +596,55 @@ def test_the_fault_classes_of_the_schedule_are_the_five_the_parts_carry():
         DROP_FAULT_ID,
         CRASHLOOP_FAULT_ID,
         CLOCKDRIFT_FAULT_ID,
+    }
+
+
+def test_a_node_of_the_fleet_boots_at_the_instant_it_starts(catalog):
+    run = SimClock(tick_hz=1_000)
+    fleet = _fleet(catalog, SensorFaultSchedule(), run)
+    _advance(run, 60.0)
+
+    fleet.start(60.0)
+
+    assert [
+        (
+            node.edge_node_id,
+            [
+                (boot.at_s, boot.reset_reason, boot.boot_count, boot.uptime_before_reset_s)
+                for boot in node.driver.boots
+            ],
+        )
+        for node in fleet.nodes
+    ] == [
+        ("line-01", [(60.0, ResetReason.POWERON, 1, None)]),
+        ("line-02", [(60.0, ResetReason.POWERON, 1, None)]),
+    ]
+
+
+def test_a_node_of_the_fleet_keeps_a_boot_for_each_crash_of_its_day(every_part):
+    fleet, _ = every_part
+
+    boots = {node.edge_node_id: node.driver.boots for node in fleet.nodes}
+
+    # Six crashes on line-01, 1,200 s apart, and a link that flaps on
+    # line-02, which is no boot.
+    assert {
+        node: [(boot.boot_count, boot.reset_reason.value, round(boot.at_s, 3)) for boot in records]
+        for node, records in boots.items()
+    } == {
+        "line-01": [
+            (1, "poweron", 0.0),
+            (2, "task_wdt", 36050.321),
+            (3, "task_wdt", 37252.291),
+            (4, "task_wdt", 38445.668),
+            (5, "task_wdt", 39651.238),
+            (6, "task_wdt", 40848.947),
+            (7, "task_wdt", 42048.284),
+        ],
+        "line-02": [(1, "poweron", 0.0)],
+    }
+    # Crashes 1,200 s apart are never five inside 600 s.
+    assert {node: records[-1].crash_loop_count for node, records in boots.items()} == {
+        "line-01": 0,
+        "line-02": 0,
     }

@@ -1219,6 +1219,8 @@ work_packages:
     # fault of the chain changes the count of a stream that is not its own.
     # listener.py runs the six node monitors for each edge node and makes
     # of each alarm a record with the fields of the detected-fault event.
+    # boot.py holds the boot record of a node that reboots, and the fleet
+    # package holds the crash loop rule that reads it in forensics.py.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

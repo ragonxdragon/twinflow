@@ -30,7 +30,13 @@ instant, and nothing is sent: rule R6 of C.1 has a fault gate a publish and
 never change the draws a stream takes. When the node returns it connects
 again, which takes the next `bdSeq`, and publishes its birth certificates.
 
-Six things here are an ASSUMPTION of this module. A sample that falls while
+The driver keeps the boot record of its node, which docs/design/iot-fleet.md
+5.9 has a device report at every boot. The start of the node is a boot with
+the reason `poweron`. The return from a window of `watchdog_reset` is a boot
+with the reason `task_wdt`, and `change` hands its `BootRecord` back. The
+return of a link that flapped is no boot: the node kept running.
+
+Eight things here are an ASSUMPTION of this module. A sample that falls while
 the node is down is taken and not sent in a crash loop as with a lost link,
 though a node that is booting samples nothing: the draws of a sensor are
 then the draws of the clean run. The mapping table of
@@ -38,15 +44,20 @@ then the draws of the clean run. The mapping table of
 does not pair them, and `link_flap` is taken as a mode of F-DEV-DROP. A
 link that flaps is down from the onset of its instance. The jitter of a
 crash is uniform from zero to `jitter_s`. The will is published at the
-instant the connection is lost, with no wait for a server to notice. And a
-window still open when its instance clears ends at the clear.
+instant the connection is lost, with no wait for a server to notice. A
+window still open when its instance clears ends at the clear. A crash of
+`watchdog_reset` reports the reason `task_wdt`, one of the three watchdog
+reasons 5.9 lists. And the reset of a crash is the start of its window and
+its boot is the end, so the uptime a boot reports runs from the boot before
+it to the start of the window.
 
 Not here: `n_devices` and `correlated`, the two parameters that spread one
 F-DEV-DROP instance over a fleet, so an instance is addressed to one edge
-node. The step onset of F-DEV-DROP. The uptime and the configuration a
-reboot resets, since a node publishes neither. The deadband memory of a
-device, which a reboot would lose and this module keeps. A node with a
-primary host application.
+node. The step onset of F-DEV-DROP. The configuration a reboot resets,
+since a node has none. A message that carries the boot record: the driver
+keeps it and publishes nothing of it. The deadband memory of a device,
+which a reboot would lose and this module keeps. A node with a primary host
+application.
 
 Two monitors are the other side. C.4 names a fleet-health heartbeat timeout
 and a message-gap monitor for F-DEV-DROP, and a births-per-hour chart, an
@@ -54,8 +65,8 @@ uptime monitor, and a configuration compliance audit for F-DEV-CRASHLOOP.
 `MessageGapMonitor` and `BirthRateMonitor` are the second and the third of
 those five. Each reads the arrivals a listener has and no answer key. The
 heartbeat timeout is a part of fleet health and is not built. The uptime
-monitor and the audit are not built: a node publishes no uptime and no
-configuration.
+monitor and the audit are not built: no monitor here reads the uptime a
+boot record carries, and a node has no configuration.
 """
 
 from __future__ import annotations
@@ -66,6 +77,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from twinflow.sensors.boot import BootLog, BootRecord, ResetReason
 from twinflow.sensors.edge_node import CatalogEdgeNode, NodeStep
 from twinflow.sensors.faults import FaultInstance, fault_stream
 from twinflow.sensors.signal_models import SampleContext
@@ -102,6 +114,9 @@ _FAULT_OF_MODE = {
     LINK_FLAP_MODE_ID: DROP_FAULT_ID,
     WATCHDOG_RESET_MODE_ID: CRASHLOOP_FAULT_ID,
 }
+#: The reset reason a node reports at the boot that ends a window of the
+#: mode. A mode that is not here does not reboot the node.
+_RESET_OF_MODE = {WATCHDOG_RESET_MODE_ID: ResetReason.TASK_WDT}
 _PARAMS_OF_MODE = {
     LINK_FLAP_MODE_ID: ("mean_up_s", "mean_down_s"),
     WATCHDOG_RESET_MODE_ID: ("crash_period_s", "boot_time_s", "jitter_s"),
@@ -156,6 +171,9 @@ class ConnectionChange:
     #: On a loss, the NDEATH the server publishes from the will. On a return,
     #: the NBIRTH of the node and then the DBIRTH of each device.
     messages: tuple[Message, ...]
+    #: The boot record of a return that is a boot. None on a loss, and on
+    #: the return of a node that kept running while its link was down.
+    boot: BootRecord | None = None
 
 
 def _params(fault: FaultInstance) -> dict[str, float]:
@@ -272,7 +290,13 @@ class DroppingEdgeNode:
     were not sent.
     """
 
-    def __init__(self, node: CatalogEdgeNode, windows: Sequence[DownWindow]) -> None:
+    def __init__(
+        self,
+        node: CatalogEdgeNode,
+        windows: Sequence[DownWindow],
+        *,
+        boot_log: BootLog | None = None,
+    ) -> None:
         if node.session.primary_host_id is not None:
             raise ConnectionFaultError(
                 f"edge node {node.ids.edge_node_id!r} waits for the primary host "
@@ -288,6 +312,7 @@ class DroppingEdgeNode:
                 )
         self._node = node
         self._windows = tuple(ordered)
+        self._boots = boot_log if boot_log is not None else BootLog(node.ids.edge_node_id)
         self._next = 0
         self._up = False
         self._started = False
@@ -311,6 +336,11 @@ class DroppingEdgeNode:
         return self._up
 
     @property
+    def boots(self) -> tuple[BootRecord, ...]:
+        """The boot record of each boot of the node so far, in order."""
+        return self._boots.records
+
+    @property
     def next_change_s(self) -> float | None:
         """The next instant the connection changes. None when it does not change again."""
         if not self._up and self._started:
@@ -319,12 +349,17 @@ class DroppingEdgeNode:
             return self._windows[self._next].down_s
         return None
 
-    def start(self) -> tuple[Message, ...]:
-        """Open the first session of the node, and return its birth certificates."""
+    def start(self, at_s: float = 0.0) -> tuple[Message, ...]:
+        """Open the first session of the node, and return its birth certificates.
+
+        `at_s` is the instant of the start, which is the first boot of the
+        node: a power-on.
+        """
         if self._started:
             raise ConnectionFaultError(
                 f"edge node {self._node.ids.edge_node_id!r} has started already"
             )
+        self._boots.boot(at_s, ResetReason.POWERON)
         self._started = True
         return self._open()
 
@@ -353,7 +388,13 @@ class DroppingEdgeNode:
             assert will is not None
             return ConnectionChange(window.down_s, window.instance_id, False, (will,))
         self._next += 1
-        return ConnectionChange(window.up_s, window.instance_id, True, self._open())
+        reason = _RESET_OF_MODE.get(window.mode_id)
+        boot = (
+            None
+            if reason is None
+            else self._boots.boot(window.up_s, reason, reset_at_s=window.down_s)
+        )
+        return ConnectionChange(window.up_s, window.instance_id, True, self._open(), boot)
 
     def sample(self, contexts: SampleContext | Mapping[str, SampleContext]) -> NodeStep:
         """Sample the devices of the node, and publish while it is up.

@@ -3070,6 +3070,72 @@ whose detectors are those of the sensor faults. The heartbeat timeout, the
 uptime monitor, the configuration compliance audit, the auth-failure rate
 chart, and the latency SLO chart as an alarm of its own.
 
+Status update 2026-12-24, thirty-second entry: an edge node that reboots
+keeps the boot record of 5.9, and the crash loop rule of that section is
+scored against the births-per-hour chart.
+
+`twinflow.sensors.boot` holds `ResetReason`, with the sixteen members 5.9
+lists, and a `BootLog` that counts the boots, the brownouts, and the crash
+loops of one device. A `BootRecord` is one boot, and its `record` has the
+eleven key fields 4.3 lists for `iot.device.boot.v1`. The driver of a node
+under a connection fault keeps a log: the start of the node is a boot with
+the reason `poweron`, and each return from a window of `watchdog_reset` is
+a boot with the reason `task_wdt`. A link that flapped is no boot.
+`twinflow.fleet.forensics` holds the first of the four fleet signals of
+5.9, in a `CrashLoopDetector` that reads the boot events of the fleet
+registry.
+
+Measured at seed 11. `tests/test_crash_loop_forensics.py` runs a day of
+two nodes: `line-01` crashes every 100 s from hour 6 to hour 7, with a
+boot of 20 s and a jitter of 10 s, and `line-02` every 600 s from hour 12
+to hour 18, with a boot of 45 s and a jitter of 30 s. Each node boots 37
+times. The registry ends the day with one crash loop for `line-01` and
+none for `line-02`. The detector raises one signal, for `line-01` at
+22,023.947 s, on five fault boots since 21,625.321 s, which is the boot
+the node counts its own loop at. Scored from the answer key, the rule
+detects the fast loop 418.626 s after it shows and misses the slow one.
+The births chart, with a limit of two births an hour, detects the fast
+loop after 215.374 s and the slow one after 1,233.635 s.
+
+Two findings. The rule of 5.9 raises a loop only when five crashes fit
+inside 600 s, and C.4 of `docs/design/variability-and-faults.md` gives
+F-DEV-CRASHLOOP a `crash_period_s` with no bound, so a slower loop is a
+fault of the class that the rule never raises. And the rule has no
+hysteresis: a loop with a period of 150 s, where four periods are the
+window, enters a crash loop four times in one hour, at boots 6, 9, 16,
+and 18 of the node.
+
+Seven things the design leaves open, and what the modules do:
+
+- 4.3 names `crash_loop_count` and no rule for it. It rises by one at the
+  boot that makes the rule of 5.9 true when the boot before it did not.
+- A boot with a reason outside the fault set does not count toward the
+  rule and does not end a loop.
+- 5.12 names the mode `watchdog_reset` and no reset reason for it. It
+  reports `task_wdt`, one of three watchdog reasons in the list.
+- The reset of a crash is the start of its down window and the boot is
+  the end. `uptime_before_reset_s` runs from the boot before to the reset
+  and is null on the first boot of a log.
+- A boot is inside the window when it is less than `crash_loop_window_s`
+  before the newest.
+- The fleet detector leaves out a boot event whose `boot_count` is not
+  above the last it took from the device, so a redelivered event makes no
+  loop. One loop raises one signal.
+- The rule is written twice, in the log of the device and in the detector
+  of the fleet, since the two packages do not import each other. The root
+  test holds the two to the same boot.
+
+The list of reset reasons is the list of 5.9. The ESP-IDF page was not
+read for the module, and VG-IOT-13 is not run.
+
+Not built: the envelope of `iot.device.boot.v1` and a message that
+carries it, so a caller reads the boots from the driver and builds the
+events. `free_heap_min_bytes`, `ota_pending_verify`, and the firmware
+fields of a node. The brownout model and INV-BRN-1. The other three
+signals of 5.9. The other crash loop modes of 5.12, `panic_loop`,
+`heap_leak`, and `brownout_crash_loop`. The severity floor applied to a
+health score. The uptime monitor of C.4.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.
@@ -3417,6 +3483,15 @@ a reboot, so `bdSeq` outruns the boot events. The fleet layer records this as
 `bdseq_without_boot` and raises `duplicate_client_id`, which quarantines both. It is a real
 failure that costs days to diagnose in the field, and 3.3 plus INV-SPB-1 make sure the repo's
 own default config cannot cause it.
+
+Status update 2026-12-24: the boot record and the crash loop signal are
+built, and the other three signals are not. `twinflow.sensors.boot` holds
+the reset reasons and the counts of a device, and
+`twinflow.fleet.forensics` holds the crash loop rule of the table above.
+5.3, thirty-second entry, states what was measured and the choices made
+past this section. The rule raises no loop for a device that crashes less
+often than five times in `crash_loop_window_s`, and it has no hysteresis.
+VG-IOT-13 is not run, and the brownout model is not built.
 
 ### 5.10 Hold-after-N
 

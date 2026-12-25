@@ -1339,6 +1339,66 @@ the share of the window at or under it is at least `quantile`. `within` is
 the share of them at or under `limit_s`. Before the window is full both are
 read over the arrivals it holds, and no alarm is raised.
 
+## Boot record (`boot`)
+
+| Symbol                 | What it is                                                      |
+| ---------------------- | --------------------------------------------------------------- |
+| `ResetReason`          | A `StrEnum` of the sixteen reset reasons the design lists       |
+| `BootRecord`           | One boot of a device, as the device reports it                  |
+| `BootLog`              | The counts one device keeps across its boots                    |
+| `BootError`            | A `ValueError`: a log or a boot that is refused                 |
+| `FAULT_RESET_REASONS`  | `panic`, `int_wdt`, `task_wdt`, `wdt`, `brownout`, `cpu_lockup` |
+| `CRASH_LOOP_THRESHOLD` | 5, the fault boots that make a crash loop                       |
+| `CRASH_LOOP_WINDOW_S`  | 600.0, the seconds those boots fall inside                      |
+
+`ResetReason` has the members `unknown`, `poweron`, `ext`, `sw`, `panic`,
+`int_wdt`, `task_wdt`, `wdt`, `deepsleep`, `brownout`, `sdio`, `usb`,
+`jtag`, `efuse`, `pwr_glitch`, and `cpu_lockup`.
+
+`BootLog(device_id, *, crash_loop_threshold=5, crash_loop_window_s=600.0,
+fault_reset_reasons=FAULT_RESET_REASONS, firmware_version=None,
+firmware_hash=None, ota_slot=None)` starts with no boot.
+
+| Member                                         | What it is                                             |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| `boot(at_s, reset_reason, *, reset_at_s=None)` | Records one boot and returns its `BootRecord`          |
+| `records`                                      | Every boot so far, in order                            |
+| `in_crash_loop`                                | Whether the last boot found the device in a crash loop |
+| `device_id`                                    | The device of the log                                  |
+
+`boot` takes the reason as a `ResetReason` or its value. `reset_at_s` is
+the instant the device reset. The first boot of a log is given none, and
+every other boot is given one that lies between the boot before and this
+one. A boot whose reason is in the fault set is a fault boot. The device is
+in a crash loop when at least `crash_loop_threshold` fault boots are less
+than `crash_loop_window_s` before this boot, this boot among them.
+
+A `BootRecord` has `device_id`, `at_s`, `reset_reason`,
+`uptime_before_reset_s`, `boot_count`, `crash_loop_count`, `brownout_count`,
+`firmware_version`, `firmware_hash`, and `ota_slot`. The first boot of a
+log has a `boot_count` of 1. `uptime_before_reset_s` is `reset_at_s` less
+the instant of the boot before, and `None` on the first boot.
+`crash_loop_count` rises by one at a
+boot that finds the device in a crash loop when the boot before did not.
+`brownout_count` is the boots so far whose reason is `brownout`. The last
+three fields are what the log was given.
+
+`record()` returns a mapping with the eleven key fields
+`docs/design/iot-fleet.md` 4.3 lists for `iot.device.boot.v1`:
+`device_id`, `reset_reason`, `uptime_before_reset_s`, `boot_count`,
+`crash_loop_count`, `brownout_count`, `free_heap_min_bytes`,
+`firmware_version`, `firmware_hash`, `ota_slot`, and `ota_pending_verify`.
+`reset_reason` is the value of the member. `free_heap_min_bytes` and
+`ota_pending_verify` are always `None`.
+
+`BootLog` raises `BootError` for a `device_id` that is not a string with a
+character in it, for a threshold that is not a whole number of 1 or more,
+for a window that is not a finite number above 0, and for a fault reason
+that is not a reset reason. `boot` raises it for a reason that is not a
+reset reason, for an `at_s` that is not finite, for a `reset_at_s` on the
+first boot, for none on a later boot, and for one that is not between the
+two boots.
+
 ## Connection faults (`connection`)
 
 | Symbol                                     | What it is                                                         |
@@ -1371,13 +1431,15 @@ for an `until_s` that is not finite. `DownWindow` raises it for another
 mode, for an instant that is not finite, and for an `up_s` that is not after
 its `down_s`. `DownWindow.fault_id` is the class of its mode.
 
-`DroppingEdgeNode(node, windows)` sorts the windows by time and raises
-`ConnectionFaultError` for two that overlap and for a node with a primary
-host application.
+`DroppingEdgeNode(node, windows, *, boot_log=None)` sorts the windows by
+time and raises `ConnectionFaultError` for two that overlap and for a node
+with a primary host application. `boot_log` is the `BootLog` the driver
+counts the boots of its node in. With none it builds one for the edge node
+id, with the defaults of `BootLog`.
 
 | Member             | What it is                                                              |
 | ------------------ | ----------------------------------------------------------------------- |
-| `start()`          | Opens the first session and returns the NBIRTH and each DBIRTH          |
+| `start(at_s=0.0)`  | Opens the first session and returns the NBIRTH and each DBIRTH          |
 | `next_change_s`    | The next instant the connection changes, or `None`                      |
 | `change()`         | Performs that change and returns a `ConnectionChange`                   |
 | `sample(contexts)` | `CatalogEdgeNode.sample`, with `connected` false while the node is down |
@@ -1385,13 +1447,20 @@ host application.
 | `is_up`            | Whether the node holds a connection                                     |
 | `connects`         | How many sessions the node has opened                                   |
 | `losses`           | How many times the node has lost its connection                         |
+| `boots`            | The `BootRecord` of each boot of the node so far, in order              |
 | `node`, `windows`  | The node, and its windows in time order                                 |
 
 `change()` expects the clock of the node at `next_change_s`. On a loss it
 calls `EdgeNodeSession.connection_lost()` and returns the will of the
 session as the one message. On a return it calls `connect()` and returns the
-birth certificates. `ConnectionChange` has `at_s`, `instance_id`, `up`, and
-`messages`.
+birth certificates. `ConnectionChange` has `at_s`, `instance_id`, `up`,
+`messages`, and `boot`.
+
+`start(at_s)` records a boot at `at_s` with the reason `poweron`. A return
+from a window of `watchdog_reset` records a boot at the end of the window
+with the reason `task_wdt` and the start of the window as its reset, and
+`boot` of the change is its `BootRecord`. `boot` is `None` on a loss and on
+a return from a window of `link_flap`, which records no boot.
 
 `start()`, `change()`, and `sample()` raise `ConnectionFaultError` out of
 order: a second `start()`, a `change()` or a `sample()` before the first, a

@@ -78,6 +78,12 @@ supports a trend that never reaches the limit.
   folds repeats, flags a key that chatters, meters the rate for each role,
   groups a role's rows while it floods, and keeps the shelf with an audit
   trail.
+- `twinflow.fleet.forensics`: `CrashLoopDetector` reads the boot events of a
+  fleet in order and raises one `CrashLoopSignal` when a device enters a
+  crash loop. The rule is the one `docs/design/iot-fleet.md` 5.9 gives: at
+  least five boots with a fault reset reason inside 600 s, unless a
+  `CrashLoopConfig` says otherwise. A signal carries the mode `crash_loop`
+  and the severity floor 8 of that section.
 - `twinflow.fleet.report`: `FleetHealthHistory` holds the device events and
   the fault events of one run and reports the fleet over any window of it.
   A report has each device's last score inside the window, its lifecycle state
@@ -240,6 +246,13 @@ lists each such rule with its reason and the number of findings it held back.
   registers a model on its own. A caller builds the events.
 - The registry holds a digest and never the artifact. It cannot tell that a
   file on disk is the model a record names until a caller hashes the file.
+- `CrashLoopDetector` raises a loop only when five crashes fit inside its
+  window. A device that crashes every 600 s for six hours raises none, where
+  a chart of births per hour finds it. `tests/test_crash_loop_forensics.py`,
+  at the root of the repository, measures both. The other three signals of
+  5.9 are not built: the brownout correlation, the heap exhaustion, and the
+  duplicate client id. Nothing applies the severity floor of a signal to a
+  health score, and no signal is published.
 - `FleetHealthHistory` keeps no checkpoint. Each report applies every event
   before the end of its window to a new registry, so the work of one report
   grows with the length of the run.

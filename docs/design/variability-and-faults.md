@@ -921,6 +921,15 @@ key fields `docs/design/iot-fleet.md` 4.6 lists for
 the shape of the record, the choices made past this table, and the figures
 measured.
 
+Status update 2026-12-24, tenth entry: a node under F-DEV-CRASHLOOP keeps
+a boot record, with the uptime before each reset, so the "uptime resets"
+part of the signature has a field that carries it. No uptime monitor reads
+it. The crash loop rule of `docs/design/iot-fleet.md` 5.9 is scored beside
+the births-per-hour chart of this table: with a `crash_period_s` of 100 the
+rule and the chart both detect the fault, and with one of 600 the chart
+alone does. This table sets no bound on `crash_period_s`. 5.3 of that
+document, thirty-second entry, has the figures.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

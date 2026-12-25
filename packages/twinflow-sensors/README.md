@@ -1222,6 +1222,28 @@ node_faults:
 | `clock_step`               | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
 | `sntp_unreachable`         | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
 
+A detector guesses one mode, and a fault class can have three.
+`node_mode_compatibility()` gives the rule this package scores by: a guess
+stands for every mode of its fault class. Its result is the
+`compatible_modes` the `MttdAccountant` of `twinflow.fleet` takes. A guess
+that is not one of the nine modes, such as the `crash_loop` of the fleet's
+crash loop rule, takes the class its caller gives:
+
+```python
+from twinflow.sensors import CRASHLOOP_FAULT_ID, node_mode_compatibility
+
+rule = node_mode_compatibility({"crash_loop": CRASHLOOP_FAULT_ID})
+# rule["crash_loop"] == ("heap_leak", "panic_loop", "watchdog_reset")
+# rule["clock_drift_ppm"] == ("clock_step", "sntp_unreachable")
+```
+
+The rule is a modeling assumption of this package: section 5.13 of the
+fleet design names "a mode compatibility rule" and gives none.
+`tests/test_fault_event_schemas.py`, at the root of the repository, scores
+one day both ways. With no rule, three of its nine detections are true
+positives. With the rule four are, two faults are missed, and each of the
+other five detections is a second alarm on a fault already found.
+
 `schedule.for_node` returns the instances of one edge node, and of one
 fault class when the caller names it, which is what the module of the class
 takes:

@@ -23,6 +23,7 @@ from twinflow.sensors import (
     CLOCK_DRIFT_MODE_ID,
     CLOCKDRIFT_FAULT_ID,
     CRASHLOOP_FAULT_ID,
+    DETECTOR_MODE_GUESS,
     DROP_FAULT_ID,
     FAULT_CATALOG_IDS,
     FAULT_SCHEDULE_STREAM,
@@ -45,6 +46,7 @@ from twinflow.sensors import (
     load_sensor_catalog,
     materialize_fault_schedule,
     node_fault_mode,
+    node_mode_compatibility,
     read_fault_ground_truth,
     schedule_labels,
     write_fault_run_files,
@@ -916,3 +918,49 @@ def test_the_run_files_of_a_node_fault_need_the_instant_it_shows_at(tmp_path, ca
 
     # A key that cannot be built leaves the directory as it was.
     assert not run_dir.exists()
+
+
+# The compatibility rule.
+
+
+def test_a_guess_stands_for_the_other_modes_of_its_fault_class():
+    rule = node_mode_compatibility()
+
+    assert rule == {
+        "clock_drift_ppm": ("clock_step", "sntp_unreachable"),
+        "clock_step": ("clock_drift_ppm", "sntp_unreachable"),
+        "heap_leak": ("panic_loop", "watchdog_reset"),
+        "panic_loop": ("heap_leak", "watchdog_reset"),
+        "sntp_unreachable": ("clock_drift_ppm", "clock_step"),
+        "watchdog_reset": ("heap_leak", "panic_loop"),
+    }
+    classes = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
+    for guess, modes in rule.items():
+        assert {classes[mode] for mode in modes} == {classes[guess]}
+    # The one mode of a class stands for itself and has no entry.
+    assert set(classes) - set(rule) == {
+        "link_flap",
+        "out_of_order_delivery",
+        "uplink_latency_inflation",
+    }
+
+
+def test_every_mode_a_listener_guesses_is_a_built_mode():
+    assert set(DETECTOR_MODE_GUESS.values()) <= {mode.mode_id for mode in NODE_FAULT_MODES}
+
+
+def test_a_guess_that_is_no_built_mode_takes_the_class_its_caller_gives():
+    rule = node_mode_compatibility({"crash_loop": CRASHLOOP_FAULT_ID, "silence": DROP_FAULT_ID})
+
+    assert rule["crash_loop"] == ("heap_leak", "panic_loop", "watchdog_reset")
+    assert rule["silence"] == ("link_flap",)
+    assert list(rule) == sorted(rule)
+    built = {guess: modes for guess, modes in rule.items() if guess in node_mode_compatibility()}
+    assert built == node_mode_compatibility()
+
+
+def test_what_the_compatibility_rule_refuses():
+    with pytest.raises(ValueError, match="'heap_leak' is a node fault mode, of the class"):
+        node_mode_compatibility({"heap_leak": CLOCKDRIFT_FAULT_ID})
+    with pytest.raises(ValueError, match="no node fault mode of the class 'F-DEV-GHOST'"):
+        node_mode_compatibility({"ghost": "F-DEV-GHOST"})

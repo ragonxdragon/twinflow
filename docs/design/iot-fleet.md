@@ -4078,6 +4078,39 @@ max) is what the runbook carries.
 
 Degraded flagging follows 3.4: a threshold with a 5-point hysteresis band and a dwell time.
 
+Status update 2026-12-24: a mode compatibility rule is built for the node
+faults.
+
+`node_mode_compatibility` in `twinflow.sensors.node_faults` gives the rule:
+a detector that guesses one mode of a fault class of
+`docs/design/variability-and-faults.md` C.4 has found any mode of that
+class. Its result is what `MttdAccountant` takes as `compatible_modes`.
+This section names a rule and gives none, so the rule is an assumption of
+that module.
+
+Measured at seed 11 in `tests/test_fault_event_schemas.py`, on the day of
+5.9, fourth entry: six faults and nine detections.
+
+| Scored with | True positives | False positives | Misses |
+|-------------|----------------|-----------------|--------|
+| no rule     | 3              | 6               | 3      |
+| the rule    | 4              | 5               | 2      |
+
+With the rule no leakage is raised. The chart of the clock guesses
+`clock_drift_ppm` and finds the `clock_step`. The uptime monitor guesses
+`watchdog_reset` and finds the `heap_leak` 121.97 s after it shows, which
+is 1,102.223 s before the heap rule names it. The heap rule's signal is
+then a second alarm on that fault. The two misses are a sensor drift no
+node monitor reads and a reorder fault whose monitor raises nothing on
+that day.
+
+Each of the five false positives is a second alarm on a fault another
+detection has found. The accountant gives a fault one detection, and this
+section gives three outcomes and none for a repeat.
+
+Not built: a rule for the modes of a sensor fault, and an outcome for a
+repeat.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

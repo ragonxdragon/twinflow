@@ -1229,6 +1229,8 @@ work_packages:
     # Three records of the chain have a published schema: the boot record,
     # the injected fault, and the detected fault. The three rules of the
     # fleet package give the last of them, and its scoring reads two.
+    # node_faults.py gives that scoring a mode compatibility rule: a guess
+    # stands for every node fault mode of its fault class.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

@@ -995,11 +995,12 @@ fault. An instant after the clear is taken.
 
 ## Node fault modes (`node_faults`)
 
-| Symbol                     | What it is                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| `NODE_FAULT_MODES`         | Every fault mode that acts on an edge node as a whole and is built, as a tuple of `NodeFaultMode` |
-| `NodeFaultMode`            | One mode: `mode_id`, `fault_id`, `acts_on`, `check`                                               |
-| `node_fault_mode(mode_id)` | The mode of that id, or `None`                                                                    |
+| Symbol                                        | What it is                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `NODE_FAULT_MODES`                            | Every fault mode that acts on an edge node as a whole and is built, as a tuple of `NodeFaultMode` |
+| `NodeFaultMode`                               | One mode: `mode_id`, `fault_id`, `acts_on`, `check`                                               |
+| `node_fault_mode(mode_id)`                    | The mode of that id, or `None`                                                                    |
+| `node_mode_compatibility(guess_classes=None)` | Each mode a detector may guess, and the modes of its fault class it stands for beyond itself      |
 
 | `mode_id`                  | `fault_id`         | `acts_on`    |
 | -------------------------- | ------------------ | ------------ |
@@ -1019,6 +1020,15 @@ the module of the mode refuses: a `TransportFaultError`, a
 `ReorderPath`, `LatencyPath`, `down_windows`, and `clock_trajectory` each
 make of an instance. `acts_on` names the part of a node one instance at a
 time acts on.
+
+`node_mode_compatibility()` returns a mapping from a mode to a sorted
+tuple of the other modes of its fault class, in the order of the mode ids.
+It is what `MttdAccountant(compatible_modes=...)` of `twinflow.fleet`
+takes. A mode that is the one mode of its class has no entry.
+`guess_classes` maps a guess that is no mode of `NODE_FAULT_MODES` to its
+fault class, and the guess then stands for every mode of that class. A
+class with no built mode, or a guess that is a built mode already, raises a
+`ValueError`.
 
 ## Records (`records`)
 

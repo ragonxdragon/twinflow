@@ -440,6 +440,116 @@ Nothing connects a `ReadZone` to `PortalReader` either. The demo's portal
 draws its read rate from a scaled beta distribution, through
 `PortalReader.draw_read_rate`.
 
+### A fault takes the read rate of a portal down
+
+`docs/design/variability-and-faults.md` C.4 has a fault class for a portal
+whose read rate degrades, F-DEV-READRATE, with the parameters `delta_rate`
+and `ramp_h`. `DegradedPortal` applies its mode, `degraded_read_rate`, to
+the passes of one portal.
+
+```python
+from twinflow.sensors import (
+    DEGRADED_READ_RATE_MODE_ID,
+    DegradedPortal,
+    FaultInstance,
+    draw_reads,
+    read_probability,
+)
+
+model = read_probability(zone, tag, pose, pallet_speed_mps=2.0)
+fault = FaultInstance(
+    "F-DEV-READRATE.0001",
+    DEGRADED_READ_RATE_MODE_ID,
+    144_000.0,
+    None,
+    (("delta_rate", 0.10), ("ramp_h", 0.0)),
+)
+portal = DegradedPortal("portal-02", model, [fault], streams)
+
+seen = portal.observe(at_s, draw_reads(rng, model))
+seen.reads  # what the portal reports, and 0 is a miss
+seen.clean_reads, seen.true_rate, seen.instance_ids  # the answer key
+```
+
+The caller draws each pass from the stream of the portal, as it does with
+no fault. A pass that read is lost with the chance that takes the read rate
+down by the fall of the instance, and a pass that missed stays a miss. The
+fall is `delta_rate` times the share of `ramp_h` hours gone since the
+onset, and `delta_rate` from the end of the ramp. A `ramp_h` of 0 is a
+step.
+
+The fault takes no draw of the portal, which is rule R6 of C.1. Each active
+instance takes one draw a pass from
+`fault.F-DEV-READRATE.<instance>.progression`, whether the pass read or
+not. The clean passes of a portal are the same with the fault and without
+it, and `clean_reads` holds them.
+
+`portal.true_rate(at_s)` is the true read rate series C.4 asks the ground
+truth for, and `portal.ground_truth()` has one record an instance.
+`portal.detectable_from(instance_id, subgroup_passes=200)` is the instant
+of C.3: the earliest instant the fall of the instance is three standard
+deviations of the share of passes read in a chart point of that many
+passes, or `None` when it never is.
+
+`packages/twinflow-sensors/tests/test_read_rate_fault.py` holds one day at
+seed 11: 4,000 passes of a portal that reads 0.875 of them, with a step of
+0.2 after the first 2,000. Of the 2,000 passes after the onset 1,733 read
+clean and the fault takes 367, so 0.683 of them read against a true rate
+of 0.675.
+
+`tests/test_read_rate_detection.py`, at the root of the repository, puts
+the detector C.4 names on a fleet: a p-chart per portal, from
+`twinflow.lss`, with the Nelson rules. Six portals run 97 hours. A chart
+point is one hour of 200 passes, and each chart is fitted to the first 25
+hours. The portals are the first six `tools/measure_read_rate.py` draws at
+seed 11.
+
+| Portal      | Clean rate | Fault                                   | First low finding                | Detectable by the answer key |
+| ----------- | ---------- | --------------------------------------- | -------------------------------- | ---------------------------- |
+| `portal-02` | 0.9195     | step of 0.10 at hour 40                 | hour 40, a point under the limit | hour 40                      |
+| `portal-01` | 0.5126     | ramp of 0.20 over 24 hours from hour 30 | hour 41, two rules               | 153,806 s, in hour 42        |
+| `portal-05` | 0.5133     | step of 0.05 at hour 40                 | hour 45, a point under the limit | never                        |
+| `portal-03` | 0.3832     | none                                    | none                             |                              |
+| `portal-04` | 0.3576     | none                                    | none                             |                              |
+| `portal-06` | 0.2541     | none                                    | none                             |                              |
+
+The step is found in the first hour after its onset, and its point is
+plotted 3,582 s after the onset. Over the last day 0.8233 of the passes of
+that portal read, against a true rate of 0.8195. No portal without a fault
+raises a finding. The same fleet with no fault raises one low finding in
+432 chart points: six points in a row that each fall, on `portal-01`.
+
+The ramp is found before the answer key calls it detectable. At hour 41
+two of three points are beyond two deviations and one is beyond three,
+while the ramp has taken 0.1 off the rate and three deviations of a point
+are 0.106. `twinflow.fleet.MttdAccountant` reads an alarm before the
+detectable instant as leakage. At its default it raises on the alarm of
+the ramp, 2,624 s early, and with leakage recorded it counts the ramp as
+missed.
+
+The step of 0.05 is under three deviations of a point, so its answer key
+has no detectable instant. The chart finds it all the same: a point under
+the limit at hour 45, two of three beyond two deviations at hour 47, four
+of five beyond one at hour 55, and nine in a row under the center line at
+hour 57. An injected fault of the fleet package needs a detectable
+instant, so the accountant has no fault to match and scores the alarm a
+false positive. Both cases are open question 9.22 of
+`docs/design/iot-fleet.md`.
+
+Five things here are modeling assumptions. `delta_rate` is a difference of
+two read probabilities, where 3.1 of the fleet design writes the mode with
+a ratio, `p_multiplier`. The ramp is a straight line. A lost pass reports
+no read at all. The falls of two instances on one pass add and the rate
+stops at zero. And the detectable instant is taken against a chart point
+of a count of passes the caller gives, since a read is one Bernoulli
+outcome with no noise term. The cadence of the root test, a pass every
+18 s, is that test's own.
+
+Not built: a fault schedule entry for the mode, since no portal entry
+ships in the catalog. A read event on the wire. The link between this
+fault and `diagnose`: the module reports a count of reads a pass, and none
+of the seven signals that function takes.
+
 ## Absent is not zero
 
 A value that could not be read is omitted from the published payload. It is

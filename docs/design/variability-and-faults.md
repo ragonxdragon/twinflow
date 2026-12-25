@@ -952,6 +952,19 @@ so the crashes of an instance fall where they fell. `docs/design/iot-fleet.md`
 5.3, thirty-fourth entry, records the choices, and 5.9 of that document,
 third entry, has what the heap exhaustion rule makes of the boots.
 
+Status update 2026-12-24, thirteenth entry: F-DEV-READRATE is built for
+one portal, as `DegradedPortal` in `twinflow.sensors.read_rate`. It takes
+the two parameters of this row. `delta_rate` is a difference of two read
+probabilities, and the fall grows on a straight line over `ramp_h` hours.
+A pass that read is lost with the chance that takes the read rate down by
+the fall, on a draw from `fault.F-DEV-READRATE.<instance>.progression`.
+The ground truth is the instance record and `true_rate`, the true read
+rate at any instant. The detector of this row before E46, a p-chart per
+portal, runs in `tests/test_read_rate_detection.py`. Nothing passes this
+fault to the discriminator of E46. `docs/design/iot-fleet.md` 5.3,
+thirty-fifth entry, records the choices, and 9.22 of that document,
+second entry, has what the accountant makes of the alarms.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

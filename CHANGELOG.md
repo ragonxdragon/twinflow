@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- degrade the read rate of a portal on a step or a ramp
 - raise heap exhaustion from the boots of a panic loop
 - raise the duplicate client id signal from boots and births
 - tell a crash loop from the uptime its boots report

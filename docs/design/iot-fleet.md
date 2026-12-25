@@ -3888,6 +3888,52 @@ reader of this table.
 Not built: a correction of the level for the repeated test. The brownout
 correlation.
 
+Status update 2026-12-24, sixth entry: the duplicate client rule can read
+the `bdSeq`, and then it leaves a link that flaps alone.
+
+`DuplicateClientDetector` takes an `out_of_step`: how many of the births
+with no boot before them also have to carry a `bdSeq` that is not the one
+before plus one. The default of 0 is the rule of the second entry, which
+reads no `bdSeq`.
+
+Measured at seed 11 in `tests/test_duplicate_client_forensics.py`, on the
+day and on the two clients of the second entry. Every session of the link
+that flaps takes the next `bdSeq`, so a wait of 1 leaves its node with no
+signal and no quarantine.
+
+| `out_of_step` | Two clients on one id are raised at | Births with no boot by then |
+|---------------|-------------------------------------|-----------------------------|
+| 0             | 5 s                                 | 1                           |
+| 1             | 5 s                                 | 1                           |
+| 2             | 65 s                                | 3                           |
+| 3             | 125 s                               | 5                           |
+| 4             | 185 s                               | 7                           |
+| 5             | not in six takeovers                |                             |
+
+A wait of 1 costs the two clients no time: the second opens with the
+`bdSeq` the first opened with. From there the pair is out of step at every
+second birth. A client that returns takes its own next `bdSeq`, which for
+the first client is the one after the birth before, and for the second is
+the `bdSeq` of that birth.
+
+Three things this section leaves open, and what the module does:
+
+- A birth out of step that follows a boot is not counted. 5.4 keeps the
+  `bdSeq` in NVS across a reboot and calls one that repeats a defect the
+  boot record shows, so the rule leaves it to the boot.
+- A listener that missed a birth counts a step that is not one. With a
+  wait of 1, one such birth with no boot before it raises a node that has
+  one client.
+- The takeovers of the test come 30 s apart and in turn, and no other
+  order is measured.
+
+The default is not changed: the rule of 5.9 as written raises both cases,
+and whether a fleet runs the wait is a choice for the reader of this table.
+
+Not built: the broker that gives the session of one client id to the
+second, so a takeover is two sessions of this repository's model opened in
+turn.
+
 ### 5.10 Hold-after-N
 
 After `hold_after_consecutive_failures` (default 5) consecutive connect or publish failures, the

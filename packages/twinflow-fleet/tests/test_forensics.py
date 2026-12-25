@@ -292,6 +292,73 @@ def test_the_threshold_is_the_caller_s_to_give():
             DuplicateClientDetector(threshold=cast(Any, bad))
 
 
+def test_a_detector_that_waits_for_a_birth_out_of_step_leaves_one_client_alone():
+    detector = DuplicateClientDetector(out_of_step=1)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    # One client and no reboot: each session takes the next `bdSeq`.
+    raised = [detector.observe_birth(100.0 * index + 1.0, DEVICE, index) for index in range(6)]
+
+    assert raised == [None] * 6
+    assert detector.counts(DEVICE) == SessionCounts(births=6, boots=1, bdseq_without_boot=5)
+    assert (DuplicateClientDetector().out_of_step, detector.out_of_step) == (0, 1)
+
+
+def test_the_signal_waits_for_the_birth_at_which_both_counts_are_reached():
+    detector = DuplicateClientDetector(out_of_step=2)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    # The third and the fifth birth repeat the `bdSeq` before them.
+    raised = [
+        detector.observe_birth(100.0 * index + 1.0, DEVICE, bd_seq)
+        for index, bd_seq in enumerate([0, 1, 1, 2, 2, 3])
+    ]
+
+    (signal,) = [one for one in raised if one is not None]
+    assert raised.index(signal) == 4
+    # The count of births with no boot starts where it does with no wait.
+    assert (signal.since_sim_ts, signal.detect_sim_ts) == (101.0, 401.0)
+    assert (signal.bdseq_without_boot, signal.bdseq_out_of_step, signal.bd_seq) == (4, 2, 2)
+
+
+def test_a_birth_out_of_step_that_follows_a_boot_is_not_counted():
+    detector = DuplicateClientDetector(out_of_step=1)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+    assert detector.observe_birth(1.0, DEVICE, 7) is None
+    # A node that reboots and starts its `bdSeq` again is one client.
+    detector.observe_boot(boot(100.0, 2))
+
+    assert detector.observe_birth(101.0, DEVICE, 0) is None
+    # Its next session has no boot before it and is in step.
+    assert detector.observe_birth(201.0, DEVICE, 1) is None
+    assert detector.counts(DEVICE) == SessionCounts(
+        births=3, boots=2, bdseq_without_boot=1, bdseq_out_of_step=1
+    )
+    # One more session with no boot, out of step, is the first the rule counts.
+    signal = detector.observe_birth(301.0, DEVICE, 1)
+    assert signal is not None
+    assert (signal.bdseq_without_boot, signal.bdseq_out_of_step) == (2, 2)
+
+
+def test_a_birth_the_listener_missed_is_a_step_that_is_not_one():
+    detector = DuplicateClientDetector(out_of_step=1)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    # One client whose third birth never reached the listener.
+    raised = [
+        detector.observe_birth(100.0 * index + 1.0, DEVICE, bd_seq)
+        for index, bd_seq in enumerate([0, 1, 3])
+    ]
+
+    assert [one is not None for one in raised] == [False, False, True]
+
+
+def test_what_the_wait_for_births_out_of_step_refuses():
+    for bad in (-1, True, 1.5):
+        with pytest.raises(ValueError, match="waits for 0 births out of step or more"):
+            DuplicateClientDetector(out_of_step=cast(Any, bad))
+
+
 def test_boots_answer_for_one_birth_however_many_came_before_it():
     detector = DuplicateClientDetector()
     # Two boots and then one birth: a node that crashed again while it booted.

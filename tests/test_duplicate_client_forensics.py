@@ -194,9 +194,9 @@ def _timeline(fleet: ScheduledFleet, heard: list[CarriedMessage]) -> list[Entry]
 
 
 def _detect(
-    timeline: list[Entry], *, threshold: int = 1
+    timeline: list[Entry], *, threshold: int = 1, out_of_step: int = 0
 ) -> tuple[DuplicateClientDetector, list[DuplicateClientSignal]]:
-    detector = DuplicateClientDetector(threshold=threshold)
+    detector = DuplicateClientDetector(threshold=threshold, out_of_step=out_of_step)
     signals = []
     for at_s, _, node_id, what in timeline:
         if isinstance(what, DeviceBooted):
@@ -431,3 +431,39 @@ def test_the_bdseq_of_one_client_stays_in_step_and_that_of_two_does_not(day):
     )
     assert on_pair.counts("line-09").bdseq_out_of_step == 4
     assert (flapping.bdseq_out_of_step, pair.bdseq_out_of_step) == (0, 1)
+
+
+def test_a_detector_that_waits_for_a_birth_out_of_step_leaves_the_link_and_raises_the_pair(day):
+    on_day, flapping = _detect(_timeline(*day), out_of_step=1)
+    _, pair = _detect(_pair(takeovers=6), out_of_step=1)
+    _, plain = _detect(_pair(takeovers=6))
+
+    # The link of the day returns four times and each session takes the
+    # next `bdSeq`, so no node of the day is raised and none is quarantined.
+    assert flapping == []
+    assert on_day.counts("line-02") == SessionCounts(births=5, boots=1, bdseq_without_boot=4)
+    # The second client opens with the `bdSeq` the first opened with, so the
+    # pair is raised at the birth the rule raises it at with no wait.
+    assert pair == plain
+    assert [(one.detect_sim_ts, one.bd_seq) for one in pair] == [(5.0, 0)]
+
+
+def test_two_clients_are_out_of_step_at_every_second_birth():
+    raised = {}
+    for out_of_step in (1, 2, 3, 4, 5):
+        _, pair = _detect(_pair(takeovers=6), out_of_step=out_of_step)
+        raised[out_of_step] = [
+            (one.detect_sim_ts, one.bdseq_without_boot, one.bd_seq) for one in pair
+        ]
+
+    # A client that returns takes its own next `bdSeq`. For the first
+    # client that is the one after the birth before, and for the second it
+    # is that birth's own, so a wait for N such births ends at a session of
+    # the second client, 60 s later for each one more.
+    assert raised == {
+        1: [(5.0, 1, 0)],
+        2: [(65.0, 3, 1)],
+        3: [(125.0, 5, 2)],
+        4: [(185.0, 7, 3)],
+        5: [],
+    }

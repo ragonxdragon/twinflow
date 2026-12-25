@@ -86,7 +86,9 @@ supports a trend that never reaches the limit.
   and the severity floor 8 of that section. `DuplicateClientDetector` reads
   the boot events and the NBIRTH messages of a fleet and raises one
   `DuplicateClientSignal` for an edge node that opens a session with no boot
-  before it, which 5.9 calls `bdseq_without_boot`. A signal carries the mode
+  before it, which 5.9 calls `bdseq_without_boot`. A detector given an
+  `out_of_step` raises it only when that many of those sessions also carry
+  a `bdSeq` that is not the one before plus one. A signal carries the mode
   `duplicate_client_id`. `HeapExhaustionDetector` reads the boot events
   whose reason is `panic` and raises a `HeapExhaustionSignal` when the
   `free_heap_min_bytes` of a device falls across its last ten panic boots,
@@ -304,8 +306,12 @@ lists each such rule with its reason and the number of findings it held back.
   false positive. A threshold of N sessions delays the signal and does not
   tell the two cases apart. The detector counts the births whose `bdSeq` is
   not the one before plus one, which is 0 for the node of the flapping link
-  and 4 of 7 for two clients that take the session from each other, and the
-  rule does not read that count. No broker is in the test, so the takeover
+  and 4 of 7 for two clients that take the session from each other. The
+  rule reads that count only for a detector given an `out_of_step`. With 1,
+  the node of the flapping link is not raised and not quarantined, and the
+  two clients are raised at the same birth as with no wait. A listener that
+  missed a birth would count a step that is not one, and one such birth
+  raises a node with one client. No broker is in the test, so the takeover
   of a session is two sessions of this repository's model opened in turn.
 - `FleetHealthHistory` keeps no checkpoint. Each report applies every event
   before the end of its window to a new registry, so the work of one report

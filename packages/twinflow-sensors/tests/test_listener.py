@@ -1,9 +1,10 @@
-"""One listener runs the six node monitors, and makes a detection of each alarm.
+"""One listener runs the node monitors, and makes a detection of each alarm.
 
 docs/design/variability-and-faults.md C.4 names the detectors of the fault
 classes that act on an edge node, and docs/design/iot-fleet.md 4.6 lists
 the key fields of `fleet.fault.detected.v1`. A `NodeListener` holds the six
-detectors that are built for each edge node it hears, and a
+detectors that read arrivals for each edge node it hears, and the uptime
+monitor that reads boot records for a node whose limits give it one. A
 `NodeDetection` is one alarm with those fields.
 
 This file holds the listener on messages written by hand.
@@ -14,6 +15,7 @@ runs it on a day of a fleet and scores the detections.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -28,7 +30,9 @@ from twinflow.sensors import (
     ORDER_DETECTOR,
     REORDER_DETECTOR,
     TIMESTAMP_DELTA_DETECTOR,
+    UPTIME_DETECTOR,
     BirthRateAlarm,
+    BootRecord,
     LatencyAlarm,
     ListenerError,
     ListenerLimits,
@@ -41,8 +45,10 @@ from twinflow.sensors import (
     Payload,
     ReorderAlarm,
     ReorderBasis,
+    ResetReason,
     TimestampDeltaAlarm,
     TimestampOrderAlarm,
+    UptimeAlarm,
     label_leaks,
     node_fault_mode,
 )
@@ -67,6 +73,8 @@ LIMITS = ListenerLimits(
     births_limit=2,
     births_window_s=100.0,
 )
+#: The same limits, with an uptime of a minute or more in control.
+WITH_UPTIME = replace(LIMITS, uptime_limit_s=60.0)
 
 STATE = Message("spBv1.0/STATE/scada-01", MessageType.STATE, Payload(0, ()), 1, True)
 SHORT = Message("spBv1.0/DDATA", MessageType.DDATA, Payload(EPOCH_MS, ()), 0, False)
@@ -106,6 +114,7 @@ def test_each_detector_is_one_the_fault_table_names_for_the_class_of_its_guess()
         ORDER_DETECTOR: "monotone-clock invariant on ingest order",
         GAP_DETECTOR: "message-gap monitor",
         BIRTHS_DETECTOR: "births-per-hour chart",
+        UPTIME_DETECTOR: "uptime monitor",
     }
 
     assert list(DETECTOR_MODE_GUESS) == list(named)
@@ -423,3 +432,87 @@ def test_limits_that_are_not_limits_are_refused():
         listener(cast(Any, [LIMITS]))
     with pytest.raises(ListenerError, match="a whole epoch in milliseconds"):
         NodeListener(LIMITS, epoch_ms=cast(Any, 0.5))
+
+
+# Boot records.
+
+
+def _boot(at_s: float, count: int, uptime_s: float | None, node: str = NODE) -> BootRecord:
+    reason = ResetReason.POWERON if uptime_s is None else ResetReason.TASK_WDT
+    return BootRecord(node, at_s, reason, uptime_s, count, 0, 0)
+
+
+def test_a_short_uptime_is_a_detection_of_the_uptime_monitor():
+    heard = listener(WITH_UPTIME)
+
+    quiet = heard.observe_boot(_boot(0.0, 1, None), group_id=GROUP)
+    (found,) = heard.observe_boot(_boot(50.0, 2, 30.0), group_id=GROUP)
+
+    assert quiet == ()
+    assert found == NodeDetection(
+        sequence=0,
+        detector_id="uptime_monitor",
+        group_id=GROUP,
+        edge_node_id=NODE,
+        mode_id_guess="watchdog_reset",
+        since_s=50.0,
+        at_s=50.0,
+        alarm=UptimeAlarm(50.0, NODE, 30.0, 60.0, ResetReason.TASK_WDT, 2),
+    )
+    record = found.record()
+    assert record == {
+        "detector_id": "uptime_monitor",
+        "device_id": NODE,
+        "channel_id": None,
+        "mode_id_guess": "watchdog_reset",
+        "evidence_window": {"start_sim_ts": 50.0, "end_sim_ts": 50.0},
+        "detect_sim_ts": 50.0,
+        "confidence": None,
+    }
+    assert json.loads(json.dumps(record)) == record
+    assert label_leaks(record, labels=["F-DEV-CRASHLOOP.0001", "F-DEV-CRASHLOOP"]) == ()
+
+
+def test_boot_records_and_arrivals_share_one_order_and_one_numbering():
+    heard = listener(WITH_UPTIME)
+    heard.observe_boot(_boot(0.0, 1, None), group_id=GROUP)
+    heard.observe(1.0, msg(1.0, 0, MessageType.NBIRTH))
+    heard.observe_boot(_boot(20.0, 2, 10.0), group_id=GROUP)
+    heard.observe(21.0, msg(21.0, 0, MessageType.NBIRTH))
+    heard.observe_boot(_boot(40.0, 3, 10.0), group_id=GROUP)
+
+    born = heard.observe(41.0, msg(41.0, 0, MessageType.NBIRTH))
+
+    # The second boot is short, and the third birth is over the chart.
+    assert [(one.sequence, one.detector_id, one.at_s) for one in heard.detections] == [
+        (0, "uptime_monitor", 20.0),
+        (1, "births_per_hour_chart", 41.0),
+    ]
+    assert born == heard.detections[1:]
+    with pytest.raises(ListenerError, match="in time order"):
+        heard.observe_boot(_boot(30.0, 4, 10.0), group_id=GROUP)
+
+
+def test_a_node_has_an_uptime_monitor_when_its_limits_give_one():
+    heard = listener({NODE: WITH_UPTIME, OTHER: LIMITS})
+
+    held = heard.monitors(NODE).uptime
+
+    assert held is not None
+    assert held.limit_s == 60.0
+    assert heard.monitors(OTHER).uptime is None
+    with pytest.raises(ListenerError, match="edge node 'line-02' has no uptime monitor"):
+        heard.observe_boot(_boot(0.0, 1, None, OTHER), group_id=GROUP)
+    # A record that is refused moves no clock of the listener.
+    heard.observe_boot(_boot(0.0, 1, None), group_id=GROUP)
+
+
+def test_what_a_listener_refuses_of_a_boot_record():
+    heard = listener(WITH_UPTIME)
+
+    with pytest.raises(ListenerError, match="takes a BootRecord, and got dict"):
+        heard.observe_boot(cast(Any, {}), group_id=GROUP)
+    with pytest.raises(ListenerError, match="a node in a group"):
+        heard.observe_boot(_boot(0.0, 1, None), group_id="")
+    with pytest.raises(ValueError, match="a finite limit above 0 seconds"):
+        listener(ListenerLimits(4, 0.5, 4, 0.5, 0.1, -0.5, 0.5, 100.0, 2, uptime_limit_s=0.0))

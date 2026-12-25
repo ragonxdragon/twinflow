@@ -1391,6 +1391,32 @@ three fields are what the log was given.
 `reset_reason` is the value of the member. `free_heap_min_bytes` and
 `ota_pending_verify` are always `None`.
 
+| Symbol              | What it is                                                            |
+| ------------------- | --------------------------------------------------------------------- |
+| `UptimeMonitor`     | Tells a device that resets soon after it boots, from its boot records |
+| `UptimeObservation` | What the monitor made of one boot record                              |
+| `UptimeAlarm`       | A device reset after less time up than the limit allows               |
+| `UptimeCounts`      | What the monitor has counted for one device                           |
+
+`UptimeMonitor(*, limit_s)` has `observe(record)`, `counts(device_id)`, and
+`limit_s`. `observe` takes a `BootRecord` and returns an
+`UptimeObservation` with `at_s`, `device_id`, `uptime_s`, `short`, and
+`alarm`. A boot is short when its `uptime_before_reset_s` is under
+`limit_s`. The first short boot of a device carries an `UptimeAlarm`, and
+no other boot does until one of the device reports an uptime at or over the
+limit. A boot whose uptime is `None` is not short and ends no alarm.
+
+An `UptimeAlarm` has `at_s`, `device_id`, `uptime_s`, `limit_s`,
+`reset_reason`, and `boot_count`, all of the boot that reported the uptime,
+and `since_s`, which is `at_s`. `UptimeCounts` has `boots`, `short`,
+`alarms`, and `in_alarm`, and is all zeros for a device the monitor has not
+seen.
+
+`UptimeMonitor` raises `BootError` for a limit that is not a finite number
+above 0. `observe` raises it for a record that is not a `BootRecord`, and
+for a boot of a device that is earlier than the last one taken from it or
+has a `boot_count` that is not above it.
+
 `BootLog` raises `BootError` for a `device_id` that is not a string with a
 character in it, for a threshold that is not a whole number of 1 or more,
 for a window that is not a finite number above 0, and for a fault reason
@@ -1697,11 +1723,11 @@ read for a clock fault.
 
 | Name                       | What it is                                                        |
 | -------------------------- | ----------------------------------------------------------------- |
-| `NodeListener`             | The six node monitors for each edge node a listener hears         |
-| `ListenerLimits`           | The limits of the six monitors of one edge node                   |
-| `NodeMonitors`             | The six monitors of one edge node                                 |
+| `NodeListener`             | The node monitors for each edge node a listener hears             |
+| `ListenerLimits`           | The limits of the monitors of one edge node                       |
+| `NodeMonitors`             | The monitors of one edge node                                     |
 | `NodeDetection`            | One alarm of a node monitor, as a detection a scorer reads        |
-| `NodeAlarm`                | The union of the six alarm types                                  |
+| `NodeAlarm`                | The union of the seven alarm types                                |
 | `DETECTOR_MODE_GUESS`      | The mode each detector guesses, in the order a listener asks them |
 | `REORDER_DETECTOR`         | `"reorder_rate_monitor"`                                          |
 | `LATENCY_DETECTOR`         | `"latency_percentile_monitor"`                                    |
@@ -1709,11 +1735,15 @@ read for a clock fault.
 | `ORDER_DETECTOR`           | `"timestamp_order_invariant"`                                     |
 | `GAP_DETECTOR`             | `"message_gap_monitor"`                                           |
 | `BIRTHS_DETECTOR`          | `"births_per_hour_chart"`                                         |
+| `UPTIME_DETECTOR`          | `"uptime_monitor"`                                                |
 | `ListenerError`            | A `ValueError` for a listener, or a call on one, that is refused  |
 
-`ListenerLimits(reorder_window, reorder_rate, latency_window, latency_quantile, latency_limit_s, delta_lower_s, delta_upper_s, gap_limit_s, births_limit, births_window_s=3600.0, reorder_basis=ReorderBasis.SEQ)`
-holds the arguments of the six monitors. The monitor a limit goes to
-checks it.
+`ListenerLimits(reorder_window, reorder_rate, latency_window, latency_quantile, latency_limit_s, delta_lower_s, delta_upper_s, gap_limit_s, births_limit, births_window_s=3600.0, reorder_basis=ReorderBasis.SEQ, uptime_limit_s=None)`
+holds the arguments of the monitors. The monitor a limit goes to checks
+it. A node whose limits give no `uptime_limit_s` has no uptime monitor.
+
+`NodeMonitors` has `reorder`, `latency`, `delta`, `order`, `gap`, `births`,
+and `uptime`, which is an `UptimeMonitor` or `None`.
 
 `NodeListener(limits, *, epoch_ms=0)` takes one `ListenerLimits` for every
 edge node, or a mapping from edge node id to the limits of that node. It
@@ -1723,15 +1753,16 @@ for an empty mapping, for a key that is not an edge node id, for a value
 that is not a `ListenerLimits`, and for an `epoch_ms` that is not a whole
 number.
 
-| Member                   | What it is                                                                 |
-| ------------------------ | -------------------------------------------------------------------------- |
-| `observe(at_s, message)` | The detections one arrival raises, as a tuple                              |
-| `check(at_s)`            | The detections of the nodes silent too long at `at_s`, in order of node id |
-| `detections`             | Every detection so far, in the order raised                                |
-| `monitors(edge_node_id)` | The `NodeMonitors` of one edge node                                        |
-| `limits(edge_node_id)`   | The `ListenerLimits` of one edge node                                      |
-| `edge_node_ids`          | The edge nodes the listener holds monitors for, in order of id             |
-| `epoch_ms`               | The epoch the listener was built with                                      |
+| Member                              | What it is                                                                 |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `observe(at_s, message)`            | The detections one arrival raises, as a tuple                              |
+| `check(at_s)`                       | The detections of the nodes silent too long at `at_s`, in order of node id |
+| `observe_boot(record, *, group_id)` | The detection one boot record raises, as a tuple                           |
+| `detections`                        | Every detection so far, in the order raised                                |
+| `monitors(edge_node_id)`            | The `NodeMonitors` of one edge node                                        |
+| `limits(edge_node_id)`              | The `ListenerLimits` of one edge node                                      |
+| `edge_node_ids`                     | The edge nodes the listener holds monitors for, in order of id             |
+| `epoch_ms`                          | The epoch the listener was built with                                      |
 
 `observe` hands the message to the monitors of its edge node in the order
 of `DETECTOR_MODE_GUESS`: reorder, latency, timestamp delta, timestamp
@@ -1739,6 +1770,13 @@ order, gap, births. A STATE message raises nothing. `observe` and `check`
 raise `ListenerError` for an instant that is not finite, for a call earlier
 than the one before it, for a topic with fewer than four levels, and for a
 message of an edge node a mapping of limits does not name.
+
+`observe_boot` hands a `BootRecord` to the uptime monitor of the edge node
+its `device_id` names, at the `at_s` of the record. The detection it
+returns has the detector id `uptime_monitor` and the `group_id` the caller
+gave. It raises `ListenerError` for a record that is not a `BootRecord`,
+for a `group_id` that is not a string with a character in it, for a node
+with no uptime monitor, and for a record earlier than the call before it.
 
 A `NodeDetection` has `sequence`, its place among the detections of the
 listener from zero; `detector_id`; `group_id`; `edge_node_id`;

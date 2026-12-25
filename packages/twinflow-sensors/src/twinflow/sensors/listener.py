@@ -1,9 +1,9 @@
-"""One listener of a fleet: the six node monitors, and a detection for each alarm.
+"""One listener of a fleet: the node monitors, and a detection for each alarm.
 
 WP-P3-04, docs/design/iot-fleet.md 4.6 and 5.12, and
 docs/design/variability-and-faults.md C.4. C.4 names the detectors of each
-fault class that acts on an edge node, and six of them are built, each in
-the module of its class:
+fault class that acts on an edge node. Six that are built read the arrivals
+of a listener, each in the module of its class:
 
     reorder_rate_monitor        F-NET-REORDER     transport.ReorderMonitor
     latency_percentile_monitor  F-NET-LATENCY     transport.LatencyMonitor
@@ -19,12 +19,23 @@ silence when the caller says time has passed. Every alarm comes back as a
 `NodeDetection`, whose `record` carries the key fields 4.6 lists for
 `fleet.fault.detected.v1`.
 
-A listener reads what any listener has: the topic, the payload, and the
-instant of each arrival. It reads no answer key, and a detection holds
-none. `mode_id_guess` is the one mode the detector is built for, which is a
-fact about the detector and not about the run.
+A seventh detector of C.4 reads no arrival. It reads the boot record
+docs/design/iot-fleet.md 5.9 has a device report at every boot:
 
-Five things here are an ASSUMPTION of this module. 4.6 names
+    uptime_monitor              F-DEV-CRASHLOOP   boot.UptimeMonitor
+
+A node has one when its limits give `uptime_limit_s`, and the caller hands
+its boot records over with `observe_boot`.
+
+A listener reads what any listener has: the topic, the payload, and the
+instant of each arrival, and what a device reports of its own boots. It
+reads no answer key, and a detection holds none. `mode_id_guess` is the one
+mode the detector is built for, which is a fact about the detector and not
+about the run.
+
+Six things here are an ASSUMPTION of this module. A boot record reaches
+the listener at the instant of its boot, since no path of this package
+carries one. 4.6 names
 `evidence_window` and gives it no shape: it is the sim time of the oldest
 observation the alarm rests on and the sim time of the alarm. 4.6 names
 `confidence` and no rule for it: a limit that was crossed gives none, and
@@ -39,9 +50,9 @@ modes that guess stands for.
 Not here: the event envelope and its id, which nothing at this layer
 makes, so a detection has its place among the detections of its listener
 and no `event_id`. A registered schema for the subject. The detectors of
-C.4 that are not built: the fleet-health heartbeat timeout, the uptime
-monitor, the configuration compliance audit, the auth-failure rate chart,
-and the latency SLO chart as an alarm of its own.
+C.4 that are not built: the fleet-health heartbeat timeout, the
+configuration compliance audit, the auth-failure rate chart, and the
+latency SLO chart as an alarm of its own.
 """
 
 from __future__ import annotations
@@ -52,6 +63,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from twinflow.sensors.boot import BootRecord, UptimeAlarm, UptimeMonitor
 from twinflow.sensors.connection import (
     LINK_FLAP_MODE_ID,
     WATCHDOG_RESET_MODE_ID,
@@ -86,6 +98,7 @@ __all__ = [
     "ORDER_DETECTOR",
     "REORDER_DETECTOR",
     "TIMESTAMP_DELTA_DETECTOR",
+    "UPTIME_DETECTOR",
     "ListenerError",
     "ListenerLimits",
     "NodeAlarm",
@@ -100,8 +113,10 @@ TIMESTAMP_DELTA_DETECTOR = "timestamp_delta_chart"
 ORDER_DETECTOR = "timestamp_order_invariant"
 GAP_DETECTOR = "message_gap_monitor"
 BIRTHS_DETECTOR = "births_per_hour_chart"
+UPTIME_DETECTOR = "uptime_monitor"
 
-#: The mode each detector guesses, in the order a listener asks them.
+#: The mode each detector guesses. The first six are in the order a
+#: listener asks them about an arrival, and the last reads boot records.
 DETECTOR_MODE_GUESS: Mapping[str, str] = MappingProxyType(
     {
         REORDER_DETECTOR: REORDER_MODE_ID,
@@ -110,11 +125,24 @@ DETECTOR_MODE_GUESS: Mapping[str, str] = MappingProxyType(
         ORDER_DETECTOR: CLOCK_DRIFT_MODE_ID,
         GAP_DETECTOR: LINK_FLAP_MODE_ID,
         BIRTHS_DETECTOR: WATCHDOG_RESET_MODE_ID,
+        UPTIME_DETECTOR: WATCHDOG_RESET_MODE_ID,
     }
 )
 
-#: An alarm of one of the six monitors.
+#: An alarm of one of the node monitors.
 NodeAlarm = (
+    ReorderAlarm
+    | LatencyAlarm
+    | TimestampDeltaAlarm
+    | TimestampOrderAlarm
+    | MessageGapAlarm
+    | BirthRateAlarm
+    | UptimeAlarm
+)
+
+
+#: An alarm of a monitor that reads arrivals, which names its group and node.
+_ArrivalAlarm = (
     ReorderAlarm
     | LatencyAlarm
     | TimestampDeltaAlarm
@@ -130,10 +158,12 @@ class ListenerError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ListenerLimits:
-    """The limits of the six monitors of one edge node.
+    """The limits of the monitors of one edge node.
 
     C.4 names the detectors and gives none of them a limit, so the caller
-    gives each. The monitor a limit goes to checks it.
+    gives each. The monitor a limit goes to checks it. The uptime monitor
+    is the one a node may go without: it reads boot records, and a caller
+    with none to hand over leaves `uptime_limit_s` out.
     """
 
     #: How many arrivals the reorder rate is taken over.
@@ -155,11 +185,14 @@ class ListenerLimits:
     births_limit: int
     births_window_s: float = 3_600.0
     reorder_basis: ReorderBasis = ReorderBasis.SEQ
+    #: The uptime a boot reports that is still in control, seconds. None
+    #: for a node with no uptime monitor.
+    uptime_limit_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class NodeMonitors:
-    """The six monitors a listener holds for one edge node."""
+    """The monitors a listener holds for one edge node."""
 
     reorder: ReorderMonitor
     latency: LatencyMonitor
@@ -167,6 +200,8 @@ class NodeMonitors:
     order: TimestampOrderMonitor
     gap: MessageGapMonitor
     births: BirthRateMonitor
+    #: None when the limits of the node give no `uptime_limit_s`.
+    uptime: UptimeMonitor | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +235,7 @@ class NodeDetection:
 
 
 class NodeListener:
-    """The six node monitors for each edge node a listener hears.
+    """The node monitors for each edge node a listener hears.
 
     `limits` is one `ListenerLimits` for every edge node, or a mapping from
     edge node id to the limits of that node. Under a mapping a message of
@@ -209,7 +244,8 @@ class NodeListener:
 
     The caller hands over every arrival in time order with `observe`, and
     calls `check` on its own schedule to find a node that has gone silent.
-    A silence is found as late as that schedule makes it.
+    A silence is found as late as that schedule makes it. A boot record of
+    a node goes to `observe_boot`, in the same time order.
     """
 
     def __init__(
@@ -278,7 +314,7 @@ class NodeListener:
         return self._limits[edge_node_id]
 
     def monitors(self, edge_node_id: str) -> NodeMonitors:
-        """The six monitors of one edge node, whose counts say what each has seen."""
+        """The monitors of one edge node, whose counts say what each has seen."""
         node = self._nodes.get(edge_node_id)
         if node is None:
             node = _monitors(self.limits(edge_node_id), self._epoch_ms)
@@ -288,9 +324,9 @@ class NodeListener:
     def observe(self, at_s: float, message: Message) -> tuple[NodeDetection, ...]:
         """Take one arrival, and return the detection of each alarm it raises.
 
-        The six monitors of the edge node are asked in the order of
-        `DETECTOR_MODE_GUESS`. A STATE message is of no edge node and
-        raises nothing.
+        The six monitors of the edge node that read arrivals are asked in
+        the order of `DETECTOR_MODE_GUESS`. A STATE message is of no edge
+        node and raises nothing.
         """
         self._take(at_s)
         if message.message_type is MessageType.STATE:
@@ -300,7 +336,7 @@ class NodeListener:
             raise ListenerError(f"{message.topic!r} is not the topic of a {message.message_type}")
         node = self.monitors(parts[3])
         limits = self.limits(parts[3])
-        raised: list[tuple[str, NodeAlarm]] = []
+        raised: list[tuple[str, _ArrivalAlarm]] = []
         ordered = node.reorder.observe(at_s, message)
         if ordered is not None and ordered.alarm is not None:
             raised.append((f"{REORDER_DETECTOR}.{limits.reorder_basis}", ordered.alarm))
@@ -321,6 +357,41 @@ class NodeListener:
             raised.append((BIRTHS_DETECTOR, born.alarm))
         return self._detected(raised)
 
+    def observe_boot(self, record: BootRecord, *, group_id: str) -> tuple[NodeDetection, ...]:
+        """Take one boot record of an edge node, and return the detection it raises.
+
+        The `device_id` of the record is the edge node id. A boot record
+        has no topic, so the caller names the group of the node. A node
+        whose limits give no `uptime_limit_s` has no monitor to take it,
+        and the record is refused.
+        """
+        if not isinstance(record, BootRecord):
+            raise ListenerError(f"a listener takes a BootRecord, and got {type(record).__name__}")
+        if not isinstance(group_id, str) or not group_id:
+            raise ListenerError(f"a boot record is of a node in a group, and got {group_id!r}")
+        monitor = self.monitors(record.device_id).uptime
+        if monitor is None:
+            raise ListenerError(
+                f"edge node {record.device_id!r} has no uptime monitor; give its limits "
+                "an uptime_limit_s"
+            )
+        self._take(record.at_s)
+        alarm = monitor.observe(record).alarm
+        if alarm is None:
+            return ()
+        detection = NodeDetection(
+            sequence=len(self._detections),
+            detector_id=UPTIME_DETECTOR,
+            group_id=group_id,
+            edge_node_id=alarm.device_id,
+            mode_id_guess=DETECTOR_MODE_GUESS[UPTIME_DETECTOR],
+            since_s=alarm.since_s,
+            at_s=alarm.at_s,
+            alarm=alarm,
+        )
+        self._detections.append(detection)
+        return (detection,)
+
     def check(self, at_s: float) -> tuple[NodeDetection, ...]:
         """The detection of each edge node that has been silent too long at `at_s`.
 
@@ -328,7 +399,7 @@ class NodeListener:
         not watched.
         """
         self._take(at_s)
-        raised: list[tuple[str, NodeAlarm]] = []
+        raised: list[tuple[str, _ArrivalAlarm]] = []
         for edge_node_id in sorted(self._nodes):
             raised.extend(
                 (GAP_DETECTOR, alarm) for alarm in self._nodes[edge_node_id].gap.check(at_s)
@@ -345,7 +416,7 @@ class NodeListener:
             )
         self._last_s = float(at_s)
 
-    def _detected(self, raised: list[tuple[str, NodeAlarm]]) -> tuple[NodeDetection, ...]:
+    def _detected(self, raised: list[tuple[str, _ArrivalAlarm]]) -> tuple[NodeDetection, ...]:
         found = []
         for detector_id, alarm in raised:
             detection = NodeDetection(
@@ -387,4 +458,7 @@ def _monitors(limits: ListenerLimits, epoch_ms: int) -> NodeMonitors:
         order=TimestampOrderMonitor(),
         gap=MessageGapMonitor(limit_s=limits.gap_limit_s),
         births=BirthRateMonitor(limit=limits.births_limit, window_s=limits.births_window_s),
+        uptime=(
+            None if limits.uptime_limit_s is None else UptimeMonitor(limit_s=limits.uptime_limit_s)
+        ),
     )

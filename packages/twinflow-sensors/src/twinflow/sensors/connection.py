@@ -65,8 +65,9 @@ uptime monitor, and a configuration compliance audit for F-DEV-CRASHLOOP.
 `MessageGapMonitor` and `BirthRateMonitor` are the second and the third of
 those five. Each reads the arrivals a listener has and no answer key. The
 heartbeat timeout is a part of fleet health and is not built. The uptime
-monitor and the audit are not built: no monitor here reads the uptime a
-boot record carries, and a node has no configuration.
+monitor is `UptimeMonitor` of the `boot` module, which reads the boot
+records the driver keeps. The audit is not built: a node has no
+configuration.
 """
 
 from __future__ import annotations

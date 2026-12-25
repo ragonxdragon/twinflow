@@ -34,6 +34,14 @@ when fewer than the threshold of fault boots are left in the window. And
 `uptime_before_reset_s` is the time from the boot before to the reset,
 which the caller gives, and is null on the first boot of a log.
 
+An `UptimeMonitor` is the other side. docs/design/variability-and-faults.md
+C.4 names an uptime monitor among the detectors of F-DEV-CRASHLOOP and
+gives it no rule. This one reads the boot records of a device and raises an
+alarm when a boot reports an uptime under a limit the caller gives. That
+rule is an ASSUMPTION of this module, and so are two more: one alarm is
+raised for a run of short uptimes, and the alarm rests on the one boot
+record that reported the uptime.
+
 Not here: `free_heap_min_bytes`, the firmware version and hash, and the
 OTA slot, which a simulated node of this package does not have. The record
 carries the last three when the caller gives them and null when not, and
@@ -58,6 +66,10 @@ __all__ = [
     "BootLog",
     "BootRecord",
     "ResetReason",
+    "UptimeAlarm",
+    "UptimeCounts",
+    "UptimeMonitor",
+    "UptimeObservation",
 ]
 
 
@@ -260,6 +272,139 @@ class BootLog:
         )
         self._records.append(record)
         return record
+
+
+@dataclass(frozen=True, slots=True)
+class UptimeAlarm:
+    """A device reset after less time up than the limit of its monitor allows."""
+
+    #: Sim time of the boot that reported the uptime, seconds.
+    at_s: float
+    device_id: str
+    #: How long the device had been up when it reset, seconds.
+    uptime_s: float
+    limit_s: float
+    reset_reason: ResetReason
+    #: `boot_count` of the boot that reported the uptime.
+    boot_count: int
+
+    @property
+    def since_s(self) -> float:
+        """Sim time of the one boot record the alarm rests on, seconds."""
+        return self.at_s
+
+
+@dataclass(frozen=True, slots=True)
+class UptimeObservation:
+    """What an uptime monitor made of one boot record."""
+
+    at_s: float
+    device_id: str
+    #: The uptime the boot reported. None on a boot that reports none.
+    uptime_s: float | None
+    #: Whether that uptime is under the limit.
+    short: bool
+    alarm: UptimeAlarm | None
+
+
+@dataclass(frozen=True, slots=True)
+class UptimeCounts:
+    """What an uptime monitor has counted for one device."""
+
+    #: Every boot record taken from the device.
+    boots: int
+    #: Those that reported an uptime under the limit.
+    short: int
+    alarms: int
+    in_alarm: bool
+
+
+class _Up:
+    __slots__ = ("alarms", "boot_count", "boots", "in_alarm", "last_s", "short")
+
+    def __init__(self) -> None:
+        self.boots = 0
+        self.short = 0
+        self.alarms = 0
+        self.in_alarm = False
+        self.last_s = -math.inf
+        self.boot_count = 0
+
+
+class UptimeMonitor:
+    """Tells a device that resets soon after it boots, from its boot records.
+
+    A boot that reports an uptime under `limit_s` is short. The first short
+    boot of a device raises one alarm, and no other is raised until a boot
+    of the device reports an uptime at or over the limit. A boot that
+    reports no uptime, as the first of a log does, is not short and ends
+    no alarm.
+
+    The monitor reads what a device says of itself and no answer key. The
+    boot records of one device are taken in the order of their boots.
+    """
+
+    def __init__(self, *, limit_s: float) -> None:
+        if (
+            isinstance(limit_s, bool)
+            or not isinstance(limit_s, int | float)
+            or not math.isfinite(limit_s)
+            or limit_s <= 0.0
+        ):
+            raise BootError(
+                f"an uptime monitor has a finite limit above 0 seconds, and got {limit_s!r}"
+            )
+        self._limit_s = float(limit_s)
+        self._devices: dict[str, _Up] = {}
+
+    @property
+    def limit_s(self) -> float:
+        return self._limit_s
+
+    def observe(self, record: BootRecord) -> UptimeObservation:
+        """Take one boot record, and say what its uptime shows."""
+        if not isinstance(record, BootRecord):
+            raise BootError(
+                f"an uptime monitor takes a BootRecord, and got {type(record).__name__}"
+            )
+        device = self._devices.setdefault(record.device_id, _Up())
+        if record.at_s < device.last_s or record.boot_count <= device.boot_count:
+            raise BootError(
+                f"boot {record.boot_count} of {record.device_id!r} at {record.at_s:g} s follows "
+                f"boot {device.boot_count} at {device.last_s:g} s; an uptime monitor takes the "
+                "boots of a device in order"
+            )
+        device.last_s = record.at_s
+        device.boot_count = record.boot_count
+        device.boots += 1
+        uptime_s = record.uptime_before_reset_s
+        if uptime_s is None:
+            return UptimeObservation(record.at_s, record.device_id, None, False, None)
+        short = uptime_s < self._limit_s
+        alarm = None
+        if not short:
+            device.in_alarm = False
+        else:
+            device.short += 1
+            if not device.in_alarm:
+                device.in_alarm = True
+                device.alarms += 1
+                alarm = UptimeAlarm(
+                    record.at_s,
+                    record.device_id,
+                    uptime_s,
+                    self._limit_s,
+                    record.reset_reason,
+                    record.boot_count,
+                )
+        return UptimeObservation(record.at_s, record.device_id, uptime_s, short, alarm)
+
+    def counts(self, device_id: str) -> UptimeCounts:
+        """What the monitor has counted for one device. Zeros for one it has not seen."""
+        device = self._devices.get(device_id)
+        if device is None:
+            return UptimeCounts(0, 0, 0, False)
+        return UptimeCounts(device.boots, device.short, device.alarms, device.in_alarm)
 
 
 def _reason(value: ResetReason | str) -> ResetReason:

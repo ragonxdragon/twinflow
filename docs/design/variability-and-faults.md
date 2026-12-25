@@ -930,6 +930,16 @@ rule and the chart both detect the fault, and with one of 600 the chart
 alone does. This table sets no bound on `crash_period_s`. 5.3 of that
 document, thirty-second entry, has the figures.
 
+Status update 2026-12-24, eleventh entry: the uptime monitor of the
+F-DEV-CRASHLOOP row is built, in `twinflow.sensors.boot`. It reads the boot
+records of a node and alarms on a reset less than a limit after a boot.
+This table gives it no rule and no limit, so both are choices recorded in
+`docs/design/iot-fleet.md` 5.3, thirty-third entry, beside the figures: at
+a limit of one hour it detects a loop with a `crash_period_s` of 100 after
+121.97 s and one of 600 after 637.818 s, ahead of the births-per-hour chart
+on both. Of the three detectors of the row, the configuration compliance
+audit has no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

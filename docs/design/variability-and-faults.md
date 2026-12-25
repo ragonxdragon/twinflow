@@ -761,6 +761,14 @@ detectable from is given by the caller after the run, where C.3 has it
 computed from the parameters. Section 5.3 of `docs/design/iot-fleet.md`,
 twenty-eighth entry, states why.
 
+Status update 2026-12-24, fifth entry: `twinflow.sensors.scheduled_fleet`
+builds the parts of each edge node from the node faults of a schedule and
+keeps the instant the run shows each at, so the caller of
+`write_fault_run_files` takes the mapping from the fleet. The instant is
+read off the run, where C.3 has it computed from the parameters. Section
+5.3 of `docs/design/iot-fleet.md`, twenty-ninth entry, states what the
+instant is for each fault class and the figures measured.
+
 ### C.3 The ground-truth record
 
 One record per fault instance, written to `runs/<run_id>/ground_truth/faults.jsonl`, plus a per-timestep companion series for degradation faults at `runs/<run_id>/ground_truth/rul.parquet`.

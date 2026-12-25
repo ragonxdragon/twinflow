@@ -1,0 +1,476 @@
+"""A day with a fault of every node class, scored from the answer key the run wrote.
+
+`twinflow.sensors.scheduled_fleet` builds a fleet from a fault schedule and
+keeps the instant the run shows each node fault at. This file runs one day
+of two edge nodes from a schedule file that lists one fault of each of the
+five node classes, writes the run directory, and reads the answer key back
+as the `InjectedFault` records `twinflow.fleet` scores against. A listener
+hears the arrivals with the six monitors of the classes, and the alarms are
+scored together with one `MttdAccountant`.
+
+The limits of the timestamp-delta chart are fitted with a `twinflow.lss`
+control chart on a clean day of each node. The three packages meet here
+because they do not import each other.
+
+Two things are held. Each fault is detected by the monitor of its class,
+and never before the instant the fleet gives. And scored together the day
+is not clean: a slow uplink moves the timestamp-delta chart of a node whose
+clock is right, and the accountant gives a fault one alarm and scores the
+repeats as false positives.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from twinflow.fleet import DetectedFault, InjectedFault, MttdAccountant, MttdConfig
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.lss import ChartSpec, ControlChart
+from twinflow.rng import generator_for
+from twinflow.sensors import (
+    CLOCK_DRIFT_MODE_ID,
+    CLOCK_STEP_MODE_ID,
+    LATENCY_MODE_ID,
+    LINK_FLAP_MODE_ID,
+    REORDER_MODE_ID,
+    SNTP_UNREACHABLE_MODE_ID,
+    WATCHDOG_RESET_MODE_ID,
+    BirthRateMonitor,
+    CarriedMessage,
+    DevicePlacement,
+    LatencyMonitor,
+    MessageGapMonitor,
+    ReorderBasis,
+    ReorderMonitor,
+    SampleContext,
+    ScheduledFleet,
+    SensorCatalog,
+    SensorFaultSchedule,
+    TimestampDeltaMonitor,
+    TimestampOrderMonitor,
+    load_fault_schedule,
+    load_sensor_catalog,
+    read_fault_ground_truth,
+    scheduled_fleet,
+    write_fault_run_files,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+HOUR = 3600.0
+QUARTER = 900.0
+DAY = 24 * HOUR
+SEED = 11
+GROUP = "twinflow:dc-01:conveyance"
+NODES = ("line-01", "line-02")
+#: 2026-01-01T00:00:00Z.
+EPOCH_MS = 1_767_225_600_000
+#: Six vibration sensors below each node.
+PLACEMENTS = tuple(
+    DevicePlacement(f"m{motor:02d}-vib", "vibration_velocity_iso", NODES[(motor - 1) // 6])
+    for motor in range(1, 13)
+)
+#: The settings of the detection test of each class.
+WINDOW = 30
+REORDER_RATE = 0.1
+LATENCY_QUANTILE = 0.9
+LATENCY_LIMIT_S = 0.150
+GAP_LIMIT_S = 1.5 * QUARTER
+BIRTHS_LIMIT = 2
+
+SCHEDULE = """\
+format: 1
+faults: []
+node_faults:
+  - instance_id: F-NET-REORDER.0001
+    edge_node_id: line-01
+    mode_id: out_of_order_delivery
+    onset_s: 7200
+    clear_s: 18000
+    params: { reorder_p: 0.4, max_displacement: 2 }
+  - instance_id: F-NET-LATENCY.0001
+    edge_node_id: line-01
+    mode_id: uplink_latency_inflation
+    onset_s: 21600
+    clear_s: 32400
+    params: { median_multiplier: 4.0, sigma_log_delta: 0.3 }
+  - instance_id: F-DEV-CLOCKDRIFT.0001
+    edge_node_id: line-01
+    mode_id: clock_step
+    onset_s: 43200
+    clear_s: 46800
+    params: { jump_s: 45 }
+  - instance_id: F-DEV-DROP.0001
+    edge_node_id: line-02
+    mode_id: link_flap
+    onset_s: 21600
+    clear_s: 43200
+    params: { mean_up_s: 3600, mean_down_s: 1800 }
+  - instance_id: F-DEV-CRASHLOOP.0001
+    edge_node_id: line-02
+    mode_id: watchdog_reset
+    onset_s: 57600
+    clear_s: 64800
+    params: { crash_period_s: 600, boot_time_s: 45, jitter_s: 30 }
+"""
+
+#: The detector of each monitor and the mode its alarm is taken to mean.
+GUESS = {
+    "reorder_rate_monitor.seq": REORDER_MODE_ID,
+    "latency_percentile_monitor.p90": LATENCY_MODE_ID,
+    "timestamp_delta_chart": CLOCK_DRIFT_MODE_ID,
+    "timestamp_order_invariant": CLOCK_DRIFT_MODE_ID,
+    "message_gap_monitor": LINK_FLAP_MODE_ID,
+    "births_per_hour_chart": WATCHDOG_RESET_MODE_ID,
+}
+
+
+def _streams(stream: str) -> Any:
+    return generator_for(stream, base_seed=SEED)
+
+
+@pytest.fixture(scope="module")
+def catalog() -> SensorCatalog:
+    return load_sensor_catalog(REPO_ROOT / "catalog" / "sensors")
+
+
+@pytest.fixture(scope="module")
+def schedule(catalog, tmp_path_factory) -> SensorFaultSchedule:
+    path = tmp_path_factory.mktemp("schedule") / "every_node_class.yaml"
+    path.write_text(SCHEDULE, encoding="utf-8")
+    return load_fault_schedule(path, catalog, edge_nodes=NODES)
+
+
+def _day(
+    catalog: SensorCatalog, schedule: SensorFaultSchedule
+) -> tuple[ScheduledFleet, list[CarriedMessage]]:
+    """A day of the fleet, a sample each quarter hour, and its arrivals in order of arrival.
+
+    A message the reorder path holds is released at the end of its step.
+    """
+    run = SimClock(tick_hz=1_000)
+    fleet = scheduled_fleet(
+        catalog,
+        GROUP,
+        PLACEMENTS,
+        _streams,
+        clock=run,
+        schedule=schedule,
+        until_s=DAY,
+        resync_interval_s=HOUR,
+        epoch_ms=EPOCH_MS,
+    )
+
+    def advance(at_s: float) -> None:
+        instant = SimInstant(int(at_s * 1_000))
+        if instant > run.now():
+            run.advance_to(instant)
+
+    heard = list(fleet.start())
+    for step in range(1, 97):
+        at_s = step * QUARTER
+        while (change_s := fleet.next_change_s) is not None and change_s <= at_s:
+            advance(change_s)
+            heard.extend(fleet.change())
+        advance(at_s)
+        for taken in fleet.sample(SampleContext(at_s=at_s, state="running", environment=18.0)):
+            heard.extend(taken.carried)
+        heard.extend(fleet.flush())
+    return fleet, sorted(heard, key=lambda carried: carried.arrived_s)
+
+
+@pytest.fixture(scope="module")
+def clean_day(catalog) -> list[CarriedMessage]:
+    _, heard = _day(catalog, SensorFaultSchedule())
+    return heard
+
+
+@pytest.fixture(scope="module")
+def day(catalog, schedule) -> tuple[ScheduledFleet, list[CarriedMessage]]:
+    return _day(catalog, schedule)
+
+
+def _node_of(carried: CarriedMessage) -> str:
+    return carried.message.topic.split("/")[3]
+
+
+@pytest.fixture(scope="module")
+def limits(clean_day) -> dict[str, tuple[float, float]]:
+    """The limits an individuals chart sets from the deltas of a clean day of each node."""
+    fitted = {}
+    for edge_node_id in NODES:
+        deltas = [
+            carried.arrived_s - (carried.message.payload.timestamp - EPOCH_MS) / 1_000
+            for carried in clean_day
+            if _node_of(carried) == edge_node_id
+        ]
+        chart = ControlChart(
+            ChartSpec(
+                chart_type="i_mr",
+                data_type="continuous",
+                rule_sets=("nelson",),
+                params={"sigma_method": "sample_sd"},
+            )
+        )
+        fit = chart.fit(deltas)
+        fitted[edge_node_id] = (fit.lcl[0], fit.ucl[0])
+    return fitted
+
+
+def _listen(
+    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]
+) -> list[DetectedFault]:
+    """What the six monitors of a listener make of the arrivals, in order of time.
+
+    The listener hears each arrival as it comes and looks for a silent node
+    once a quarter hour.
+    """
+    reorder = ReorderMonitor(basis=ReorderBasis.SEQ, window=WINDOW, alarm_rate=REORDER_RATE)
+    latency = LatencyMonitor(
+        window=WINDOW, quantile=LATENCY_QUANTILE, limit_s=LATENCY_LIMIT_S, epoch_ms=EPOCH_MS
+    )
+    charts = {
+        edge_node_id: TimestampDeltaMonitor(lower_s=lower_s, upper_s=upper_s, epoch_ms=EPOCH_MS)
+        for edge_node_id, (lower_s, upper_s) in limits.items()
+    }
+    order = TimestampOrderMonitor()
+    gaps = MessageGapMonitor(limit_s=GAP_LIMIT_S)
+    births = BirthRateMonitor(limit=BIRTHS_LIMIT)
+    alarms: list[tuple[str, str, float]] = []
+
+    events: list[tuple[float, int, CarriedMessage | None]] = [
+        (carried.arrived_s, 0, carried) for carried in heard
+    ]
+    events.extend((step * QUARTER, 1, None) for step in range(1, 97))
+    for at_s, _, carried in sorted(events, key=lambda event: event[:2]):
+        if carried is None:
+            alarms.extend(
+                ("message_gap_monitor", silent.edge_node_id, silent.at_s)
+                for silent in gaps.check(at_s)
+            )
+            continue
+        message = carried.message
+        ordered = reorder.observe(at_s, message)
+        if ordered is not None and ordered.alarm is not None:
+            alarms.append(
+                ("reorder_rate_monitor.seq", ordered.alarm.edge_node_id, ordered.alarm.at_s)
+            )
+        timed = latency.observe(at_s, message)
+        if timed is not None and timed.alarm is not None:
+            alarms.append(
+                ("latency_percentile_monitor.p90", timed.alarm.edge_node_id, timed.alarm.at_s)
+            )
+        charted = charts[_node_of(carried)].observe(at_s, message)
+        if charted is not None and charted.alarm is not None:
+            alarms.append(("timestamp_delta_chart", charted.alarm.edge_node_id, charted.alarm.at_s))
+        back = order.observe(at_s, message)
+        if back is not None:
+            alarms.append(("timestamp_order_invariant", back.edge_node_id, back.at_s))
+        silent = gaps.observe(at_s, message)
+        if silent is not None:
+            alarms.append(("message_gap_monitor", silent.edge_node_id, silent.at_s))
+        born = births.observe(at_s, message)
+        if born is not None and born.alarm is not None:
+            alarms.append(("births_per_hour_chart", born.alarm.edge_node_id, born.alarm.at_s))
+    return [
+        DetectedFault(
+            event_id=f"{detector_id}-{index:04d}",
+            detector_id=detector_id,
+            device_id=edge_node_id,
+            mode_id_guess=GUESS[detector_id],
+            detect_sim_ts=at_s,
+        )
+        for index, (detector_id, edge_node_id, at_s) in enumerate(alarms)
+    ]
+
+
+def _injected(run_dir: Path) -> list[InjectedFault]:
+    """The faults of a run directory as scoring reads them."""
+    return [
+        InjectedFault(
+            instance_id=record["instance_id"],
+            fault_id=record["fault_id"],
+            device_id=record["device_id"],
+            mode_id=record["mode_id"],
+            inject_sim_ts=record["inject_sim_ts"],
+            detectable_from_sim_ts=record["detectable_from_sim_ts"],
+            clear_sim_ts=record["clear_sim_ts"],
+        )
+        for record in read_fault_ground_truth(run_dir)
+    ]
+
+
+def _accountant() -> MttdAccountant:
+    # Leakage is fatal: an alarm inside the window of a fault and before the
+    # instant the fleet gives for it raises. The chart reads an offset, so
+    # its one guess stands for each clock mode.
+    return MttdAccountant(
+        config=MttdConfig(grace_s=QUARTER, leakage_is_fatal=True),
+        compatible_modes={CLOCK_DRIFT_MODE_ID: [CLOCK_STEP_MODE_ID, SNTP_UNREACHABLE_MODE_ID]},
+    )
+
+
+@pytest.fixture(scope="module")
+def run_dir(catalog, schedule, day, tmp_path_factory) -> Path:
+    fleet, _ = day
+    path = tmp_path_factory.mktemp("run")
+    write_fault_run_files(path, schedule, catalog, node_detectable_from=fleet.detectable_from())
+    return path
+
+
+def _counts(detections: list[DetectedFault]) -> dict[tuple[str, str], int]:
+    return dict(sorted(Counter((one.detector_id, one.device_id) for one in detections).items()))
+
+
+def test_the_answer_key_of_the_run_holds_the_instant_the_fleet_kept_for_each_fault(day, run_dir):
+    fleet, heard = day
+
+    injected = _injected(run_dir)
+
+    assert len(heard) == 1242
+    assert [
+        (one.instance_id, one.device_id, one.inject_sim_ts, round(one.detectable_from_sim_ts, 3))
+        for one in injected
+    ] == [
+        ("F-NET-REORDER.0001", "line-01", 7200.0, 7200.016),
+        ("F-DEV-DROP.0001", "line-02", 21600.0, 21600.0),
+        ("F-NET-LATENCY.0001", "line-01", 21600.0, 21600.031),
+        ("F-DEV-CLOCKDRIFT.0001", "line-01", 43200.0, 43200.017),
+        ("F-DEV-CRASHLOOP.0001", "line-02", 57600.0, 57615.963),
+    ]
+    assert {
+        one.instance_id: one.detectable_from_sim_ts for one in injected
+    } == fleet.detectable_from()
+
+
+def test_each_fault_is_detected_by_the_monitor_of_its_class_and_never_before_it_shows(
+    day, limits, run_dir
+):
+    _, heard = day
+    injected = _injected(run_dir)
+    detections = _listen(heard, limits)
+    by_event = {one.event_id: one for one in detections}
+
+    # A match before the instant the fleet gives raises here.
+    outcomes = _accountant().match(injected, detections)
+
+    found = {
+        outcome.injected_fault_id: (
+            by_event[outcome.detected_event_id].detector_id,
+            round(outcome.latency_s, 3),
+        )
+        for outcome in outcomes
+        if outcome.match_kind == "true_positive"
+        and outcome.detected_event_id is not None
+        and outcome.latency_s is not None
+    }
+    assert found == {
+        # Two steps of held messages take the share out of order past one in ten.
+        "F-NET-REORDER.0001": ("reorder_rate_monitor.seq", 1800.01),
+        # The first slowed step takes the last thirty arrivals past the objective.
+        "F-NET-LATENCY.0001": ("latency_percentile_monitor.p90", 0.423),
+        # The check of the step after the loss finds a silence of two steps.
+        "F-DEV-DROP.0001": ("message_gap_monitor", 900.0),
+        # The first message stamped 45 s on is outside the limits of the chart.
+        "F-DEV-CLOCKDRIFT.0001": ("timestamp_delta_chart", 0.0),
+        # The third boot inside an hour.
+        "F-DEV-CRASHLOOP.0001": ("births_per_hour_chart", 1231.071),
+    }
+    assert [outcome.match_kind for outcome in outcomes].count("miss") == 0
+
+
+def test_every_class_of_the_day_is_detected_once(day, limits, run_dir):
+    _, heard = day
+    injected = _injected(run_dir)
+
+    summaries = _accountant().summarize(injected, _listen(heard, limits))
+
+    assert [
+        (one.fault_class, one.n_injected, one.n_detected, one.censored_n) for one in summaries
+    ] == [
+        ("F-DEV-CLOCKDRIFT", 1, 1, 0),
+        ("F-DEV-CRASHLOOP", 1, 1, 0),
+        ("F-DEV-DROP", 1, 1, 0),
+        ("F-NET-LATENCY", 1, 1, 0),
+        ("F-NET-REORDER", 1, 1, 0),
+    ]
+
+
+def test_scored_together_twelve_of_the_seventeen_alarms_are_false_positives(day, limits, run_dir):
+    fleet, heard = day
+    injected = _injected(run_dir)
+    detections = _listen(heard, limits)
+
+    outcomes = _accountant().match(injected, detections)
+
+    assert _counts(detections) == {
+        ("births_per_hour_chart", "line-02"): 1,
+        ("latency_percentile_monitor.p90", "line-01"): 1,
+        ("message_gap_monitor", "line-02"): 2,
+        ("reorder_rate_monitor.seq", "line-01"): 1,
+        ("timestamp_delta_chart", "line-01"): 10,
+        ("timestamp_delta_chart", "line-02"): 2,
+    }
+    kinds = [outcome.match_kind for outcome in outcomes]
+    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (5, 12)
+    unmatched = {
+        outcome.detected_event_id for outcome in outcomes if outcome.match_kind == "false_positive"
+    }
+    false = [
+        (one.detector_id, one.device_id, round(one.detect_sim_ts, 3))
+        for one in detections
+        if one.event_id in unmatched
+    ]
+    # Eight are the chart of the first node while its uplink is slow and
+    # its clock is right. A delta is the latency of the path less the
+    # offset of the clock, and the chart reads the one as the other.
+    slow = [at_s for name, node, at_s in false if 6 * HOUR <= at_s < 9 * HOUR and node == "line-01"]
+    assert slow == [
+        21600.455,
+        22500.255,
+        23400.206,
+        24300.95,
+        26100.158,
+        27000.292,
+        30600.161,
+        31500.222,
+    ]
+    assert all(name == "timestamp_delta_chart" for name, node, at_s in false if at_s in slow)
+    # One is the second window of the flapping link. The accountant gives a
+    # fault one alarm, and the alarm of the first window took it.
+    windows = fleet.node("line-02").driver.ground_truth()[1]["windows"]
+    assert [round(down_s, 1) for down_s, _ in windows] == [21600.0, 38178.7]
+    assert ("message_gap_monitor", "line-02", 39600.0) in false
+    assert windows[1][0] < 39600.0 < windows[1][1]
+    # Three are the chart on a message that no fault acted on.
+    assert [one for one in false if one[2] not in slow and one[0] == "timestamp_delta_chart"] == [
+        ("timestamp_delta_chart", "line-02", 57600.105),
+        ("timestamp_delta_chart", "line-01", 58500.113),
+        ("timestamp_delta_chart", "line-02", 60655.006),
+    ]
+    assert not [one for one in detections if one.detector_id == "timestamp_order_invariant"]
+
+
+def test_a_clean_day_raises_four_alarms_under_limits_fitted_on_it(clean_day, limits):
+    detections = _listen(clean_day, limits)
+
+    # The limits of each chart are three standard deviations of the deltas
+    # of this day, and three arrivals of 1,166 are outside them.
+    assert {
+        edge_node_id: (round(lower_s, 4), round(upper_s, 4))
+        for edge_node_id, (lower_s, upper_s) in limits.items()
+    } == {"line-01": (-0.0796, 0.0939), "line-02": (-0.0276, 0.1017)}
+    assert len(clean_day) == 1166
+    assert [
+        (one.detector_id, one.device_id, round(one.detect_sim_ts, 3)) for one in detections
+    ] == [
+        ("timestamp_delta_chart", "line-02", 54900.105),
+        ("timestamp_delta_chart", "line-01", 58500.113),
+        ("timestamp_delta_chart", "line-02", 64800.155),
+        ("latency_percentile_monitor.p90", "line-02", 64800.155),
+    ]
+    outcomes = _accountant().match([], detections)
+    assert [outcome.match_kind for outcome in outcomes] == ["false_positive"] * 4

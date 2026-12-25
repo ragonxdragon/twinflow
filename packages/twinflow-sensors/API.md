@@ -1155,8 +1155,8 @@ does not hold, when a scheduled fault is on a device the fleet does not
 hold or holds as another type, when a node fault is on an edge node no
 placement is on, when `deadband` names a type no placement is of, and when
 a mapping of clocks leaves an edge node out or names one no placement is
-on. It applies no node fault: the caller builds the path, the clock, and
-the connection driver of a node from `schedule.for_node`.
+on. It applies no node fault: `scheduled_fleet` builds the path, the clock,
+and the connection driver of each node from them.
 
 ## Delivery path and reorder fault (`transport`)
 
@@ -1526,6 +1526,72 @@ not judged here, and are not the arrival the next one is held against.
 
 `counts(group_id, edge_node_id)` on either monitor returns its counts for
 one edge node, all zero for a node it has not heard.
+
+## Fleet from a schedule (`scheduled_fleet`)
+
+| Symbol                                                                                      | What it is                                                                                                    |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `scheduled_fleet(catalog, group_id, placements, streams, *, clock, schedule, until_s, ...)` | The edge nodes of a fleet, each with the node faults a schedule lists for it                                  |
+| `ScheduledFleet`                                                                            | The nodes of a run: `nodes`, `node`, `next_change_s`, `start`, `change`, `sample`, `flush`, `detectable_from` |
+| `ScheduledEdgeNode`                                                                         | One node and its parts: `driver`, `clock`, `reorder`, `latency`, and the calls of the fleet for one node      |
+| `CarriedMessage`                                                                            | One message as a listener past both paths has it                                                              |
+| `CarriedStep`                                                                               | What one instant produced on one node: `edge_node_id`, `up`, `outcomes`, `carried`                            |
+| `ScheduledFleetError`                                                                       | A fleet, or a call on one, that is refused. A `ValueError`                                                    |
+
+`scheduled_fleet` takes `catalog`, `group_id`, `placements`, `streams`,
+`epoch_ms`, `deadband`, and `servers` as `catalog_fleet` does, and gives
+each device its sensor faults through it. `clock` is the clock of the run.
+`until_s` is the end of the run: the clock of a node is not known past it,
+and no down window starts at or after it. `skew_ppm` is the skew of every
+clock or a mapping from edge node id to skew, and `None` draws each with
+`provision_skew_ppm`. `resync_interval_s` is how often a node sets its
+clock, and `None` is a fleet whose nodes never do. `median_s` and
+`sigma_log` are those of the `LatencyPath` of every node.
+
+For each edge node it builds a `DeviceClock` from the F-DEV-CLOCKDRIFT
+instances of the node, a `DroppingEdgeNode` from the down windows of its
+F-DEV-DROP and F-DEV-CRASHLOOP instances, a `ReorderPath` from its
+F-NET-REORDER instances, and a `LatencyPath` named with the edge node id
+from its F-NET-LATENCY instances. It raises `CatalogDeviceError` for what
+`catalog_fleet` refuses, `ScheduledFleetError` when `skew_ppm` leaves an
+edge node out or names one no placement is on, and the error of a part for
+an instance the part refuses.
+
+The caller owns the clock of the run. Before `start`, `change`, and
+`sample` it sets that clock to the instant of the call.
+
+- `start(at_s=0.0)` opens the first session of every node and returns the
+  births that arrive, as `CarriedMessage`s.
+- `next_change_s` is the next instant the connection of a node changes, or
+  `None`. `change()` performs that change and returns what arrives of it:
+  the will on a loss, the births on a return. Two nodes that change at one
+  instant change in order of edge node id. It raises `ScheduledFleetError`
+  when no connection changes again.
+- `sample(contexts)` samples every node and returns one `CarriedStep` for
+  each, in order of edge node id. `contexts` is one `SampleContext` for
+  every device, or a mapping from device id to context, and a device id no
+  node holds raises `ScheduledFleetError`. The messages of a node are sent
+  at the latest instant its contexts name. A node with no connection takes
+  no sample and no draw, and its step has `up` false.
+- `flush(at_s=None)` releases every message a reorder path holds.
+- `detectable_from()` maps the instance id of each node fault to the
+  instant the run has shown it at, or to `None`. It is the
+  `node_detectable_from` of `write_fault_run_files`.
+
+A `CarriedMessage` has `position`, the place of the message in the order
+its node sent it; `arrival`, its place in the order it arrived; `sent_s`;
+`arrived_s`, the instant the reorder path released it plus the latency of
+the path; `message`; `held_by`, the reorder instance that held it, or
+`None`; `slowed_by`, the latency instance that slowed it, or `None`; and
+`late`, whether a message sent later arrived before it.
+
+The instant a fault shows at is the arrival of the first message that came
+after one sent later than it (F-NET-REORDER), the arrival of the first
+message the instance slowed (F-NET-LATENCY), the first loss of the
+connection (F-DEV-DROP and F-DEV-CRASHLOOP), and the arrival of the first
+message whose stamp is not the one the clock gives with the instance left
+out, to a tick of the clock of the run (F-DEV-CLOCKDRIFT). An NDEATH is not
+read for a clock fault.
 
 ## Counter rate (`counter_rate`)
 

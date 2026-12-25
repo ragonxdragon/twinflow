@@ -1198,7 +1198,9 @@ work_packages:
     # stuck-at, calibration loss, noise rise, and dropout. fault_schedule.py
     # holds the schedule those transforms read, from a file or from a seed,
     # and the faults of an edge node a file lists beside them. node_faults.py
-    # is the list of the node fault modes that are built.
+    # is the list of the node fault modes that are built. scheduled_fleet.py
+    # builds a fleet with those faults applied and keeps the instant a run
+    # shows each at, which the answer key of the run carries.
     # host.py is in the tree with the Sparkplug host application session,
     # and the edge node session holds its births for its primary host.
     # device.py and edge_node.py run fifty devices of two shipped types

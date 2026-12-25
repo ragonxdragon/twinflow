@@ -1171,7 +1171,8 @@ edge node no placement is on.
 `schedule.node_ground_truth` is the answer key of the node faults. The
 instant a sensor fault is detectable from is computed from its parameters.
 The instant a node fault shows at depends on the messages of the run, so
-the caller gives it for each instance, after the run:
+the call takes it for each instance, after the run. A fleet built by
+`scheduled_fleet`, below, keeps those instants as it runs:
 
 ```python
 truth = schedule.node_ground_truth(
@@ -1197,10 +1198,140 @@ run does not show. `write_fault_run_files` takes the same mapping as
 `node_detectable_from` and writes the records of the sensor faults and the
 node faults in one order, by onset and then by instance id.
 
-Not built for node faults: the instant a run shows a fault at, computed for
-the caller. The whole-device modes of `docs/design/iot-fleet.md` 5.12 that
-have no code. One call that builds the path, the clock, and the connection
-driver of a node from a schedule.
+Not built for node faults: the whole-device modes of
+`docs/design/iot-fleet.md` 5.12 that have no code. A reorder path that
+releases a held message on its own after a time. A fleet from a schedule
+whose nodes wait for a primary host application.
+
+### One call builds the fleet of a schedule
+
+`scheduled_fleet` builds the parts of every edge node from the node faults
+of a schedule, and puts them in the order a message meets them:
+
+| Part               | Built from                             | What it does to a message                 |
+| ------------------ | -------------------------------------- | ----------------------------------------- |
+| `DeviceClock`      | the skew of the node, F-DEV-CLOCKDRIFT | stamps it with the time the node believes |
+| `DroppingEdgeNode` | F-DEV-DROP, F-DEV-CRASHLOOP            | sends it only while the node is connected |
+| `ReorderPath`      | F-NET-REORDER                          | may hold it behind later messages         |
+| `LatencyPath`      | F-NET-LATENCY                          | delivers it after a latency               |
+
+The devices take their sensor faults from the same schedule, as
+`catalog_fleet` gives them. The caller owns the clock of the run and walks
+the run in time order:
+
+```python
+from twinflow.kernel import SimClock, SimInstant
+from twinflow.sensors import SampleContext, scheduled_fleet, write_fault_run_files
+
+run = SimClock(tick_hz=1_000)
+fleet = scheduled_fleet(
+    catalog,
+    "twinflow:dc-01:conveyance",
+    placements,
+    streams,
+    clock=run,
+    schedule=schedule,
+    until_s=86400.0,
+    resync_interval_s=3600.0,
+)
+heard = list(fleet.start())
+for step in range(1, 97):
+    at_s = step * 900.0
+    while fleet.next_change_s is not None and fleet.next_change_s <= at_s:
+        run.advance_to(SimInstant(int(fleet.next_change_s * 1_000)))
+        heard.extend(fleet.change())
+    run.advance_to(SimInstant(int(at_s * 1_000)))
+    for taken in fleet.sample(SampleContext(at_s=at_s, state="running", environment=18.0)):
+        heard.extend(taken.carried)
+    heard.extend(fleet.flush())
+
+write_fault_run_files(run_dir, schedule, catalog, node_detectable_from=fleet.detectable_from())
+```
+
+A `CarriedMessage` is one message as a listener past both paths has it:
+its place in the order the node sent it, its place in the order it arrived,
+the instant of each, the reorder instance that held it, and the latency
+instance that slowed it. `fleet.sample` returns a `CarriedStep` for each
+node, with the outcomes of the samples, which hold their answer key, and
+the messages that arrived.
+
+The fleet keeps the instant the run shows each node fault at, which is the
+`detectable_from_sim_ts` of the answer key:
+
+| Fault class      | The instant the run shows it at                                               |
+| ---------------- | ----------------------------------------------------------------------------- |
+| F-NET-REORDER    | The arrival of the first message that came after a message sent later than it |
+| F-NET-LATENCY    | The arrival of the first message the instance slowed                          |
+| F-DEV-DROP       | The first loss of the connection                                              |
+| F-DEV-CRASHLOOP  | The first crash                                                               |
+| F-DEV-CLOCKDRIFT | The arrival of the first message whose stamp the instance moved by a tick     |
+
+A stamp is judged at the send, against the stamp the same clock gives with
+the instance left out. The will of a lost connection is not judged, since
+the session stamped it when it connected. A fault the run has not shown has
+`None`, and so does a fault it never shows.
+
+`packages/twinflow-sensors/tests/test_scheduled_node_run.py` builds the day
+of the file above both ways. The fleet built in one call hears the day the
+parts wired by hand hear, message for message, and keeps the three instants
+that test reads off a second, clean day.
+
+`packages/twinflow-sensors/tests/test_scheduled_fleet.py` runs a day of two
+nodes of three vibration sensors at seed 11, with a fault on every part of
+the first node. The instants the fleet keeps:
+
+| Instance                | Fault                                              | Shown after its onset |
+| ----------------------- | -------------------------------------------------- | --------------------- |
+| `F-NET-REORDER.0001`    | Four messages in ten held, by at most two          | 0.018 s               |
+| `F-NET-LATENCY.0001`    | Median latency times four                          | 0.028 s               |
+| `F-DEV-CRASHLOOP.0001`  | A crash every 1,200 s                              | 5.321 s               |
+| `F-DEV-DROP.0001`       | A link that flaps, on the second node              | 0 s                   |
+| `F-DEV-CLOCKDRIFT.0001` | A clock 400 parts per million fast                 | 900.012 s             |
+| `F-DEV-CLOCKDRIFT.0002` | A clock told to run at the skew it has             | never                 |
+| `F-NET-REORDER.0002`    | A reorder window that is over before the next send | never                 |
+
+The fast clock is right at its onset, so the first stamp it moves is the
+one of the next sample. The two faults that never show leave the day
+unchanged: the run with them is the run without them, message for message.
+
+The reorder path holds a message until later ones are sent, and the caller
+flushes it. In that day the path holds six messages, and one of them is the
+last message of its step. Flushed at the end of the step it arrives in its
+place, 11 ms after it was sent. Not flushed, it waits 900.023 s for the
+sends of the next step and arrives behind the first of them, and the day
+has five messages out of order where the flushed day has four.
+
+### A day of every node class, scored from its own answer key
+
+`tests/test_scheduled_fleet_scoring.py` runs a day of two nodes of six
+vibration sensors from a schedule file with one fault of each of the five
+node classes. It writes the run directory with the instants of the fleet,
+reads `ground_truth/faults.jsonl` back as the `InjectedFault` records of
+`twinflow.fleet`, and scores the alarms of the six monitors with one
+`MttdAccountant`. The limits of the timestamp-delta chart are fitted on a
+clean day of each node. Leakage is fatal in that test, so an alarm inside
+the window of a fault and before the instant the fleet gives would raise.
+
+| Fault                                   | Detected by           | After it shows |
+| --------------------------------------- | --------------------- | -------------- |
+| Reorder on `line-01`, hours 2 to 5      | Reorder rate monitor  | 1,800.01 s     |
+| Slow uplink on `line-01`, hours 6 to 9  | Latency monitor       | 0.423 s        |
+| Clock step on `line-01`, hour 12        | Timestamp-delta chart | 0 s            |
+| Link flap on `line-02`, hours 6 to 12   | Message gap monitor   | 900 s          |
+| Crash loop on `line-02`, hours 16 to 18 | Births-per-hour chart | 1,231.071 s    |
+
+Every fault is detected by the monitor of its class. The day raises 17
+alarms, and the accountant scores 12 of them as false positives:
+
+- Eight are the timestamp-delta chart of `line-01` while its uplink is slow
+  and its clock is right.
+- One is the message gap monitor at the second window of the flapping link.
+  The accountant gives a fault one alarm, and the alarm of the first window
+  took it.
+- Three are the timestamp-delta chart on a message no fault acted on.
+
+A clean day of the same fleet raises four alarms under limits fitted on
+that day: three from the two charts and one from the latency monitor.
 
 ## A sample becomes a reading and an answer key
 
@@ -1700,8 +1831,7 @@ timestamp basis the same fault raises no alarm and is scored a miss.
 
 Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
 that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW.
-A transport fault in the fault schedule file, whose modes are the channel
-modes of a catalog entry. A path that keeps the order of one topic while it
+A path that keeps the order of one topic while it
 changes the order between topics. A monitor that follows `seq` across a
 rebirth it did not see, or tells a message more than 127 behind.
 

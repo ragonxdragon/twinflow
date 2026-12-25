@@ -43,6 +43,9 @@ the clock drift fault, the instant the offset reaches a tolerance, and the
 two monitors that tell a clock that is off from the arrivals.
 `node_faults` owns the list of the fault modes that act on an edge node as
 a whole, which a fault schedule holds its node faults against.
+`scheduled_fleet` owns the fleet built from a schedule in one call: the
+clock, the connection, and the paths of each edge node with its node faults
+applied, and the instant a run shows each of those faults at.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -356,6 +359,14 @@ from twinflow.sensors.rf import (
     rician_survival,
     wavelength_m,
 )
+from twinflow.sensors.scheduled_fleet import (
+    CarriedMessage,
+    CarriedStep,
+    ScheduledEdgeNode,
+    ScheduledFleet,
+    ScheduledFleetError,
+    scheduled_fleet,
+)
 from twinflow.sensors.signal_models import (
     SIGNAL_MODELS,
     BoundChannel,
@@ -481,6 +492,8 @@ __all__ = [
     "CLOCK_STEP_MODE_ID",
     "CRASHLOOP_FAULT_ID",
     "Candidate",
+    "CarriedMessage",
+    "CarriedStep",
     "CatalogBlock",
     "CatalogCapability",
     "CatalogChannel",
@@ -655,7 +668,10 @@ __all__ = [
     "SPEC_VERSION",
     "SPEED_OF_LIGHT",
     "SampleContext",
+    "ScheduledEdgeNode",
     "ScheduledFault",
+    "ScheduledFleet",
+    "ScheduledFleetError",
     "ScheduledNodeFault",
     "SelectorError",
     "SensorCatalog",
@@ -784,6 +800,7 @@ __all__ = [
     "run_inventory",
     "sample_read_rates",
     "schedule_labels",
+    "scheduled_fleet",
     "search",
     "shift_schedule",
     "singulation_probability",

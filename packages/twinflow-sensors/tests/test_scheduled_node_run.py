@@ -54,6 +54,7 @@ from twinflow.sensors import (
     provision_skew_ppm,
     read_fault_ground_truth,
     schedule_labels,
+    scheduled_fleet,
     write_fault_run_files,
 )
 
@@ -124,6 +125,12 @@ IN_CODE = SensorFaultSchedule(
     )
 )
 
+#: Six vibration sensors below each node.
+PLACEMENTS = tuple(
+    DevicePlacement(f"m{motor:02d}-vib", "vibration_velocity_iso", NODES[(motor - 1) // 6])
+    for motor in range(1, 13)
+)
+
 #: The limits tests/test_clock_detection.py fits on a clean day of this node.
 DELTA_LIMITS_S = (-0.0775, 0.0931)
 
@@ -165,12 +172,8 @@ def _day(
         )
         for edge_node_id in NODES
     }
-    placements = [
-        DevicePlacement(f"m{motor:02d}-vib", "vibration_velocity_iso", NODES[(motor - 1) // 6])
-        for motor in range(1, 13)
-    ]
     nodes = catalog_fleet(
-        catalog, GROUP, placements, _streams, clock=clocks, epoch_ms=EPOCH_MS, schedule=schedule
+        catalog, GROUP, PLACEMENTS, _streams, clock=clocks, epoch_ms=EPOCH_MS, schedule=schedule
     )
     drivers: dict[str, DroppingEdgeNode] = {}
     paths: dict[str, LatencyPath] = {}
@@ -453,3 +456,48 @@ def test_the_run_directory_holds_the_schedule_and_the_key_of_its_three_faults(
         for deliveries in day.values()
         for delivery in deliveries
     )
+
+
+def test_a_fleet_built_in_one_call_hears_the_day_the_parts_wired_by_hand_hear(
+    catalog, from_file, day, clean_day
+):
+    run = SimClock(tick_hz=1_000)
+    fleet = scheduled_fleet(
+        catalog,
+        GROUP,
+        PLACEMENTS,
+        _streams,
+        clock=run,
+        schedule=from_file,
+        until_s=DAY,
+        resync_interval_s=HOUR,
+        epoch_ms=EPOCH_MS,
+    )
+
+    def advance(at_s: float) -> None:
+        instant = SimInstant(int(at_s * 1_000))
+        if instant > run.now():
+            run.advance_to(instant)
+
+    heard = list(fleet.start())
+    for step in range(1, 97):
+        at_s = step * QUARTER
+        while (change_s := fleet.next_change_s) is not None and change_s <= at_s:
+            advance(change_s)
+            heard.extend(fleet.change())
+        advance(at_s)
+        for taken in fleet.sample(SampleContext(at_s=at_s, state="running", environment=18.0)):
+            heard.extend(taken.carried)
+
+    for edge_node_id in NODES:
+        assert [
+            (carried.position, carried.sent_s, carried.arrived_s, carried.message)
+            for carried in heard
+            if carried.message.topic.split("/")[3] == edge_node_id
+        ] == [
+            (delivery.position, delivery.sent_s, delivery.arrived_s, delivery.message)
+            for delivery in day[edge_node_id]
+        ]
+    # The instants `_shown` reads off a second, clean day are the ones the
+    # fleet keeps as it runs the first.
+    assert fleet.detectable_from() == _shown(from_file, day, clean_day)

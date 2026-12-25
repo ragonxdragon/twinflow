@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- let the heap exhaustion rule wait for boots in a row
 - give each boot rule a detected fault record and score from payloads
 - publish the boot, injected fault, and detected fault payloads
 - degrade the read rate of a portal on a step or a ramp

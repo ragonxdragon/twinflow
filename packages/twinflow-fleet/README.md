@@ -91,6 +91,8 @@ supports a trend that never reaches the limit.
   whose reason is `panic` and raises a `HeapExhaustionSignal` when the
   `free_heap_min_bytes` of a device falls across its last ten panic boots,
   by the Mann-Kendall test of `twinflow.fleet.pdm` at a level of 0.05. A
+  detector given a `confirm` waits until the test has found the fall at
+  that many panic boots in a row. A
   signal carries the mode `heap_leak`. A `DeviceBooted` event carries
   `free_heap_min_bytes` and `uptime_before_reset_s` when its producer gives
   them. Each of the three signals has a `detected_record`, the payload
@@ -282,7 +284,14 @@ lists each such rule with its reason and the number of findings it held back.
   last at the eighteenth, and they raise 667 signals, since a window of ten
   boots does not hold the fall at every boot. Of 200 leaks that fall a
   twentieth of it, 164 are raised. The rule can not find a fall on fewer
-  than five panic boots. On the day of that test it names a leak 805.567 s
+  than five panic boots. A `confirm` lowers the count of flat loops, and it
+  is off unless the caller gives one. With a `confirm` of 3, 15 flat loops
+  of the 200 raise the signal, and so do 151 of 200 leaks that fall a tenth
+  of the scatter, where 197 do with no wait. With a window of 20 boots and
+  a `confirm` of 5, no flat loop does, every leak of a tenth of the scatter
+  and of a fifth does, and the leaks of a fifth raise one signal each, half
+  by the fourteenth boot. That setting raises 140 of the 200 leaks that
+  fall a twentieth. On the day of that test the rule names a leak 805.567 s
   after the crash loop rule raises the loop. The heap figures are
   parameters of the fault modes of `twinflow.sensors`, and no allocator is
   modeled.

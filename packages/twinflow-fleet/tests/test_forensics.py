@@ -522,10 +522,62 @@ def test_the_level_of_the_test_is_the_caller_s_to_give():
     assert (strict.alpha, loose.alpha) == (0.01, 0.1)
 
 
+def test_a_fall_is_raised_at_the_boot_that_confirms_it():
+    plain = HeapExhaustionDetector()
+    waits = HeapExhaustionDetector(confirm=3)
+    heaps = cast(list[int | None], [40_000 - 2_000 * index for index in range(8)])
+
+    assert (plain.confirm, waits.confirm) == (1, 3)
+    assert [one is not None for one in marks(plain, heaps)].index(True) == 4
+    seen = []
+    confirmed = []
+    for index, heap in enumerate(heaps):
+        seen.append(waits.observe(panic(60.0 * index, index + 1, heap)))
+        confirmed.append(waits.falling(DEVICE))
+
+    # The test finds the fall at the fifth boot, and the seventh is the
+    # third in a row at which it does.
+    assert [one is not None for one in seen] == [False] * 6 + [True, False]
+    assert confirmed == [False] * 6 + [True, True]
+    signal = cast(HeapExhaustionSignal, seen[6])
+    assert (signal.boots, signal.since_sim_ts, signal.detect_sim_ts) == (7, 0.0, 360.0)
+    assert (signal.first_bytes, signal.last_bytes) == (40_000, 28_000)
+
+
+def test_a_fall_found_at_one_boot_and_not_the_next_is_not_raised():
+    plain = HeapExhaustionDetector(window=5)
+    waits = HeapExhaustionDetector(window=5, confirm=2)
+    heaps = cast(list[int | None], [50, 40, 30, 20, 10, 15, 5, 4, 3, 2, 1])
+
+    # Five marks fall at every step at the fifth boot, and next at the
+    # tenth: the sixth mark is above the fifth.
+    assert [index for index, one in enumerate(marks(plain, heaps)) if one] == [4, 9]
+    # The first fall is found at one boot alone, and the second at two.
+    assert [index for index, one in enumerate(marks(waits, heaps)) if one] == [10]
+
+
+def test_a_boot_that_finds_no_fall_starts_the_wait_again():
+    detector = HeapExhaustionDetector(window=5, confirm=2)
+    heaps = cast(list[int | None], [60, 50, 40, 30, 20, 10, 15, 5, 4, 3, 2, 1])
+    seen = []
+    confirmed = []
+    for index, heap in enumerate(heaps):
+        seen.append(detector.observe(panic(60.0 * index, index + 1, heap)))
+        confirmed.append(detector.falling(DEVICE))
+
+    assert [index for index, one in enumerate(seen) if one] == [5, 11]
+    # The seventh mark is a step up, and the fall stands again at the
+    # second boot in a row that holds none.
+    assert confirmed == [False] * 5 + [True] + [False] * 5 + [True]
+
+
 def test_what_a_heap_exhaustion_detector_refuses():
     for window in (2, 0, 2.5, True):
         with pytest.raises(ValueError, match="taken over 3 boots or more"):
             HeapExhaustionDetector(window=cast(Any, window))
+    for confirm in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="confirmed at 1 boot or more"):
+            HeapExhaustionDetector(confirm=cast(Any, confirm))
     with pytest.raises(ValueError):
         HeapExhaustionDetector(alpha=1.5)
 

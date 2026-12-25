@@ -15,6 +15,8 @@ package do not import each other.
 runs a Mann-Kendall test over the last ten panic boots, again at every
 boot. The second half of this file counts what that costs: how many of 200
 panic loops with a flat heap raise the signal, and how many of 200 leaks.
+It counts the same for a detector that waits for the test to find the fall
+at several boots in a row, which is the `confirm` of the detector.
 
 The heap figures are parameters of this repository and not of the design:
 a first figure of 40,000 bytes, a uniform scatter of 2,000 bytes either
@@ -418,12 +420,14 @@ def _loop(mode_id: str, number: int, **params: float) -> list[DeviceBooted]:
     ]
 
 
-def _sweep(mode_id: str, *, alpha: float = 0.05, window: int = 10, **params: float):
+def _sweep(
+    mode_id: str, *, alpha: float = 0.05, window: int = 10, confirm: int = 1, **params: float
+):
     """Of 200 loops: how many raise the signal, how many signals, and the first boot of each."""
     first: list[int] = []
     signals = 0
     for number in range(1, 201):
-        detector = HeapExhaustionDetector(window=window, alpha=alpha)
+        detector = HeapExhaustionDetector(window=window, alpha=alpha, confirm=confirm)
         raised = [
             index
             for index, event in enumerate(_loop(mode_id, number, **params), start=1)
@@ -461,6 +465,52 @@ def test_a_stricter_level_or_a_longer_window_raises_fewer_flat_loops_and_not_non
         "a window of 20": (45, 19),
         "a window of 36": (31, 10),
     }
+
+
+def _confirmed(drop_bytes: int | None = None, **given: int) -> tuple[int, int, float]:
+    """Loops of 200 raised, their signals, and the median boot of the first."""
+    if drop_bytes is None:
+        loops, signals, first = _sweep(PANIC_LOOP_MODE_ID, **given)
+    else:
+        loops, signals, first = _sweep(HEAP_LEAK_MODE_ID, heap_drop_bytes=drop_bytes, **given)
+    return loops, signals, statistics.median(first)
+
+
+def test_a_fall_confirmed_at_three_boots_in_a_row_raises_15_flat_loops_and_loses_slow_leaks():
+    assert _confirmed(confirm=3) == (15, 15, 24)
+
+    # The leak of 400 bytes a crash is still raised in every loop, three
+    # boots later at the median, and the 200 leaks still raise 449 signals.
+    assert _confirmed(400, confirm=3) == (200, 449, 12)
+    # A window of ten boots does not hold a slower fall for three boots in
+    # a row: 197 of these are raised with no wait.
+    assert _confirmed(200, confirm=3) == (151, 198, 18)
+
+
+def test_with_a_window_of_twenty_boots_the_wait_keeps_every_leak_and_raises_each_once():
+    found = {
+        (confirm, drop_bytes): _confirmed(drop_bytes, window=20, confirm=confirm)
+        for confirm in (3, 5)
+        for drop_bytes in (200, 400)
+    }
+
+    assert _confirmed(window=20, confirm=3) == (12, 12, 21.5)
+    assert found[3, 200] == (200, 239, 16)
+    assert found[3, 400] == (200, 200, 12)
+    # A wait of five boots finds every leak, at a median boot five later
+    # than the 13 and the 9 of the rule with no wait.
+    assert found[5, 200] == (200, 215, 18)
+    assert found[5, 400] == (200, 200, 14)
+    # No flat loop of the 200 is raised, which a level or a window alone
+    # does not reach.
+    loops, signals, first = _sweep(PANIC_LOOP_MODE_ID, window=20, confirm=5)
+    assert (loops, signals, first) == (0, 0, [])
+
+
+def test_a_wait_of_five_boots_still_misses_the_slowest_leak_in_60_loops_of_200():
+    loops, signals, first = _sweep(HEAP_LEAK_MODE_ID, heap_drop_bytes=100, window=20, confirm=5)
+
+    assert (loops, signals, min(first), statistics.median(first)) == (140, 156, 11, 24)
 
 
 def test_a_leak_a_fifth_of_the_scatter_a_crash_is_raised_in_every_loop_by_its_eighteenth_boot():

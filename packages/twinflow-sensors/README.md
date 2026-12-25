@@ -2942,6 +2942,45 @@ Not built: the auth-failure rate chart, since nothing mints a token or
 checks a certificate. Limits the chart sets for itself. A rule past a point
 outside the limits.
 
+## Three records are published payloads
+
+Three of the records this package makes have a schema under `schemas/`,
+beside the one of the reading. Each lists the key fields
+`docs/design/iot-fleet.md` gives its event, and `schemas/registry.yaml`
+names all three.
+
+| Record                               | Schema                                 | Event of the design       |
+| ------------------------------------ | -------------------------------------- | ------------------------- |
+| `BootRecord.record()`                | `schemas/iot/device_boot/v1.json`      | `iot.device.boot.v1`      |
+| `FaultGroundTruth.injected_record()` | `schemas/iot/fault_injected/v1.json`   | `iot.fault.injected.v1`   |
+| `NodeDetection.record()`             | `schemas/fleet/fault_detected/v1.json` | `fleet.fault.detected.v1` |
+
+Every key of a record is present on every record, and a figure nobody
+reported is null. A schema refuses an unknown key.
+
+`FaultGroundTruth.as_record()` is the row a run directory holds, and it is
+not the event: it has the end of the fault and where the instance came
+from as well. `injected_record()` leaves those two out.
+
+A `BootLog` refuses a firmware hash that is not 64 lowercase hexadecimal
+characters, an OTA slot that is not `a` or `b`, and an empty firmware
+version, so that no record it makes is one the schema refuses.
+
+`tests/test_fault_event_schemas.py`, at the root of the repository, runs
+one day of two edge nodes with a sensor fault and five node faults, and
+holds that every boot record, every injected record, and every detection
+record of the day is one its schema takes.
+
+A schema can not say three things, and the test holds them for the records
+of that day: a fault shows no earlier than it starts, an evidence window
+ends no earlier than it starts, and an alarm comes no earlier than its
+window ends.
+
+Not built: the event envelope of each, and a message that carries one. A
+schema for `iot.fault.cleared.v1`: the design names `cleared_by` and gives
+it no values. The other subjects section 4.10 of the fleet design counts,
+and the test INV-SCH-1 that counts them.
+
 ## Determinism
 
 Two runs at one seed are byte-identical, and the properties that make that true

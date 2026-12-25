@@ -48,11 +48,17 @@ three when the caller gives them to the log, and `free_heap_min_bytes` when
 the caller gives it to a boot, and null when not. The event envelope of the
 subject. The brownout model of 5.9, so nothing here produces a `brownout`
 reset.
+
+`BootRecord.record` is the payload `schemas/iot/device_boot/v1.json`
+publishes. A log refuses a firmware hash that is not 64 lowercase
+hexadecimal characters, an OTA slot that is not `a` or `b`, and an empty
+firmware version, so that no record it makes is one the schema refuses.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -109,6 +115,12 @@ FAULT_RESET_REASONS: tuple[ResetReason, ...] = (
 CRASH_LOOP_THRESHOLD = 5
 #: The default `crash_loop_window_s` of the same block.
 CRASH_LOOP_WINDOW_S = 600.0
+
+
+#: A SHA-256 as 64 lowercase hexadecimal characters.
+_SHA256_HEX = re.compile(r"\A[0-9a-f]{64}\Z")
+#: The two image slots of the device registry of the design.
+_OTA_SLOTS = ("a", "b")
 
 
 class BootError(ValueError):
@@ -197,6 +209,20 @@ class BootLog:
             raise BootError(
                 f"a crash loop has a finite window above 0 seconds, and got {crash_loop_window_s!r}"
             )
+        if firmware_version is not None and (
+            not isinstance(firmware_version, str) or not firmware_version
+        ):
+            raise BootError(
+                f"a firmware version is a string that is not empty, and got {firmware_version!r}"
+            )
+        if firmware_hash is not None and (
+            not isinstance(firmware_hash, str) or _SHA256_HEX.match(firmware_hash) is None
+        ):
+            raise BootError(
+                f"a firmware hash is 64 lowercase hexadecimal characters, and got {firmware_hash!r}"
+            )
+        if ota_slot is not None and ota_slot not in _OTA_SLOTS:
+            raise BootError(f"an OTA slot is a or b, and got {ota_slot!r}")
         self._device_id = device_id
         self._threshold = crash_loop_threshold
         self._window_s = float(crash_loop_window_s)

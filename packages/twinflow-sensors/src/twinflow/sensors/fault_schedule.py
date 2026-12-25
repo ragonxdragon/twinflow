@@ -96,7 +96,8 @@ instance came from. Its `detectable_from_sim_ts` is the instant
 `twinflow.sensors.detectable_instant` computes, the `detectable_from` of C.3.
 The record is ground truth (R7): it belongs beside a run and never in a
 reading, a topic, or a table a detector reads. Nothing here writes it
-anywhere.
+anywhere. `FaultGroundTruth.injected_record` is the nine key fields alone,
+the payload `schemas/iot/fault_injected/v1.json` publishes.
 
 Nothing here is a set (D-03). A schedule holds its faults in order of onset,
 then of instance id, and its node faults in the same order.
@@ -259,6 +260,20 @@ class FaultGroundTruth:
             "detectable_from_sim_ts": self.detectable_from_sim_ts,
             "clear_sim_ts": self.clear_sim_ts,
             "schedule_source": self.schedule_source,
+        }
+
+    def injected_record(self) -> dict[str, Any]:
+        """The key fields docs/design/iot-fleet.md 4.6 lists for `iot.fault.injected.v1`."""
+        return {
+            "fault_id": self.fault_id,
+            "instance_id": self.instance_id,
+            "device_id": self.device_id,
+            "channel_id": self.channel_id,
+            "mode_id": self.mode_id,
+            "catalog_id": self.catalog_id,
+            "params": dict(self.params),
+            "inject_sim_ts": self.inject_sim_ts,
+            "detectable_from_sim_ts": self.detectable_from_sim_ts,
         }
 
 

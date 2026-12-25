@@ -158,3 +158,47 @@ subjects:
         # historian_stored_bytes_per_sensor_reading is owed at that tag.
         since: "0.4.0"
         parallel_until: null
+
+  iot/device_boot:
+    description: >-
+      One boot of a device, as the device reports it: the reset reason, the
+      uptime before the reset, the boot counts, the heap low-water mark, and
+      the running image. It is iot.device.boot.v1 of docs/design/iot-fleet.md
+      section 4.3, and the record twinflow.sensors.BootRecord makes.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: iot/device_boot/v1.json
+        status: current
+        # v0.4.0, the P3 tag, where the boot record and the fleet rules that
+        # read it arrive.
+        since: "0.4.0"
+        parallel_until: null
+
+  iot/fault_injected:
+    description: >-
+      One fault instance a run injects, with the instant its effect starts
+      and the instant it stands clear of the noise. It is
+      iot.fault.injected.v1 of docs/design/iot-fleet.md section 4.6, and
+      ground truth: a scorer reads it and a detector never does.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: iot/fault_injected/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
+  fleet/fault_detected:
+    description: >-
+      One alarm of one detector, with the stretch of observations it rests
+      on. It is fleet.fault.detected.v1 of docs/design/iot-fleet.md section
+      4.6. The listener of twinflow-sensors makes the record, and the
+      accountant of twinflow-fleet scores it against the injected faults.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: fleet/fault_detected/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null

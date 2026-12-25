@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/fleet/fault_detected/v1.json",
+  "title": "twinflow detected fault",
+  "description": "One alarm of one detector: the seven key fields docs/design/iot-fleet.md section 4.6 lists for fleet.fault.detected.v1. It holds what the detector saw and nothing of the answer key. Every key is present on every record. Every time in it is sim time in seconds.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "detector_id",
+    "device_id",
+    "channel_id",
+    "mode_id_guess",
+    "evidence_window",
+    "detect_sim_ts",
+    "confidence"
+  ],
+  "properties": {
+    "detector_id": {
+      "description": "The detector that raised the alarm.",
+      "type": "string",
+      "minLength": 1
+    },
+    "device_id": {
+      "description": "The device the alarm is about. For an alarm about an edge node as a whole, the id of the edge node.",
+      "type": "string",
+      "minLength": 1
+    },
+    "channel_id": {
+      "description": "The channel the alarm is about. Null for an alarm about an edge node, which rests on no one channel.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "mode_id_guess": {
+      "description": "The failure mode the detector is built for. It is a guess: the detector has not read the answer key.",
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_window": {
+      "description": "The stretch of observations the alarm rests on. It never ends before it starts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_sim_ts", "end_sim_ts"],
+      "properties": {
+        "start_sim_ts": {
+          "description": "The oldest observation the alarm rests on.",
+          "type": "number",
+          "minimum": 0,
+          "x-twinflow-unit": "s"
+        },
+        "end_sim_ts": {
+          "description": "The newest observation the alarm rests on.",
+          "type": "number",
+          "minimum": 0,
+          "x-twinflow-unit": "s"
+        }
+      }
+    },
+    "detect_sim_ts": {
+      "description": "The instant of the alarm.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "confidence": {
+      "description": "How sure the detector is, above 0 and at most 1. Null when the detector gives none, as a limit that was crossed does.",
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0,
+      "maximum": 1
+    }
+  }
+}

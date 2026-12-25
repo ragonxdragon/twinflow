@@ -1539,6 +1539,45 @@ INV-SCH-1 asserts that the count of subjects the registry resolves under `/schem
 that every registry subject under those prefixes appears in this table. The count and the
 registry cannot drift, because the same test reads both.
 
+Status update 2026-12-24: three of the subjects of this table are
+published. `schemas/iot/device_boot/v1.json`,
+`schemas/iot/fault_injected/v1.json`, and
+`schemas/fleet/fault_detected/v1.json` hold the key fields 4.3 and 4.6 list
+for `iot.device.boot.v1`, `iot.fault.injected.v1`, and
+`fleet.fault.detected.v1`, and `schemas/registry.yaml` names them. The
+reading of 4.4 is published as `schemas/telemetry/sensor_reading/v1.json`,
+under the domain `docs/design/foundations.md` gives it.
+
+Each schema is hand-written, and `tests/test_fault_event_schemas.py` holds
+it against the records one day of a scheduled fleet makes:
+`BootRecord.record`, `FaultGroundTruth.injected_record`, and
+`NodeDetection.record` of `twinflow.sensors`.
+
+Seven things 4.3 and 4.6 leave open, and what the schemas do:
+
+- The tables give key fields and no types. Each type is the one the
+  record in the code has.
+- A registry key is the domain and the event name in snake case,
+  `iot/device_boot`, as `telemetry/sensor_reading` is. The name of this
+  document is in the description of each schema.
+- Every key field is required, and a figure nobody reported is null. An
+  unknown key is refused.
+- `reset_reason` lists the sixteen reasons of 5.9 and is marked
+  `x-twinflow-open-enum`, so the list may grow inside the major.
+- `boot_count` has a floor of 0, as `DeviceBooted` of `twinflow.fleet`
+  has. A record of a `BootLog` counts its own boot and is 1 or more.
+- `detectable_from_sim_ts` may be null, for a fault whose effect never
+  stands clear of the noise. `InjectedFault` of `twinflow.fleet` needs a
+  number, which is the gap 9.22 records.
+- `evidence_window` and `confidence` are as 5.3, thirty-first entry, has
+  them: a start and an end, and a number above 0 and at most 1, or null.
+
+Not built: INV-SCH-1 and the other subjects of this table. A schema for
+`iot.fault.cleared.v1`, since 4.6 names `cleared_by` and gives it no
+values. The envelope of each event and a message that carries one. The
+models of `twinflow.fleet` hold the fields its scoring reads and are not
+generated from these files.
+
 ---
 
 ## 5. Behavior

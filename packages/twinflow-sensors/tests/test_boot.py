@@ -281,6 +281,19 @@ def test_a_heap_low_water_mark_is_a_whole_number_of_bytes_of_zero_or_more():
     assert log.records == ()
 
 
+def test_the_firmware_a_log_takes_is_what_the_published_record_can_hold():
+    for version in ("", 14):
+        with pytest.raises(BootError, match="a firmware version is a string that is not empty"):
+            BootLog(NODE, firmware_version=cast(Any, version))
+    for digest in ("f0" * 31, "F0" * 32, "g0" * 32, 0):
+        with pytest.raises(BootError, match="64 lowercase hexadecimal characters"):
+            BootLog(NODE, firmware_hash=cast(Any, digest))
+    for slot in ("c", "A", "", 0):
+        with pytest.raises(BootError, match="an OTA slot is a or b"):
+            BootLog(NODE, ota_slot=cast(Any, slot))
+    assert BootLog(NODE, ota_slot="b").boot(0.0, ResetReason.POWERON).ota_slot == "b"
+
+
 def test_a_log_that_is_not_one_is_refused():
     with pytest.raises(BootError, match="a device with an id"):
         BootLog("")

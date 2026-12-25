@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/iot/device_boot/v1.json",
+  "title": "twinflow device boot",
+  "description": "One boot of a device, as the device reports it: the eleven key fields docs/design/iot-fleet.md section 4.3 lists for iot.device.boot.v1. A device publishes it before anything else after a reset. Every key is present on every record, and a figure the device does not report is null and never zero. Every time in it is sim time in seconds.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_id",
+    "reset_reason",
+    "uptime_before_reset_s",
+    "boot_count",
+    "crash_loop_count",
+    "brownout_count",
+    "free_heap_min_bytes",
+    "firmware_version",
+    "firmware_hash",
+    "ota_slot",
+    "ota_pending_verify"
+  ],
+  "properties": {
+    "device_id": {
+      "description": "The device that booted. For a boot an edge node reports, the id of the edge node.",
+      "type": "string",
+      "minLength": 1
+    },
+    "reset_reason": {
+      "description": "Why the device reset before this boot. The members are the reasons section 5.9 of the fleet design lists.",
+      "type": "string",
+      "enum": [
+        "unknown",
+        "poweron",
+        "ext",
+        "sw",
+        "panic",
+        "int_wdt",
+        "task_wdt",
+        "wdt",
+        "deepsleep",
+        "brownout",
+        "sdio",
+        "usb",
+        "jtag",
+        "efuse",
+        "pwr_glitch",
+        "cpu_lockup"
+      ],
+      "x-twinflow-open-enum": true
+    },
+    "uptime_before_reset_s": {
+      "description": "How long the device had been up when it reset. Null when the device reports none, as on the first boot it has a record of.",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "boot_count": {
+      "description": "Boots of the device so far, this one among them.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "crash_loop_count": {
+      "description": "Crash loops the device has entered so far.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "brownout_count": {
+      "description": "Boots so far whose reset reason is brownout.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "free_heap_min_bytes": {
+      "description": "The low-water mark of the heap before the reset, in bytes. Null when the device reports none.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "firmware_version": {
+      "description": "The version of the running image. Null when the device reports none.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "firmware_hash": {
+      "description": "The SHA-256 of the running image, as 64 lowercase hexadecimal characters. Null when the device reports none.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ota_slot": {
+      "description": "The image slot the device booted from. Null when the device reports none.",
+      "enum": ["a", "b", null]
+    },
+    "ota_pending_verify": {
+      "description": "True while a new image waits to be confirmed. Null when the device reports none.",
+      "type": ["boolean", "null"]
+    }
+  }
+}

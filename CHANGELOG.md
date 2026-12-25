@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- let the duplicate client rule wait for a bdSeq out of step
 - give scoring a mode compatibility rule for the node faults
 - let the heap exhaustion rule wait for boots in a row
 - give each boot rule a detected fault record and score from payloads

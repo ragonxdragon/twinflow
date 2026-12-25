@@ -50,13 +50,16 @@ comes back opens a session with no reboot as two clients on one id do, and
 the rule raises both. `tests/test_duplicate_client_forensics.py`, at the
 root of the repository, measures that.
 
-The detector keeps one count the rule does not read. One client takes the
-next `bdSeq` at each CONNECT, from 0 to 255 and then 0 again, so each of
-its births carries the `bdSeq` of the birth before plus one. A birth that
-does not is `bdseq_out_of_step`. The count is on the signal and in the
-counts of a node, for a caller that wants to tell the two cases apart, and
-nothing here acts on it. A listener that missed a birth would see a step
-that is not one too.
+The detector keeps one count the rule does not read unless its caller asks.
+One client takes the next `bdSeq` at each CONNECT, from 0 to 255 and then 0
+again, so each of its births carries the `bdSeq` of the birth before plus
+one. A birth that does not is `bdseq_out_of_step`. The count is on the
+signal and in the counts of a node. A detector given an `out_of_step` above
+0 raises its signal only for a node with that many such births among the
+ones no boot came before, which leaves a link that flaps alone and is an
+ASSUMPTION of this module too. A listener that missed a birth would see a
+step that is not one, and two clients are in step at the births where one
+takes the `bdSeq` the other would have taken.
 
 A `HeapExhaustionDetector` takes the boot events of a fleet in order and
 reads the ones whose reason is `panic`. 5.9 says the low-water mark
@@ -262,7 +265,7 @@ class DuplicateClientSignal(BaseModel):
     #: The `bdSeq` of the birth that made the rule true.
     bd_seq: int
     #: Births of the node so far whose `bdSeq` is not the one before plus
-    #: one. The rule does not read it.
+    #: one. The rule reads it only for a detector given an `out_of_step`.
     bdseq_out_of_step: int = 0
 
     def detected_record(self) -> dict[str, Any]:
@@ -302,6 +305,7 @@ class _Sessions:
         "pending",
         "raised",
         "since",
+        "stray",
         "without",
     )
 
@@ -317,6 +321,8 @@ class _Sessions:
         #: The `bdSeq` of the last birth. None before the first.
         self.bd_seq: int | None = None
         self.out_of_step = 0
+        #: Births out of step that no boot came before.
+        self.stray = 0
 
 
 class DuplicateClientDetector:
@@ -324,15 +330,27 @@ class DuplicateClientDetector:
 
     `threshold` is how many births with no boot before them raise the
     signal. 5.9 gives no number, and the default is the first.
+    `out_of_step` is how many of those births also have to carry a `bdSeq`
+    that is not the one before plus one. The default of 0 reads no `bdSeq`.
+    A birth out of step that follows a boot is not counted: 5.4 keeps the
+    `bdSeq` across a reboot, and has one that does not follow be a defect
+    of that node which its boot record shows. The signal is raised at the
+    first birth at which both counts are reached.
     """
 
-    def __init__(self, *, threshold: int = 1) -> None:
+    def __init__(self, *, threshold: int = 1, out_of_step: int = 0) -> None:
         if isinstance(threshold, bool) or not isinstance(threshold, int) or threshold < 1:
             raise ValueError(
                 f"a duplicate client detector has a threshold of 1 birth or more, "
                 f"and got {threshold!r}"
             )
+        if isinstance(out_of_step, bool) or not isinstance(out_of_step, int) or out_of_step < 0:
+            raise ValueError(
+                f"a duplicate client detector waits for 0 births out of step or more, "
+                f"and got {out_of_step!r}"
+            )
         self.threshold = threshold
+        self.out_of_step = out_of_step
         self._nodes: dict[str, _Sessions] = {}
 
     def observe_boot(self, event: DeviceBooted) -> None:
@@ -349,24 +367,30 @@ class DuplicateClientDetector:
     ) -> DuplicateClientSignal | None:
         """Take one NBIRTH of an edge node, and return the signal it raises or None.
 
-        `bd_seq` is the `bdSeq` the birth carries. The rule does not read
-        it. It goes on the signal, and a value that is not the one before
-        plus one is counted as out of step.
+        `bd_seq` is the `bdSeq` the birth carries. It goes on the signal,
+        and a value that is not the one before plus one is counted as out
+        of step. The rule reads that count only when the detector was
+        given an `out_of_step` above 0.
         """
         if isinstance(bd_seq, bool) or not isinstance(bd_seq, int) or not 0 <= bd_seq < 256:
             raise ValueError(f"a bdSeq is a whole number from 0 to 255, and got {bd_seq!r}")
         node = self._nodes.setdefault(edge_node_id, _Sessions())
         node.births += 1
-        if node.bd_seq is not None and bd_seq != (node.bd_seq + 1) % _BDSEQ_MODULUS:
+        stepped = node.bd_seq is None or bd_seq == (node.bd_seq + 1) % _BDSEQ_MODULUS
+        if not stepped:
             node.out_of_step += 1
         node.bd_seq = bd_seq
         if node.pending:
             node.pending = 0
             return None
         node.without += 1
+        if not stepped:
+            node.stray += 1
         if node.since is None:
             node.since = sim_ts
         if node.raised or node.without < self.threshold:
+            return None
+        if node.stray < self.out_of_step:
             return None
         node.raised = True
         return DuplicateClientSignal(

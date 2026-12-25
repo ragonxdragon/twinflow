@@ -1330,6 +1330,12 @@ the same `Z`. Each send takes one draw from the stream of the path. A send
 in the window of an instance whose `duty_cycle` is below 1 takes one more,
 from `fault_stream("F-NET-LATENCY", instance_id)`.
 
+An instance may give `ramp_h`, the hours its onset takes, and is a step
+with none or with 0. At the share `s` of the ramp gone the latency is
+`median_s * (1 + s * (median_multiplier - 1)) * exp((sigma_log + s * sigma_log_delta) * Z)`.
+The instance does not act on a send at a share of 0, and such a send has an
+`instance_id` of `None`.
+
 Two calls keep the stream of the path where a clean run has it. A message
 a fault caused, such as the will of a lost connection, is sent with
 `stream` naming a stream of that fault, and its `Z` is drawn there.
@@ -1341,15 +1347,16 @@ whole number of 0 or more. `skipped` counts them.
 instance acted on. `stream` is the name of the path's stream, and `faults`
 the instances in order of onset. `ground_truth()` returns one record an
 instance with `fault_id`, `mode_id`, `instance_id`, `onset_s`, `clear_s`,
-`median_multiplier`, `sigma_log_delta`, `duty_cycle`, the `median_s` and
-`sigma_log` that held while it acted, and `positions`.
+`median_multiplier`, `sigma_log_delta`, `duty_cycle`, `ramp_h`, the
+`median_s` and `sigma_log` it has from the end of its ramp, and `positions`.
 
 The constructor raises `TransportFaultError` for an entity id that is empty,
 holds a dot, or has a space around it, for a `median_s` that is not above
 zero, for a `sigma_log` below zero, for an instance of another mode, for a
 missing or unknown parameter, for a `median_multiplier` below 1, a
 `sigma_log_delta` below 0, both at their floors, a `duty_cycle` outside
-`(0, 1]`, two instances of one id, and two instances whose windows overlap.
+`(0, 1]`, a `ramp_h` below 0, two instances of one id, and two instances
+whose windows overlap.
 `send` raises it for an instant that is not finite or is before the last
 send, before any draw.
 

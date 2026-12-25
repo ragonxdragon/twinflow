@@ -965,6 +965,15 @@ fault to the discriminator of E46. `docs/design/iot-fleet.md` 5.3,
 thirty-fifth entry, records the choices, and 9.22 of that document,
 second entry, has what the accountant makes of the alarms.
 
+Status update 2026-12-24, fourteenth entry: F-NET-LATENCY takes the ramp
+this row gives its onset. An instance may give `ramp_h`, a parameter this
+row does not name and the row of F-DEV-READRATE does, and the median
+multiplier and the addition to the `sigma_log` grow on a straight line
+over that many hours. An instance with no `ramp_h` is a step. The
+intermittent onset is the `duty_cycle` of the row. `docs/design/iot-fleet.md`
+5.3, thirty-sixth entry, records the choices and what the two detectors of
+the row make of a ramp.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

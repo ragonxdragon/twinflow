@@ -356,6 +356,16 @@ def test_a_detection_matches_the_earliest_open_fault_on_its_device_and_only_once
     assert outcomes[0].latency_s == 3000.0
 
 
+def test_two_alarms_inside_one_window_are_one_true_and_one_false_positive():
+    # docs/design/variability-and-faults.md F.5 lists this case.
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=5000.0)
+    alarms = [_detection("d1", "motor-01", 2000.0), _detection("d2", "motor-01", 3000.0)]
+
+    outcomes = MttdAccountant().match([fault], alarms)
+
+    assert [outcome.match_kind for outcome in outcomes] == ["true_positive", "false_positive"]
+
+
 def _repeats() -> MttdAccountant:
     return MttdAccountant(config=MttdConfig(repeat_is_false_positive=False))
 

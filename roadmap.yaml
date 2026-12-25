@@ -1235,6 +1235,9 @@ work_packages:
     # the two latency monitors and the scoring make of one.
     # The accountant of the fleet package can score a second alarm on a
     # found fault as a repeat, and tests count the repeats of three days.
+    # Its default counts one as a false positive, as F.5 of
+    # variability-and-faults.md asks. The duplicate client id rule waits
+    # by default for a bdSeq out of step.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

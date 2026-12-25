@@ -93,7 +93,16 @@ supports a trend that never reaches the limit.
   by the Mann-Kendall test of `twinflow.fleet.pdm` at a level of 0.05. A
   signal carries the mode `heap_leak`. A `DeviceBooted` event carries
   `free_heap_min_bytes` and `uptime_before_reset_s` when its producer gives
-  them.
+  them. Each of the three signals has a `detected_record`, the payload
+  `schemas/fleet/fault_detected/v1.json` publishes for
+  `fleet.fault.detected.v1`, under the detector ids `crash_loop_rule`,
+  `duplicate_client_rule`, and `heap_exhaustion_rule`.
+- Scoring reads the published payloads. `DetectedFault.from_record` takes a
+  payload of `fleet.fault.detected.v1` and an event id, and reads a null
+  confidence as 1. `InjectedFault.from_record` takes a payload of
+  `iot.fault.injected.v1` and the instant the fault clears.
+  `tests/test_fault_event_schemas.py`, at the root of the repository,
+  scores one day of a fleet through the two payloads alone.
 - `twinflow.fleet.report`: `FleetHealthHistory` holds the device events and
   the fault events of one run and reports the fleet over any window of it.
   A report has each device's last score inside the window, its lifecycle state

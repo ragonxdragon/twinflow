@@ -75,17 +75,26 @@ some scatter is given many chances to look like a fall.
 `tests/test_heap_exhaustion_forensics.py`, at the root of the repository,
 measures how often that happens.
 
+Each signal has a `detected_record`, the seven key fields 4.6 lists for
+`fleet.fault.detected.v1` and the payload
+`schemas/fleet/fault_detected/v1.json` publishes. The design names no
+detector, so the three ids here are an ASSUMPTION of this module. The
+window of a record runs from the oldest boot or birth the signal rests on
+to the one that raised it, its channel is null, and its confidence is
+null: a rule that came true gives none, and the p-value of the heap trend
+is not one.
+
 Not here: the brownout correlation, the last signal of 5.9. The health
 score a signal feeds, so `severity_floor` is
 carried and nothing applies it. The state change that quarantines a
 device, which a caller builds from a `DuplicateClientSignal`, and the
-broker ACL that refuses its publishes.
+broker ACL that refuses its publishes. The envelope of the event.
 """
 
 from __future__ import annotations
 
 from collections import deque
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -93,13 +102,16 @@ from twinflow.fleet.pdm import MannKendall
 from twinflow.fleet.registry import DUPLICATE_CLIENT_ID, DeviceBooted
 
 __all__ = [
+    "CRASH_LOOP_DETECTOR_ID",
     "CRASH_LOOP_MODE_ID",
     "CRASH_LOOP_SEVERITY_FLOOR",
     "CrashLoopConfig",
     "CrashLoopDetector",
     "CrashLoopSignal",
+    "DUPLICATE_CLIENT_DETECTOR_ID",
     "DuplicateClientDetector",
     "DuplicateClientSignal",
+    "HEAP_EXHAUSTION_DETECTOR_ID",
     "HEAP_EXHAUSTION_MODE_ID",
     "HeapExhaustionDetector",
     "HeapExhaustionSignal",
@@ -108,6 +120,27 @@ __all__ = [
 
 #: The reset reason 5.9 reads the heap low-water mark of.
 _PANIC = "panic"
+
+#: The id each rule gives itself in a detected-fault record.
+CRASH_LOOP_DETECTOR_ID = "crash_loop_rule"
+DUPLICATE_CLIENT_DETECTOR_ID = "duplicate_client_rule"
+HEAP_EXHAUSTION_DETECTOR_ID = "heap_exhaustion_rule"
+
+
+def _detected_record(
+    detector_id: str, device_id: str, mode_id: str, since_sim_ts: float, detect_sim_ts: float
+) -> dict[str, Any]:
+    """The key fields docs/design/iot-fleet.md 4.6 lists for `fleet.fault.detected.v1`."""
+    return {
+        "detector_id": detector_id,
+        "device_id": device_id,
+        "channel_id": None,
+        "mode_id_guess": mode_id,
+        "evidence_window": {"start_sim_ts": since_sim_ts, "end_sim_ts": detect_sim_ts},
+        "detect_sim_ts": detect_sim_ts,
+        "confidence": None,
+    }
+
 
 #: The mode 5.9 has the crash loop detector raise.
 CRASH_LOOP_MODE_ID = "crash_loop"
@@ -148,6 +181,16 @@ class CrashLoopSignal(BaseModel):
     boots: int
     #: The `boot_count` the device reported at the boot that made the rule true.
     boot_count: int
+
+    def detected_record(self) -> dict[str, Any]:
+        """The signal as the payload of `fleet.fault.detected.v1`."""
+        return _detected_record(
+            CRASH_LOOP_DETECTOR_ID,
+            self.device_id,
+            self.mode_id,
+            self.since_sim_ts,
+            self.detect_sim_ts,
+        )
 
 
 class _Device:
@@ -217,6 +260,16 @@ class DuplicateClientSignal(BaseModel):
     #: Births of the node so far whose `bdSeq` is not the one before plus
     #: one. The rule does not read it.
     bdseq_out_of_step: int = 0
+
+    def detected_record(self) -> dict[str, Any]:
+        """The signal as the payload of `fleet.fault.detected.v1`."""
+        return _detected_record(
+            DUPLICATE_CLIENT_DETECTOR_ID,
+            self.device_id,
+            self.mode_id,
+            self.since_sim_ts,
+            self.detect_sim_ts,
+        )
 
 
 class SessionCounts(BaseModel):
@@ -359,6 +412,16 @@ class HeapExhaustionSignal(BaseModel):
     last_bytes: int
     #: Two-sided p-value of the Mann-Kendall test over them.
     p_value: float
+
+    def detected_record(self) -> dict[str, Any]:
+        """The signal as the payload of `fleet.fault.detected.v1`."""
+        return _detected_record(
+            HEAP_EXHAUSTION_DETECTOR_ID,
+            self.device_id,
+            self.mode_id,
+            self.since_sim_ts,
+            self.detect_sim_ts,
+        )
 
 
 class _Heap:

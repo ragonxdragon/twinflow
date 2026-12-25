@@ -409,3 +409,80 @@ def test_ground_truth_that_contradicts_itself_is_refused():
         MttdAccountant().match(
             [_fault(1, "m-1", 0.0, detectable=1.0), _fault(1, "m-2", 0.0, detectable=1.0)], []
         )
+
+
+# Scoring reads the published payloads.
+
+
+def _injected_record(**overrides):
+    record = {
+        "fault_id": "F-MECH-BEARING",
+        "instance_id": "F-MECH-BEARING.0001",
+        "device_id": "motor-01",
+        "channel_id": "velocity_rms",
+        "mode_id": "bearing_wear",
+        "catalog_id": "F-MECH-BEARING",
+        "params": {"time_to_failure_h": 400},
+        "inject_sim_ts": 1000.0,
+        "detectable_from_sim_ts": 4000.0,
+    }
+    record.update(overrides)
+    return record
+
+
+def _detected_record(**overrides):
+    record = {
+        "detector_id": "pdm.trend",
+        "device_id": "motor-01",
+        "channel_id": None,
+        "mode_id_guess": "bearing_wear",
+        "evidence_window": {"start_sim_ts": 4000.0, "end_sim_ts": 4600.0},
+        "detect_sim_ts": 4600.0,
+        "confidence": None,
+    }
+    record.update(overrides)
+    return record
+
+
+def test_an_injected_fault_is_read_from_the_payload_of_its_event():
+    fault = InjectedFault.from_record(_injected_record(), clear_sim_ts=90000.0)
+
+    assert fault == _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0)
+    assert InjectedFault.from_record(_injected_record()).clear_sim_ts is None
+
+
+def test_a_detected_fault_is_read_from_the_payload_of_its_event():
+    detection = DetectedFault.from_record(_detected_record(), event_id="d1")
+
+    # The payload has no id, and a null confidence is the default of the model.
+    assert detection == _detection("d1", "motor-01", 4600.0)
+    assert detection.confidence == 1.0
+    assert (
+        DetectedFault.from_record(_detected_record(confidence=0.4), event_id="d1").confidence == 0.4
+    )
+
+
+def test_the_two_payloads_score_as_the_models_built_by_hand_do():
+    fault = InjectedFault.from_record(_injected_record(), clear_sim_ts=90000.0)
+    detection = DetectedFault.from_record(_detected_record(), event_id="d1")
+
+    (outcome,) = MttdAccountant().match([fault], [detection])
+
+    assert (outcome.match_kind, outcome.latency_s) == ("true_positive", 600.0)
+
+
+def test_a_fault_that_never_shows_is_refused_and_so_is_a_payload_with_a_field_gone():
+    with pytest.raises(
+        HealthError, match=r"F-MECH-BEARING\.0001 has a null detectable_from_sim_ts"
+    ):
+        InjectedFault.from_record(_injected_record(detectable_from_sim_ts=None))
+    for field in ("instance_id", "fault_id", "device_id", "mode_id", "inject_sim_ts"):
+        gone = {key: value for key, value in _injected_record().items() if key != field}
+        with pytest.raises(HealthError, match=f"an injected fault record has no '{field}'"):
+            InjectedFault.from_record(gone)
+    for field in ("detector_id", "device_id", "mode_id_guess", "detect_sim_ts", "confidence"):
+        gone = {key: value for key, value in _detected_record().items() if key != field}
+        with pytest.raises(HealthError, match=f"a detected fault record has no '{field}'"):
+            DetectedFault.from_record(gone, event_id="d1")
+    with pytest.raises(ValueError, match="detectable before it is injected"):
+        InjectedFault.from_record(_injected_record(detectable_from_sim_ts=500.0))

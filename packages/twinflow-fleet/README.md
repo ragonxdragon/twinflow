@@ -59,7 +59,9 @@ supports a trend that never reaches the limit.
   order. A device with no history is scored from priors, with its confidence
   cut and the priors named. `MttdAccountant` pairs injected faults with
   detections and reports the detection rate and the undetected count beside
-  the mean.
+  the mean. With `MttdConfig(repeat_is_false_positive=False)` a second
+  detection of a fault that is found already is a `repeat`, which names the
+  fault and is not counted, in place of a false positive.
 - `twinflow.fleet.pdm`: the duty-cycle correction, window features, bearing
   defect frequencies, and band energies. The trend side has Mann-Kendall,
   Theil-Sen, least squares, an EWMA change detector, and the time-to-threshold

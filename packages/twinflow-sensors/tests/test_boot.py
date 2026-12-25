@@ -3,7 +3,8 @@
 docs/design/iot-fleet.md 5.9 has every boot publish `iot.device.boot.v1`,
 4.3 lists its key fields, and 6.4 gives the `crash_loop` block its
 defaults. This file holds `ResetReason`, `BootRecord`, and `BootLog` to
-those three places and to boots written by hand.
+those three places and to boots written by hand, and the `UptimeMonitor`
+that reads the records to boots written by hand.
 `packages/twinflow-sensors/tests/test_connection_faults.py` holds the boots
 of an edge node in a crash loop.
 """
@@ -25,10 +26,15 @@ from twinflow.sensors import (
     BootLog,
     BootRecord,
     ResetReason,
+    UptimeAlarm,
+    UptimeCounts,
+    UptimeMonitor,
+    UptimeObservation,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DESIGN = (REPO_ROOT / "docs" / "design" / "iot-fleet.md").read_text(encoding="utf-8")
+FAULTS = (REPO_ROOT / "docs" / "design" / "variability-and-faults.md").read_text(encoding="utf-8")
 NODE = "line-01"
 
 
@@ -264,3 +270,134 @@ def test_a_log_that_is_not_one_is_refused():
             BootLog(NODE, crash_loop_window_s=cast(Any, window_s))
     with pytest.raises(BootError, match="'reboot' is not a reset reason"):
         BootLog(NODE, fault_reset_reasons=["reboot"])
+
+
+# The uptime monitor.
+
+
+def _boots(uptimes: list[float | None], device_id: str = NODE) -> list[BootRecord]:
+    """One boot record for each uptime, 1,000 s apart, counted from 1."""
+    return [
+        BootRecord(
+            device_id,
+            1_000.0 * count,
+            ResetReason.POWERON if uptime is None else ResetReason.TASK_WDT,
+            uptime,
+            count,
+            0,
+            0,
+        )
+        for count, uptime in enumerate(uptimes, start=1)
+    ]
+
+
+def test_the_fault_table_names_an_uptime_monitor_for_the_crash_loop_class():
+    (row,) = [line for line in FAULTS.splitlines() if line.startswith("| F-DEV-CRASHLOOP ")]
+    detectors = [cell.strip() for cell in row.strip().strip("|").split("|")][6]
+
+    assert "uptime monitor" in detectors.split(", ")
+
+
+def test_a_boot_that_reports_a_short_uptime_raises_an_alarm_on_that_boot():
+    monitor = UptimeMonitor(limit_s=600.0)
+    first, long, short = _boots([None, 900.0, 555.0])
+
+    seen = [monitor.observe(record) for record in (first, long, short)]
+
+    alarm = UptimeAlarm(3_000.0, NODE, 555.0, 600.0, ResetReason.TASK_WDT, 3)
+    assert seen == [
+        UptimeObservation(1_000.0, NODE, None, False, None),
+        UptimeObservation(2_000.0, NODE, 900.0, False, None),
+        UptimeObservation(3_000.0, NODE, 555.0, True, alarm),
+    ]
+    # The alarm rests on the one boot record that reported the uptime.
+    assert alarm.since_s == alarm.at_s == 3_000.0
+
+
+def test_an_uptime_at_the_limit_is_not_short():
+    monitor = UptimeMonitor(limit_s=600.0)
+
+    at_limit, under = (monitor.observe(record) for record in _boots([600.0, 599.999]))
+
+    assert (at_limit.short, at_limit.alarm) == (False, None)
+    assert under.short
+    assert under.alarm is not None
+
+
+def test_a_run_of_short_uptimes_is_one_alarm_and_a_long_one_arms_the_next():
+    monitor = UptimeMonitor(limit_s=600.0)
+
+    seen = [
+        monitor.observe(record) for record in _boots([None, 80.0, 80.0, 80.0, 7_200.0, 80.0, 80.0])
+    ]
+
+    assert [one.short for one in seen] == [False, True, True, True, False, True, True]
+    assert [one.alarm is not None for one in seen] == [
+        False,
+        True,
+        False,
+        False,
+        False,
+        True,
+        False,
+    ]
+    assert monitor.counts(NODE) == UptimeCounts(boots=7, short=5, alarms=2, in_alarm=True)
+
+
+def test_a_boot_that_reports_no_uptime_is_not_short_and_ends_no_alarm():
+    monitor = UptimeMonitor(limit_s=600.0)
+
+    seen = [monitor.observe(record) for record in _boots([80.0, None, 80.0])]
+
+    assert [(one.uptime_s, one.short) for one in seen] == [
+        (80.0, True),
+        (None, False),
+        (80.0, True),
+    ]
+    assert [one.alarm is not None for one in seen] == [True, False, False]
+
+
+def test_each_device_has_its_own_run_of_uptimes():
+    monitor = UptimeMonitor(limit_s=600.0)
+    (one,) = _boots([80.0])
+    (other,) = _boots([80.0], "line-02")
+
+    raised = [monitor.observe(record).alarm for record in (one, other)]
+
+    assert [alarm.device_id for alarm in raised if alarm is not None] == [NODE, "line-02"]
+    assert monitor.counts("line-03") == UptimeCounts(0, 0, 0, False)
+    assert monitor.limit_s == 600.0
+
+
+def test_the_boots_of_a_crash_loop_raise_the_alarm_at_the_second_crash():
+    monitor = UptimeMonitor(limit_s=3_600.0)
+    log = BootLog(NODE)
+    records = [log.boot(0.0, ResetReason.POWERON)]
+    # A node up for six hours, then a crash every 100 s with a boot of 20 s.
+    for crash in range(1, 7):
+        reset_s = 21_600.0 + 100.0 * (crash - 1)
+        records.append(log.boot(reset_s + 20.0, ResetReason.TASK_WDT, reset_at_s=reset_s))
+
+    seen = [monitor.observe(record) for record in records]
+
+    # The first crash ends an uptime of six hours. The second ends one of
+    # 80 s, three boots before the node counts a crash loop of its own.
+    assert [one.uptime_s for one in seen] == [None, 21_600.0, 80.0, 80.0, 80.0, 80.0, 80.0]
+    (alarm,) = [one.alarm for one in seen if one.alarm is not None]
+    assert (alarm.boot_count, alarm.at_s, alarm.uptime_s) == (3, 21_720.0, 80.0)
+    assert [record.crash_loop_count for record in records] == [0, 0, 0, 0, 0, 1, 1]
+
+
+def test_what_an_uptime_monitor_refuses():
+    for bad in (0.0, -1.0, float("inf"), float("nan"), True, "600"):
+        with pytest.raises(BootError, match="a finite limit above 0 seconds"):
+            UptimeMonitor(limit_s=cast(Any, bad))
+    monitor = UptimeMonitor(limit_s=600.0)
+    with pytest.raises(BootError, match="takes a BootRecord, and got dict"):
+        monitor.observe(cast(Any, {}))
+    first, second = _boots([None, 80.0])
+    monitor.observe(second)
+    with pytest.raises(BootError, match="takes the boots of a device in order"):
+        monitor.observe(first)
+    with pytest.raises(BootError, match="takes the boots of a device in order"):
+        monitor.observe(second)

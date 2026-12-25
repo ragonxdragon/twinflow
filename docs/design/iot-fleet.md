@@ -3136,6 +3136,51 @@ signals of 5.9. The other crash loop modes of 5.12, `panic_loop`,
 `heap_leak`, and `brownout_crash_loop`. The severity floor applied to a
 health score. The uptime monitor of C.4.
 
+Status update 2026-12-24, thirty-third entry: the uptime monitor C.4 of
+`docs/design/variability-and-faults.md` names for F-DEV-CRASHLOOP is built,
+and it is the first of three detectors on both crash loops of the
+thirty-second entry.
+
+`UptimeMonitor` in `twinflow.sensors.boot` reads the boot records of a
+device. A boot that reports an `uptime_before_reset_s` under the limit is
+short, and the first short boot of a run raises an alarm. `NodeListener`
+holds one for a node whose limits give `uptime_limit_s`, takes a boot
+record with `observe_boot`, and makes of the alarm a detection with the
+detector id `uptime_monitor` and the guess `watchdog_reset`.
+
+Measured at seed 11, on the day of the thirty-second entry, with a limit
+of one hour. The monitor alarms at the third boot of each node, the second
+after a crash. The first crash ends an uptime of hours. The second ends
+one of 81.97 s on `line-01`, 121.97 s after the fault shows, and one of
+547.818 s on `line-02`, 637.818 s after the fault shows. The births chart
+takes 215.374 s and 1,233.635 s, and the rule of 5.9 takes 418.626 s and
+misses the second. No detector of the three raises an alarm that no fault
+answers.
+
+Four things the design leaves open, and what the modules do:
+
+- C.4 names the uptime monitor and gives it no rule and no limit. A boot
+  is short when the uptime it reports is under a limit the caller gives.
+- One alarm is raised for a run of short boots, and the next after a boot
+  that reports an uptime at or over the limit. A boot that reports no
+  uptime is not short and ends no alarm.
+- The alarm rests on one boot record, so its `evidence_window` starts and
+  ends at the boot.
+- A boot record reaches the listener at the instant of its boot. No path
+  of the sensors package carries one, so it has no latency and can not be
+  lost.
+
+The day has no node that restarts for a reason that is not a fault. A
+restart for an update less than the limit after a boot is a short uptime
+to this monitor, and nothing here measures how often that is. The monitor
+reads no reset reason.
+
+Not built: a boot record that is carried by a path, so one that is late or
+lost. The configuration compliance audit, the last detector C.4 names for
+the class. The `iot.device.boot.v1` event of `twinflow.fleet` has no
+`uptime_before_reset_s`, so the monitor reads the records of the sensors
+package and not the events of the registry.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

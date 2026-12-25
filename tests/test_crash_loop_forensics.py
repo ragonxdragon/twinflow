@@ -6,8 +6,9 @@ back from a crash, with the counts docs/design/iot-fleet.md 4.3 lists.
 the crash loop rule of 5.9 in `CrashLoopDetector`. This file runs a day of
 two edge nodes, each in a crash loop, hands the boot records to the fleet
 as boot events, and scores two detectors against the answer key of the
-run: the rule of 5.9 on the boots, and the births-per-hour chart of
-docs/design/variability-and-faults.md C.4 on the arrivals.
+run: the rule of 5.9 on the boots, and two detectors
+docs/design/variability-and-faults.md C.4 names for the class, the
+births-per-hour chart on the arrivals and the uptime monitor on the boots.
 
 The file sits at the root because the sensors package and the fleet
 package do not import each other.
@@ -16,7 +17,7 @@ The two loops differ in their period, a parameter C.4 gives the class and
 sets no value for. One crashes every 100 s. The other crashes every 600 s,
 the period of the crash loop in the tests of the sensors package. The rule
 of 5.9 asks for five fault boots inside 600 s, so it finds the first and
-can not find the second, which the births chart finds.
+can not find the second. The births chart and the uptime monitor find both.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ from twinflow.sensors import (
     ScheduledFleet,
     SensorCatalog,
     SensorFaultSchedule,
+    UptimeMonitor,
     load_fault_schedule,
     load_sensor_catalog,
     read_fault_ground_truth,
@@ -76,6 +78,9 @@ PLACEMENTS = tuple(
 #: The births chart alarms on more than two births in an hour, as the
 #: detection test of the class sets it.
 BIRTHS_LIMIT = 2
+#: The uptime monitor alarms on a reset less than an hour after a boot. C.4
+#: gives the monitor no limit, and a clean node of this day never resets.
+UPTIME_LIMIT_S = HOUR
 
 SCHEDULE = """\
 format: 1
@@ -270,7 +275,7 @@ def test_the_rule_raises_the_fast_loop_at_its_fifth_crash_and_never_the_slow_one
     assert boots[signal.boot_count - 2].crash_loop_count == 0
 
 
-def test_scored_from_the_answer_key_the_rule_misses_the_loop_the_births_chart_finds(day, run_dir):
+def test_scored_from_the_answer_key_the_rule_misses_a_loop_the_two_monitors_find(day, run_dir):
     fleet, heard = day
     injected = _injected(run_dir)
     by_rule = [
@@ -297,9 +302,26 @@ def test_scored_from_the_answer_key_the_rule_misses_the_loop_the_births_chart_fi
         )
         for index, alarm in enumerate(alarms)
     ]
+    uptimes = UptimeMonitor(limit_s=UPTIME_LIMIT_S)
+    short = [
+        raised
+        for boots in _boots(fleet).values()
+        for boot in boots
+        if (raised := uptimes.observe(boot).alarm) is not None
+    ]
+    by_uptime = [
+        DetectedFault(
+            event_id=f"uptime_monitor-{index:04d}",
+            detector_id="uptime_monitor",
+            device_id=alarm.device_id,
+            mode_id_guess=WATCHDOG_RESET_MODE_ID,
+            detect_sim_ts=alarm.at_s,
+        )
+        for index, alarm in enumerate(short)
+    ]
 
     scored = {}
-    for name, detections in (("rule", by_rule), ("chart", by_chart)):
+    for name, detections in (("rule", by_rule), ("chart", by_chart), ("uptime", by_uptime)):
         accountant = _accountant()
         outcomes = accountant.match(injected, detections)
         (summary,) = accountant.summarize(injected, detections)
@@ -336,5 +358,17 @@ def test_scored_from_the_answer_key_the_rule_misses_the_loop_the_births_chart_fi
         0,
         [(FAST, "true_positive", 215.374), (SLOW, "true_positive", 1233.635)],
     )
-    # Neither detector raises an alarm that no fault answers.
-    assert [len(detections) for detections in (by_rule, by_chart)] == [1, 2]
+    assert scored["uptime"] == (
+        2,
+        2,
+        0,
+        [(FAST, "true_positive", 121.97), (SLOW, "true_positive", 637.818)],
+    )
+    # The monitor alarms at the third boot of each node, its second after a
+    # crash, on the first uptime the loop cut short.
+    assert [(alarm.device_id, alarm.boot_count, round(alarm.uptime_s, 3)) for alarm in short] == [
+        ("line-01", 3, 81.97),
+        ("line-02", 3, 547.818),
+    ]
+    # No detector raises an alarm that no fault answers.
+    assert [len(detections) for detections in (by_rule, by_chart, by_uptime)] == [1, 2, 2]

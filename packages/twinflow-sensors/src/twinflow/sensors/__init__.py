@@ -46,10 +46,10 @@ a whole, which a fault schedule holds its node faults against.
 `scheduled_fleet` owns the fleet built from a schedule in one call: the
 clock, the connection, and the paths of each edge node with its node faults
 applied, and the instant a run shows each of those faults at.
-`listener` owns the listener that runs the six node monitors for each edge
+`listener` owns the listener that runs the node monitors for each edge
 node, and the detection it makes of each alarm.
-`boot` owns the boot record of a device: the reason of its reset and the
-counts it keeps across boots.
+`boot` owns the boot record of a device, the reason of its reset and the
+counts it keeps across boots, and the uptime monitor that reads it.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -72,6 +72,10 @@ from twinflow.sensors.boot import (
     BootLog,
     BootRecord,
     ResetReason,
+    UptimeAlarm,
+    UptimeCounts,
+    UptimeMonitor,
+    UptimeObservation,
 )
 from twinflow.sensors.catalog import (
     FAULT_CATALOG_IDS,
@@ -269,6 +273,7 @@ from twinflow.sensors.listener import (
     ORDER_DETECTOR,
     REORDER_DETECTOR,
     TIMESTAMP_DELTA_DETECTOR,
+    UPTIME_DETECTOR,
     ListenerError,
     ListenerLimits,
     NodeAlarm,
@@ -749,6 +754,11 @@ __all__ = [
     "TimestampOrderMonitor",
     "ToleranceCrossing",
     "TransportFaultError",
+    "UPTIME_DETECTOR",
+    "UptimeAlarm",
+    "UptimeCounts",
+    "UptimeMonitor",
+    "UptimeObservation",
     "VIBRATION_PARAMETER",
     "Vec3",
     "VibrationChannelConfig",

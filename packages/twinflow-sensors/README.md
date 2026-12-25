@@ -1417,6 +1417,27 @@ Not built: the event envelope and its id, so a detection has its place
 among the detections of its listener and no `event_id`. A registered schema
 for the subject. The other detectors C.4 names for these classes.
 
+A seventh detector reads the boot records of a node and no arrival. A node
+has it when its limits give `uptime_limit_s`, and the caller hands each
+boot record over in the same time order as the arrivals:
+
+```python
+from dataclasses import replace
+
+listener = NodeListener(replace(limits, uptime_limit_s=3_600.0))
+found = listener.observe_boot(boot, group_id="twinflow:dc-01:conveyance")
+```
+
+| Detector         | Monitor         | Fault class     | Mode it guesses  |
+| ---------------- | --------------- | --------------- | ---------------- |
+| `uptime_monitor` | `UptimeMonitor` | F-DEV-CRASHLOOP | `watchdog_reset` |
+
+A boot record has no topic, so the caller names the group of the node. The
+record reaches the listener at the instant of its boot, which is a modeling
+assumption: no path of this package carries one. A boot record of a node
+with no `uptime_limit_s` is refused. The section on the boot record has the
+monitor and what it measures.
+
 ### No fault changes the draws of a stream that is not its own
 
 Rule R6 of `docs/design/variability-and-faults.md` C.1 has a fault change a
@@ -2362,20 +2383,49 @@ node, one crash loop for `line-01`, and none for `line-02`.
 `CrashLoopDetector` of `twinflow.fleet` holds the same rule on the fleet
 side. It raises one signal in the day, for `line-01` at 22,023.947 s, on
 five fault boots since 21,625.321 s. That is the boot the node counts its
-own loop at. The test scores the rule and the births chart with the
-accountant of the fleet, from the answer key the run wrote. A fault shows
-at its first crash.
+own loop at.
+
+An `UptimeMonitor` is the uptime monitor C.4 names for the class. It reads
+the boot records and no answer key.
+
+```python
+from twinflow.sensors import UptimeMonitor
+
+uptimes = UptimeMonitor(limit_s=3_600.0)
+seen = uptimes.observe(boot)
+seen.short  # the boot reports an uptime under the limit
+seen.alarm  # an UptimeAlarm at the first short boot of a run of them
+```
+
+A boot that reports an uptime under `limit_s` is short. The first short
+boot raises one alarm, and no other is raised until a boot of the device
+reports an uptime at or over the limit. A boot that reports no uptime is
+not short. C.4 gives the monitor no rule and no limit, so the rule is a
+modeling assumption of this package and the caller gives the limit.
+
+The test scores the rule, the births chart, and the uptime monitor with
+the accountant of the fleet, from the answer key the run wrote. A fault
+shows at its first crash.
 
 | Detector                               | Loop of 100 s on `line-01`      | Loop of 600 s on `line-02`        |
 | -------------------------------------- | ------------------------------- | --------------------------------- |
 | Rule of 5.9 on the boot records        | 418.626 s after the fault shows | missed                            |
 | Births chart, limit two births an hour | 215.374 s after the fault shows | 1,233.635 s after the fault shows |
+| Uptime monitor, limit one hour         | 121.97 s after the fault shows  | 637.818 s after the fault shows   |
 
 The rule finds a loop only when five crashes fit inside 600 s. C.4 gives
 F-DEV-CRASHLOOP the parameter `crash_period_s` and sets no value for it, so
 a loop slower than the rule is a fault of the class that the rule does not
-raise. The births chart raises both, and it is the first of the two on the
+raise. The births chart raises both, and it is ahead of the rule on the
 fast loop, since three births in an hour come before five boots do.
+
+The uptime monitor is the first of the three on both loops. It alarms at
+the third boot of each node, the second after a crash: the first crash ends
+an uptime of hours, and the second ends one of 81.97 s on `line-01` and of
+547.818 s on `line-02`. No detector of the three raises an alarm that no
+fault answers. The day has no node that restarts for another reason, such
+as an update, and such a restart inside an hour of a boot would raise the
+monitor.
 
 Four things here are modeling assumptions. 4.3 names `crash_loop_count`
 and no rule for it: it rises by one at the boot that makes the rule true
@@ -2389,7 +2439,8 @@ takes it from was not read for this module, and VG-IOT-13, which holds the
 list to that page, is not run.
 
 Not built: a message that carries the boot record, so a caller reads
-`driver.boots`. The brownout model of 5.9, so no node here reports a
+`driver.boots` and hands the records to a monitor. The brownout model of
+5.9, so no node here reports a
 `brownout` reset. The heap figure. The other crash loop modes of 5.12,
 `panic_loop`, `heap_leak`, and `brownout_crash_loop`.
 
@@ -2399,7 +2450,8 @@ C.4 names a fleet-health heartbeat timeout and a message-gap monitor for
 F-DEV-DROP, and a births-per-hour chart, an uptime monitor, and a
 configuration compliance audit for F-DEV-CRASHLOOP. `MessageGapMonitor` and
 `BirthRateMonitor` are the second and the third of those five. Each reads
-the arrivals a listener has and no answer key.
+the arrivals a listener has and no answer key. The fourth is the
+`UptimeMonitor` of the section above, which reads boot records.
 
 ```python
 from twinflow.sensors import BirthRateMonitor, MessageGapMonitor
@@ -2454,8 +2506,7 @@ it scores the first a true positive and the four that follow as false
 positives, though each falls inside a window of the fault.
 
 Not built: the fleet-health heartbeat timeout, which is a part of fleet
-health. The uptime monitor, since no monitor here reads the uptime a boot
-record carries. The configuration compliance audit, since a node has no
+health. The configuration compliance audit, since a node has no
 configuration.
 
 ## The clock of an edge node drifts

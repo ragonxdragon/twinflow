@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- tell a crash loop from the uptime its boots report
 - keep the boot record of a node that reboots and score the crash loop rule
 - run the six node monitors in one listener that emits a detection record
 - build the fleet of a fault schedule in one call

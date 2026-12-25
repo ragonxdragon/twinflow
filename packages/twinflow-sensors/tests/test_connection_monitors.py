@@ -98,6 +98,8 @@ def test_a_check_finds_a_silence_longer_than_the_limit_once():
         silent_s=120.0,
         limit_s=100.0,
     )
+    # The alarm rests on the silence, from the last message heard.
+    assert alarm.since_s == 10.0
     assert gaps.counts(GROUP, NODE) == MessageGapCounts(1, 1, True)
 
 
@@ -254,8 +256,15 @@ def test_an_alarm_is_raised_when_the_count_goes_over_the_limit():
     seen = births_at(chart, [0.0, 10.0, 20.0])
 
     assert [one.alarm for one in seen[:2]] == [None, None]
+    # The alarm rests on the births of the window, from the oldest of them.
     assert seen[2].alarm == BirthRateAlarm(
-        at_s=20.0, group_id=GROUP, edge_node_id=NODE, births=3, window_s=100.0, limit=2
+        at_s=20.0,
+        group_id=GROUP,
+        edge_node_id=NODE,
+        births=3,
+        window_s=100.0,
+        limit=2,
+        since_s=0.0,
     )
     assert chart.counts(GROUP, NODE) == BirthRateCounts(3, 1, True)
     assert (chart.limit, chart.window_s) == (2, 100.0)

@@ -913,6 +913,14 @@ to the clear, so its clock runs on at the skew of the device. 5.3 of that
 document, twenty-sixth entry, records the choices made past this table and
 the figures measured. The mode `rtc_corrupt` has no code.
 
+Status update 2026-12-24, ninth entry: `twinflow.sensors.listener` runs the
+six detectors of this table that are built for each edge node a listener
+hears, with limits for each node, and makes of each alarm a record with the
+key fields `docs/design/iot-fleet.md` 4.6 lists for
+`fleet.fault.detected.v1`. 5.3 of that document, thirty-first entry, states
+the shape of the record, the choices made past this table, and the figures
+measured.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

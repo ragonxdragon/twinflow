@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- run the six node monitors in one listener that emits a detection record
 - build the fleet of a fault schedule in one call
 - give a node fault an answer-key record
 - list the faults of an edge node in the fault schedule file

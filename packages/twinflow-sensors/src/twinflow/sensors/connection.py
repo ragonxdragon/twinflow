@@ -451,6 +451,11 @@ class MessageGapAlarm:
     silent_s: float
     limit_s: float
 
+    @property
+    def since_s(self) -> float:
+        """Sim time the silence began, which is the last message heard."""
+        return self.last_heard_s
+
 
 @dataclass(frozen=True, slots=True)
 class MessageGapCounts:
@@ -565,6 +570,8 @@ class BirthRateAlarm:
     births: int
     window_s: float
     limit: int
+    #: Sim time of the oldest NBIRTH of the window, seconds.
+    since_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -661,7 +668,9 @@ class BirthRateMonitor:
         elif not node.in_alarm:
             node.in_alarm = True
             node.alarms += 1
-            alarm = BirthRateAlarm(at_s, key[0], key[1], births, self._window_s, self._limit)
+            alarm = BirthRateAlarm(
+                at_s, key[0], key[1], births, self._window_s, self._limit, node.window[0]
+            )
         return BirthObservation(at_s, key[0], key[1], births, alarm)
 
     def counts(self, group_id: str, edge_node_id: str) -> BirthRateCounts:

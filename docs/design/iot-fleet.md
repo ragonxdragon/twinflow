@@ -3014,6 +3014,62 @@ test counts draws with a proxy around each generator. The check for a
 fault outside the sensor chain. `test_telemetry_faults_are_physically_inert`,
 which needs the physical KPI series of a run.
 
+Status update 2026-12-24, thirty-first entry: one listener runs the six
+node monitors, and each alarm is a detection with the key fields 4.6 lists
+for `fleet.fault.detected.v1`.
+
+`NodeListener` in `twinflow.sensors.listener` holds, for each edge node it
+hears, the six detectors of the entries above: the reorder rate monitor,
+the latency percentile monitor, the timestamp-delta chart, the monotone
+clock invariant on ingest order, the message-gap monitor, and the
+births-per-hour chart. The limits are given for each node, which the
+twenty-ninth entry lists as not built. It hands each arrival to the six in
+that order and asks the gap monitors for a silence when the caller says
+time has passed. No monitor is changed in what it judges. Each alarm type
+gains `since_s`, the instant of the oldest observation the alarm rests on.
+
+A `NodeDetection` is one alarm with its detector id, its edge node, the
+mode the detector is built for, and the two instants. Its `record` has the
+seven key fields of 4.6. `tests/test_scheduled_fleet_scoring.py` hears the
+day of the twenty-ninth entry with one listener and scores the records,
+and the figures of the thirtieth entry hold: 18 detections, five true
+positives, and 13 false positives.
+
+Measured on that day, at seed 11. The reorder alarm at 9,000.026 s rests
+on arrivals from 4,500.023 s, and the latency alarm at 21,600.455 s on
+arrivals from 17,100.029 s: a window of 30 arrivals is five steps of six
+sensors, 4,500 s, and it starts before the fault shows. The gap alarm at
+22,500 s rests on the silence since 20,700.025 s, the last message before
+the loss. The chart alarm of the clock step rests on its one arrival. The
+births alarm at 58,847.035 s counts from the birth at 57,660.974 s, the
+first after the first crash. No record of the 18 holds a label of the
+schedule.
+
+Five things the design leaves open, and what the module does:
+
+- 4.6 names `evidence_window` and gives it no shape. It is a mapping with
+  `start_sim_ts`, the oldest observation the alarm rests on, and
+  `end_sim_ts`, the alarm.
+- 4.6 names `confidence` and no rule for it. A limit that was crossed
+  gives none, and the field is null. `DetectedFault` of `twinflow.fleet`
+  defaults it to 1, and a caller that scores a record leaves it out.
+- The `device_id` of a detection is the edge node and its `channel_id` is
+  null, as the twenty-eighth entry has it for the answer-key record of a
+  node fault. The accountant matches a detection to a fault on that id.
+- Nothing names the detectors. The id of each is the name C.4 gives it in
+  snake case, and two of one kind are told apart by a suffix: the basis of
+  a reorder monitor and the percentile of a latency monitor.
+- A detector guesses one mode, and F-DEV-CLOCKDRIFT has three. The two
+  clock detectors guess `clock_drift_ppm`, and the caller that scores them
+  says which modes that guess stands for, as the scoring test does.
+
+Not built: the event envelope and its id, so a detection has its place
+among the detections of its listener and no `event_id`. A registered
+schema for the subject. A listener that hears the readings of a sensor,
+whose detectors are those of the sensor faults. The heartbeat timeout, the
+uptime monitor, the configuration compliance audit, the auth-failure rate
+chart, and the latency SLO chart as an alarm of its own.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

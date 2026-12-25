@@ -1217,6 +1217,8 @@ work_packages:
     # clock epoch.
     # A test counts the draws of every stream of a day and holds that no
     # fault of the chain changes the count of a stream that is not its own.
+    # listener.py runs the six node monitors for each edge node and makes
+    # of each alarm a record with the fields of the detected-fault event.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

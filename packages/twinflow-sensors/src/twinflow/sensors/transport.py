@@ -422,6 +422,8 @@ class ReorderAlarm:
     #: How many arrivals the window holds.
     window: int
     basis: ReorderBasis
+    #: Sim time of the oldest arrival of the window, seconds.
+    since_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,6 +466,7 @@ class _Watched:
         "front_seq",
         "in_alarm",
         "latest_timestamp",
+        "times",
         "window",
     )
 
@@ -476,6 +479,8 @@ class _Watched:
         self.front_seq: int | None = None
         self.latest_timestamp: int | None = None
         self.window: deque[bool] = deque(maxlen=window)
+        #: The instants of the arrivals of the window.
+        self.times: deque[float] = deque(maxlen=window)
 
 
 class ReorderMonitor:
@@ -563,6 +568,7 @@ class ReorderMonitor:
         node.behind_seq += behind_seq
         node.behind_timestamp += behind_timestamp
         node.window.append(behind_seq if self._basis is ReorderBasis.SEQ else behind_timestamp)
+        node.times.append(at_s)
         return ReorderObservation(
             arrival=arrival,
             at_s=at_s,
@@ -605,7 +611,7 @@ class ReorderMonitor:
             return None
         node.in_alarm = True
         node.alarms += 1
-        return ReorderAlarm(at_s, key[0], key[1], rate, self._window, self._basis)
+        return ReorderAlarm(at_s, key[0], key[1], rate, self._window, self._basis, node.times[0])
 
 
 # The latency of the path, and the fault that inflates it.
@@ -902,6 +908,8 @@ class LatencyAlarm:
     window: int
     quantile: float
     limit_s: float
+    #: Sim time of the oldest arrival of the window, seconds.
+    since_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -937,7 +945,7 @@ class LatencyCounts:
 
 
 class _Timed:
-    __slots__ = ("alarms", "arrivals", "in_alarm", "ordered", "over_limit", "window")
+    __slots__ = ("alarms", "arrivals", "in_alarm", "ordered", "over_limit", "times", "window")
 
     def __init__(self, window: int) -> None:
         self.arrivals = 0
@@ -948,6 +956,8 @@ class _Timed:
         self.window: deque[float] = deque(maxlen=window)
         #: The same latencies, least first.
         self.ordered: list[float] = []
+        #: The instants of the arrivals of the window.
+        self.times: deque[float] = deque(maxlen=window)
 
 
 def _rank(quantile: float, count: int) -> int:
@@ -1074,6 +1084,7 @@ class LatencyMonitor:
         if len(node.window) == self._window:
             del node.ordered[bisect_left(node.ordered, node.window[0])]
         node.window.append(latency_s)
+        node.times.append(at_s)
         insort(node.ordered, latency_s)
         held = len(node.ordered)
         rank = self._full_rank if held == self._window else _rank(self._quantile, held)
@@ -1113,5 +1124,13 @@ class LatencyMonitor:
         node.in_alarm = True
         node.alarms += 1
         return LatencyAlarm(
-            at_s, key[0], key[1], percentile_s, within, self._window, self._quantile, self._limit_s
+            at_s,
+            key[0],
+            key[1],
+            percentile_s,
+            within,
+            self._window,
+            self._quantile,
+            self._limit_s,
+            node.times[0],
         )

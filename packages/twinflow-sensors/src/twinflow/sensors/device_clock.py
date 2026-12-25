@@ -530,6 +530,11 @@ class TimestampDeltaAlarm:
     lower_s: float
     upper_s: float
 
+    @property
+    def since_s(self) -> float:
+        """Sim time of the one arrival the chart judged, which is `at_s`."""
+        return self.at_s
+
 
 @dataclass(frozen=True, slots=True)
 class TimestampDeltaObservation:
@@ -666,6 +671,8 @@ class TimestampOrderAlarm:
     timestamp_ms: int
     #: The source timestamp of the arrival before it from the same edge node.
     previous_ms: int
+    #: Sim time of the arrival before this one from the same edge node, seconds.
+    since_s: float
 
     @property
     def back_s(self) -> float:
@@ -682,12 +689,13 @@ class TimestampOrderCounts:
 
 
 class _Ordered:
-    __slots__ = ("alarms", "arrivals", "previous_ms")
+    __slots__ = ("alarms", "arrivals", "previous_ms", "previous_s")
 
     def __init__(self) -> None:
         self.arrivals = 0
         self.alarms = 0
         self.previous_ms: int | None = None
+        self.previous_s = 0.0
 
 
 class TimestampOrderMonitor:
@@ -721,13 +729,13 @@ class TimestampOrderMonitor:
         key = _node_of(message)
         node = self._nodes.setdefault(key, _Ordered())
         timestamp_ms = message.payload.timestamp
-        previous_ms = node.previous_ms
-        node.previous_ms = timestamp_ms
+        previous_ms, previous_s = node.previous_ms, node.previous_s
+        node.previous_ms, node.previous_s = timestamp_ms, at_s
         node.arrivals += 1
         if previous_ms is None or timestamp_ms >= previous_ms:
             return None
         node.alarms += 1
-        return TimestampOrderAlarm(at_s, key[0], key[1], timestamp_ms, previous_ms)
+        return TimestampOrderAlarm(at_s, key[0], key[1], timestamp_ms, previous_ms, previous_s)
 
     def counts(self, group_id: str, edge_node_id: str) -> TimestampOrderCounts:
         """What the monitor has counted for one edge node, all zero for one it has not heard."""

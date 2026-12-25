@@ -185,7 +185,8 @@ def test_an_alarm_is_raised_when_the_share_of_a_full_window_reaches_the_limit():
 
     assert [one.behind_seq for one in seen] == [False, False, True, False, True, False]
     assert [one.alarm is not None for one in seen] == [False, False, False, False, True, False]
-    assert seen[4].alarm == ReorderAlarm(4.0, GROUP, NODE, 0.5, 4, ReorderBasis.SEQ)
+    # The window is the last four arrivals, so the alarm rests on 1 s to 4 s.
+    assert seen[4].alarm == ReorderAlarm(4.0, GROUP, NODE, 0.5, 4, ReorderBasis.SEQ, since_s=1.0)
     assert watcher.counts(GROUP, NODE) == ReorderCounts(6, 2, 0, 1, True)
 
 

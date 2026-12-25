@@ -59,9 +59,11 @@ supports a trend that never reaches the limit.
   order. A device with no history is scored from priors, with its confidence
   cut and the priors named. `MttdAccountant` pairs injected faults with
   detections and reports the detection rate and the undetected count beside
-  the mean. With `MttdConfig(repeat_is_false_positive=False)` a second
-  detection of a fault that is found already is a `repeat`, which names the
-  fault and is not counted, in place of a false positive.
+  the mean. A second detection of a fault that is found already is a false
+  positive, as `docs/design/variability-and-faults.md` F.5 has it. With
+  `MttdConfig(repeat_is_false_positive=False)` it is a `repeat`, which names
+  the fault and is not counted, so a reader can sort the false positives by
+  cause.
 - `twinflow.fleet.pdm`: the duty-cycle correction, window features, bearing
   defect frequencies, and band energies. The trend side has Mann-Kendall,
   Theil-Sen, least squares, an EWMA change detector, and the time-to-threshold
@@ -88,9 +90,9 @@ supports a trend that never reaches the limit.
   and the severity floor 8 of that section. `DuplicateClientDetector` reads
   the boot events and the NBIRTH messages of a fleet and raises one
   `DuplicateClientSignal` for an edge node that opens a session with no boot
-  before it, which 5.9 calls `bdseq_without_boot`. A detector given an
-  `out_of_step` raises it only when that many of those sessions also carry
-  a `bdSeq` that is not the one before plus one. A signal carries the mode
+  before it, which 5.9 calls `bdseq_without_boot`, once `out_of_step` of
+  those sessions also carry a `bdSeq` that is not the one before plus one.
+  The default is 1, and 0 reads no `bdSeq`. A signal carries the mode
   `duplicate_client_id`. `HeapExhaustionDetector` reads the boot events
   whose reason is `panic` and raises a `HeapExhaustionSignal` when the
   `free_heap_min_bytes` of a device falls across its last ten panic boots,
@@ -299,8 +301,9 @@ lists each such rule with its reason and the number of findings it held back.
   after the crash loop rule raises the loop. The heap figures are
   parameters of the fault modes of `twinflow.sensors`, and no allocator is
   modeled.
-- `DuplicateClientDetector` raises an edge node whose link dropped and came
-  back, since that node opens a session with no reboot as two clients on one
+- `DuplicateClientDetector(out_of_step=0)`, the rule as
+  `docs/design/iot-fleet.md` 5.9 words it, raises an edge node whose link
+  dropped and came back, since that node opens a session with no reboot as two clients on one
   id do. `tests/test_duplicate_client_forensics.py`, at the root of the
   repository, runs a day with a link that flaps: the rule raises the node
   805 s after the link drops, the state change built from the signal
@@ -309,11 +312,12 @@ lists each such rule with its reason and the number of findings it held back.
   tell the two cases apart. The detector counts the births whose `bdSeq` is
   not the one before plus one, which is 0 for the node of the flapping link
   and 4 of 7 for two clients that take the session from each other. The
-  rule reads that count only for a detector given an `out_of_step`. With 1,
-  the node of the flapping link is not raised and not quarantined, and the
-  two clients are raised at the same birth as with no wait. A listener that
-  missed a birth would count a step that is not one, and one such birth
-  raises a node with one client. No broker is in the test, so the takeover
+  default, an `out_of_step` of 1, reads that count: the node of the
+  flapping link is not raised and not quarantined, and the two clients are
+  raised at the same birth as with no wait. A second client that opens in
+  step with the first is raised one takeover later. A listener that missed a
+  birth counts a step that is not one, and one such birth raises a node with
+  one client, as it does with no wait. No broker is in the test, so the takeover
   of a session is two sessions of this repository's model opened in turn.
 - `FleetHealthHistory` keeps no checkpoint. Each report applies every event
   before the end of its window to a new registry, so the work of one report

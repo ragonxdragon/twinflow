@@ -3984,6 +3984,27 @@ Not built: the broker that gives the session of one client id to the
 second, so a takeover is two sessions of this repository's model opened in
 turn.
 
+Status update 2026-12-25: the wait of the sixth entry is the default.
+
+`DuplicateClientDetector` takes an `out_of_step` of 1 unless the caller
+gives another. An `out_of_step` of 0 is the rule as the table above words
+it. The reasons for the change:
+
+- A wait raises no node the rule as worded leaves alone. A listener that
+  missed a birth can still raise a node with one client, and the rule as
+  worded raises that node too, at that birth or an earlier one.
+- The two clients of S-IOT-12 are raised at the same birth with it.
+- 3.4 quarantines on this signal, and the registry lets a device leave
+  that state only by being retired. With no wait, a link that drops once
+  and returns is enough for that.
+
+The cost is one takeover in one case. A second client that opens with the
+`bdSeq` the first would have taken next is in step, and the pair is raised
+when the first client returns. Two clients that take turns cannot be in
+step at both births. `packages/twinflow-fleet/tests/test_forensics.py`
+holds the first reason and the cost, and
+`tests/test_duplicate_client_forensics.py` the other two reasons.
+
 ### 5.10 Hold-after-N
 
 After `hold_after_consecutive_failures` (default 5) consecutive connect or publish failures, the
@@ -4237,6 +4258,22 @@ Measured with the setting off:
   whose uplink is slow, and four are the alarms of the clean day.
 
 Not built: a rule for the modes of a sensor fault.
+
+Status update 2026-12-25, second entry: the entry above is wrong about the
+design, and the default stays.
+
+It says no section covers a second alarm inside a window.
+`docs/design/variability-and-faults.md` F.5 does: two alarms inside one
+window are one true positive and one false positive. That is what
+`repeat_is_false_positive` gives at its default of true, so the default is
+the rule of the design and not an assumption, and a published count takes
+it. The setting off, and the outcome `repeat`, depart from F.5. They sort
+the false positives of a day by cause and do not replace the count.
+
+C.6 of the same document takes the time to detect from the start of the
+effect, and gives a second figure from `detectable_from`. `fleet.mttd.v1`
+carries one figure, from the `detectable_from_sim_ts` of the answer key.
+Not built: the figure from the start of the effect.
 
 ### 5.14 Predictive maintenance
 

@@ -17,8 +17,9 @@ package do not import each other.
 
 A node in a crash loop boots before each session, so the rule leaves it
 alone. A node whose link flaps opens a session with no reboot each time
-the link returns, as each of two clients on one id does, and the rule
-raises both.
+the link returns, as each of two clients on one id does, and the rule as
+5.9 words it raises both. The detector's default waits for a `bdSeq` out of
+step and raises only the two clients.
 """
 
 from __future__ import annotations
@@ -196,6 +197,8 @@ def _timeline(fleet: ScheduledFleet, heard: list[CarriedMessage]) -> list[Entry]
 def _detect(
     timeline: list[Entry], *, threshold: int = 1, out_of_step: int = 0
 ) -> tuple[DuplicateClientDetector, list[DuplicateClientSignal]]:
+    # An `out_of_step` of 0 is the rule as 5.9 words it, which most tests here
+    # measure. The detector's own default is 1.
     detector = DuplicateClientDetector(threshold=threshold, out_of_step=out_of_step)
     signals = []
     for at_s, _, node_id, what in timeline:
@@ -438,6 +441,7 @@ def test_a_detector_that_waits_for_a_birth_out_of_step_leaves_the_link_and_raise
     _, pair = _detect(_pair(takeovers=6), out_of_step=1)
     _, plain = _detect(_pair(takeovers=6))
 
+    assert DuplicateClientDetector().out_of_step == 1
     # The link of the day returns four times and each session takes the
     # next `bdSeq`, so no node of the day is raised and none is quarantined.
     assert flapping == []

@@ -558,7 +558,8 @@ class MttdConfig(BaseModel):
     grace_s: float = Field(default=300.0, ge=0)
     leakage_is_fatal: bool = True
     #: Whether a detection in the window of a fault that is found already is
-    #: a false positive. 6.7 does not list this setting.
+    #: a false positive, which is what variability-and-faults.md F.5 asks
+    #: for. 6.7 does not list this setting.
     repeat_is_false_positive: bool = True
 
 
@@ -574,14 +575,15 @@ class MttdAccountant:
     fired before the signal could have told it anything. It raises by default
     and is otherwise recorded, and it is never counted as a detection.
 
-    A detection that fits no unmatched fault is a false positive. With
+    A detection that fits no unmatched fault is a false positive, a second
+    one inside the window of a found fault included: variability-and-faults.md
+    F.5 has two alarms inside one window be one of each. With
     `repeat_is_false_positive` off, such a detection is a `repeat` when it
     fits a fault a detection matched before it, the earliest one if there
     are several. A repeat is not counted as a detection, so the summaries
-    are the same with the setting on or off. The setting is an ASSUMPTION
-    of this module: 5.13 gives three outcomes and leakage, and
-    variability-and-faults.md C.6 calls an alarm outside every window a
-    false positive and does not say what a second alarm inside one is.
+    are the same with the setting on or off. The outcome is an ASSUMPTION
+    of this module and is for reading what the false positives are. It
+    departs from F.5, so a published count takes the default.
     """
 
     def __init__(

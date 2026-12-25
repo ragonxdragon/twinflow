@@ -112,6 +112,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- leave a node with one client out of quarantine by default
 - keep the draws of every stream the same under a connection fault
 - encode and decode a session's data message with the birth datatypes
 - refuse an HTML tag of any name in a draft

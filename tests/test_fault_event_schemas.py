@@ -709,7 +709,7 @@ def test_the_record_of_each_rule_of_the_fleet_is_one_the_schema_takes(day):
 
 
 def test_the_record_of_the_duplicate_client_rule_is_one_the_schema_takes():
-    sessions = DuplicateClientDetector()
+    sessions = DuplicateClientDetector(out_of_step=0)
     sessions.observe_boot(_event(BootRecord("line-01", 0.0, ResetReason.POWERON, None, 1, 0, 0)))
     sessions.observe_birth(1.0, "line-01", 0)
 

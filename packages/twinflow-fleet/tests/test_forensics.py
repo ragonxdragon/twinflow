@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from twinflow.fleet import (
@@ -245,7 +247,7 @@ def test_a_birth_that_follows_a_boot_is_the_session_of_that_boot():
 
 
 def test_a_birth_with_no_boot_since_the_birth_before_raises_the_signal():
-    detector = DuplicateClientDetector()
+    detector = DuplicateClientDetector(out_of_step=0)
     detector.observe_boot(boot(0.0, 1, "poweron"))
 
     first = detector.observe_birth(1.0, DEVICE, 0)
@@ -265,7 +267,7 @@ def test_a_birth_with_no_boot_since_the_birth_before_raises_the_signal():
 
 
 def test_a_node_raises_one_signal_and_its_counts_go_on():
-    detector = DuplicateClientDetector()
+    detector = DuplicateClientDetector(out_of_step=0)
     detector.observe_boot(boot(0.0, 1, "poweron"))
 
     raised = [detector.observe_birth(100.0 * index + 1.0, DEVICE, index) for index in range(5)]
@@ -277,7 +279,7 @@ def test_a_node_raises_one_signal_and_its_counts_go_on():
 
 
 def test_the_threshold_is_the_caller_s_to_give():
-    detector = DuplicateClientDetector(threshold=3)
+    detector = DuplicateClientDetector(threshold=3, out_of_step=0)
     detector.observe_boot(boot(0.0, 1, "poweron"))
 
     raised = [detector.observe_birth(100.0 * index + 1.0, DEVICE, index) for index in range(5)]
@@ -293,7 +295,7 @@ def test_the_threshold_is_the_caller_s_to_give():
 
 
 def test_a_detector_that_waits_for_a_birth_out_of_step_leaves_one_client_alone():
-    detector = DuplicateClientDetector(out_of_step=1)
+    detector = DuplicateClientDetector()
     detector.observe_boot(boot(0.0, 1, "poweron"))
 
     # One client and no reboot: each session takes the next `bdSeq`.
@@ -301,7 +303,7 @@ def test_a_detector_that_waits_for_a_birth_out_of_step_leaves_one_client_alone()
 
     assert raised == [None] * 6
     assert detector.counts(DEVICE) == SessionCounts(births=6, boots=1, bdseq_without_boot=5)
-    assert (DuplicateClientDetector().out_of_step, detector.out_of_step) == (0, 1)
+    assert (detector.threshold, detector.out_of_step) == (1, 1)
 
 
 def test_the_signal_waits_for_the_birth_at_which_both_counts_are_reached():
@@ -353,6 +355,53 @@ def test_a_birth_the_listener_missed_is_a_step_that_is_not_one():
     assert [one is not None for one in raised] == [False, False, True]
 
 
+def test_a_second_client_that_joins_in_step_is_raised_at_the_next_takeover():
+    # The first client opened with 0 and the second opens with 1, which is
+    # the step one client would have taken. The first returns with its own 1.
+    births = [0, 1, 1]
+    raised = {}
+    for out_of_step in (0, 1):
+        detector = DuplicateClientDetector(out_of_step=out_of_step)
+        detector.observe_boot(boot(0.0, 1, "poweron"))
+        signals = [
+            detector.observe_birth(30.0 * index + 1.0, DEVICE, bd_seq)
+            for index, bd_seq in enumerate(births)
+        ]
+        raised[out_of_step] = [one is not None for one in signals].index(True)
+
+    assert raised == {0: 1, 1: 2}
+
+
+@given(first=st.integers(0, 255), second=st.integers(0, 255))
+def test_two_clients_that_take_turns_are_raised_by_the_second_takeover(first, second):
+    detector = DuplicateClientDetector()
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    # Each client keeps a `bdSeq` of its own and takes the next at each session.
+    births = [first, second, (first + 1) % 256]
+    raised = [
+        detector.observe_birth(30.0 * index, DEVICE, bd_seq) for index, bd_seq in enumerate(births)
+    ]
+
+    assert [one is not None for one in raised].count(True) == 1
+
+
+@given(events=st.lists(st.one_of(st.none(), st.integers(0, 255)), max_size=30))
+def test_the_wait_raises_no_node_the_rule_as_worded_leaves_alone(events):
+    def first_signal(out_of_step: int) -> float | None:
+        detector = DuplicateClientDetector(out_of_step=out_of_step)
+        for index, bd_seq in enumerate(events):
+            if bd_seq is None:
+                detector.observe_boot(boot(float(index), index + 1))
+            elif detector.observe_birth(float(index), DEVICE, bd_seq) is not None:
+                return float(index)
+        return None
+
+    worded, waits = first_signal(0), first_signal(1)
+
+    assert waits is None or (worded is not None and worded <= waits)
+
+
 def test_what_the_wait_for_births_out_of_step_refuses():
     for bad in (-1, True, 1.5):
         with pytest.raises(ValueError, match="waits for 0 births out of step or more"):
@@ -360,7 +409,7 @@ def test_what_the_wait_for_births_out_of_step_refuses():
 
 
 def test_boots_answer_for_one_birth_however_many_came_before_it():
-    detector = DuplicateClientDetector()
+    detector = DuplicateClientDetector(out_of_step=0)
     # Two boots and then one birth: a node that crashed again while it booted.
     detector.observe_boot(boot(0.0, 1, "poweron"))
     detector.observe_boot(boot(10.0, 2))
@@ -376,7 +425,7 @@ def test_boots_answer_for_one_birth_however_many_came_before_it():
 
 
 def test_a_boot_event_delivered_twice_answers_for_one_birth():
-    detector = DuplicateClientDetector()
+    detector = DuplicateClientDetector(out_of_step=0)
     detector.observe_boot(boot(0.0, 1, "poweron"))
     detector.observe_birth(1.0, DEVICE, 0)
 
@@ -388,7 +437,7 @@ def test_a_boot_event_delivered_twice_answers_for_one_birth():
 
 
 def test_each_edge_node_has_its_own_boots_and_births():
-    detector = DuplicateClientDetector()
+    detector = DuplicateClientDetector(out_of_step=0)
     detector.observe_boot(boot(0.0, 1, "poweron"))
     detector.observe_boot(boot(0.0, 1, "poweron", "line-02"))
     detector.observe_birth(1.0, DEVICE, 0)
@@ -658,7 +707,7 @@ def test_each_signal_gives_the_seven_key_fields_of_the_detected_fault_event():
     ]
     key_fields = [part.split("`")[1] for part in row.split("|")[2].split(", ")]
     crash = cast(CrashLoopSignal, loop(CrashLoopDetector(), 100.0, 5)[4])
-    sessions = DuplicateClientDetector()
+    sessions = DuplicateClientDetector(out_of_step=0)
     sessions.observe_boot(boot(0.0, 1, "poweron"))
     sessions.observe_birth(1.0, DEVICE, 0)
     twice = cast(DuplicateClientSignal, sessions.observe_birth(500.0, DEVICE, 1))

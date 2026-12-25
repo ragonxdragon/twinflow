@@ -374,13 +374,17 @@ def _streams(stream: str) -> Any:
     return generator_for(stream, base_seed=SEED)
 
 
-def _fault(median_multiplier: float, sigma_log_delta: float) -> FaultInstance:
+def _fault(median_multiplier: float, sigma_log_delta: float, ramp_h: float = 0.0) -> FaultInstance:
     return FaultInstance(
         INSTANCE,
         LATENCY_MODE_ID,
         ONSET_S,
         CLEAR_S,
-        (("median_multiplier", median_multiplier), ("sigma_log_delta", sigma_log_delta)),
+        (
+            ("median_multiplier", median_multiplier),
+            ("ramp_h", ramp_h),
+            ("sigma_log_delta", sigma_log_delta),
+        ),
     )
 
 
@@ -447,6 +451,39 @@ def test_a_fault_of_the_median_is_caught_by_both_monitors():
     assert round(of_tail.at_s - ONSET_S, 1) == 60.2
     assert round(of_median.at_s - ONSET_S, 1) == 124.0
     assert (of_tail.within, of_median.within) == (0.988, 0.498)
+
+
+def _since_onset(seen: list[LatencyObservation]) -> list[float]:
+    return [round(alarm.at_s - ONSET_S, 1) for alarm in _alarms(seen)]
+
+
+def test_under_a_ramp_of_half_an_hour_the_median_monitor_is_first():
+    seen_median, seen_tail = _long_run([_fault(4.0, 0.0, ramp_h=0.5)])
+
+    # A step is caught by the tail monitor first, 60 seconds in. A ramp is
+    # caught by the median monitor first, at about a quarter of the ramp,
+    # and by the tail monitor at about four tenths of it.
+    assert _since_onset(seen_median) == [473.0]
+    assert _since_onset(seen_tail) == [768.2]
+
+
+def test_a_ramp_of_the_tail_alone_is_caught_half_way_up():
+    seen_median, seen_tail = _long_run([_fault(1.0, 0.6, ramp_h=0.5)])
+
+    assert _since_onset(seen_median) == []
+    assert _since_onset(seen_tail) == [913.2]
+
+
+def test_a_ramp_of_two_hours_makes_each_monitor_alarm_more_than_once():
+    seen_median, seen_tail = _long_run([_fault(4.0, 0.0, ramp_h=2.0)])
+
+    # The percentile of a window climbs through its limit slowly, so it goes
+    # over, comes back under, and goes over again.
+    assert _since_onset(seen_median) == [885.0, 930.0, 939.0, 953.0]
+    assert _since_onset(seen_tail) == [2627.2, 3124.2, 3129.2]
+    seen_median, seen_tail = _long_run([_fault(1.0, 0.6, ramp_h=2.0)])
+    assert _since_onset(seen_median) == []
+    assert _since_onset(seen_tail) == [3463.2, 3800.2, 4727.2, 5439.2]
 
 
 def test_the_same_seed_gives_the_same_alarms():

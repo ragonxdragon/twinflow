@@ -406,6 +406,11 @@ def test_a_node_fault_inside_the_baseline_window_is_refused_unless_the_file_opts
             "it is at least 1",
         ),
         (
+            "uplink_latency_inflation",
+            "params: { median_multiplier: 2, sigma_log_delta: 0.0, ramp_h: -1 }",
+            "a ramp takes 0 hours or more",
+        ),
+        (
             "link_flap",
             "params: { mean_up_s: 600, mean_down_s: 120, duty: 1 }",
             "not known ['duty']",
@@ -432,6 +437,21 @@ def test_parameters_the_module_of_a_mode_refuses_are_refused_at_load(
     assert finding.code == "TF-C529"
     assert said in finding.message
     assert finding.suggestion == f"give the parameters a {mode_id} instance takes"
+
+
+def test_a_latency_fault_of_a_file_may_give_the_hours_of_its_ramp(tmp_path, catalog):
+    text = HEAD + _node_fault(
+        "F-NET-LATENCY.0001",
+        mode_id="uplink_latency_inflation",
+        extra="params: { median_multiplier: 8, sigma_log_delta: 0.0, ramp_h: 2 }",
+    )
+
+    schedule = load_fault_schedule(_write(tmp_path, text), catalog)
+
+    (fault,) = schedule.for_node("line-01", LATENCY_FAULT_ID)
+    assert dict(fault.params)["ramp_h"] == 2
+    path = LatencyPath("line-01", _streams, faults=[fault])
+    assert path.ground_truth()[0]["ramp_h"] == 2.0
 
 
 def test_a_clock_fault_that_starts_before_the_run_is_refused_at_load(tmp_path, catalog):

@@ -48,9 +48,13 @@ messages it acts on.
 Three things about the latency path are an ASSUMPTION of this module. A
 message never arrives before one sent earlier, as on one connection, so a
 slow message holds back the ones behind it. A `duty_cycle` below 1 decides
-each send alone, by one draw. And the parameters of an instance hold from
-its onset to its clear, with no ramp, though C.4 gives the onset as a ramp
-or intermittent.
+each send alone, by one draw. And the ramp C.4 gives the onset has its
+length in `ramp_h`, the name the fault tables give the ramp of three other
+classes and not this one, and is a straight line. At the share `s` of the
+ramp gone, the median is multiplied by `1 + s * (median_multiplier - 1)`
+and `s * sigma_log_delta` is added to the `sigma_log`. An instance with no
+`ramp_h`, or one of 0, is a step. A send at the onset of a ramp is at a
+share of 0, so the instance does not act on it.
 
 The healthy draw of a message comes from the stream `latency_stream` names
 and is taken on every send. A fault scales that draw and takes none of its
@@ -127,7 +131,8 @@ INGEST_LATENCY_MEDIAN_S = 0.015
 INGEST_LATENCY_SIGMA_LOG = 0.7
 
 _LATENCY_NEEDED = frozenset({"median_multiplier", "sigma_log_delta"})
-_LATENCY_PARAMS = _LATENCY_NEEDED | {"duty_cycle"}
+_LATENCY_PARAMS = _LATENCY_NEEDED | {"duty_cycle", "ramp_h"}
+_HOUR_S = 3600.0
 
 
 class TransportFaultError(ValueError):
@@ -623,6 +628,13 @@ class _Inflation:
     median_multiplier: float
     sigma_log_delta: float
     duty_cycle: float
+    ramp_s: float
+
+    def share(self, at_s: float) -> float:
+        """The share of the ramp gone at an instant: 1 with no ramp, and past its end."""
+        if self.ramp_s == 0.0:
+            return 1.0
+        return min(1.0, (at_s - self.instance.onset_s) / self.ramp_s)
 
 
 def latency_stream(entity_id: str) -> str:
@@ -656,6 +668,12 @@ class LatencyPath:
     `median_s * median_multiplier * exp((sigma_log + sigma_log_delta) * Z)`,
     with the draw `Z` the message has with no fault. Two instances whose
     windows overlap are refused.
+
+    An instance may also give `ramp_h`, the hours its onset takes, of 0 or
+    more. At the share `s` of the ramp gone the multiplier is
+    `1 + s * (median_multiplier - 1)` and the addition `s * sigma_log_delta`,
+    and from the end of the ramp they are the two parameters. The instance
+    acts on no send at a share of 0. A `ramp_h` of 0 is a step.
 
     `streams` returns the generator of a named stream. `entity_id` names the
     path in the stream its latency is drawn from.
@@ -737,8 +755,8 @@ class LatencyPath:
         or without one, so a run with a fault and a run without have the
         same draw for the same message. A send an instance with a
         `duty_cycle` below 1 is active on takes one more, from the stream of
-        the instance. A send at an instant before the last one is refused
-        before any draw.
+        the instance, at any share of its ramp. A send at an instant before
+        the last one is refused before any draw.
 
         `stream` names the stream the draw of this message comes from, in
         place of the stream of the path. It is the stream of the fault
@@ -759,10 +777,17 @@ class LatencyPath:
         median_s, sigma_log = self._median_s, self._sigma_log
         inflation = self._acting(at_s)
         instance_id: str | None = None
+        share = 0.0
         if inflation is not None and self._acts(inflation):
+            share = inflation.share(at_s)
+        if inflation is not None and share > 0.0:
             instance_id = inflation.instance.instance_id
-            median_s *= inflation.median_multiplier
-            sigma_log += inflation.sigma_log_delta
+            if share < 1.0:
+                median_s *= 1.0 + share * (inflation.median_multiplier - 1.0)
+                sigma_log += share * inflation.sigma_log_delta
+            else:
+                median_s *= inflation.median_multiplier
+                sigma_log += inflation.sigma_log_delta
             self._acted[instance_id].append(position)
             self.inflated += 1
         arrived_s = max(at_s + median_s * math.exp(sigma_log * draw), self._last_arrival_s)
@@ -798,8 +823,9 @@ class LatencyPath:
         """The answer key of the path: one record an instance, in order of onset.
 
         A record names the fault class, the mode, and the instance, gives
-        its window and the latency parameters that held while it acted, and
-        lists the place in the send order of each message it acted on.
+        its window, its parameters and the hours of its ramp, and lists the
+        place in the send order of each message it acted on. `median_s` and
+        `sigma_log` are the latency parameters from the end of the ramp.
         """
         return tuple(
             {
@@ -811,6 +837,7 @@ class LatencyPath:
                 "median_multiplier": inflation.median_multiplier,
                 "sigma_log_delta": inflation.sigma_log_delta,
                 "duty_cycle": inflation.duty_cycle,
+                "ramp_h": inflation.ramp_s / _HOUR_S,
                 "median_s": self._median_s * inflation.median_multiplier,
                 "sigma_log": self._sigma_log + inflation.sigma_log_delta,
                 "positions": tuple(self._acted[inflation.instance.instance_id]),
@@ -861,11 +888,13 @@ def _inflation(fault: FaultInstance) -> _Inflation:
     if unknown or missing:
         raise TransportFaultError(
             f"{fault.instance_id} takes the parameters median_multiplier and "
-            f"sigma_log_delta, and may give duty_cycle; missing {missing}, not known {unknown}"
+            f"sigma_log_delta, and may give duty_cycle and ramp_h; missing {missing}, "
+            f"not known {unknown}"
         )
     median_multiplier = _real(fault, "median_multiplier", params["median_multiplier"])
     sigma_log_delta = _real(fault, "sigma_log_delta", params["sigma_log_delta"])
     duty_cycle = _real(fault, "duty_cycle", params.get("duty_cycle", 1.0))
+    ramp_h = _real(fault, "ramp_h", params.get("ramp_h", 0.0))
     if median_multiplier < 1.0:
         raise TransportFaultError(
             f"{fault.instance_id} has a median_multiplier of {median_multiplier:g}; the "
@@ -886,7 +915,11 @@ def _inflation(fault: FaultInstance) -> _Inflation:
             f"{fault.instance_id} has a duty_cycle of {duty_cycle:g}; it is a share above 0 "
             "and at most 1"
         )
-    return _Inflation(fault, median_multiplier, sigma_log_delta, duty_cycle)
+    if ramp_h < 0.0:
+        raise TransportFaultError(
+            f"{fault.instance_id} has a ramp_h of {ramp_h:g}; a ramp takes 0 hours or more"
+        )
+    return _Inflation(fault, median_multiplier, sigma_log_delta, duty_cycle, ramp_h * _HOUR_S)
 
 
 # The detectors of the latency fault.

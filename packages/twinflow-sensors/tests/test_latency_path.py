@@ -329,6 +329,102 @@ def test_a_send_outside_the_window_takes_no_draw_from_the_stream_of_the_instance
     assert all(delivery.instance_id is None for delivery in run_from[3:])
 
 
+def test_a_ramp_grows_the_multiplier_and_the_addition_on_a_straight_line():
+    path = LatencyPath(NODE, Scripted([1.0] * 6), faults=[inflate(ramp_h=1.0)])
+
+    deliveries = run(path, 6, gap_s=900.0)
+
+    shares = [0.0, 0.25, 0.5, 0.75, 1.0, 1.0]
+    assert latencies(deliveries) == pytest.approx(
+        [0.015 * (1.0 + share * 3.0) * math.exp(0.7 + share * 0.3) for share in shares]
+    )
+
+
+def test_a_send_at_the_onset_of_a_ramp_is_not_acted_on():
+    path = LatencyPath(NODE, Scripted([1.0] * 3), faults=[inflate(900.0, ramp_h=1.0)])
+
+    before, at_onset, after = run(path, 3, gap_s=900.0)
+
+    assert latencies([before, at_onset]) == pytest.approx([0.015 * math.exp(0.7)] * 2)
+    assert (before.instance_id, at_onset.instance_id, after.instance_id) == (None, None, INSTANCE)
+    assert path.inflated == 1
+    assert path.ground_truth()[0]["positions"] == (2,)
+
+
+def test_a_ramp_of_zero_hours_is_a_step():
+    def arrivals(**params: Any) -> list[float]:
+        path = LatencyPath(NODE, Streams(), faults=[inflate(100.0, 300.0, **params)])
+        return [delivery.arrived_s for delivery in run(path, 400)]
+
+    assert arrivals(ramp_h=0.0) == arrivals()
+    assert arrivals(ramp_h=0) == arrivals()
+
+
+def test_past_its_ramp_an_instance_delays_a_message_as_a_step_does():
+    step = run(LatencyPath(NODE, Streams(), faults=[inflate(100.0)]), 400)
+    ramp = run(LatencyPath(NODE, Streams(), faults=[inflate(100.0, ramp_h=100.0 / 3600.0)]), 400)
+
+    assert latencies(ramp[:100]) == latencies(step[:100])
+    assert latencies(ramp[201:]) == latencies(step[201:])
+    assert latencies(ramp[101:199]) != latencies(step[101:199])
+
+
+def test_an_instance_that_clears_in_its_ramp_never_reaches_its_parameters():
+    path = LatencyPath(NODE, Scripted([0.0] * 4), faults=[inflate(0.0, 1800.0, ramp_h=1.0)])
+
+    deliveries = run(path, 4, gap_s=900.0)
+
+    assert latencies(deliveries) == pytest.approx([0.015, 0.015 * 1.75, 0.015, 0.015])
+    assert [delivery.instance_id for delivery in deliveries] == [None, INSTANCE, None, None]
+
+
+def test_a_ramp_takes_the_draws_a_step_takes():
+    def acted(**params: Any) -> tuple[list[str], set[int]]:
+        streams = Streams()
+        path = LatencyPath(NODE, streams, faults=[inflate(10.0, 40.0, duty_cycle=0.5, **params)])
+        run(path, 60)
+        return streams.asked, set(path.ground_truth()[0]["positions"])
+
+    step_streams, step_positions = acted()
+    ramp_streams, ramp_positions = acted(ramp_h=20.0 / 3600.0)
+
+    assert ramp_streams == step_streams == [PATH_STREAM, FAULT_STREAM]
+    assert ramp_positions == step_positions - {10}
+    assert len(ramp_positions) > 5
+
+
+def test_the_duty_draw_of_a_send_at_the_onset_of_a_ramp_is_taken():
+    streams = Scripted([0.0, 0.0], [0.1, 0.1])
+    path = LatencyPath(NODE, streams, faults=[inflate(duty_cycle=0.5, ramp_h=1.0)])
+
+    acted = [delivery.instance_id for delivery in run(path, 2, gap_s=900.0)]
+
+    assert acted == [None, INSTANCE]
+    assert streams.taken == ["normal", "random"] * 2
+
+
+@settings(max_examples=50)
+@given(
+    gaps=st.lists(st.floats(min_value=0.0, max_value=0.05), min_size=1, max_size=60),
+    seed=st.integers(min_value=0, max_value=1_000),
+    ramp_s=st.floats(min_value=0.01, max_value=5.0),
+)
+def test_a_ramp_of_the_median_delays_a_message_between_no_fault_and_a_step(gaps, seed, ramp_s):
+    def arrivals(faults: list[FaultInstance]) -> list[float]:
+        path = LatencyPath(NODE, Streams(seed), faults=faults)
+        at_s, arrived = 0.0, []
+        for index, gap in enumerate(gaps):
+            at_s += gap
+            arrived.append(path.send(at_s, message(index)).arrived_s)
+        return arrived
+
+    clean = arrivals([])
+    ramp = arrivals([inflate(sigma_log_delta=0.0, ramp_h=ramp_s / 3600.0)])
+    step = arrivals([inflate(sigma_log_delta=0.0)])
+
+    assert all(low <= mid <= high for low, mid, high in zip(clean, ramp, step, strict=True))
+
+
 def test_the_streams_are_the_ones_the_naming_grammar_gives():
     assert latency_stream(NODE) == PATH_STREAM
     assert LatencyPath(NODE, Streams()).stream == PATH_STREAM
@@ -366,6 +462,7 @@ def test_the_answer_key_gives_the_window_the_parameters_and_the_sends_acted_on()
         "median_multiplier": 4.0,
         "sigma_log_delta": 0.3,
         "duty_cycle": 1.0,
+        "ramp_h": 0.0,
         "median_s": pytest.approx(0.06),
         "sigma_log": pytest.approx(1.0),
         "positions": tuple(range(10, 20)),
@@ -376,6 +473,16 @@ def test_the_answer_key_gives_the_window_the_parameters_and_the_sends_acted_on()
     )
     assert 0 < len(late["positions"]) < 30
     assert [fault.instance_id for fault in path.faults] == [INSTANCE, "F-NET-LATENCY.0002"]
+
+
+def test_the_answer_key_of_a_ramp_gives_its_hours_and_the_parameters_at_its_end():
+    path = LatencyPath(NODE, Streams(), faults=[inflate(10.0, ramp_h=2.0)])
+
+    (record,) = path.ground_truth()
+
+    assert record["ramp_h"] == 2.0
+    assert (record["median_multiplier"], record["sigma_log_delta"]) == (4.0, 0.3)
+    assert (record["median_s"], record["sigma_log"]) == (pytest.approx(0.06), pytest.approx(1.0))
 
 
 def test_no_fault_label_is_in_what_arrives_and_the_answer_key_holds_them():
@@ -403,7 +510,7 @@ def test_a_fault_of_another_mode_is_refused():
     [
         (("median_multiplier", 2.0),),
         (("sigma_log_delta", 0.3),),
-        (("median_multiplier", 2.0), ("sigma_log_delta", 0.3), ("ramp_h", 2.0)),
+        (("median_multiplier", 2.0), ("sigma_log_delta", 0.3), ("burst_len_mean", 2.0)),
     ],
 )
 def test_an_instance_names_its_two_parameters_and_no_unknown_one(params):
@@ -435,7 +542,13 @@ def test_a_duty_cycle_is_above_zero_and_at_most_one(value):
         LatencyPath(NODE, Streams(), faults=[inflate(duty_cycle=value)])
 
 
-@pytest.mark.parametrize("name", ["median_multiplier", "sigma_log_delta", "duty_cycle"])
+@pytest.mark.parametrize("value", [-0.5, -1e-9])
+def test_a_ramp_takes_zero_hours_or_more(value):
+    with pytest.raises(TransportFaultError, match="a ramp takes 0 hours or more"):
+        LatencyPath(NODE, Streams(), faults=[inflate(ramp_h=value)])
+
+
+@pytest.mark.parametrize("name", ["median_multiplier", "sigma_log_delta", "duty_cycle", "ramp_h"])
 @pytest.mark.parametrize("value", [math.nan, math.inf, True, "2"])
 def test_a_parameter_that_is_not_a_finite_number_is_refused(name, value):
     with pytest.raises(TransportFaultError, match=f"has a {name} of"):

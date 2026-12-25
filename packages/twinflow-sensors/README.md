@@ -2169,12 +2169,31 @@ path.ground_truth()[0]["positions"]
 messages it acts on. `duty_cycle` is the share of its sends it acts on, and
 is 1 when it is not given.
 
+`ramp_h` is the hours the onset takes, and is 0 when it is not given, which
+is a step. Over a ramp the fault grows on a straight line. At the share `s`
+of the ramp gone, the median is multiplied by
+`1 + s * (median_multiplier - 1)` and `s * sigma_log_delta` is added to the
+`sigma_log`. From the end of the ramp the instance has its two parameters.
+A send at the onset of a ramp is at a share of 0, so the instance does not
+act on it.
+
+```python
+slow_start = FaultInstance(
+    "F-NET-LATENCY.0001",
+    LATENCY_MODE_ID,
+    6 * 3600.0,
+    18 * 3600.0,
+    (("median_multiplier", 4.0), ("ramp_h", 2.0), ("sigma_log_delta", 0.3)),
+)
+```
+
 Every send takes one draw from the stream `telemetry.ingest.<entity_id>.latency`,
 with a fault or without one. A fault scales that draw and takes none of its
 own for the latency, so a run with a fault and a run without give each
 message the same draw, and the two are compared message by message. Only a
 `duty_cycle` below 1 draws from the stream of the instance, once for each
-send in its window.
+send in its window, at any share of a ramp. So a run with a ramp and a run
+with a step take the same draws.
 
 Two calls keep that stream where a clean run has it. `send(at_s, message,
 stream=name)` draws the latency of a message a fault caused from the stream
@@ -2182,8 +2201,11 @@ named, and `skip(count)` takes the draws of messages a node did not send.
 
 A message never arrives before one sent earlier, so a slow message holds
 back the ones behind it. That is a modeling assumption of this package, as
-are the two other choices: a `duty_cycle` decides each send alone, and the
-parameters of an instance hold from its onset to its clear with no ramp.
+are the two other choices. A `duty_cycle` decides each send alone. And the
+ramp is a straight line whose length is in `ramp_h`: C.4 gives the onset of
+the class as a ramp or intermittent and names no parameter for the length,
+and `ramp_h` is the name the fault tables give the ramp of three other
+classes.
 
 `packages/twinflow-sensors/tests/test_latency_path.py` holds the figures
 below, at seed 11.
@@ -2208,9 +2230,9 @@ one instant, and each waits for the one before it: on the day with no fault,
 359 of the 583 arrivals are held to the arrival before them.
 
 `path.ground_truth()` gives one record an instance: its window, its three
-parameters, the median and the `sigma_log` that held while it acted, and the
-place in the send order of each message it acted on. A delivery carries the
-message that was sent and no label.
+parameters, the hours of its ramp, the median and the `sigma_log` it has
+from the end of the ramp, and the place in the send order of each message
+it acted on. A delivery carries the message that was sent and no label.
 
 ### A monitor tells a slow uplink from the arrivals
 
@@ -2267,6 +2289,20 @@ The second row is the signature C.4 gives the class. A fault of the tail
 alone leaves the median where it was, and a monitor of the median has
 nothing to alarm on.
 
+The same two faults with a ramp, in seconds from the onset to each alarm:
+
+| Fault                   | `ramp_h` | Median monitor        | 99th percentile monitor        |
+| ----------------------- | -------- | --------------------- | ------------------------------ |
+| multiplier 1, delta 0.6 | 0.5      | no alarm              | 913.2                          |
+| multiplier 1, delta 0.6 | 2        | no alarm              | 3,463.2, and three more alarms |
+| multiplier 4, delta 0   | 0.5      | 473.0                 | 768.2                          |
+| multiplier 4, delta 0   | 2        | 885.0, and three more | 2,627.2, and two more          |
+
+A step of the median is caught by the tail monitor first, and a ramp of it
+by the median monitor first. Under a ramp of two hours the percentile of a
+window climbs through its limit slowly: it goes over, comes back under, and
+goes over again, so a monitor alarms more than once on one fault.
+
 `tests/test_latency_detection.py`, at the root of the repository, hands the
 alarms to the accountant of `twinflow.fleet` for the day of six sensors
 above, with the fault from hour 6 to hour 18. With a window of 30 arrivals,
@@ -2279,8 +2315,26 @@ first alarms 6,300 s after the fault could be seen. It alarms five times,
 and the accountant gives the fault one alarm and scores the other four as
 false positives.
 
-Not built: a ramp in the parameters of an instance. A monitor that corrects
-for a source clock that is off.
+The same file runs the day with a ramp on the fault. The six messages of
+the onset step are not acted on, so the fault acts on 282 messages, and
+with a ramp of two hours the first slowed one arrives 900.016 s after the
+onset. The instant the fault
+is detectable from is that arrival, as for a step, though the message is
+slowed by little. So the time to detect of a ramp holds the wait for the
+fault to grow.
+
+| `ramp_h` | Alarms, seconds after the onset | Scored                            | Time to detect |
+| -------- | ------------------------------- | --------------------------------- | -------------- |
+| 0        | 0.455                           | a true positive                   | 0.423 s        |
+| 2        | 5,400.495                       | a true positive                   | 4,500.479 s    |
+| 4        | 7,200.267 and 12,600.227        | a true positive, a false positive | 6,300.253 s    |
+
+A ramp of two hours is caught three quarters of the way up, and one of four
+hours half way up. No alarm comes before the fault could be seen.
+
+Not built: an instant a ramp is detectable from that waits for the fault to
+be of a size a monitor can see, which C.3 asks for. A ramp that is not a
+straight line. A monitor that corrects for a source clock that is off.
 
 ### The two paths chain
 

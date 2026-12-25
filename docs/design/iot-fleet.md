@@ -3303,6 +3303,56 @@ discriminator of 5.25: the module reports a count of reads a pass, and
 none of the seven signals `diagnose` takes. 9.22, second entry, has what
 the accountant makes of the alarms.
 
+Status update 2026-12-24, thirty-sixth entry: the latency fault of the
+eighteenth entry takes a ramp.
+
+An instance of `uplink_latency_inflation` may give `ramp_h`, the hours its
+onset takes. At the share `s` of the ramp gone, `LatencyPath` multiplies the
+median by `1 + s * (median_multiplier - 1)` and adds `s * sigma_log_delta`
+to the `sigma_log`. From the end of the ramp the instance has its two
+parameters. With no `ramp_h`, or one of 0, the instance is the step of the
+eighteenth entry, and its arrivals are the same to the last bit. The answer
+key of the path gives `ramp_h`.
+
+Measured at seed 11. On the long run of the nineteenth entry, a step with a
+multiplier of 4 and a delta of 0 is caught by the 99th percentile monitor
+60.2 s after its onset and by the median monitor 124.0 s after it. With a
+ramp of half an hour the median monitor is first, 473.0 s after the onset,
+and the 99th percentile monitor follows at 768.2 s. With a ramp of two
+hours the median monitor alarms four times, first at 885.0 s, and the 99th
+percentile monitor three times, first at 2,627.2 s. On the day of six
+vibration sensors, with a multiplier of 4 and a delta of 0.3 and the
+monitor of nine in ten of 30 arrivals at 150 ms, a ramp of two hours raises
+one alarm 5,400.495 s after the onset, and a ramp of four hours raises two,
+7,200.267 s and 12,600.227 s after it. `MttdAccountant` scores the first of
+each a true positive, with a time to detect of 4,500.479 s and 6,300.253 s,
+and the second alarm of the longer ramp a false positive.
+`packages/twinflow-sensors/tests/test_latency_monitor.py` and
+`tests/test_latency_detection.py` hold the figures.
+
+Four things the design leaves open, and what the module does:
+
+- C.4 gives the onset as a ramp or intermittent and names no parameter for
+  the length of the ramp. The module takes `ramp_h`, the name C.4 gives the
+  ramp of F-DEV-READRATE.
+- No shape is given for the ramp. It is a straight line in the multiplier
+  and in the addition to the `sigma_log`, not in the logarithm of the
+  multiplier.
+- A send at the onset of a ramp is at a share of 0. The instance does not
+  act on it, and the answer key does not list it. A `duty_cycle` below 1
+  takes its draw for that send all the same, so a ramp and a step take the
+  same draws.
+- The instant the fleet shows the fault at is the arrival of the first
+  message the instance acted on, as for a step. That message is slowed by
+  little, so the time to detect of a ramp holds the wait for the fault to
+  grow. 9.22, third entry, has what the instant of C.3 gives.
+
+An instance may clear before its ramp ends, and then never has its two
+parameters.
+
+Not built: a ramp that is not a straight line. An instant a ramp is
+detectable from that waits for a size a monitor can see.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.
@@ -6160,6 +6210,20 @@ a false positive. A `detectable_from` defined for one reading says nothing
 about a detector that averages, which is the first side of the question. The
 second side, a leakage rule that starts at the onset, would count both alarms
 as detections.
+
+Status update 2026-12-24, third entry: a fourth fault, the latency fault of
+5.3 with a ramp, is scored on the second side of the question. The fleet
+shows an F-NET-LATENCY instance at the arrival of the first message it
+slowed, which is where its effect starts, and
+`tests/test_latency_detection.py` passes the alarms of a ramp through
+`MttdAccountant` with leakage fatal. A ramp of two hours is detected
+4,500.479 s after that instant and nothing is scored as leakage. The instant
+of C.3 is not computed for this fault. Taking the logarithm of one latency
+as the reading, whose noise standard deviation is the `sigma_log` of 0.7,
+three standard deviations are a multiplier of 8.17 on the median. The
+instance of that test has a multiplier of 4, so the shift it gives one
+reading never reaches three standard deviations, as a step or at any share
+of a ramp. The percentile monitor finds it in a window of 30 arrivals.
 
 **9.23. What the first build of the fleet and predictive maintenance code leaves out.** Recorded
 2026-12-23. 2.8 describes a package `twinflow-pdm`. The code is the module `twinflow.fleet.pdm`,

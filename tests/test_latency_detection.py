@@ -15,10 +15,16 @@ The fault is detectable from the arrival of the first message it acted on,
 which the answer key of the path gives. Before that instant the arrivals of
 a faulted path and a clean one are the same, so nothing a listener has could
 tell them apart.
+
+An instance with a `ramp_h` grows on a straight line over that many hours.
+The instant it is detectable from is the same one, the arrival of the first
+message it acted on, though that message is slowed by little. So the time
+to detect of a ramp holds the wait for the fault to grow.
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +34,7 @@ from twinflow.fleet import DetectedFault, InjectedFault, MttdAccountant, MttdCon
 from twinflow.kernel import SimClock, SimInstant
 from twinflow.rng import generator_for
 from twinflow.sensors import (
+    INGEST_LATENCY_SIGMA_LOG,
     LATENCY_FAULT_ID,
     LATENCY_MODE_ID,
     CatalogDevice,
@@ -70,13 +77,13 @@ def catalog() -> SensorCatalog:
     return load_sensor_catalog(REPO_ROOT / "catalog" / "sensors")
 
 
-def _fault() -> FaultInstance:
+def _fault(ramp_h: float = 0.0) -> FaultInstance:
     return FaultInstance(
         INSTANCE,
         LATENCY_MODE_ID,
         ONSET_S,
         CLEAR_S,
-        (("median_multiplier", 4.0), ("sigma_log_delta", 0.3)),
+        (("median_multiplier", 4.0), ("ramp_h", ramp_h), ("sigma_log_delta", 0.3)),
     )
 
 
@@ -209,3 +216,54 @@ def test_a_monitor_of_the_median_at_the_same_limit_sees_the_fault_seven_steps_la
     assert summary.mttd_mean_s is not None
     assert round(summary.mttd_mean_s, 3) == 6_300.165
     assert _day(catalog, 0.5, [])[2] == []
+
+
+def _scored(catalog: SensorCatalog, ramp_h: float):
+    path, deliveries, alarms = _day(catalog, QUANTILE, [_fault(ramp_h)])
+    injected = _injected(path, deliveries)
+    accountant = MttdAccountant(config=MttdConfig(grace_s=5 * QUARTER, leakage_is_fatal=True))
+    outcomes = accountant.match([injected], _detections(alarms))
+    (summary,) = accountant.summarize([injected], _detections(alarms))
+    since_onset = [round(alarm.at_s - ONSET_S, 3) for alarm in alarms]
+    return injected, [outcome.match_kind for outcome in outcomes], summary, since_onset
+
+
+def test_a_ramp_of_two_hours_is_caught_three_quarters_of_the_way_up(catalog):
+    injected, kinds, summary, since_onset = _scored(catalog, 2.0)
+
+    # The messages of the onset step are at a share of 0 and are not acted
+    # on. The first slowed message is sent a step later and arrives 16 ms on.
+    assert round(injected.detectable_from_sim_ts - ONSET_S, 3) == 900.016
+    # One alarm, an hour and a half into the ramp, and no leakage.
+    assert since_onset == [5_400.495]
+    assert kinds == ["true_positive"]
+    assert summary.mttd_mean_s is not None
+    assert round(summary.mttd_mean_s, 3) == 4_500.479
+
+
+def test_a_ramp_of_four_hours_is_caught_half_way_up_and_alarms_again(catalog):
+    injected, kinds, summary, since_onset = _scored(catalog, 4.0)
+
+    # The percentile comes back under the limit and goes over it a second
+    # time, and scoring counts the second alarm as a false positive.
+    assert since_onset == [7_200.267, 12_600.227]
+    assert kinds == ["true_positive", "false_positive"]
+    assert summary.n_detected == 1
+    assert summary.mttd_mean_s is not None
+    assert round(summary.mttd_mean_s, 3) == 6_300.253
+
+
+def test_a_ramp_acts_on_every_message_of_the_window_but_the_onset_step(catalog):
+    step_path, _, _ = _day(catalog, QUANTILE, [_fault()])
+    ramp_path, _, _ = _day(catalog, QUANTILE, [_fault(2.0)])
+
+    assert (step_path.inflated, ramp_path.inflated) == (288, 282)
+
+
+def test_three_deviations_of_one_latency_are_a_multiplier_the_fault_does_not_have():
+    # docs/design/iot-fleet.md 9.22, third entry: on the logarithm of one
+    # latency the detectable instant of C.3 asks for a multiplier of 8.17.
+    needed = math.exp(3 * INGEST_LATENCY_SIGMA_LOG)
+
+    assert round(needed, 2) == 8.17
+    assert dict(_fault().params)["median_multiplier"] < needed

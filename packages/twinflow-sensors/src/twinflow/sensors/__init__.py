@@ -50,6 +50,8 @@ applied, and the instant a run shows each of those faults at.
 node, and the detection it makes of each alarm.
 `boot` owns the boot record of a device, the reason of its reset and the
 counts it keeps across boots, and the uptime monitor that reads it.
+`read_rate` owns the fault that takes the read rate of a portal down, and
+the answer key of each pass it acts on.
 `counter_rate` owns the rate of a register
 that counts up and wraps, and the shaft speed an encoder's count rate gives.
 Nothing here imports a domain sibling: twinflow.sensors sits in the domain layer and the
@@ -319,6 +321,14 @@ from twinflow.sensors.portal import (
     beta_scaled,
     diagnose_portal,
 )
+from twinflow.sensors.read_rate import (
+    DEGRADED_READ_RATE_MODE_ID,
+    READRATE_FAULT_ID,
+    DegradedPortal,
+    ObservedPass,
+    ReadRateFaultError,
+    read_rate_fall,
+)
 from twinflow.sensors.read_zone import (
     RF_CONSTANTS,
     Antenna,
@@ -563,6 +573,7 @@ __all__ = [
     "Coverage",
     "DEFAULT_Q",
     "DEFAULT_REORDER_TIMEOUT_MS",
+    "DEGRADED_READ_RATE_MODE_ID",
     "DERIVED_PARAMETER",
     "DETECTOR_MODE_GUESS",
     "DIAGNOSIS_CONSTANTS",
@@ -573,6 +584,7 @@ __all__ = [
     "DeadbandFilter",
     "DeadbandKind",
     "DeadbandPolicy",
+    "DegradedPortal",
     "DeliveredMessage",
     "DeviceClock",
     "DevicePlacement",
@@ -660,6 +672,7 @@ __all__ = [
     "NodeStep",
     "OCCLUSION_LOSS_DB",
     "ORDER_DETECTOR",
+    "ObservedPass",
     "ObservedSample",
     "Orientation",
     "PANIC_LOOP_MODE_ID",
@@ -688,6 +701,7 @@ __all__ = [
     "Quality",
     "RAW_PARAMETER",
     "READING_SCHEMA",
+    "READRATE_FAULT_ID",
     "REBIRTH_METRIC",
     "REGULATORY_LIMITS",
     "REORDER_DETECTOR",
@@ -696,6 +710,7 @@ __all__ = [
     "RESYNC_CAUSE",
     "RF_CONSTANTS",
     "ReadAggregate",
+    "ReadRateFaultError",
     "ReadRateSamples",
     "ReadZone",
     "ReaderConfig",
@@ -846,6 +861,7 @@ __all__ = [
     "qos_and_retain_for",
     "read_fault_ground_truth",
     "read_probability",
+    "read_rate_fall",
     "reading_order_key",
     "reading_record",
     "reflection_from_vswr",

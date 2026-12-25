@@ -3218,6 +3218,52 @@ Not built: `brownout_crash_loop`, the last crash loop mode of 5.12, and
 the brownout model it needs. 5.9, third entry, has the heap exhaustion
 rule that reads these boots.
 
+Status update 2026-12-24, thirty-fifth entry: the read rate fault of
+3.1, `degraded_read_rate`, is built for one portal.
+
+`twinflow.sensors.read_rate` holds `DegradedPortal`. It takes the pass
+`read_probability` gives for a portal and the instances of
+F-DEV-READRATE that act on it, and it returns each pass with the faults
+applied beside the clean pass and the true read rate. The fault takes no
+draw of the portal: each active instance takes one draw a pass from
+`fault.F-DEV-READRATE.<instance>.progression`.
+
+Measured at seed 11 in `tests/test_read_rate_detection.py`, with the
+p-chart of `twinflow.lss` and the Nelson rules: six portals run 97 hours,
+a chart point is one hour of 200 passes, and each chart is fitted to the
+first 25 hours. A step of 0.10 at hour 40 on a portal that reads 0.9195
+puts the point of hour 40 under the lower limit, 3,582 s after the onset.
+A ramp of 0.20 over 24 hours from hour 30 on a portal that reads 0.5126
+raises two rules at hour 41. A step of 0.05 at hour 40 on a portal that
+reads 0.5133 puts a point under the limit at hour 45. The three portals
+with no fault raise nothing, and the same fleet with no fault raises one
+low finding in 432 chart points.
+
+Five things the design leaves open, and what the module does:
+
+- 3.1 writes the mode with a ratio, `p_multiplier: 0.7`, and C.4 of
+  `docs/design/variability-and-faults.md` gives the class a difference,
+  `delta_rate`, and `ramp_h`. The module takes the two parameters of C.4.
+- C.4 gives the onset as a ramp or a step and no shape for the ramp. The
+  fall grows on a straight line over `ramp_h` hours, and a `ramp_h` of 0
+  is a step.
+- A lost pass reports no read at all. The module does not thin the reads
+  of a pass one by one.
+- The falls of two instances on one pass add, and the rate stops at zero.
+- C.3 defines `detectable_from` against noise standard deviations, and a
+  read is one Bernoulli outcome with no noise term. The module takes the
+  standard deviation of the share of passes read in a chart point, and
+  the caller gives the count of passes in a point.
+
+The cadence of the test, a pass every 18 s, is the test's own.
+
+Not built: a fault schedule entry for the mode, since no portal entry
+ships in the catalog. A read event on the wire, which is the
+`target_channel` 3.1 names. Nothing passes this fault to the
+discriminator of 5.25: the module reports a count of reads a pass, and
+none of the seven signals `diagnose` takes. 9.22, second entry, has what
+the accountant makes of the alarms.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.
@@ -5876,6 +5922,27 @@ pins those figures. The healthy arm of the same test puts a point beyond a
 limit on 13 of the 20 devices in the same ten days, so some of the early
 single points are chance, and the leakage rule does not tell a chance alarm
 from an early detection. The question is unchanged.
+
+Status update 2026-12-24, second entry: a third fault shows it, on a p-chart
+of the share of passes a portal reads, and adds a case the question does not
+cover. `tests/test_read_rate_detection.py` pins the figures. A ramp of 0.20
+over 24 hours on a portal that reads 0.5126 raises two Nelson rules at the
+point of hour 41, while the fall is 0.1 and three standard deviations of a
+point of 200 passes are 0.106. The C.3 instant comes 2,624 s after that point
+is plotted. `MttdAccountant` at its default raises `LeakageError`, and with
+leakage recorded it scores the alarm as leakage and the ramp as a miss.
+
+The added case is a sustained step of 0.05 on a portal that reads 0.5133.
+The fall never reaches three standard deviations of a point, so the fault has
+no `detectable_from` at all. The chart finds it at the point of hour 45, the
+sixth after the onset, which is under the lower limit, and three run rules
+follow. An
+`InjectedFault` needs a `detectable_from_sim_ts`, so the answer key the
+accountant reads can not hold this fault, and the accountant scores its alarm
+a false positive. A `detectable_from` defined for one reading says nothing
+about a detector that averages, which is the first side of the question. The
+second side, a leakage rule that starts at the onset, would count both alarms
+as detections.
 
 **9.23. What the first build of the fleet and predictive maintenance code leaves out.** Recorded
 2026-12-23. 2.8 describes a package `twinflow-pdm`. The code is the module `twinflow.fleet.pdm`,

@@ -1224,6 +1224,8 @@ work_packages:
     # monitor that reads it, and the fleet package holds the crash loop
     # rule, the heap exhaustion rule, and the duplicate client id rule of
     # the boot events in forensics.py.
+    # read_rate.py holds the read rate fault of one portal, a step or a
+    # ramp, and a test puts a p-chart on six portals of them.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

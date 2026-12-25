@@ -410,6 +410,45 @@ not check the regulatory ceilings on radiated power. `regulatory` does.
 `DipolePattern.half_power_beamwidth_deg` give the widest half-power cut of the
 pattern. A dipole gives 360.
 
+## Read rate fault (`read_rate`)
+
+| Symbol                             | What it is                                                          |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `READRATE_FAULT_ID`                | `F-DEV-READRATE`, the fault class                                   |
+| `DEGRADED_READ_RATE_MODE_ID`       | `degraded_read_rate`, the mode a `FaultInstance` names              |
+| `read_rate_fall(fault, at_s)`      | What one instance takes off the read rate at one instant            |
+| `DegradedPortal`                   | One portal, its `PassRead`, and the read rate faults that act on it |
+| `DegradedPortal.observe(at_s, n)`  | One pass with the faults applied, as an `ObservedPass`              |
+| `DegradedPortal.true_rate(at_s)`   | The chance a pass at that instant yields a read                     |
+| `DegradedPortal.fall(at_s)`        | The sum the active instances take off the rate, never over the rate |
+| `DegradedPortal.detectable_from()` | The earliest instant the fall of one instance is `k` deviations     |
+| `DegradedPortal.ground_truth()`    | One record an instance, with the rate it leaves                     |
+| `ObservedPass`                     | `reads`, `clean_reads`, `true_rate`, `instance_ids`, `read`, `lost` |
+| `ReadRateFaultError`               | Raised for a portal, an instance, or a pass the module can not take |
+
+An instance takes two parameters, `delta_rate` and `ramp_h`, and both are
+needed. `delta_rate` is over 0, at most 1, and at most the clean read rate
+of the portal. `ramp_h` is 0 for a step.
+
+`observe` takes passes in time order. `n` is the count of reads
+`draw_reads` gave for the pass, and the portal changes it to 0 or leaves
+it. Each active instance takes one draw a pass, from the generator
+`streams("fault.F-DEV-READRATE.<instance>.progression")` returns, and asks
+for that generator at the first pass it is active on.
+
+Two instances on one pass thin it in turn, in the order of their onsets
+and then their ids. The first keeps the share that takes the rate down by
+its fall, and the second the share that takes what is left down by its
+own.
+
+`detectable_from(instance_id, *, subgroup_passes, k=3.0)` returns `None`
+for a fall that stays under `k` standard deviations of the share read in
+`subgroup_passes` passes, and for an instant at or after the clear of the
+instance.
+
+The module has no fault schedule entry, no read event, and no chart. A
+caller builds each `FaultInstance` and plots the passes it gets back.
+
 ## Antenna placement (`placement`)
 
 | Symbol                                  | What it is                                                          |

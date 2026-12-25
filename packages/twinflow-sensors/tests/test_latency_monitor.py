@@ -222,6 +222,8 @@ def test_an_alarm_is_raised_when_the_percentile_of_a_full_window_goes_over_the_l
         window=4,
         quantile=0.5,
         limit_s=0.1,
+        # The window is the last four arrivals, and the first has left it.
+        since_s=seen[1].at_s,
     )
     assert seen[4].percentile_s == pytest.approx(0.15)
     assert watcher.counts(GROUP, NODE) == LatencyCounts(5, 3, 1, True)

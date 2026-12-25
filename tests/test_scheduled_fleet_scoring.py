@@ -4,9 +4,9 @@
 keeps the instant the run shows each node fault at. This file runs one day
 of two edge nodes from a schedule file that lists one fault of each of the
 five node classes, writes the run directory, and reads the answer key back
-as the `InjectedFault` records `twinflow.fleet` scores against. A listener
-hears the arrivals with the six monitors of the classes, and the alarms are
-scored together with one `MttdAccountant`.
+as the `InjectedFault` records `twinflow.fleet` scores against. A
+`NodeListener` hears the arrivals with the six monitors of the classes, and
+the record of each detection is scored with one `MttdAccountant`.
 
 The limits of the timestamp-delta chart are fitted with a `twinflow.lss`
 control chart on a clean day of each node. The three packages meet here
@@ -22,9 +22,10 @@ this day too, at the same instants.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -35,27 +36,20 @@ from twinflow.rng import generator_for
 from twinflow.sensors import (
     CLOCK_DRIFT_MODE_ID,
     CLOCK_STEP_MODE_ID,
-    LATENCY_MODE_ID,
-    LINK_FLAP_MODE_ID,
-    REORDER_MODE_ID,
     SNTP_UNREACHABLE_MODE_ID,
-    WATCHDOG_RESET_MODE_ID,
-    BirthRateMonitor,
     CarriedMessage,
     DevicePlacement,
-    LatencyMonitor,
-    MessageGapMonitor,
-    ReorderBasis,
-    ReorderMonitor,
+    ListenerLimits,
+    NodeListener,
     SampleContext,
     ScheduledFleet,
     SensorCatalog,
     SensorFaultSchedule,
-    TimestampDeltaMonitor,
-    TimestampOrderMonitor,
+    label_leaks,
     load_fault_schedule,
     load_sensor_catalog,
     read_fault_ground_truth,
+    schedule_labels,
     scheduled_fleet,
     write_fault_run_files,
 )
@@ -117,16 +111,6 @@ node_faults:
     clear_s: 64800
     params: { crash_period_s: 600, boot_time_s: 45, jitter_s: 30 }
 """
-
-#: The detector of each monitor and the mode its alarm is taken to mean.
-GUESS = {
-    "reorder_rate_monitor.seq": REORDER_MODE_ID,
-    "latency_percentile_monitor.p90": LATENCY_MODE_ID,
-    "timestamp_delta_chart": CLOCK_DRIFT_MODE_ID,
-    "timestamp_order_invariant": CLOCK_DRIFT_MODE_ID,
-    "message_gap_monitor": LINK_FLAP_MODE_ID,
-    "births_per_hour_chart": WATCHDOG_RESET_MODE_ID,
-}
 
 
 def _streams(stream: str) -> Any:
@@ -221,71 +205,63 @@ def limits(clean_day) -> dict[str, tuple[float, float]]:
     return fitted
 
 
-def _listen(
-    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]
-) -> list[DetectedFault]:
-    """What the six monitors of a listener make of the arrivals, in order of time.
-
-    The listener hears each arrival as it comes and looks for a silent node
-    once a quarter hour.
-    """
-    reorder = ReorderMonitor(basis=ReorderBasis.SEQ, window=WINDOW, alarm_rate=REORDER_RATE)
-    latency = LatencyMonitor(
-        window=WINDOW, quantile=LATENCY_QUANTILE, limit_s=LATENCY_LIMIT_S, epoch_ms=EPOCH_MS
+def _listener(limits: dict[str, tuple[float, float]]) -> NodeListener:
+    """The six monitors of each node, with the chart limits fitted for that node."""
+    return NodeListener(
+        {
+            edge_node_id: ListenerLimits(
+                reorder_window=WINDOW,
+                reorder_rate=REORDER_RATE,
+                latency_window=WINDOW,
+                latency_quantile=LATENCY_QUANTILE,
+                latency_limit_s=LATENCY_LIMIT_S,
+                delta_lower_s=lower_s,
+                delta_upper_s=upper_s,
+                gap_limit_s=GAP_LIMIT_S,
+                births_limit=BIRTHS_LIMIT,
+            )
+            for edge_node_id, (lower_s, upper_s) in limits.items()
+        },
+        epoch_ms=EPOCH_MS,
     )
-    charts = {
-        edge_node_id: TimestampDeltaMonitor(lower_s=lower_s, upper_s=upper_s, epoch_ms=EPOCH_MS)
-        for edge_node_id, (lower_s, upper_s) in limits.items()
-    }
-    order = TimestampOrderMonitor()
-    gaps = MessageGapMonitor(limit_s=GAP_LIMIT_S)
-    births = BirthRateMonitor(limit=BIRTHS_LIMIT)
-    alarms: list[tuple[str, str, float]] = []
 
+
+def _hear(heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]) -> NodeListener:
+    """A listener that has heard the arrivals of a day, in order of time.
+
+    It hears each arrival as it comes and looks for a silent node once a
+    quarter hour.
+    """
+    listener = _listener(limits)
     events: list[tuple[float, int, CarriedMessage | None]] = [
         (carried.arrived_s, 0, carried) for carried in heard
     ]
     events.extend((step * QUARTER, 1, None) for step in range(1, 97))
     for at_s, _, carried in sorted(events, key=lambda event: event[:2]):
         if carried is None:
-            alarms.extend(
-                ("message_gap_monitor", silent.edge_node_id, silent.at_s)
-                for silent in gaps.check(at_s)
+            listener.check(at_s)
+        else:
+            listener.observe(at_s, carried.message)
+    return listener
+
+
+def _listen(
+    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]
+) -> list[DetectedFault]:
+    """The detections of a day as scoring reads them, from the record of each."""
+    found = []
+    for detection in _hear(heard, limits).detections:
+        record = detection.record()
+        found.append(
+            DetectedFault(
+                event_id=f"{record['detector_id']}-{detection.sequence:04d}",
+                detector_id=record["detector_id"],
+                device_id=record["device_id"],
+                mode_id_guess=record["mode_id_guess"],
+                detect_sim_ts=record["detect_sim_ts"],
             )
-            continue
-        message = carried.message
-        ordered = reorder.observe(at_s, message)
-        if ordered is not None and ordered.alarm is not None:
-            alarms.append(
-                ("reorder_rate_monitor.seq", ordered.alarm.edge_node_id, ordered.alarm.at_s)
-            )
-        timed = latency.observe(at_s, message)
-        if timed is not None and timed.alarm is not None:
-            alarms.append(
-                ("latency_percentile_monitor.p90", timed.alarm.edge_node_id, timed.alarm.at_s)
-            )
-        charted = charts[_node_of(carried)].observe(at_s, message)
-        if charted is not None and charted.alarm is not None:
-            alarms.append(("timestamp_delta_chart", charted.alarm.edge_node_id, charted.alarm.at_s))
-        back = order.observe(at_s, message)
-        if back is not None:
-            alarms.append(("timestamp_order_invariant", back.edge_node_id, back.at_s))
-        silent = gaps.observe(at_s, message)
-        if silent is not None:
-            alarms.append(("message_gap_monitor", silent.edge_node_id, silent.at_s))
-        born = births.observe(at_s, message)
-        if born is not None and born.alarm is not None:
-            alarms.append(("births_per_hour_chart", born.alarm.edge_node_id, born.alarm.at_s))
-    return [
-        DetectedFault(
-            event_id=f"{detector_id}-{index:04d}",
-            detector_id=detector_id,
-            device_id=edge_node_id,
-            mode_id_guess=GUESS[detector_id],
-            detect_sim_ts=at_s,
         )
-        for index, (detector_id, edge_node_id, at_s) in enumerate(alarms)
-    ]
+    return found
 
 
 def _injected(run_dir: Path) -> list[InjectedFault]:
@@ -486,3 +462,60 @@ def test_a_clean_day_raises_four_alarms_under_limits_fitted_on_it(clean_day, lim
     ]
     outcomes = _accountant().match([], detections)
     assert [outcome.match_kind for outcome in outcomes] == ["false_positive"] * 4
+
+
+def test_the_evidence_of_an_alarm_is_the_stretch_its_monitor_judged(day, limits, run_dir):
+    fleet, heard = day
+    listener = _hear(heard, limits)
+    outcomes = _accountant().match(_injected(run_dir), _listen(heard, limits))
+    matched = {
+        outcome.injected_fault_id: listener.detections[
+            int(str(outcome.detected_event_id).rsplit("-", 1)[1])
+        ]
+        for outcome in outcomes
+        if outcome.match_kind == "true_positive"
+    }
+
+    evidence = {
+        instance_id: (round(found.since_s, 3), round(found.at_s, 3))
+        for instance_id, found in matched.items()
+    }
+    assert evidence == {
+        "F-NET-REORDER.0001": (4500.023, 9000.026),
+        "F-NET-LATENCY.0001": (17100.029, 21600.455),
+        "F-DEV-DROP.0001": (20700.025, 22500.0),
+        "F-DEV-CLOCKDRIFT.0001": (43200.017, 43200.017),
+        "F-DEV-CRASHLOOP.0001": (57660.974, 58847.035),
+    }
+    # A window of 30 arrivals is five steps of six sensors, so the two
+    # window monitors rest on 4,500 s of arrivals, and that stretch starts
+    # before the fault shows. The gap alarm rests on the silence, from the
+    # last message before the loss. The chart judges one point, and the
+    # births chart counts from the first birth after the first crash.
+    shown = fleet.detectable_from()
+    assert {
+        instance_id: found.since_s < cast(float, shown[instance_id])
+        for instance_id, found in matched.items()
+    } == {
+        "F-NET-REORDER.0001": True,
+        "F-NET-LATENCY.0001": True,
+        "F-DEV-DROP.0001": True,
+        "F-DEV-CLOCKDRIFT.0001": False,
+        "F-DEV-CRASHLOOP.0001": False,
+    }
+
+
+def test_no_detection_record_of_the_day_holds_the_answer_key(day, limits, schedule):
+    _, heard = day
+    labels = schedule_labels(schedule)
+
+    records = [found.record() for found in _hear(heard, limits).detections]
+
+    assert len(records) == 18
+    assert len(labels) == 10
+    assert all(label_leaks(record, labels=labels) == () for record in records)
+    assert json.loads(json.dumps(records)) == records
+    # The record names the edge node as its device and no channel, as the
+    # answer-key record of a node fault does.
+    assert {record["device_id"] for record in records} == set(NODES)
+    assert {record["channel_id"] for record in records} == {None}

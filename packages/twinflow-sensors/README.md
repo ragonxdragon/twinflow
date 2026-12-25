@@ -1309,7 +1309,7 @@ has five messages out of order where the flushed day has four.
 vibration sensors from a schedule file with one fault of each of the five
 node classes. It writes the run directory with the instants of the fleet,
 reads `ground_truth/faults.jsonl` back as the `InjectedFault` records of
-`twinflow.fleet`, and scores the alarms of the six monitors with one
+`twinflow.fleet`, and scores the detections of one `NodeListener` with one
 `MttdAccountant`. The limits of the timestamp-delta chart are fitted on a
 clean day of each node. Leakage is fatal in that test, so an alarm inside
 the window of a fault and before the instant the fleet gives would raise.
@@ -1336,6 +1336,86 @@ alarms, and the accountant scores 13 of them as false positives:
 
 No fault of the day moves the draw of a message it does not act on, so a
 message no fault acted on arrives when it does on the clean day.
+
+### One listener runs the six monitors
+
+Six of the detectors `docs/design/variability-and-faults.md` C.4 names for
+the node fault classes are built, each in the module of its class. A
+`NodeListener` holds the six for each edge node it hears, with limits the
+caller gives for that node:
+
+| Detector                     | Monitor                 | Fault class      | Mode it guesses            |
+| ---------------------------- | ----------------------- | ---------------- | -------------------------- |
+| `reorder_rate_monitor`       | `ReorderMonitor`        | F-NET-REORDER    | `out_of_order_delivery`    |
+| `latency_percentile_monitor` | `LatencyMonitor`        | F-NET-LATENCY    | `uplink_latency_inflation` |
+| `timestamp_delta_chart`      | `TimestampDeltaMonitor` | F-DEV-CLOCKDRIFT | `clock_drift_ppm`          |
+| `timestamp_order_invariant`  | `TimestampOrderMonitor` | F-DEV-CLOCKDRIFT | `clock_drift_ppm`          |
+| `message_gap_monitor`        | `MessageGapMonitor`     | F-DEV-DROP       | `link_flap`                |
+| `births_per_hour_chart`      | `BirthRateMonitor`      | F-DEV-CRASHLOOP  | `watchdog_reset`           |
+
+```python
+from twinflow.sensors import ListenerLimits, NodeListener
+
+limits = ListenerLimits(
+    reorder_window=4,
+    reorder_rate=0.5,
+    latency_window=4,
+    latency_quantile=0.5,
+    latency_limit_s=0.1,
+    delta_lower_s=-0.5,
+    delta_upper_s=0.5,
+    gap_limit_s=100.0,
+    births_limit=2,
+)
+listener = NodeListener(limits, epoch_ms=1_767_225_600_000)
+listener.observe(10.0, message)  # every arrival, in time order
+(found,) = listener.check(130.0)  # on the caller's schedule: is a node silent?
+found.record()
+# {'detector_id': 'message_gap_monitor', 'device_id': 'line-01', 'channel_id': None,
+#  'mode_id_guess': 'link_flap',
+#  'evidence_window': {'start_sim_ts': 10.0, 'end_sim_ts': 130.0},
+#  'detect_sim_ts': 130.0, 'confidence': None}
+```
+
+`observe` hands one arrival to the six monitors of its edge node and
+returns a `NodeDetection` for each alarm. One arrival can raise several: a
+message stamped 1,500 s before it arrives, 600 s before the message ahead
+of it, and 900 s after its node was last heard raises the chart, the order
+invariant, and the gap monitor, in that order. `limits` may be a mapping
+from edge node id to `ListenerLimits`, and then each node is held to its
+own and a message of a node the mapping leaves out is refused.
+
+`record` returns the key fields `docs/design/iot-fleet.md` 4.6 lists for
+`fleet.fault.detected.v1`. It holds no answer key: `mode_id_guess` is the
+mode the detector is built for. Three things in it are modeling
+assumptions of this package. The design names `evidence_window` and gives
+it no shape, and here it is the stretch from the oldest observation the
+alarm rests on to the alarm. The design names `confidence` and no rule for
+it, and a limit that was crossed gives none, so the field is null. And the
+`device_id` is the edge node, with a null `channel_id`, as in the
+answer-key record of a node fault.
+
+`tests/test_scheduled_fleet_scoring.py` hears the day above with one
+listener, with the chart limits of each node, and scores the record of each
+of its 18 detections. The evidence of the five that are true positives:
+
+| Fault       | Detector                         | Evidence starts | Alarm        |
+| ----------- | -------------------------------- | --------------- | ------------ |
+| Reorder     | `reorder_rate_monitor.seq`       | 4,500.023 s     | 9,000.026 s  |
+| Slow uplink | `latency_percentile_monitor.p90` | 17,100.029 s    | 21,600.455 s |
+| Link flap   | `message_gap_monitor`            | 20,700.025 s    | 22,500 s     |
+| Clock step  | `timestamp_delta_chart`          | 43,200.017 s    | 43,200.017 s |
+| Crash loop  | `births_per_hour_chart`          | 57,660.974 s    | 58,847.035 s |
+
+A window of 30 arrivals is five steps of six sensors, so each of the two
+window monitors rests on 4,500 s of arrivals, and that stretch starts
+before the fault shows. The gap alarm rests on the silence, from the last
+message before the loss. The chart judges one point, and the births chart
+counts from the first birth after the first crash.
+
+Not built: the event envelope and its id, so a detection has its place
+among the detections of its listener and no `event_id`. A registered schema
+for the subject. The other detectors C.4 names for these classes.
 
 ### No fault changes the draws of a stream that is not its own
 

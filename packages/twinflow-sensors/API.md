@@ -1242,8 +1242,9 @@ the last arrival. `counts(group_id, edge_node_id)` returns a
 `ReorderObservation` has `arrival` (place among the arrivals observed from
 its node, from zero), `at_s`, `group_id`, `edge_node_id`, `behind_seq`,
 `behind_timestamp`, and `alarm` (a `ReorderAlarm` or `None`).
-`ReorderAlarm` has `at_s`, `group_id`, `edge_node_id`, `rate`, `window`, and
-`basis`. `ReorderCounts` has `arrivals`, `behind_seq`, `behind_timestamp`,
+`ReorderAlarm` has `at_s`, `group_id`, `edge_node_id`, `rate`, `window`,
+`basis`, and `since_s`, the instant of the oldest arrival of the window.
+`ReorderCounts` has `arrivals`, `behind_seq`, `behind_timestamp`,
 `alarms`, and `in_alarm`.
 
 A `seq` is behind when it is fewer than 128 behind the latest one taken
@@ -1326,7 +1327,8 @@ node it has not heard.
 its node, from zero), `at_s`, `group_id`, `edge_node_id`, `latency_s`,
 `percentile_s`, `within`, and `alarm` (a `LatencyAlarm` or `None`).
 `LatencyAlarm` has `at_s`, `group_id`, `edge_node_id`, `percentile_s`,
-`within`, `window`, `quantile`, and `limit_s`. `LatencyCounts` has
+`within`, `window`, `quantile`, `limit_s`, and `since_s`, the instant of
+the oldest arrival of the window. `LatencyCounts` has
 `arrivals`, `over_limit` (arrivals whose own latency was over the limit),
 `alarms`, and `in_alarm`.
 
@@ -1421,7 +1423,8 @@ silence. An NDEATH, a STATE message, and a command do not. A node is watched
 from the first message heard from it.
 
 `MessageGapAlarm` has `at_s`, `group_id`, `edge_node_id`, `last_heard_s`,
-`silent_s`, and `limit_s`. `counts(group_id, edge_node_id)` returns a
+`silent_s`, `limit_s`, and `since_s`, which is `last_heard_s`.
+`counts(group_id, edge_node_id)` returns a
 `MessageGapCounts` with `arrivals`, `alarms`, and `in_alarm`, all zero for a
 node it has not heard.
 
@@ -1435,7 +1438,8 @@ at or under it.
 
 `BirthObservation` has `at_s`, `group_id`, `edge_node_id`, `births`, and
 `alarm` (a `BirthRateAlarm` or `None`). `BirthRateAlarm` has `at_s`,
-`group_id`, `edge_node_id`, `births`, `window_s`, and `limit`.
+`group_id`, `edge_node_id`, `births`, `window_s`, `limit`, and `since_s`,
+the instant of the oldest NBIRTH of the window.
 `counts(group_id, edge_node_id)` returns a `BirthRateCounts` with `births`
 (every NBIRTH heard), `alarms`, and `in_alarm`.
 
@@ -1544,6 +1548,11 @@ not judged here, and are not the arrival the next one is held against.
 `counts(group_id, edge_node_id)` on either monitor returns its counts for
 one edge node, all zero for a node it has not heard.
 
+Each alarm has `since_s`, the instant of the oldest observation it rests
+on. For a `TimestampDeltaAlarm` that is `at_s`, since the chart judges one
+point. For a `TimestampOrderAlarm` it is the instant the arrival before it
+came.
+
 ## Fleet from a schedule (`scheduled_fleet`)
 
 | Symbol                                                                                      | What it is                                                                                                    |
@@ -1614,6 +1623,65 @@ connection (F-DEV-DROP and F-DEV-CRASHLOOP), and the arrival of the first
 message whose stamp is not the one the clock gives with the instance left
 out, to a tick of the clock of the run (F-DEV-CLOCKDRIFT). An NDEATH is not
 read for a clock fault.
+
+## Listener (`listener`)
+
+| Name                       | What it is                                                        |
+| -------------------------- | ----------------------------------------------------------------- |
+| `NodeListener`             | The six node monitors for each edge node a listener hears         |
+| `ListenerLimits`           | The limits of the six monitors of one edge node                   |
+| `NodeMonitors`             | The six monitors of one edge node                                 |
+| `NodeDetection`            | One alarm of a node monitor, as a detection a scorer reads        |
+| `NodeAlarm`                | The union of the six alarm types                                  |
+| `DETECTOR_MODE_GUESS`      | The mode each detector guesses, in the order a listener asks them |
+| `REORDER_DETECTOR`         | `"reorder_rate_monitor"`                                          |
+| `LATENCY_DETECTOR`         | `"latency_percentile_monitor"`                                    |
+| `TIMESTAMP_DELTA_DETECTOR` | `"timestamp_delta_chart"`                                         |
+| `ORDER_DETECTOR`           | `"timestamp_order_invariant"`                                     |
+| `GAP_DETECTOR`             | `"message_gap_monitor"`                                           |
+| `BIRTHS_DETECTOR`          | `"births_per_hour_chart"`                                         |
+| `ListenerError`            | A `ValueError` for a listener, or a call on one, that is refused  |
+
+`ListenerLimits(reorder_window, reorder_rate, latency_window, latency_quantile, latency_limit_s, delta_lower_s, delta_upper_s, gap_limit_s, births_limit, births_window_s=3600.0, reorder_basis=ReorderBasis.SEQ)`
+holds the arguments of the six monitors. The monitor a limit goes to
+checks it.
+
+`NodeListener(limits, *, epoch_ms=0)` takes one `ListenerLimits` for every
+edge node, or a mapping from edge node id to the limits of that node. It
+builds the monitors of each node a mapping names, so a limit a monitor
+refuses raises the error of that monitor there. It raises `ListenerError`
+for an empty mapping, for a key that is not an edge node id, for a value
+that is not a `ListenerLimits`, and for an `epoch_ms` that is not a whole
+number.
+
+| Member                   | What it is                                                                 |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `observe(at_s, message)` | The detections one arrival raises, as a tuple                              |
+| `check(at_s)`            | The detections of the nodes silent too long at `at_s`, in order of node id |
+| `detections`             | Every detection so far, in the order raised                                |
+| `monitors(edge_node_id)` | The `NodeMonitors` of one edge node                                        |
+| `limits(edge_node_id)`   | The `ListenerLimits` of one edge node                                      |
+| `edge_node_ids`          | The edge nodes the listener holds monitors for, in order of id             |
+| `epoch_ms`               | The epoch the listener was built with                                      |
+
+`observe` hands the message to the monitors of its edge node in the order
+of `DETECTOR_MODE_GUESS`: reorder, latency, timestamp delta, timestamp
+order, gap, births. A STATE message raises nothing. `observe` and `check`
+raise `ListenerError` for an instant that is not finite, for a call earlier
+than the one before it, for a topic with fewer than four levels, and for a
+message of an edge node a mapping of limits does not name.
+
+A `NodeDetection` has `sequence`, its place among the detections of the
+listener from zero; `detector_id`; `group_id`; `edge_node_id`;
+`mode_id_guess`; `since_s` and `at_s`, the `since_s` and `at_s` of the
+alarm; and `alarm`. The detector id of a reorder monitor ends in its basis,
+as `reorder_rate_monitor.seq`, and that of a latency monitor in its
+percentile, as `latency_percentile_monitor.p90`.
+
+`record()` returns the key fields `docs/design/iot-fleet.md` 4.6 lists for
+`fleet.fault.detected.v1`: `detector_id`; `device_id`, the edge node;
+`channel_id`, null; `mode_id_guess`; `evidence_window`, a mapping with
+`start_sim_ts` and `end_sim_ts`; `detect_sim_ts`; and `confidence`, null.
 
 ## Counter rate (`counter_rate`)
 

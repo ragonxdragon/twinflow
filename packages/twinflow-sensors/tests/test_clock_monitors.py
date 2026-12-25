@@ -123,6 +123,8 @@ def test_a_clock_that_runs_fast_leaves_the_lower_limit():
     assert seen.alarm == TimestampDeltaAlarm(
         at_s=900.0, group_id=GROUP, edge_node_id=NODE, delta_s=-2.0, lower_s=-0.5, upper_s=0.5
     )
+    # The chart judges one point, so the alarm rests on that arrival alone.
+    assert seen.alarm.since_s == 900.0
     assert deltas.counts(GROUP, NODE) == TimestampDeltaCounts(1, 1, 1, True)
 
 
@@ -253,6 +255,7 @@ def test_a_message_stamped_before_the_one_ahead_of_it_raises_an_alarm():
         edge_node_id=NODE,
         timestamp_ms=EPOCH_MS + 300_000,
         previous_ms=EPOCH_MS + 900_000,
+        since_s=900.0,
     )
     assert alarm is not None and alarm.back_s == 600.0
     assert order.counts(GROUP, NODE) == TimestampOrderCounts(2, 1)

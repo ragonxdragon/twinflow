@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- raise heap exhaustion from the boots of a panic loop
 - raise the duplicate client id signal from boots and births
 - tell a crash loop from the uptime its boots report
 - keep the boot record of a node that reboots and score the crash loop rule

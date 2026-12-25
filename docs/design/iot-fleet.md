@@ -3181,6 +3181,43 @@ the class. The `iot.device.boot.v1` event of `twinflow.fleet` has no
 `uptime_before_reset_s`, so the monitor reads the records of the sensors
 package and not the events of the registry.
 
+Status update 2026-12-24, thirty-fourth entry: two more crash loop modes
+of 5.12 are built, `panic_loop` and `heap_leak`, and their boots report
+the heap figure 5.9 reads.
+
+Both are modes of F-DEV-CRASHLOOP in `twinflow.sensors.connection`, with
+the crashes of `watchdog_reset`. Each boot after a crash reports the
+reason `panic` and a `free_heap_min_bytes`, which `DownWindow`,
+`BootLog.boot`, and `BootRecord` carry. A fault schedule file lists them
+as node faults, and `NODE_FAULT_MODES` has nine modes.
+
+Measured at seed 11 in
+`packages/twinflow-sensors/tests/test_connection_faults.py`: a panic loop
+of ten crashes with a scatter of 500 bytes either side of 40,000 reports
+figures from 39,568 to 40,420. A leak of the same instance reports the
+same figures, each less 2,000 bytes for every crash before it. The
+crashes of both fall at the instants of the watchdog loop of the same
+instance, since the heap draws come from a stream of their own.
+
+Five things the design leaves open, and what the module does:
+
+- 5.12 names the two modes and C.4 gives the class three parameters, none
+  of them a heap figure. Each mode takes `free_heap_min_bytes`, the figure
+  of its first crash, and `heap_jitter_bytes`, and `heap_leak` takes
+  `heap_drop_bytes`, the fall from one crash to the next.
+- The scatter is a uniform draw between minus and plus
+  `heap_jitter_bytes`, from `fault.F-DEV-CRASHLOOP.<instance>.heap`.
+- The figure is a whole number of bytes and does not fall under zero.
+- The fall is the same at every crash. No allocator is modeled, so the
+  module states the signature of 5.9 and does not say why a low-water mark
+  falls from one boot to the next.
+- Both modes report `panic`. 5.9 gives that reason in its heap exhaustion
+  row, and gives `panic_loop` none.
+
+Not built: `brownout_crash_loop`, the last crash loop mode of 5.12, and
+the brownout model it needs. 5.9, third entry, has the heap exhaustion
+rule that reads these boots.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.
@@ -3601,6 +3638,71 @@ newer client, so the takeover in the test is two sessions opened in turn
 rule that reads `bdseq_out_of_step`, and what a listener that missed a
 birth would make of it. The state change itself, which the test builds
 from the signal.
+
+Status update 2026-12-24, third entry: the heap exhaustion rule of the
+table above is built, and at its default level it calls two flat panic
+loops in five a leak.
+
+`HeapExhaustionDetector` in `twinflow.fleet.forensics` takes the boot
+events of a fleet in order and reads the ones whose reason is `panic`.
+The `iot.device.boot.v1` event of the fleet carries `free_heap_min_bytes`
+and `uptime_before_reset_s` when its producer gives them. The detector
+runs the Mann-Kendall test of `twinflow.fleet.pdm` over the last ten panic
+boots of a device, again at every boot, and raises `heap_leak` when the
+test first says the figure falls.
+
+Measured at seed 11 in `tests/test_heap_exhaustion_forensics.py`. The heap
+figures are parameters of the fault modes of 5.3, thirty-fourth entry: a
+first figure of 40,000 bytes and a uniform scatter of 2,000 bytes either
+side. Each loop is 36 crashes, one every 100 s.
+
+| Loops of 200                        | Level | Window | Raised | Median boot of the first signal |
+|-------------------------------------|-------|--------|--------|---------------------------------|
+| flat heap                           | 0.05  | 10     | 81     | 20                              |
+| flat heap                           | 0.01  | 10     | 22     | 25.5                            |
+| flat heap                           | 0.05  | 20     | 45     | 19                              |
+| flat heap                           | 0.05  | 36     | 31     | 10                              |
+| leak, 100 bytes a crash             | 0.05  | 10     | 164    | 17                              |
+| leak, 200 bytes a crash             | 0.05  | 10     | 197    | 13                              |
+| leak, 400 bytes a crash             | 0.05  | 10     | 200    | 9                               |
+| leak, 800 bytes a crash             | 0.05  | 10     | 200    | 7                               |
+| leak, 2,000 bytes a crash           | 0.05  | 10     | 200    | 5                               |
+
+A flat heap is the code defect of this section, and the rule raises 81 of
+200 such loops as a leak. The test runs at 34 of the 36 boots of a loop,
+and each run has a chance of its own to find a fall. A level of 0.01 or a
+window of all 36 boots lowers the count and does not end it.
+
+A leak of 400 bytes a crash, a fifth of the scatter, is raised in every
+loop, the last of them at its eighteenth boot. The 200 leaks raise 667
+signals: a window of ten boots does not hold the fall at every boot, so
+the rule arms again and raises the same leak a second time.
+
+The same test runs a day of three edge nodes, each one hour in a loop of
+one mode. The crash loop rule raises all three at the sixth boot of the
+node, with the one mode `crash_loop`. The heap rule raises the leak at its
+fourteenth boot, 1,224.193 s after the fault shows and 805.567 s after the
+crash loop signal, and again at its twenty-sixth. It raises neither of the
+other two loops on that day. The accountant gives a fault one detection,
+so it scores the second signal of the leak a false positive.
+
+Five things this section leaves open, and what the module does:
+
+- "Trends down" has no test. The trend is the Mann-Kendall test, two
+  sided, at a level of 0.05 unless the caller gives another.
+- The trend is taken over the last ten panic boots of a device unless the
+  caller gives another window, and over no fewer than three. With no tie
+  among the figures the test can not find a fall on fewer than five boots.
+- One signal is raised when the test first finds a fall, and the next
+  after a boot that finds none.
+- A boot whose reason is not `panic`, or that reports no heap figure, is
+  not read. A boot event whose `boot_count` is not above the last taken
+  from the device is a repeat.
+- The level is not corrected for the test being run at every boot.
+
+Not built: a correction for the repeated test, or a rule that waits for a
+set count of boots. The brownout correlation, the last signal of the table
+above. A `fleet.fault.detected.v1` for the signal.
 
 ### 5.10 Hold-after-N
 

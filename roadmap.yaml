@@ -1209,7 +1209,8 @@ work_packages:
     # latency inflation, each with the monitor that detects it from the arrivals.
     # connection.py holds two device faults that take the connection of an
     # edge node away, a link that flaps and a crash loop, and one monitor
-    # for each.
+    # for each. The crash loop has three modes, and the boots of two of
+    # them report a heap low-water mark.
     # device_clock.py holds the clock an edge node believes, its skew and
     # resyncs, three modes of the clock drift fault with the instant the
     # offset reaches a tolerance, and two monitors that detect it. A node
@@ -1221,8 +1222,8 @@ work_packages:
     # of each alarm a record with the fields of the detected-fault event.
     # boot.py holds the boot record of a node that reboots and the uptime
     # monitor that reads it, and the fleet package holds the crash loop
-    # rule and the duplicate client id rule of the boot events in
-    # forensics.py.
+    # rule, the heap exhaustion rule, and the duplicate client id rule of
+    # the boot events in forensics.py.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

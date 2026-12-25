@@ -2,7 +2,7 @@
 
     registry.py   DeviceRegistry, the projection of device and fleet events
     health.py     HealthScorer and MttdAccountant: the score, and time to detect
-    forensics.py  the crash loop and the duplicate client id, from boot events
+    forensics.py  the crash loop, the heap leak, and the duplicate client id
     pdm.py        the trend on a corrected signal and the time to a limit
     model_registry.py   ModelRegistry: each model version, and its lineage
     alarms.py     AlarmManager: dedupe, chatter, the rate per role, and the shelf
@@ -39,11 +39,14 @@ from twinflow.fleet.alarms import (
 from twinflow.fleet.forensics import (
     CRASH_LOOP_MODE_ID,
     CRASH_LOOP_SEVERITY_FLOOR,
+    HEAP_EXHAUSTION_MODE_ID,
     CrashLoopConfig,
     CrashLoopDetector,
     CrashLoopSignal,
     DuplicateClientDetector,
     DuplicateClientSignal,
+    HeapExhaustionDetector,
+    HeapExhaustionSignal,
     SessionCounts,
 )
 from twinflow.fleet.health import (
@@ -215,11 +218,14 @@ __all__ = [
     "FleetHealthReport",
     "FloodVerdict",
     "FmeaMode",
+    "HEAP_EXHAUSTION_MODE_ID",
     "HealthConfig",
     "HealthError",
     "HealthScore",
     "HealthScored",
     "HealthScorer",
+    "HeapExhaustionDetector",
+    "HeapExhaustionSignal",
     "Incident",
     "InjectedFault",
     "InsufficientSamplesError",

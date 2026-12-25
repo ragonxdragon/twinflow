@@ -1,4 +1,4 @@
-"""Two signals the fleet derives from boot events.
+"""Three signals the fleet derives from boot events.
 
 docs/design/iot-fleet.md 5.9 gives the rule of a crash loop and 6.4 its
 defaults. This file holds `CrashLoopDetector` to both and to boot events
@@ -9,6 +9,11 @@ repository, runs it on the boots of an edge node in a crash loop.
 `DuplicateClientDetector` to that row and to boots and births written by
 hand, and `tests/test_duplicate_client_forensics.py` runs it on the
 sessions of edge nodes.
+
+5.9 gives the rule of heap exhaustion as a mark that "trends down" and
+names no test. This file holds `HeapExhaustionDetector` to that row and to
+panic boots written by hand, and `tests/test_heap_exhaustion_forensics.py`
+runs it on the boots of edge nodes in a panic loop.
 """
 
 from __future__ import annotations
@@ -23,12 +28,15 @@ from pydantic import ValidationError
 from twinflow.fleet import (
     CRASH_LOOP_MODE_ID,
     CRASH_LOOP_SEVERITY_FLOOR,
+    HEAP_EXHAUSTION_MODE_ID,
     CrashLoopConfig,
     CrashLoopDetector,
     CrashLoopSignal,
     DeviceBooted,
     DuplicateClientDetector,
     DuplicateClientSignal,
+    HeapExhaustionDetector,
+    HeapExhaustionSignal,
     SessionCounts,
 )
 
@@ -341,3 +349,179 @@ def test_a_birth_whose_bdseq_is_not_the_next_is_counted_as_out_of_step():
     for bad in (-1, 256, True, 1.0):
         with pytest.raises(ValueError, match="a bdSeq is a whole number from 0 to 255"):
             detector.observe_birth(9.0, DEVICE, cast(Any, bad))
+
+
+# The heap exhaustion signal.
+
+
+def panic(
+    at_s: float, boot_count: int, heap: int | None, device: str = DEVICE, reason: str = "panic"
+) -> DeviceBooted:
+    return boot(at_s, boot_count, reason, device).model_copy(update={"free_heap_min_bytes": heap})
+
+
+def marks(detector: HeapExhaustionDetector, heaps: list[int | None], device: str = DEVICE):
+    """What a detector makes of one panic boot a minute for each low-water mark."""
+    return [
+        detector.observe(panic(60.0 * index, index + 1, heap, device))
+        for index, heap in enumerate(heaps)
+    ]
+
+
+def test_the_heap_exhaustion_rule_is_the_row_of_the_design():
+    (row,) = [line for line in DESIGN.splitlines() if line.startswith("| Heap exhaustion ")]
+    cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+    assert cells[1] == "`free_heap_min_bytes` trends down across boots with `reset_reason = panic`"
+    assert cells[2] == f"`{HEAP_EXHAUSTION_MODE_ID}`"
+    assert "A panic with a falling trend\nacross boots is a leak" in DESIGN
+    detector = HeapExhaustionDetector()
+    assert (detector.window, detector.alpha) == (10, 0.05)
+
+
+def test_a_boot_event_carries_the_uptime_and_the_heap_figure_when_it_is_given_them():
+    plain = boot(0.0, 1)
+    full = DeviceBooted(
+        **cast(Any, {**plain.model_dump(), "uptime_before_reset_s": 555.0}),
+    ).model_copy(update={"free_heap_min_bytes": 38_000})
+
+    assert (plain.uptime_before_reset_s, plain.free_heap_min_bytes) == (None, None)
+    assert (full.uptime_before_reset_s, full.free_heap_min_bytes) == (555.0, 38_000)
+    for field, value in (("uptime_before_reset_s", -1.0), ("free_heap_min_bytes", -1)):
+        with pytest.raises(ValidationError, match=field):
+            DeviceBooted(**cast(Any, {**plain.model_dump(), field: value}))
+
+
+def test_a_mark_that_falls_at_every_boot_raises_the_signal_at_the_fifth():
+    detector = HeapExhaustionDetector()
+
+    seen = marks(detector, [40_000, 38_000, 36_000, 34_000, 32_000, 30_000, 28_000])
+
+    assert [one is not None for one in seen] == [False] * 4 + [True] + [False] * 2
+    signal = cast(HeapExhaustionSignal, seen[4])
+    assert signal == HeapExhaustionSignal(
+        device_id=DEVICE,
+        mode_id="heap_leak",
+        detect_sim_ts=240.0,
+        since_sim_ts=0.0,
+        boots=5,
+        first_bytes=40_000,
+        last_bytes=32_000,
+        p_value=signal.p_value,
+    )
+    # Five values with no tie have 120 orders, and one of them falls at
+    # every step: the two-sided p-value is 2 in 120.
+    assert signal.p_value == pytest.approx(2 / 120)
+    assert detector.falling(DEVICE)
+    assert not detector.falling("line-02")
+
+
+def test_four_falling_marks_are_too_few_for_the_test_at_its_default_level():
+    detector = HeapExhaustionDetector()
+
+    seen = marks(detector, [40_000, 30_000, 20_000, 10_000])
+
+    # Four values have 24 orders: 2 in 24 is above 0.05.
+    assert seen == [None] * 4
+    assert not detector.falling(DEVICE)
+
+
+def test_a_mark_that_stays_where_it_was_raises_nothing():
+    detector = HeapExhaustionDetector()
+
+    seen = marks(detector, [40_000] * 30)
+
+    assert seen == [None] * 30
+    assert not detector.falling(DEVICE)
+
+
+def test_a_mark_that_rises_raises_nothing():
+    seen = marks(HeapExhaustionDetector(), [10_000 + 1_000 * index for index in range(12)])
+
+    assert seen == [None] * 12
+
+
+def test_a_boot_that_is_no_panic_or_reports_no_heap_is_not_read():
+    detector = HeapExhaustionDetector()
+    heaps = [40_000, 38_000, 36_000, 34_000]
+
+    seen = marks(detector, cast(list[int | None], heaps))
+    # A watchdog boot with a lower mark, and a panic with none.
+    seen.append(detector.observe(panic(300.0, 5, 32_000, reason="task_wdt")))
+    seen.append(detector.observe(panic(360.0, 6, None)))
+    assert seen == [None] * 6
+
+    signal = detector.observe(panic(420.0, 7, 32_000))
+
+    assert signal is not None
+    assert (signal.boots, signal.since_sim_ts, signal.detect_sim_ts) == (5, 0.0, 420.0)
+
+
+def test_one_fall_raises_one_signal_and_the_next_fall_raises_another():
+    detector = HeapExhaustionDetector(window=5)
+
+    seen = marks(detector, [50, 40, 30, 20, 10, 15, 5, 4, 3, 2])
+
+    # The sixth mark is above the fifth, and the last five boots hold one
+    # step up until the tenth.
+    assert [one is not None for one in seen] == [False] * 4 + [True] + [False] * 4 + [True]
+    again = cast(HeapExhaustionSignal, seen[9])
+    assert (again.since_sim_ts, again.first_bytes, again.last_bytes) == (300.0, 15, 2)
+    assert again.boots == 5
+
+
+def test_the_trend_is_taken_over_the_last_boots_of_the_window():
+    wide = HeapExhaustionDetector(window=12)
+    narrow = HeapExhaustionDetector(window=5)
+    heaps = cast(list[int | None], [10, 20, 30, 40, 50, 60, 70, 60, 50, 40, 30, 20])
+
+    # The last five marks first fall at every step at the eleventh boot.
+    assert [one is not None for one in marks(narrow, heaps)] == [False] * 10 + [True, False]
+    # Seven marks that rise and five that fall are no fall over all twelve.
+    assert marks(wide, heaps) == [None] * 12
+
+
+def test_a_boot_event_delivered_twice_is_one_mark():
+    detector = HeapExhaustionDetector()
+    heaps = [40_000, 38_000, 36_000, 34_000]
+    marks(detector, cast(list[int | None], heaps))
+
+    assert detector.observe(panic(180.0, 4, 34_000)) is None
+    assert detector.observe(panic(180.0, 3, 20_000)) is None
+    signal = detector.observe(panic(240.0, 5, 32_000))
+
+    assert signal is not None
+    assert signal.boots == 5
+
+
+def test_each_device_has_its_own_marks():
+    detector = HeapExhaustionDetector()
+    falling = [40_000, 38_000, 36_000, 34_000, 32_000]
+    seen = []
+    for index, heap in enumerate(falling):
+        seen.append(detector.observe(panic(60.0 * index, index + 1, heap, "line-01")))
+        seen.append(detector.observe(panic(60.0 * index + 1.0, index + 1, 40_000, "line-02")))
+
+    raised = [one for one in seen if one is not None]
+    assert [one.device_id for one in raised] == ["line-01"]
+    assert (detector.falling("line-01"), detector.falling("line-02")) == (True, False)
+
+
+def test_the_level_of_the_test_is_the_caller_s_to_give():
+    strict = HeapExhaustionDetector(alpha=0.01)
+    loose = HeapExhaustionDetector(alpha=0.1)
+    heaps = cast(list[int | None], [70, 60, 50, 40, 30, 20, 10])
+
+    # 2 in 24 at the fourth boot is under 0.1, and 2 in 720 at the sixth is
+    # the first under 0.01.
+    assert [one is not None for one in marks(loose, heaps)].index(True) == 3
+    assert [one is not None for one in marks(strict, heaps)].index(True) == 5
+    assert (strict.alpha, loose.alpha) == (0.01, 0.1)
+
+
+def test_what_a_heap_exhaustion_detector_refuses():
+    for window in (2, 0, 2.5, True):
+        with pytest.raises(ValueError, match="taken over 3 boots or more"):
+            HeapExhaustionDetector(window=cast(Any, window))
+    with pytest.raises(ValueError):
+        HeapExhaustionDetector(alpha=1.5)

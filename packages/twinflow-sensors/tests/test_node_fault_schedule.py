@@ -104,6 +104,14 @@ PARAMS = {
     "uplink_latency_inflation": "params: { median_multiplier: 8, sigma_log_delta: 0.0 }",
     "link_flap": "params: { mean_up_s: 600, mean_down_s: 120 }",
     "watchdog_reset": "params: { crash_period_s: 300, boot_time_s: 20, jitter_s: 5 }",
+    "panic_loop": (
+        "params: { crash_period_s: 300, boot_time_s: 20, jitter_s: 5, "
+        "free_heap_min_bytes: 40000, heap_jitter_bytes: 500 }"
+    ),
+    "heap_leak": (
+        "params: { crash_period_s: 300, boot_time_s: 20, jitter_s: 5, "
+        "free_heap_min_bytes: 40000, heap_drop_bytes: 2000, heap_jitter_bytes: 500 }"
+    ),
     "clock_drift_ppm": "params: { skew_ppm: 200 }",
     "clock_step": "params: { jump_s: 45 }",
     "sntp_unreachable": "",
@@ -657,7 +665,7 @@ def test_the_order_a_file_lists_its_node_faults_in_does_not_reach_the_artifact(t
 # What reads a schedule.
 
 
-def test_the_list_of_node_fault_modes_is_the_seven_that_are_built():
+def test_the_list_of_node_fault_modes_is_the_nine_that_are_built():
     modes = [mode.mode_id for mode in NODE_FAULT_MODES]
     schema = json.loads(
         (REPO_ROOT / "schemas" / "config" / "sensor_catalog" / "v1.json").read_text("utf-8")
@@ -669,6 +677,8 @@ def test_the_list_of_node_fault_modes_is_the_seven_that_are_built():
         "uplink_latency_inflation",
         "link_flap",
         "watchdog_reset",
+        "panic_loop",
+        "heap_leak",
         "clock_drift_ppm",
         "clock_step",
         "sntp_unreachable",

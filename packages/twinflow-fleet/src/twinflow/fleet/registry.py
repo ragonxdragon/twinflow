@@ -195,9 +195,15 @@ class DeviceRetired(_Event):
 class DeviceBooted(_Event):
     subject: Literal["iot.device.boot.v1"] = "iot.device.boot.v1"
     reset_reason: str
+    #: How long the device had been up when it reset, seconds. None when
+    #: the device reports none, as on its first boot.
+    uptime_before_reset_s: float | None = Field(default=None, ge=0)
     boot_count: int = Field(ge=0)
     crash_loop_count: int = Field(ge=0)
     brownout_count: int = Field(ge=0)
+    #: The low-water mark of the heap before the reset, bytes. None when
+    #: the device reports none.
+    free_heap_min_bytes: int | None = Field(default=None, ge=0)
     firmware_version: str
     firmware_hash: str
     ota_slot: Literal["a", "b"]

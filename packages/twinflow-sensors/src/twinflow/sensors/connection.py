@@ -20,6 +20,11 @@ onset, stays down for an exponential time with the mean `mean_down_s`, stays
 up for one with the mean `mean_up_s`, and so on until the instance clears.
 A `watchdog_reset` instance is F-DEV-CRASHLOOP. Crash `k` falls at the onset
 plus `k` periods plus a jitter, and the node is back `boot_time_s` later.
+`panic_loop` and `heap_leak` are two more modes of the crash loops row of
+5.12, with the same crashes. Their boots report the reason `panic` and a
+`free_heap_min_bytes`, the low-water mark of the heap before the reset. 5.9
+tells the two apart by that figure: flat across the boots of a code
+defect, and falling across the boots of a leak.
 
 A `DroppingEdgeNode` drives one `CatalogEdgeNode` through such windows. When
 the connection is lost the session closes with nothing published, and the
@@ -36,7 +41,13 @@ the reason `poweron`. The return from a window of `watchdog_reset` is a boot
 with the reason `task_wdt`, and `change` hands its `BootRecord` back. The
 return of a link that flapped is no boot: the node kept running.
 
-Eight things here are an ASSUMPTION of this module. A sample that falls while
+Ten things here are an ASSUMPTION of this module. The design names
+`panic_loop` and `heap_leak` and gives neither a parameter past those of
+the class. Here each takes `free_heap_min_bytes`, the figure its first
+crash reports, and `heap_jitter_bytes`, the half width of a uniform draw
+each crash adds, and `heap_leak` takes `heap_drop_bytes`, the fall from
+one crash to the next. That states the signature of 5.9 as parameters and
+models no allocator. The figure does not fall under zero. A sample that falls while
 the node is down is taken and not sent in a crash loop as with a lost link,
 though a node that is booting samples nothing: the draws of a sensor are
 then the draws of the clean run. The mapping table of
@@ -95,10 +106,12 @@ __all__ = [
     "DROP_FAULT_ID",
     "DownWindow",
     "DroppingEdgeNode",
+    "HEAP_LEAK_MODE_ID",
     "LINK_FLAP_MODE_ID",
     "MessageGapAlarm",
     "MessageGapCounts",
     "MessageGapMonitor",
+    "PANIC_LOOP_MODE_ID",
     "WATCHDOG_RESET_MODE_ID",
     "down_windows",
 ]
@@ -108,20 +121,38 @@ DROP_FAULT_ID = "F-DEV-DROP"
 CRASHLOOP_FAULT_ID = "F-DEV-CRASHLOOP"
 #: A mode of the dropped connections row of iot-fleet.md 5.12.
 LINK_FLAP_MODE_ID = "link_flap"
-#: A mode of the crash loops row of the same table.
+#: Three modes of the crash loops row of the same table.
 WATCHDOG_RESET_MODE_ID = "watchdog_reset"
+PANIC_LOOP_MODE_ID = "panic_loop"
+HEAP_LEAK_MODE_ID = "heap_leak"
 
 _FAULT_OF_MODE = {
     LINK_FLAP_MODE_ID: DROP_FAULT_ID,
     WATCHDOG_RESET_MODE_ID: CRASHLOOP_FAULT_ID,
+    PANIC_LOOP_MODE_ID: CRASHLOOP_FAULT_ID,
+    HEAP_LEAK_MODE_ID: CRASHLOOP_FAULT_ID,
 }
 #: The reset reason a node reports at the boot that ends a window of the
 #: mode. A mode that is not here does not reboot the node.
-_RESET_OF_MODE = {WATCHDOG_RESET_MODE_ID: ResetReason.TASK_WDT}
+_RESET_OF_MODE = {
+    WATCHDOG_RESET_MODE_ID: ResetReason.TASK_WDT,
+    PANIC_LOOP_MODE_ID: ResetReason.PANIC,
+    HEAP_LEAK_MODE_ID: ResetReason.PANIC,
+}
+_CRASH_PARAMS = ("crash_period_s", "boot_time_s", "jitter_s")
 _PARAMS_OF_MODE = {
     LINK_FLAP_MODE_ID: ("mean_up_s", "mean_down_s"),
-    WATCHDOG_RESET_MODE_ID: ("crash_period_s", "boot_time_s", "jitter_s"),
+    WATCHDOG_RESET_MODE_ID: _CRASH_PARAMS,
+    PANIC_LOOP_MODE_ID: (*_CRASH_PARAMS, "free_heap_min_bytes", "heap_jitter_bytes"),
+    HEAP_LEAK_MODE_ID: (
+        *_CRASH_PARAMS,
+        "free_heap_min_bytes",
+        "heap_drop_bytes",
+        "heap_jitter_bytes",
+    ),
 }
+#: The parameters that may be zero. Every other one is above it.
+_MAY_BE_ZERO = frozenset({"jitter_s", "free_heap_min_bytes", "heap_jitter_bytes"})
 
 
 class ConnectionFaultError(ValueError):
@@ -139,6 +170,9 @@ class DownWindow:
     down_s: float
     #: Sim time the node connects again, seconds.
     up_s: float
+    #: The low-water mark of the heap the node reports at the boot that ends
+    #: the window, bytes. None for a mode that reports none.
+    free_heap_min_bytes: int | None = None
 
     def __post_init__(self) -> None:
         if self.mode_id not in _FAULT_OF_MODE:
@@ -196,22 +230,23 @@ def _params(fault: FaultInstance) -> dict[str, float]:
     read: dict[str, float] = {}
     for name in names:
         value = given[name]
+        unit = "bytes" if name.endswith("_bytes") else "seconds"
         if (
             isinstance(value, bool)
             or not isinstance(value, int | float)
             or not math.isfinite(value)
         ):
             raise ConnectionFaultError(
-                f"{fault.instance_id} has a {name} of {value!r}; it is a finite number of seconds"
+                f"{fault.instance_id} has a {name} of {value!r}; it is a finite number of {unit}"
             )
-        floor_is_zero = name == "jitter_s"
+        floor_is_zero = name in _MAY_BE_ZERO
         if value < 0.0 or (value == 0.0 and not floor_is_zero):
             raise ConnectionFaultError(
                 f"{fault.instance_id} has a {name} of {value:g}; it is "
-                f"{'at least' if floor_is_zero else 'above'} 0 seconds"
+                f"{'at least' if floor_is_zero else 'above'} 0 {unit}"
             )
         read[name] = float(value)
-    if fault.mode_id == WATCHDOG_RESET_MODE_ID and not (
+    if _FAULT_OF_MODE[fault.mode_id] == CRASHLOOP_FAULT_ID and not (
         read["boot_time_s"] + read["jitter_s"] < read["crash_period_s"]
     ):
         raise ConnectionFaultError(
@@ -232,20 +267,22 @@ def down_windows(
     `until_s`, and never past the clear.
 
     `streams` maps a stream name to its generator. A `link_flap` instance
-    takes two draws a window, the time down and then the time up. A
-    `watchdog_reset` instance takes one draw a crash, and none when its
-    `jitter_s` is zero.
+    takes two draws a window, the time down and then the time up. An
+    instance of a crash loop mode takes one draw a crash, and none when its
+    `jitter_s` is zero. A `panic_loop` or a `heap_leak` instance takes one
+    more a crash from its `heap` stream, and none when its
+    `heap_jitter_bytes` is zero.
     """
     params = _params(fault)
     if not math.isfinite(until_s):
         raise ConnectionFaultError(f"a run ends at a finite instant, and got {until_s}")
     end = until_s if fault.clear_s is None else min(until_s, fault.clear_s)
 
-    def window(down_s: float, down_for: float) -> DownWindow:
+    def window(down_s: float, down_for: float, heap: int | None = None) -> DownWindow:
         up_s = down_s + down_for
         if fault.clear_s is not None:
             up_s = min(up_s, fault.clear_s)
-        return DownWindow(fault.instance_id, fault.mode_id, down_s, up_s)
+        return DownWindow(fault.instance_id, fault.mode_id, down_s, up_s, heap)
 
     windows: list[DownWindow] = []
     if fault.mode_id == LINK_FLAP_MODE_ID:
@@ -262,6 +299,13 @@ def down_windows(
 
     jitter_s = params["jitter_s"]
     rng = streams(fault_stream(CRASHLOOP_FAULT_ID, fault.instance_id)) if jitter_s else None
+    reports_heap = "free_heap_min_bytes" in params
+    heap_jitter = params.get("heap_jitter_bytes", 0.0)
+    heap_rng = (
+        streams(fault_stream(CRASHLOOP_FAULT_ID, fault.instance_id, "heap"))
+        if heap_jitter
+        else None
+    )
     crash = 0
     while True:
         nominal_s = fault.onset_s + crash * params["crash_period_s"]
@@ -269,7 +313,13 @@ def down_windows(
             break
         down_s = nominal_s + (float(rng.random()) * jitter_s if rng is not None else 0.0)
         if down_s < end:
-            windows.append(window(down_s, params["boot_time_s"]))
+            heap: int | None = None
+            if reports_heap:
+                level = params["free_heap_min_bytes"] - crash * params.get("heap_drop_bytes", 0.0)
+                if heap_rng is not None:
+                    level += (2.0 * float(heap_rng.random()) - 1.0) * heap_jitter
+                heap = max(0, round(level))
+            windows.append(window(down_s, params["boot_time_s"], heap))
         crash += 1
     return tuple(windows)
 
@@ -393,7 +443,12 @@ class DroppingEdgeNode:
         boot = (
             None
             if reason is None
-            else self._boots.boot(window.up_s, reason, reset_at_s=window.down_s)
+            else self._boots.boot(
+                window.up_s,
+                reason,
+                reset_at_s=window.down_s,
+                free_heap_min_bytes=window.free_heap_min_bytes,
+            )
         )
         return ConnectionChange(window.up_s, window.instance_id, True, self._open(), boot)
 

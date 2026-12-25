@@ -87,7 +87,13 @@ supports a trend that never reaches the limit.
   the boot events and the NBIRTH messages of a fleet and raises one
   `DuplicateClientSignal` for an edge node that opens a session with no boot
   before it, which 5.9 calls `bdseq_without_boot`. A signal carries the mode
-  `duplicate_client_id`.
+  `duplicate_client_id`. `HeapExhaustionDetector` reads the boot events
+  whose reason is `panic` and raises a `HeapExhaustionSignal` when the
+  `free_heap_min_bytes` of a device falls across its last ten panic boots,
+  by the Mann-Kendall test of `twinflow.fleet.pdm` at a level of 0.05. A
+  signal carries the mode `heap_leak`. A `DeviceBooted` event carries
+  `free_heap_min_bytes` and `uptime_before_reset_s` when its producer gives
+  them.
 - `twinflow.fleet.report`: `FleetHealthHistory` holds the device events and
   the fault events of one run and reports the fleet over any window of it.
   A report has each device's last score inside the window, its lifecycle state
@@ -253,10 +259,24 @@ lists each such rule with its reason and the number of findings it held back.
 - `CrashLoopDetector` raises a loop only when five crashes fit inside its
   window. A device that crashes every 600 s for six hours raises none, where
   a chart of births per hour finds it. `tests/test_crash_loop_forensics.py`,
-  at the root of the repository, measures both. Two signals of 5.9 are not
-  built: the brownout correlation and the heap exhaustion. Nothing applies
-  the severity floor of a signal to a health score, and no signal is
-  published.
+  at the root of the repository, measures both. One signal of 5.9 is not
+  built: the brownout correlation. Nothing applies the severity floor of a
+  signal to a health score, and no signal is published.
+- `HeapExhaustionDetector` runs its test again at every panic boot, with no
+  correction for that, and 5.9 names no test. A panic loop whose heap
+  figure is flat is a code defect by 5.9, and the rule calls some of them a
+  leak. `tests/test_heap_exhaustion_forensics.py`, at the root of the
+  repository, runs 200 flat loops of 36 crashes with a uniform scatter:
+  81 raise the signal at the default level, 22 at a level of 0.01, and 31
+  with a window of all 36 boots. Of 200 leaks that fall a fifth of that
+  scatter at each crash, all are raised, half by the ninth boot and the
+  last at the eighteenth, and they raise 667 signals, since a window of ten
+  boots does not hold the fall at every boot. Of 200 leaks that fall a
+  twentieth of it, 164 are raised. The rule can not find a fall on fewer
+  than five panic boots. On the day of that test it names a leak 805.567 s
+  after the crash loop rule raises the loop. The heap figures are
+  parameters of the fault modes of `twinflow.sensors`, and no allocator is
+  modeled.
 - `DuplicateClientDetector` raises an edge node whose link dropped and came
   back, since that node opens a session with no reboot as two clients on one
   id do. `tests/test_duplicate_client_forensics.py`, at the root of the

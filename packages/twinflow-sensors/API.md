@@ -966,6 +966,8 @@ fault. An instant after the clear is taken.
 | `uplink_latency_inflation` | `F-NET-LATENCY`    | `latency`    |
 | `link_flap`                | `F-DEV-DROP`       | `connection` |
 | `watchdog_reset`           | `F-DEV-CRASHLOOP`  | `connection` |
+| `panic_loop`               | `F-DEV-CRASHLOOP`  | `connection` |
+| `heap_leak`                | `F-DEV-CRASHLOOP`  | `connection` |
 | `clock_drift_ppm`          | `F-DEV-CLOCKDRIFT` | `clock`      |
 | `clock_step`               | `F-DEV-CLOCKDRIFT` | `clock`      |
 | `sntp_unreachable`         | `F-DEV-CLOCKDRIFT` | `clock`      |
@@ -1359,37 +1361,41 @@ read over the arrivals it holds, and no alarm is raised.
 fault_reset_reasons=FAULT_RESET_REASONS, firmware_version=None,
 firmware_hash=None, ota_slot=None)` starts with no boot.
 
-| Member                                         | What it is                                             |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| `boot(at_s, reset_reason, *, reset_at_s=None)` | Records one boot and returns its `BootRecord`          |
-| `records`                                      | Every boot so far, in order                            |
-| `in_crash_loop`                                | Whether the last boot found the device in a crash loop |
-| `device_id`                                    | The device of the log                                  |
+| Member                                                                   | What it is                                             |
+| ------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `boot(at_s, reset_reason, *, reset_at_s=None, free_heap_min_bytes=None)` | Records one boot and returns its `BootRecord`          |
+| `records`                                                                | Every boot so far, in order                            |
+| `in_crash_loop`                                                          | Whether the last boot found the device in a crash loop |
+| `device_id`                                                              | The device of the log                                  |
 
 `boot` takes the reason as a `ResetReason` or its value. `reset_at_s` is
 the instant the device reset. The first boot of a log is given none, and
 every other boot is given one that lies between the boot before and this
+one. `free_heap_min_bytes` is the low-water mark of the heap before the
+reset, a whole number of bytes of 0 or more, for a device that reports
 one. A boot whose reason is in the fault set is a fault boot. The device is
 in a crash loop when at least `crash_loop_threshold` fault boots are less
 than `crash_loop_window_s` before this boot, this boot among them.
 
 A `BootRecord` has `device_id`, `at_s`, `reset_reason`,
 `uptime_before_reset_s`, `boot_count`, `crash_loop_count`, `brownout_count`,
-`firmware_version`, `firmware_hash`, and `ota_slot`. The first boot of a
+`firmware_version`, `firmware_hash`, `ota_slot`, and
+`free_heap_min_bytes`. The first boot of a
 log has a `boot_count` of 1. `uptime_before_reset_s` is `reset_at_s` less
 the instant of the boot before, and `None` on the first boot.
 `crash_loop_count` rises by one at a
 boot that finds the device in a crash loop when the boot before did not.
-`brownout_count` is the boots so far whose reason is `brownout`. The last
-three fields are what the log was given.
+`brownout_count` is the boots so far whose reason is `brownout`. The three
+firmware fields are what the log was given, and `free_heap_min_bytes` is
+what the boot was given, or `None`.
 
 `record()` returns a mapping with the eleven key fields
 `docs/design/iot-fleet.md` 4.3 lists for `iot.device.boot.v1`:
 `device_id`, `reset_reason`, `uptime_before_reset_s`, `boot_count`,
 `crash_loop_count`, `brownout_count`, `free_heap_min_bytes`,
 `firmware_version`, `firmware_hash`, `ota_slot`, and `ota_pending_verify`.
-`reset_reason` is the value of the member. `free_heap_min_bytes` and
-`ota_pending_verify` are always `None`.
+`reset_reason` is the value of the member. `ota_pending_verify` is always
+`None`.
 
 | Symbol              | What it is                                                            |
 | ------------------- | --------------------------------------------------------------------- |
@@ -1427,19 +1433,21 @@ two boots.
 
 ## Connection faults (`connection`)
 
-| Symbol                                     | What it is                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `down_windows(fault, streams, *, until_s)` | The stretches one instance leaves its edge node with no connection |
-| `DownWindow`                               | One such stretch: `instance_id`, `mode_id`, `down_s`, `up_s`       |
-| `DroppingEdgeNode`                         | One `CatalogEdgeNode` driven through its down windows              |
-| `ConnectionChange`                         | One instant the connection changed, and what a listener hears      |
-| `ConnectionFaultError`                     | A `ValueError`: an instance, a window, or a step that is refused   |
-| `DROP_FAULT_ID`                            | `F-DEV-DROP`                                                       |
-| `CRASHLOOP_FAULT_ID`                       | `F-DEV-CRASHLOOP`                                                  |
-| `LINK_FLAP_MODE_ID`                        | `link_flap`, a mode of F-DEV-DROP                                  |
-| `WATCHDOG_RESET_MODE_ID`                   | `watchdog_reset`, a mode of F-DEV-CRASHLOOP                        |
+| Symbol                                     | What it is                                                                          |
+| ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `down_windows(fault, streams, *, until_s)` | The stretches one instance leaves its edge node with no connection                  |
+| `DownWindow`                               | One such stretch: `instance_id`, `mode_id`, `down_s`, `up_s`, `free_heap_min_bytes` |
+| `DroppingEdgeNode`                         | One `CatalogEdgeNode` driven through its down windows                               |
+| `ConnectionChange`                         | One instant the connection changed, and what a listener hears                       |
+| `ConnectionFaultError`                     | A `ValueError`: an instance, a window, or a step that is refused                    |
+| `DROP_FAULT_ID`                            | `F-DEV-DROP`                                                                        |
+| `CRASHLOOP_FAULT_ID`                       | `F-DEV-CRASHLOOP`                                                                   |
+| `LINK_FLAP_MODE_ID`                        | `link_flap`, a mode of F-DEV-DROP                                                   |
+| `WATCHDOG_RESET_MODE_ID`                   | `watchdog_reset`, a mode of F-DEV-CRASHLOOP                                         |
+| `PANIC_LOOP_MODE_ID`                       | `panic_loop`, a mode of F-DEV-CRASHLOOP                                             |
+| `HEAP_LEAK_MODE_ID`                        | `heap_leak`, a mode of F-DEV-CRASHLOOP                                              |
 
-`down_windows` takes a `FaultInstance` of one of the two modes and returns a
+`down_windows` takes a `FaultInstance` of one of the four modes and returns a
 tuple of `DownWindow` in time order. A `link_flap` instance gives
 `mean_up_s` and `mean_down_s`, both above 0. A `watchdog_reset` instance
 gives `crash_period_s` and `boot_time_s`, both above 0, and `jitter_s`, at
@@ -1450,6 +1458,16 @@ window ends after the clear. The draws come from
 `fault_stream("F-DEV-CRASHLOOP", instance_id)`: two a window for a link, the
 time down and then the time up, and one a crash for a crash loop, with none
 when `jitter_s` is 0.
+
+A `panic_loop` instance gives the three parameters of `watchdog_reset` and
+`free_heap_min_bytes` and `heap_jitter_bytes`, both at least 0. A
+`heap_leak` instance gives those five and `heap_drop_bytes`, above 0. Each
+window of the two modes has a `free_heap_min_bytes`: the parameter of that
+name, less `heap_drop_bytes` for every crash before it, plus a uniform
+draw between minus and plus `heap_jitter_bytes`, as a whole number of
+bytes of 0 or more. The draw is one a crash from
+`fault_stream("F-DEV-CRASHLOOP", instance_id, "heap")`, with none when
+`heap_jitter_bytes` is 0. A window of the other two modes has `None`.
 
 It raises `ConnectionFaultError` for another mode, for a missing or unknown
 parameter, for a parameter that is not a finite number in its range, and
@@ -1485,8 +1503,10 @@ birth certificates. `ConnectionChange` has `at_s`, `instance_id`, `up`,
 `start(at_s)` records a boot at `at_s` with the reason `poweron`. A return
 from a window of `watchdog_reset` records a boot at the end of the window
 with the reason `task_wdt` and the start of the window as its reset, and
-`boot` of the change is its `BootRecord`. `boot` is `None` on a loss and on
-a return from a window of `link_flap`, which records no boot.
+`boot` of the change is its `BootRecord`. A return from a window of
+`panic_loop` or `heap_leak` records one with the reason `panic` and the
+`free_heap_min_bytes` of the window. `boot` is `None` on a loss and on a
+return from a window of `link_flap`, which records no boot.
 
 `start()`, `change()`, and `sample()` raise `ConnectionFaultError` out of
 order: a second `start()`, a `change()` or a `sample()` before the first, a

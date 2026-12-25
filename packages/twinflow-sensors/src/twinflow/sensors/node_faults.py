@@ -11,6 +11,8 @@ class, and this module is the one list of them:
     uplink_latency_inflation  F-NET-LATENCY     transport.LatencyPath
     link_flap                 F-DEV-DROP        connection.down_windows
     watchdog_reset            F-DEV-CRASHLOOP   connection.down_windows
+    panic_loop                F-DEV-CRASHLOOP   connection.down_windows
+    heap_leak                 F-DEV-CRASHLOOP   connection.down_windows
     clock_drift_ppm           F-DEV-CLOCKDRIFT  device_clock.clock_trajectory
     clock_step                F-DEV-CLOCKDRIFT  device_clock.clock_trajectory
     sntp_unreachable          F-DEV-CLOCKDRIFT  device_clock.clock_trajectory
@@ -34,7 +36,9 @@ from dataclasses import dataclass
 from twinflow.sensors.connection import (
     CRASHLOOP_FAULT_ID,
     DROP_FAULT_ID,
+    HEAP_LEAK_MODE_ID,
     LINK_FLAP_MODE_ID,
+    PANIC_LOOP_MODE_ID,
     WATCHDOG_RESET_MODE_ID,
 )
 from twinflow.sensors.connection import _params as _connection_params
@@ -99,6 +103,8 @@ NODE_FAULT_MODES: tuple[NodeFaultMode, ...] = (
     NodeFaultMode(LATENCY_MODE_ID, LATENCY_FAULT_ID, "latency", _check_latency),
     NodeFaultMode(LINK_FLAP_MODE_ID, DROP_FAULT_ID, "connection", _check_connection),
     NodeFaultMode(WATCHDOG_RESET_MODE_ID, CRASHLOOP_FAULT_ID, "connection", _check_connection),
+    NodeFaultMode(PANIC_LOOP_MODE_ID, CRASHLOOP_FAULT_ID, "connection", _check_connection),
+    NodeFaultMode(HEAP_LEAK_MODE_ID, CRASHLOOP_FAULT_ID, "connection", _check_connection),
     NodeFaultMode(CLOCK_DRIFT_MODE_ID, CLOCKDRIFT_FAULT_ID, "clock", _check_clock),
     NodeFaultMode(CLOCK_STEP_MODE_ID, CLOCKDRIFT_FAULT_ID, "clock", _check_clock),
     NodeFaultMode(SNTP_UNREACHABLE_MODE_ID, CLOCKDRIFT_FAULT_ID, "clock", _check_clock),

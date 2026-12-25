@@ -200,7 +200,7 @@ def _injected(run_dir: Path) -> list[InjectedFault]:
 
 def _accountant() -> MttdAccountant:
     # The rule of 5.9 raises the mode `crash_loop`, which stands for the
-    # crash loop modes of 5.12. One of them is built.
+    # crash loop modes of 5.12. The day runs one of them.
     return MttdAccountant(
         config=MttdConfig(grace_s=QUARTER, leakage_is_fatal=True),
         compatible_modes={CRASH_LOOP_MODE_ID: [WATCHDOG_RESET_MODE_ID]},

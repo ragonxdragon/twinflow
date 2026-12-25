@@ -1098,7 +1098,7 @@ node_faults:
     params: { mean_up_s: 1800, mean_down_s: 600 }
 ```
 
-`NODE_FAULT_MODES` lists the seven modes that are built:
+`NODE_FAULT_MODES` lists the nine modes that are built:
 
 | Mode                       | Fault class      | Acts on    | Taken by           |
 | -------------------------- | ---------------- | ---------- | ------------------ |
@@ -1106,6 +1106,8 @@ node_faults:
 | `uplink_latency_inflation` | F-NET-LATENCY    | latency    | `LatencyPath`      |
 | `link_flap`                | F-DEV-DROP       | connection | `down_windows`     |
 | `watchdog_reset`           | F-DEV-CRASHLOOP  | connection | `down_windows`     |
+| `panic_loop`               | F-DEV-CRASHLOOP  | connection | `down_windows`     |
+| `heap_leak`                | F-DEV-CRASHLOOP  | connection | `down_windows`     |
 | `clock_drift_ppm`          | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
 | `clock_step`               | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
 | `sntp_unreachable`         | F-DEV-CLOCKDRIFT | clock      | `clock_trajectory` |
@@ -2342,9 +2344,10 @@ fleet: at least `crash_loop_threshold` boots with a reason of the fault set
 inside `crash_loop_window_s`. The defaults are those of the `crash_loop`
 block of 6.4: five boots, 600 s, and the reasons `panic`, `int_wdt`,
 `task_wdt`, `wdt`, `brownout`, and `cpu_lockup`. `record()` is a mapping
-with the eleven key fields of 4.3. Its `free_heap_min_bytes` and
-`ota_pending_verify` are null, and its firmware version, firmware hash, and
-OTA slot are what the caller gave the log, or null.
+with the eleven key fields of 4.3. Its `ota_pending_verify` is null, its
+`free_heap_min_bytes` is what the caller gave the boot, or null, and its
+firmware version, firmware hash, and OTA slot are what the caller gave the
+log, or null.
 
 A `DroppingEdgeNode` keeps a log for its node. `start(at_s)` is a boot with
 the reason `poweron`. The return from a `watchdog_reset` window is a boot
@@ -2441,8 +2444,84 @@ list to that page, is not run.
 Not built: a message that carries the boot record, so a caller reads
 `driver.boots` and hands the records to a monitor. The brownout model of
 5.9, so no node here reports a
-`brownout` reset. The heap figure. The other crash loop modes of 5.12,
-`panic_loop`, `heap_leak`, and `brownout_crash_loop`.
+`brownout` reset, and `brownout_crash_loop`, the crash loop mode of 5.12
+that needs it. The section below has the two modes that report a heap
+figure.
+
+### A panic loop reports a heap figure, and a leak makes it fall
+
+5.12 lists `panic_loop` and `heap_leak` among the crash loop modes of
+F-DEV-CRASHLOOP. 5.9 tells the two apart by `free_heap_min_bytes`, the
+low-water mark of the heap a boot reports: flat across the boots of a code
+defect, and falling across the boots of a leak. Both modes crash as
+`watchdog_reset` does, on the same three parameters, and each boot after a
+crash reports the reason `panic`.
+
+```python
+from twinflow.sensors import HEAP_LEAK_MODE_ID, FaultInstance, down_windows
+
+leak = FaultInstance(
+    "F-DEV-CRASHLOOP.0001",
+    HEAP_LEAK_MODE_ID,
+    0.0,
+    None,
+    (
+        ("boot_time_s", 45.0),
+        ("crash_period_s", 600.0),
+        ("free_heap_min_bytes", 40_000),
+        ("heap_drop_bytes", 2_000),
+        ("heap_jitter_bytes", 0),
+        ("jitter_s", 0.0),
+    ),
+)
+[window.free_heap_min_bytes for window in down_windows(leak, streams, until_s=2400.0)]
+# [40000, 38000, 36000, 34000]
+```
+
+| Parameter             | Mode        | What it is                                                   |
+| --------------------- | ----------- | ------------------------------------------------------------ |
+| `free_heap_min_bytes` | both        | The figure the first crash reports, at least 0               |
+| `heap_jitter_bytes`   | both        | Half the width of a uniform draw each crash adds, at least 0 |
+| `heap_drop_bytes`     | `heap_leak` | The fall from one crash to the next, above 0                 |
+
+Crash `k`, counted from 0, reports `free_heap_min_bytes` less `k` times
+`heap_drop_bytes`, plus a draw between minus and plus `heap_jitter_bytes`,
+as a whole number of bytes and never under zero. The draw is one a crash
+from `fault_stream("F-DEV-CRASHLOOP", instance_id, "heap")`, and none when
+the jitter is 0. The crashes take their own draws from the stream a
+`watchdog_reset` instance uses, so the three modes of one instance crash at
+the same instants.
+
+`DownWindow.free_heap_min_bytes` holds the figure, and is `None` for a
+window of `watchdog_reset` or `link_flap`. A `DroppingEdgeNode` hands it to
+`BootLog.boot(at_s, reason, reset_at_s=..., free_heap_min_bytes=...)`, and
+the `BootRecord` and its `record()` carry it.
+
+`packages/twinflow-sensors/tests/test_connection_faults.py` holds the
+figures below, at seed 11.
+
+- A panic loop of ten crashes with a `heap_jitter_bytes` of 500 reports
+  figures from 39,568 to 40,420 bytes.
+- A leak of the same instance reports the same ten figures, each less
+  2,000 bytes for every crash before it.
+- A leak with a period of 100 s enters the crash loop of the boot rule at
+  its sixth boot, at 22,023.947 s, the boot and the instant of the
+  watchdog loop above.
+
+`tests/test_heap_exhaustion_forensics.py`, at the root of the repository,
+hands the boots of both modes to the heap exhaustion rule of
+`twinflow.fleet`. The README of that package has what the rule finds.
+
+Five things here are modeling assumptions. The design names the two modes
+and gives neither a parameter past the three of the class: the three heap
+parameters are this module's. The scatter is uniform. The figure does not
+fall under zero. The fall is the same at every crash and no allocator is
+modeled, so nothing here says why a low-water mark would fall from one
+boot to the next. And both modes report `panic`: 5.9 gives that reason
+for heap exhaustion, and gives `panic_loop` none.
+
+Not built: `brownout_crash_loop`, the fourth crash loop mode of 5.12,
+which needs the brownout model of 5.9.
 
 ### Two monitors tell a silent node and a node born too often
 

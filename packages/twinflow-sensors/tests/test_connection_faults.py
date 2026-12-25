@@ -8,9 +8,13 @@ up on each CONNECT and wraps at 255.
 
 The first half holds `down_windows` on draws written by hand. The second
 half drives an edge node of catalog devices through the windows and holds
-what a host application hears. The last test holds, on the session model,
-the behavior row VG-VAR-10 of the validation table of that document names.
-The row stays pending: no broker runs here, and the test delivers the will.
+what a host application hears. One test holds, on the session model, the
+behavior row VG-VAR-10 of the validation table of that document names. The
+row stays pending: no broker runs here, and the test delivers the will.
+
+The last part holds `panic_loop` and `heap_leak`, the two crash loop modes
+whose boots report a heap low-water mark, to docs/design/iot-fleet.md 5.9
+and 5.12.
 """
 
 from __future__ import annotations
@@ -27,7 +31,9 @@ from twinflow.sensors import (
     BDSEQ_METRIC,
     CRASHLOOP_FAULT_ID,
     DROP_FAULT_ID,
+    HEAP_LEAK_MODE_ID,
     LINK_FLAP_MODE_ID,
+    PANIC_LOOP_MODE_ID,
     WATCHDOG_RESET_MODE_ID,
     BootLog,
     BootRecord,
@@ -310,9 +316,13 @@ def test_the_draws_of_a_crash_loop_come_from_the_stream_of_its_instance():
 def test_a_mode_that_is_not_a_connection_fault_is_refused():
     other = FaultInstance(FLAP, "out_of_order_delivery", 0.0, None, ())
 
-    with pytest.raises(ConnectionFaultError, match="link_flap, watchdog_reset"):
+    with pytest.raises(
+        ConnectionFaultError, match="heap_leak, link_flap, panic_loop, watchdog_reset"
+    ):
         down_windows(other, Streams(), until_s=HOUR)
-    with pytest.raises(ConnectionFaultError, match="link_flap, watchdog_reset"):
+    with pytest.raises(
+        ConnectionFaultError, match="heap_leak, link_flap, panic_loop, watchdog_reset"
+    ):
         DownWindow(FLAP, "out_of_order_delivery", 0.0, 1.0)
 
 
@@ -854,3 +864,205 @@ def test_a_period_at_the_edge_of_the_rule_enters_the_loop_four_times_in_one_faul
     assert len(boots) == 25
     assert _entered(boots) == [(6, 22256.841), (9, 22707.814), (16, 23747.526), (18, 24052.92)]
     assert boots[-1].crash_loop_count == 4
+
+
+# A panic loop and a heap leak.
+
+
+def panic(
+    onset_s: float = 0.0,
+    clear_s: float | None = None,
+    *,
+    instance_id: str = CRASH,
+    mode_id: str = PANIC_LOOP_MODE_ID,
+    **params: Any,
+) -> FaultInstance:
+    given = {
+        "boot_time_s": 45.0,
+        "crash_period_s": 600.0,
+        "free_heap_min_bytes": 40_000,
+        "heap_jitter_bytes": 0,
+        "jitter_s": 0.0,
+        **params,
+    }
+    return FaultInstance(instance_id, mode_id, onset_s, clear_s, tuple(sorted(given.items())))
+
+
+def leak(onset_s: float = 0.0, clear_s: float | None = None, **params: Any) -> FaultInstance:
+    given = cast(Any, {"heap_drop_bytes": 2_000, **params})
+    return panic(onset_s, clear_s, mode_id=HEAP_LEAK_MODE_ID, **given)
+
+
+def heaps(windows: tuple[DownWindow, ...]) -> list[int | None]:
+    return [window.free_heap_min_bytes for window in windows]
+
+
+def test_the_design_names_the_two_modes_and_tells_them_apart_by_the_heap_figure():
+    crash_loops = _row(IOT_DESIGN, "| crash loops ")
+    rule = _row(IOT_DESIGN, "| Heap exhaustion ")
+
+    assert f"`{PANIC_LOOP_MODE_ID}`" in crash_loops[1]
+    assert f"`{HEAP_LEAK_MODE_ID}`" in crash_loops[1]
+    assert crash_loops[2] == CRASHLOOP_FAULT_ID
+    assert "`free_heap_min_bytes` trends down across boots" in rule[1]
+    assert "`reset_reason = panic`" in rule[1]
+    assert rule[2] == f"`{HEAP_LEAK_MODE_ID}`"
+
+
+def test_a_panic_loop_crashes_on_the_period_and_reports_one_heap_figure():
+    streams = Streams()
+
+    windows = down_windows(panic(100.0), streams, until_s=2_000.0)
+
+    assert spans(windows) == [
+        (100.0, 145.0),
+        (700.0, 745.0),
+        (1_300.0, 1_345.0),
+        (1_900.0, 1_945.0),
+    ]
+    assert heaps(windows) == [40_000] * 4
+    assert streams.asked == []
+    assert {window.mode_id for window in windows} == {PANIC_LOOP_MODE_ID}
+
+
+def test_a_heap_leak_reports_a_figure_that_falls_by_heap_drop_bytes_a_crash():
+    streams = Streams()
+
+    windows = down_windows(leak(100.0), streams, until_s=2_000.0)
+
+    assert heaps(windows) == [40_000, 38_000, 36_000, 34_000]
+    assert streams.asked == []
+    assert {window.mode_id for window in windows} == {HEAP_LEAK_MODE_ID}
+
+
+def test_the_heap_figure_of_a_leak_does_not_fall_under_zero():
+    windows = down_windows(leak(free_heap_min_bytes=3_000), Streams(), until_s=2_400.0)
+
+    assert heaps(windows) == [3_000, 1_000, 0, 0]
+
+
+def test_the_heap_jitter_is_a_draw_either_side_of_the_level_of_the_crash():
+    draws = Scripted([0.5, 0.0, 0.75])
+
+    windows = down_windows(leak(heap_jitter_bytes=1_000), draws, until_s=1_800.0)
+
+    # A draw of 0.5 leaves the level, 0 takes the whole jitter off it, and
+    # 0.75 adds half of it.
+    assert heaps(windows) == [40_000, 37_000, 36_500]
+    assert draws.taken == [("random", None)] * 3
+
+
+def test_the_heap_draws_come_from_the_heap_stream_and_leave_the_crashes_where_they_were():
+    streams = Streams()
+    fault = panic(jitter_s=30.0, heap_jitter_bytes=500)
+
+    windows = down_windows(fault, streams, until_s=10 * 600.0)
+
+    assert streams.asked == [
+        "fault.F-DEV-CRASHLOOP.0001.progression",
+        "fault.F-DEV-CRASHLOOP.0001.heap",
+    ]
+    assert heaps(windows) == [
+        39_946,
+        40_221,
+        39_568,
+        40_187,
+        40_408,
+        39_768,
+        39_739,
+        40_384,
+        40_066,
+        40_420,
+    ]
+    # The crashes of a watchdog loop of the same instance fall at the same
+    # instants: the heap draws are of a stream of their own.
+    assert spans(windows) == spans(down_windows(crash(), Streams(), until_s=10 * 600.0))
+
+
+def test_a_leak_and_a_panic_loop_of_one_instance_take_the_same_heap_draws():
+    flat = down_windows(panic(heap_jitter_bytes=500), Streams(), until_s=10 * 600.0)
+    falling = down_windows(leak(heap_jitter_bytes=500), Streams(), until_s=10 * 600.0)
+
+    assert [
+        cast(int, before) - cast(int, after)
+        for before, after in zip(heaps(flat), heaps(falling), strict=True)
+    ] == [2_000 * index for index in range(10)]
+
+
+def test_a_window_of_a_watchdog_loop_or_a_flapping_link_carries_no_heap_figure():
+    crashes = down_windows(crash(), Streams(), until_s=1_800.0)
+    flaps = down_windows(flap(), Streams(), until_s=24 * HOUR)
+
+    assert heaps(crashes) == [None] * 3
+    assert flaps
+    assert set(heaps(flaps)) == {None}
+
+
+@pytest.mark.parametrize(
+    ("fault", "message"),
+    [
+        (panic(heap_drop_bytes=2_000), r"not known \['heap_drop_bytes'\]"),
+        (
+            panic(mode_id=HEAP_LEAK_MODE_ID),
+            r"missing \['heap_drop_bytes'\]",
+        ),
+        (leak(heap_drop_bytes=0), "heap_drop_bytes of 0; it is above 0 bytes"),
+        (panic(free_heap_min_bytes=-1), "free_heap_min_bytes of -1; it is at least 0 bytes"),
+        (panic(heap_jitter_bytes=-5), "heap_jitter_bytes of -5; it is at least 0 bytes"),
+        (leak(heap_jitter_bytes="wide"), "heap_jitter_bytes of 'wide'; it is a finite number"),
+        (leak(free_heap_min_bytes=True), "free_heap_min_bytes of True; it is a finite number"),
+        (panic(boot_time_s=600.0), "the node is back before it next crashes"),
+        (leak(jitter_s=-1.0), "jitter_s of -1; it is at least 0 seconds"),
+    ],
+)
+def test_the_parameters_of_a_panic_loop_and_a_heap_leak_are_checked(fault, message):
+    with pytest.raises(ConnectionFaultError, match=message):
+        down_windows(fault, Streams(), until_s=HOUR)
+
+
+def test_a_first_figure_of_zero_and_no_heap_jitter_are_taken():
+    windows = down_windows(panic(free_heap_min_bytes=0), Streams(), until_s=1_200.0)
+
+    assert heaps(windows) == [0, 0]
+
+
+def test_each_return_from_a_panic_is_a_boot_that_reports_panic_and_the_heap_figure():
+    windows = (
+        DownWindow(CRASH, HEAP_LEAK_MODE_ID, 1_000.0, 1_045.0, 38_000),
+        DownWindow(CRASH, PANIC_LOOP_MODE_ID, 1_600.0, 1_645.0, 36_000),
+    )
+
+    rig = _booted(windows, 2_000.0)
+
+    second = BootRecord(
+        NODE, 1_045.0, ResetReason.PANIC, 1_000.0, 2, 0, 0, free_heap_min_bytes=38_000
+    )
+    third = BootRecord(NODE, 1_645.0, ResetReason.PANIC, 555.0, 3, 0, 0, free_heap_min_bytes=36_000)
+    assert [change.boot for change in rig.changes] == [None, second, None, third]
+    assert rig.driver.boots[0].free_heap_min_bytes is None
+    assert [boot.record()["free_heap_min_bytes"] for boot in rig.driver.boots] == [
+        None,
+        38_000,
+        36_000,
+    ]
+
+
+def test_a_panic_counts_toward_a_crash_loop_as_a_watchdog_reset_does():
+    fault = leak(
+        6 * HOUR,
+        7 * HOUR,
+        crash_period_s=100.0,
+        boot_time_s=20.0,
+        jitter_s=10.0,
+        heap_jitter_bytes=500,
+    )
+    windows = down_windows(fault, Streams(), until_s=24 * HOUR)
+
+    boots = _booted(windows, 8 * HOUR).driver.boots
+
+    # The crashes are those of the watchdog loop of the same instance, so
+    # the loop is entered at the same boot and the same instant.
+    assert (len(windows), len(boots)) == (36, 37)
+    assert {boot.reset_reason for boot in boots[1:]} == {ResetReason.PANIC}
+    assert _entered(boots) == [(6, 22023.947)]
+    assert [boot.free_heap_min_bytes for boot in boots[1:]] == heaps(windows)

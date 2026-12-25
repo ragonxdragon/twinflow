@@ -140,6 +140,19 @@ def test_the_firmware_a_log_is_given_goes_on_every_record():
     assert (record["free_heap_min_bytes"], record["ota_pending_verify"]) == (None, None)
 
 
+def test_a_boot_reports_the_heap_low_water_mark_it_is_given():
+    log = BootLog(NODE)
+    log.boot(0.0, ResetReason.POWERON)
+
+    panicked = log.boot(100.0, ResetReason.PANIC, reset_at_s=80.0, free_heap_min_bytes=38_000)
+    empty = log.boot(200.0, ResetReason.PANIC, reset_at_s=180.0, free_heap_min_bytes=0)
+    silent = log.boot(300.0, ResetReason.PANIC, reset_at_s=280.0)
+
+    assert [one.free_heap_min_bytes for one in (panicked, empty, silent)] == [38_000, 0, None]
+    assert panicked.record()["free_heap_min_bytes"] == 38_000
+    assert json.loads(json.dumps(empty.record()))["free_heap_min_bytes"] == 0
+
+
 # The crash loop count.
 
 
@@ -256,6 +269,15 @@ def test_a_boot_has_a_reset_reason_of_the_list_and_a_finite_instant():
     for at_s in (float("nan"), float("inf"), True, "0"):
         with pytest.raises(BootError, match="a boot is at a finite instant"):
             log.boot(cast(Any, at_s), ResetReason.POWERON)
+    assert log.records == ()
+
+
+def test_a_heap_low_water_mark_is_a_whole_number_of_bytes_of_zero_or_more():
+    log = BootLog(NODE)
+
+    for mark in (-1, 38_000.0, True, "38000"):
+        with pytest.raises(BootError, match="a whole number of bytes of 0 or more"):
+            log.boot(0.0, ResetReason.POWERON, free_heap_min_bytes=cast(Any, mark))
     assert log.records == ()
 
 

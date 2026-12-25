@@ -940,6 +940,18 @@ a limit of one hour it detects a loop with a `crash_period_s` of 100 after
 on both. Of the three detectors of the row, the configuration compliance
 audit has no code.
 
+Status update 2026-12-24, twelfth entry: two more modes of
+F-DEV-CRASHLOOP are built, `panic_loop` and `heap_leak`, in
+`twinflow.sensors.connection`. They take the three parameters of this row
+and crash as `watchdog_reset` does. Each boot reports the reason `panic`
+and a heap low-water mark, flat for the first mode and falling for the
+second, from three more parameters this table does not list:
+`free_heap_min_bytes`, `heap_jitter_bytes`, and `heap_drop_bytes`. The
+scatter of the figure draws from `fault.F-DEV-CRASHLOOP.<instance>.heap`,
+so the crashes of an instance fall where they fell. `docs/design/iot-fleet.md`
+5.3, thirty-fourth entry, records the choices, and 5.9 of that document,
+third entry, has what the heap exhaustion rule makes of the boots.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

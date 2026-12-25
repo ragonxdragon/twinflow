@@ -1,13 +1,17 @@
-"""Reboot forensics: two signals the fleet derives from boot events.
+"""Reboot forensics: three signals the fleet derives from boot events.
 
 docs/design/iot-fleet.md 5.9 lists four fleet signals derived from
 `iot.device.boot.v1`, each with the detector that raises it. This module
-holds the first and the last:
+holds three of them:
 
     Crash loop   `boot_count` rises by at least `crash_loop_threshold`
                  (default 5) within `crash_loop_window_s` (default 600)
                  with `reset_reason` in the fault set.
                  Raised mode `crash_loop`, severity floor 8.
+
+    Heap         `free_heap_min_bytes` trends down across boots with
+    exhaustion   `reset_reason = panic`.
+                 Raised mode `heap_leak`.
 
     Duplicate    `bdSeq` increments faster than `iot.device.boot.v1`
     client id    events arrive for the same `edge_node_id`.
@@ -54,8 +58,25 @@ counts of a node, for a caller that wants to tell the two cases apart, and
 nothing here acts on it. A listener that missed a birth would see a step
 that is not one too.
 
-Not here: the other two signals of 5.9, the brownout correlation and the
-heap exhaustion. The health score a signal feeds, so `severity_floor` is
+A `HeapExhaustionDetector` takes the boot events of a fleet in order and
+reads the ones whose reason is `panic`. 5.9 says the low-water mark
+"trends down" and gives no test. Four things here are an ASSUMPTION of
+this module: the trend is the Mann-Kendall test of `twinflow.fleet.pdm`,
+at a level of 0.05 unless the caller gives another; it is taken over the
+last ten panic boots of the device unless the caller gives another
+window, and over no fewer than three; one signal is raised when the test
+first says the series falls, and no other until a boot finds it does not;
+and a boot that reports no `free_heap_min_bytes` is not read. With no tie
+among the values, the two-sided test at 0.05 can not say a series falls
+on fewer than five boots.
+
+The test is run again at every panic boot, so a flat low-water mark with
+some scatter is given many chances to look like a fall.
+`tests/test_heap_exhaustion_forensics.py`, at the root of the repository,
+measures how often that happens.
+
+Not here: the brownout correlation, the last signal of 5.9. The health
+score a signal feeds, so `severity_floor` is
 carried and nothing applies it. The state change that quarantines a
 device, which a caller builds from a `DuplicateClientSignal`, and the
 broker ACL that refuses its publishes.
@@ -68,6 +89,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from twinflow.fleet.pdm import MannKendall
 from twinflow.fleet.registry import DUPLICATE_CLIENT_ID, DeviceBooted
 
 __all__ = [
@@ -78,8 +100,14 @@ __all__ = [
     "CrashLoopSignal",
     "DuplicateClientDetector",
     "DuplicateClientSignal",
+    "HEAP_EXHAUSTION_MODE_ID",
+    "HeapExhaustionDetector",
+    "HeapExhaustionSignal",
     "SessionCounts",
 ]
+
+#: The reset reason 5.9 reads the heap low-water mark of.
+_PANIC = "panic"
 
 #: The mode 5.9 has the crash loop detector raise.
 CRASH_LOOP_MODE_ID = "crash_loop"
@@ -307,3 +335,95 @@ class DuplicateClientDetector:
             bdseq_out_of_step=node.out_of_step,
             raised=node.raised,
         )
+
+
+#: The mode 5.9 has the heap exhaustion detector raise.
+HEAP_EXHAUSTION_MODE_ID = "heap_leak"
+
+
+class HeapExhaustionSignal(BaseModel):
+    """The heap low-water mark of a device falls across its panic boots."""
+
+    model_config = ConfigDict(frozen=True)
+
+    device_id: str
+    mode_id: Literal["heap_leak"] = HEAP_EXHAUSTION_MODE_ID
+    #: Sim time of the boot that made the trend.
+    detect_sim_ts: float
+    #: Sim time of the oldest boot the trend rests on.
+    since_sim_ts: float
+    #: Boots the trend rests on, the newest among them.
+    boots: int
+    #: `free_heap_min_bytes` of the oldest and of the newest of them.
+    first_bytes: int
+    last_bytes: int
+    #: Two-sided p-value of the Mann-Kendall test over them.
+    p_value: float
+
+
+class _Heap:
+    __slots__ = ("boot_count", "falling", "marks")
+
+    def __init__(self, window: int) -> None:
+        self.boot_count = -1
+        #: The instant and the low-water mark of each boot in the window.
+        self.marks: deque[tuple[float, int]] = deque(maxlen=window)
+        self.falling = False
+
+
+class HeapExhaustionDetector:
+    """The heap exhaustion rule of 5.9, over the boot events of a fleet.
+
+    `window` is how many boots the trend is taken over, the newest among
+    them, and `alpha` is the level of the Mann-Kendall test. 5.9 gives
+    neither, and both are the caller's to change.
+    """
+
+    def __init__(self, *, window: int = 10, alpha: float = 0.05) -> None:
+        if isinstance(window, bool) or not isinstance(window, int) or window < 3:
+            raise ValueError(
+                f"a heap trend is taken over 3 boots or more, and got a window of {window!r}"
+            )
+        self.window = window
+        self._test = MannKendall(alpha=alpha)
+        self._devices: dict[str, _Heap] = {}
+
+    @property
+    def alpha(self) -> float:
+        return self._test.alpha
+
+    def observe(self, event: DeviceBooted) -> HeapExhaustionSignal | None:
+        """Take one boot event, and return the signal it raises or None.
+
+        A boot whose reason is not `panic`, or that reports no
+        `free_heap_min_bytes`, is not read.
+        """
+        device = self._devices.setdefault(event.device_id, _Heap(self.window))
+        if event.boot_count <= device.boot_count:
+            return None
+        device.boot_count = event.boot_count
+        if event.reset_reason != _PANIC or event.free_heap_min_bytes is None:
+            return None
+        device.marks.append((event.sim_ts, event.free_heap_min_bytes))
+        if len(device.marks) < 3:
+            return None
+        result = self._test.test([mark for _, mark in device.marks])
+        falling = result.trend == "decreasing"
+        entered = falling and not device.falling
+        device.falling = falling
+        if not entered:
+            return None
+        return HeapExhaustionSignal(
+            device_id=event.device_id,
+            detect_sim_ts=event.sim_ts,
+            since_sim_ts=device.marks[0][0],
+            boots=len(device.marks),
+            first_bytes=device.marks[0][1],
+            last_bytes=device.marks[-1][1],
+            p_value=result.p_value,
+        )
+
+    def falling(self, device_id: str) -> bool:
+        """Whether the last panic boot taken from the device found its heap falling."""
+        device = self._devices.get(device_id)
+        return device is not None and device.falling

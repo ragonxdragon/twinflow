@@ -42,11 +42,12 @@ rule is an ASSUMPTION of this module, and so are two more: one alarm is
 raised for a run of short uptimes, and the alarm rests on the one boot
 record that reported the uptime.
 
-Not here: `free_heap_min_bytes`, the firmware version and hash, and the
-OTA slot, which a simulated node of this package does not have. The record
-carries the last three when the caller gives them and null when not, and
-the heap figure is always null. The event envelope of the subject. The
-brownout model of 5.9, so nothing here produces a `brownout` reset.
+Not here: the firmware version and hash, the OTA slot, and a heap, which a
+simulated node of this package does not have. The record carries the first
+three when the caller gives them to the log, and `free_heap_min_bytes` when
+the caller gives it to a boot, and null when not. The event envelope of the
+subject. The brownout model of 5.9, so nothing here produces a `brownout`
+reset.
 """
 
 from __future__ import annotations
@@ -135,6 +136,9 @@ class BootRecord:
     firmware_version: str | None = None
     firmware_hash: str | None = None
     ota_slot: str | None = None
+    #: The low-water mark of the heap before the reset, bytes. None when
+    #: the device reports none.
+    free_heap_min_bytes: int | None = None
 
     def record(self) -> dict[str, Any]:
         """The key fields docs/design/iot-fleet.md 4.3 lists for `iot.device.boot.v1`."""
@@ -145,7 +149,7 @@ class BootRecord:
             "boot_count": self.boot_count,
             "crash_loop_count": self.crash_loop_count,
             "brownout_count": self.brownout_count,
-            "free_heap_min_bytes": None,
+            "free_heap_min_bytes": self.free_heap_min_bytes,
             "firmware_version": self.firmware_version,
             "firmware_hash": self.firmware_hash,
             "ota_slot": self.ota_slot,
@@ -219,15 +223,31 @@ class BootLog:
         return self._in_loop
 
     def boot(
-        self, at_s: float, reset_reason: ResetReason | str, *, reset_at_s: float | None = None
+        self,
+        at_s: float,
+        reset_reason: ResetReason | str,
+        *,
+        reset_at_s: float | None = None,
+        free_heap_min_bytes: int | None = None,
     ) -> BootRecord:
         """Record one boot, and return what the device reports of it.
 
         `reset_at_s` is the instant the device reset, which gives how long
         it had been up. It is given for every boot but the first of the
         log, and lies between the boot before and this one.
+        `free_heap_min_bytes` is the low-water mark of the heap before the
+        reset, for a device that reports one.
         """
         reason = _reason(reset_reason)
+        if free_heap_min_bytes is not None and (
+            isinstance(free_heap_min_bytes, bool)
+            or not isinstance(free_heap_min_bytes, int)
+            or free_heap_min_bytes < 0
+        ):
+            raise BootError(
+                f"a heap low-water mark is a whole number of bytes of 0 or more, "
+                f"and got {free_heap_min_bytes!r}"
+            )
         if isinstance(at_s, bool) or not isinstance(at_s, int | float) or not math.isfinite(at_s):
             raise BootError(f"a boot is at a finite instant, and got {at_s!r}")
         uptime_s: float | None = None
@@ -269,6 +289,7 @@ class BootLog:
             self._crash_loops,
             self._brownouts,
             *self._firmware,
+            free_heap_min_bytes,
         )
         self._records.append(record)
         return record

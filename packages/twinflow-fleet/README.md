@@ -328,8 +328,9 @@ lists each such rule with its reason and the number of findings it held back.
   prognostic horizon. It does not compute PR-AUC.
 - The registry reads eleven event subjects and one operator action. The
   desired-versus-reported twin, the compliance audit, runbooks, OTA campaigns,
-  and provisioning are not built. No JSON Schema file is published for the
-  subjects this package defines.
+  and provisioning are not built. Two of the subjects this package defines
+  have a published JSON Schema file, `iot.device.boot.v1` and
+  `fleet.fault.detected.v1`, and the others have none.
 - The alarm manager reads its own `AlarmFinding`, because this package may not
   import the finding of `twinflow-lss`. No code in the repository maps one to
   the other or calls the manager. `alarm.state.v1` is not published.

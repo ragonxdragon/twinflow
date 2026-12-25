@@ -1526,8 +1526,9 @@ message before the loss. The chart judges one point, and the births chart
 counts from the first birth after the first crash.
 
 Not built: the event envelope and its id, so a detection has its place
-among the detections of its listener and no `event_id`. A registered schema
-for the subject. The other detectors C.4 names for these classes.
+among the detections of its listener and no `event_id`. The other detectors
+C.4 names for these classes. The subject has a registered schema,
+`schemas/fleet/fault_detected/v1.json`.
 
 A seventh detector reads the boot records of a node and no arrival. A node
 has it when its limits give `uptime_limit_s`, and the caller hands each

@@ -84,7 +84,7 @@ at the phase that introduced it.
 | `VAL-GATE-DOC-001`  | The docs link check passes, mkdocs builds, the README opens with the pitch and one measured number, and the prose gate reports no em-dashes                                                                                                                                                                                                                                                        |
 | `VAL-GATE-REL-001`  | CHANGELOG has a section for this tag, the semver bump matches the C9 policy for package APIs, REST and MCP contracts, event schemas, and `facility.yaml`, and the C6 compatibility table lists which recorded runs and configs this release loads                                                                                                                                                  |
 | `VAL-GATE-RMAP-001` | `roadmap validate`, `roadmap coverage`, and `roadmap drift` all pass, zero milestone ids are unplaced, and no banned label exists                                                                                                                                                                                                                                                                  |
-| `VAL-GATE-E1-001`   | From v0.3.0 onward: the E1 replay bundle is re-recorded from this tag's code, the static viewer loads it, and its agent transcript passes the grounding checker                                                                                                                                                                                                                                    |
+| `VAL-GATE-E1-001`   | From v0.4.0 onward: the E1 replay bundle is re-recorded from this tag's code, the static viewer loads it, and its agent transcript passes the grounding checker                                                                                                                                                                                                                                    |
 | `VAL-GATE-AGT-001`  | From v0.3.0 onward: the E27 eval suite runs, accuracy and abstention rate are written into the release notes, and accuracy above the abstention threshold is at least 0.98. That figure is a budget this project sets, because no outside source sets one, and the release notes say so wherever the number appears                                                                                |
 | `VAL-GATE-PERF-001` | From v0.4.0 onward: the A4 load harness reproduces the scaling curve inside the published band on the stated hardware, and the knee of the curve is restated in the README                                                                                                                                                                                                                         |
 
@@ -104,6 +104,11 @@ process on the pinned platform, `VAL-GATE-DET-002` has recorded a first measured
 divergence, and the release pipeline has produced v0.1.0 unattended. From v0.2.0 onward the full
 invariant applies with no carve-out.
 
+Status update 2026-12-24: v0.3.0 was cut with five P2 gates still `specified`:
+`VAL-GATE-AGT-001`, `VAL-GATE-MSA-001`, `VAL-GATE-MSA-002`, `VAL-GATE-MTB-002`, and
+`VAL-GATE-MTB-003`. `VAL-GATE-AGT-001` is implemented since. The other four are still
+`specified` and work package WP-P2-08 is still `planned`, so P2 stays the open phase.
+
 ## 3. Phase table
 
 One minor version per phase. v1.0.0 lands at the end of P5, because that is where the public
@@ -113,9 +118,9 @@ are stable enough for the C9 compatibility promises to mean something.
 | Phase                             | Tag     | Delivers                                                                                                                                                                                                                                           | Depends on            | Status      |
 |-----------------------------------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------|-------------|
 | P0 Contracts                      | v0.1.0  | Determinism at both tiers, sim clock, schema registry and the event envelope, test tiers, config validation, release automation, monorepo tooling, package topology, the governed metrics layer, the environment driver seam, and the roadmap tool | nothing               | done        |
-| P1 Walking skeleton               | v0.2.0  | One station, two devices publishing Sparkplug B into the UNS, the event-sourced historian, one agent tool, the dashboard stub, the REST API, the public community documents, and the contributor agreement check                                   | P0                    | in progress |
-| P2 The judge                      | v0.3.0  | The Lean Six Sigma engine, twin-vs-reality sync, the what-if tool, the accuracy stack core, the eval harness, and the hosted browser replay demo                                                                                                   | P1                    | not started |
-| P3 Breadth and the business loop  | v0.4.0  | Sensor catalog breadth, fleet health and predictive maintenance, the ERP and CMMS loop, RF read-zone physics, the MCP server with its threat model and red-team suite, counterfactual replay, and the docs site                                    | P2                    | not started |
+| P1 Walking skeleton               | v0.2.0  | One station, two devices publishing Sparkplug B into the UNS, the event-sourced historian, one agent tool, the dashboard stub, the REST API, the public community documents, and the contributor agreement check                                   | P0                    | done        |
+| P2 The judge                      | v0.3.0  | The Lean Six Sigma engine, twin-vs-reality sync, the what-if tool, the accuracy stack core, the eval harness, and the hosted browser replay demo                                                                                                   | P1                    | in progress |
+| P3 Breadth and the business loop  | v0.4.0  | Sensor catalog breadth, fleet health and predictive maintenance, the ERP and CMMS loop, RF read-zone physics, the MCP server with its threat model and red-team suite, counterfactual replay, and the docs site                                    | P2                    | in progress |
 | P3b Automation and robotics       | v0.5.0  | Operator model, energy KPIs, the optimization engine, then the AMR fleet, the palletizer cell, the ASRS, sortation, and slotting                                                                                                                   | P3                    | not started |
 | P3c Process mining and VSM        | v0.6.0  | Process discovery, conformance checking, variant analysis, and rework detection in an Apache-2.0 engine written here, current and future state value stream maps, the dataset export framework, and ADOPTION.md v1                                 | P3b                   | not started |
 | P3d Planning                      | v0.7.0  | Demand signal, the forecasting arena with its interval contract, inventory optimization, ABC and XYZ segmentation, SIOP feedback into truck scheduling, and yard and dock optimization                                                             | P3c                   | not started |
@@ -194,8 +199,11 @@ because the repository is public from Phase 1.
   CONTRIBUTING.md, and the pull request template each state that CI checks the signature, and no
   workflow job does. Until C13 ships, those three documents make a claim this repository does not
   carry out, which is the same defect class the validation gate index exists to catch.
+  Status update 2026-12-24: C13 shipped, and the `cla` job in `.github/workflows/lint.yml` runs
+  the check.
 - Depends on: P0.
 - Gates: QS-001, DEMO-001, SPARK-001, A11Y-001, CLA-001, and every standing gate from section 2.
+  Status update 2026-12-24: `gates.yaml` first arms SPARK-001 at P3, since 2026-12-16.
 - Unblocks: everything downstream.
 
 ### P2 The judge (v0.3.0)
@@ -651,6 +659,9 @@ The move creates one standing obligation, and `VAL-GATE-E1-001` enforces it: fro
 every tag re-records the replay bundle from that tag's code, loads it in the viewer, and runs the
 transcript through the grounding checker. A stale public demo is worse than no public demo.
 
+Status update 2026-12-24: `gates.yaml` first arms `VAL-GATE-E1-001` at P3, from v0.4.0 onward,
+since 2026-12-16. v0.3.0 published the replay with the gate `specified`.
+
 ### Change 3: four layers move ahead of the layers that consume them
 
 Each of these four is named by the later layer's own definition text. The source contains its own
@@ -860,8 +871,8 @@ Introduced once, re-run at every later phase exit. Section 2 states each asserti
 
 | Gate                | First enforced | Kind       | Reference or basis                                                                                                                                        |
 |---------------------|----------------|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `VAL-GATE-QS-001`   | P1             | invariant  | The published quickstart in README.md, timed on the CI reference runner. No outside source states how long a quickstart takes, so 300 seconds is a budget |
-| `VAL-GATE-DEMO-001` | P1             | invariant  | The scripted demo beats, each asserting on an observable. 600 seconds is a budget set here                                                                |
+| `VAL-GATE-QS-001`   | P1             | budget     | The published quickstart in README.md, timed on the CI reference runner. No outside source states how long a quickstart takes, so 300 seconds is a budget |
+| `VAL-GATE-DEMO-001` | P1             | budget     | The scripted demo beats, each asserting on an observable. 600 seconds is a budget set here                                                                |
 | `VAL-GATE-DET-001`  | P0             | invariant  | Hash equality between two runs on one pinned platform and one pinned dependency set, per doctrine D-05 tier one                                           |
 | `VAL-GATE-DET-002`  | P0             | invariant  | Cross-platform value equivalence against the divergence `gates.yaml` measured, per doctrine D-05 tier two                                                 |
 | `VAL-GATE-ENV-001`  | P0             | invariant  | The event envelope contract in doctrine D-07                                                                                                              |
@@ -873,9 +884,9 @@ Introduced once, re-run at every later phase exit. Section 2 states each asserti
 | `VAL-GATE-DOC-001`  | P1             | invariant  | docs/DOCUMENTATION-STANDARD.md and the prose gate. That standard records its own external basis; this gate checks conformance to the standard             |
 | `VAL-GATE-REL-001`  | P0             | validation | Semantic Versioning 2.0.0 at `semver.org/spec/v2.0.0.html`, and Keep a Changelog 1.1.0 at `keepachangelog.com/en/1.1.0/`                                  |
 | `VAL-GATE-RMAP-001` | P0             | invariant  | `roadmap.yaml` and this file                                                                                                                              |
-| `VAL-GATE-E1-001`   | P2             | invariant  | The replay bundle re-recorded from the tag under test                                                                                                     |
+| `VAL-GATE-E1-001`   | P3             | invariant  | The replay bundle re-recorded from the tag under test                                                                                                     |
 | `VAL-GATE-AGT-001`  | P2             | invariant  | The versioned eval suite, whose answers come from the simulation. The 0.98 accuracy figure is a budget set here                                           |
-| `VAL-GATE-PERF-001` | P3             | invariant  | The published scaling curve on the stated hardware. The band and the knee are budgets restated at every tag                                               |
+| `VAL-GATE-PERF-001` | P3             | budget     | The published scaling curve on the stated hardware. The band and the knee are budgets restated at every tag                                               |
 
 Ten of those rows named this repository as their own reference in an earlier revision of this
 file, which D-11 condition 1 forbids for a gate of kind `validation`. No assertion moved. Each is
@@ -984,7 +995,7 @@ cannot ship.
 
 | Gate                 | Phase | Reference                                                                                                                                                               | Assertion and falsifier                                                                                                                                                                                                                                                                                                                   |
 |----------------------|-------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `VAL-GATE-SPARK-001` | P1    | Eclipse Sparkplug specification version 3.0.0, dated 2022-11-16, and the Technology Compatibility Kit the Eclipse Sparkplug project publishes for it, edge node profile | The edge-node profile passes with zero failures against a device emitting NBIRTH, DBIRTH, NDATA, and NDEATH with metric aliasing. One TCK failure fails the gate. The version and its date come from the specification title page; the compatibility kit is named in that specification and is cited rather than retrieved here           |
+| `VAL-GATE-SPARK-001` | P3    | Eclipse Sparkplug specification version 3.0.0, dated 2022-11-16, and the Technology Compatibility Kit the Eclipse Sparkplug project publishes for it, edge node profile | The edge-node profile passes with zero failures against a device emitting NBIRTH, DBIRTH, NDATA, and NDEATH with metric aliasing. One TCK failure fails the gate. The version and its date come from the specification title page; the compatibility kit is named in that specification and is cited rather than retrieved here           |
 | `VAL-GATE-SPARK-002` | P3    | The same specification and compatibility kit, host application profile                                                                                                  | The host profile passes with zero failures. One TCK failure fails the gate                                                                                                                                                                                                                                                                |
 | `VAL-GATE-EPCIS-001` | P3    | GS1 EPCIS standard, release 2.0, ratified June 2022, and the JSON schema and JSON-LD context that release names                                                         | Every emitted genealogy document validates against the published schema and resolves against the published context. One validation error fails it, and so does one unresolved term. The release and its date come from the standard's own document summary; the schema and context are cited rather than retrieved here                   |
 | `VAL-GATE-OPCUA-001` | P5    | OPC UA specification part 4, the services subset the bridge uses, cited by part and version in the docstring                                                            | Browse and read responses validate against an independent OPC UA client library, and every bridged node maps to exactly one UNS topic. A node mapping to zero topics fails it, and so does a node mapping to two. This row rests on one source this project has not retrieved, and the docstring names the version it was written against |
@@ -1073,10 +1084,10 @@ SOPGEN-001, ESG-001, INS-001, FINOPS-001, RUNBOOK-001, WX-001, DATA-001.
 GitHub Issues are the public face of this file, so the backlog itself is readable as program
 management rather than as a wish list.
 
-`roadmap.yaml` is the single source of truth. This file becomes a generated artifact when the
-roadmap tool lands in P0, and GitHub is a projection of the same data. Until the tool lands, this
-file is maintained by hand under the same rules. Nobody edits a generated section and nobody
-creates a roadmap issue by hand; `just roadmap sync` reconciles the two.
+`roadmap.yaml` is the single source of truth, and GitHub is a projection of the same data. This
+file is maintained by hand: `roadmap graph-lint` holds its phase diagram to `roadmap.yaml`, and
+[docs/gates.md](docs/gates.md) is the generated gate table. Nobody edits a generated document and
+nobody creates a roadmap issue by hand; `just roadmap sync` reconciles the two.
 
 One GitHub milestone per phase, titled with the phase id, its name, and its target tag, for
 example `P3d Planning (v0.7.0)`. The milestone description carries what the phase delivers, its
@@ -1114,7 +1125,8 @@ Two policies are enforced in CI rather than promised:
   only way a milestone leaves a phase, and it is visible to anyone browsing the repository, which
   is the point.
 
-`just roadmap drift` runs on every push to main and on a weekly schedule. It fails on an issue
+The offline half of `roadmap drift` runs in CI when a roadmap file changes, and the half that
+reads the tracker runs in the release workflow. It fails on an issue
 whose milestone disagrees with `roadmap.yaml`, an issue whose `req:` labels disagree with what it
 covers, a closed issue whose gates are absent from the CI config, a milestone id with no issue, a
 cycle in the graph, a work package placed earlier than one of its dependencies, and the existence

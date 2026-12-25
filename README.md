@@ -17,14 +17,14 @@ One simulated eight-hour shift, played back from its event log. [Play it in your
 
 ## What runs today
 
-| Works now                                                                                                                                                                                                                            | Not built yet                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                                                                                                                                      | Findings on anything but cycle time, or on a run where something goes wrong (P2) |
-| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                                                                                                                                | Agent tools for bottlenecks and alarm floods (P2)                                |
-| An append-only event log, a REST API over it, and the dashboard above, which lists the control-chart findings on the run's cycle times                                                                                               | Metric queries in the hosted replay (E1, at v0.4.0)                              |
-| Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers                                                                                    | A measured accuracy score for the agent (P2)                                     |
-| An agent that takes a question, runs typed tools, and answers or says why it cannot, with a checker that rejects a number with no logged result. Its tests use a scripted model, and the hosted replay carries four recorded answers | What-if experiments, process mining, and planning (P2 and later)                 |
-| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack                                                                          | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                 |
+| Works now                                                                                                                                                                                                                                                                                                                                       | Not built yet                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| One receiving and putaway line on SimPy, byte-identical across runs at one seed                                                                                                                                                                                                                                                                 | Findings on anything but cycle time, or on a run where something goes wrong (P2)                               |
+| An RFID portal and a motor temperature sensor, a Sparkplug B session, and an ISA-95 unified namespace                                                                                                                                                                                                                                           | A release with the fleet health tool, the bottleneck tool, and the alarm manager. All three are on `main` (P3) |
+| An append-only event log, a REST API over it, and the dashboard above, which lists the control-chart findings on the run's cycle times                                                                                                                                                                                                          | Metric queries in the hosted replay (E1, at v0.4.0)                                                            |
+| Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers                                                                                                                                                                                               | Checks of the gage study, the Pareto chart, and one hypothesis test against their published examples (P2)      |
+| An agent that takes a question, runs typed tools, a what-if run among them, and answers or says why it cannot, with a checker that rejects a number with no logged result. Its tests use a scripted model, [Agent accuracy](#agent-accuracy) gives a local model's score on the eval suite, and the hosted replay carries four recorded answers | Process mining (P3c) and planning (P3d)                                                                        |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack                                                                                                                                                                                     | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                                               |
 
 twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
 
@@ -41,8 +41,8 @@ Every quantitative result in this file sits inside a pair of HTML comment marker
 an opening marker naming the metric, the value, then a closing marker. TBD means
 the number has not been measured.
 
-The four rates of the agent eval suite are measured. Every other marker reads
-TBD, and that is the intended state, not an oversight.
+The four rates of the agent eval suite and the two leak bench counts are
+measured. No marker in this file reads TBD.
 
   1. A marker value is only ever replaced by a number from a recorded run, with
      the seed and the commit that produced it.
@@ -93,11 +93,11 @@ flowchart LR
   UNSB -->|"config write-back"| TWIN
 ```
 
-The broker bridge is the only crossing point between the two segments, and section 7 of ARCHITECTURE.md specifies the compose topology that puts the Purdue Model in the deployment rather than only in a diagram. Milestone RA-b lands the test that asserts no device container is reachable from the IT segment. The full layer map, with an ISA-95 level, a Purdue level, and a real-world counterpart for every component, is section 4 of [ARCHITECTURE.md](ARCHITECTURE.md).
+The broker bridge is the only crossing point between the two segments, and section 7 of ARCHITECTURE.md specifies the compose topology that puts the Purdue Model in the deployment rather than only in a diagram. A static gate, `scripts/checks/compose-segmentation-gate.py`, asserts that no device service is attached to the IT network. No test yet checks reachability on a running stack. The full layer map, with an ISA-95 level, a Purdue level, and a real-world counterpart for every component, is section 4 of [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## What it does
 
-Each row is its own installable package, so taking one brick does not drag in the rest. The last column is the phase a part arrives in: P1 is built, P2 is in progress, and later phases are specified.
+Each row is its own installable package, so taking one brick does not drag in the rest. The last column is the phase a part arrives in: P0 and P1 are built, P2 is tagged at v0.3.0 with one work package open, P3 is in progress, and later phases are specified.
 
 | Part                  | What it does                                                                                                                                                                     | Package              | Lands in               |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------- |
@@ -134,7 +134,7 @@ No statistic merges without a validation gate that checks it against a published
 
 StRD is a numerical-accuracy benchmark. Its stated scope names no control chart and no capability index, so those expected values come from the e-Handbook, and each test names the reference its own expected value came from.
 
-The Gage R and R F-test needs a stated convention, because the published ones disagree. The CRAN documentation for the R SixSigma package 0.11.1 puts appendix A of the AIAG MSA manual, Montgomery (2009), and Minitab on the interaction error term, and then records that "in the example provided in page 127 of the AIAG MSA Manual, the F test is performed as `$MS_factor/MS_equipment$`, i.e., repeatability". The AIAG manual is sold rather than published and was not read for this file, so the split is reported here as the SixSigma documentation states it. twinflow builds both error terms, tests each against its own published example, and names the convention in every generated report.
+The Gage R and R F-test needs a stated convention, because the published ones disagree. The CRAN documentation for the R SixSigma package 0.11.1 puts appendix A of the AIAG MSA manual, Montgomery (2009), and Minitab on the interaction error term, and then records that "in the example provided in page 127 of the AIAG MSA Manual, the F test is performed as `$MS_factor/MS_equipment$`, i.e., repeatability". The AIAG manual is sold rather than published and was not read for this file, so the split is reported here as the SixSigma documentation states it. twinflow builds both error terms and names the convention in every generated report. A test checks the two on a simulated study with known components. The two gates that hold each term to its published example, `VAL-GATE-MSA-001` and `VAL-GATE-MSA-002`, are specified and not built.
 
 Every claim in this README was checked against the primary text of its source. Where a claim rests on a single source that could not be verified directly, the source is named in the sentence that makes it.
 
@@ -199,7 +199,7 @@ I deploy IoT tracking fleets in industrial settings and apply Lean Six Sigma to 
 
 ## Product and design docs
 
-The plan, the decisions behind it, and the requirements for the next feature are public. [ROADMAP.md](ROADMAP.md) lists every milestone with its phase and gates, [ARCHITECTURE.md](ARCHITECTURE.md) records the decisions and their rationale, and the [E1 product requirements](docs/prd/e1-hosted-replay-demo.md) describe the hosted replay demo planned for v0.3.0.
+The plan, the decisions behind it, and the requirements for the next feature are public. [ROADMAP.md](ROADMAP.md) lists every milestone with its phase and gates, [ARCHITECTURE.md](ARCHITECTURE.md) records the decisions and their rationale, and the [E1 product requirements](docs/prd/e1-hosted-replay-demo.md) describe the hosted replay demo, which shipped at v0.3.0. Its in-browser metric queries are due at v0.4.0.
 
 ## Documentation
 
@@ -223,7 +223,7 @@ Start with [docs/reading-guide.md](docs/reading-guide.md). It gives three routes
 | [LICENSING.md](LICENSING.md)                               | The Apache-2.0 obligations, the commercial option, and the dependency license policy            |
 | [SECURITY.md](SECURITY.md)                                 | Private disclosure channel, supported versions, and the MCP and REST threat model               |
 | [docs/design/threat-model.md](docs/design/threat-model.md) | STRIDE per trust boundary: each control, the test behind it, and the gaps still open            |
-| [CHANGELOG.md](CHANGELOG.md)                               | Release notes and the compatibility table for recorded runs and configs                         |
+| [CHANGELOG.md](CHANGELOG.md)                               | Release notes for each tag                                                                      |
 | [docs/compatibility.md](docs/compatibility.md)             | What a release promises below 1.0.0, what it does not, and the check behind each promise        |
 | [docs/migration.md](docs/migration.md)                     | How a recorded run, a facility config, and an event schema move to a newer release              |
 

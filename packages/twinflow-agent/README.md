@@ -74,8 +74,10 @@ is empty with `memory_status: awaiting_subsystem` and `required_by: E27`.
 not landed, and refuses a runner that ignored `use_surrogate`. A measured KPI
 carries its unit, taken from the governed metric when the runner leaves it out.
 A verdict from a test that reports no interval or no effect size names that
-part in `not_reported`. No scenario runner exists in the workspace yet, so
-`run_whatif` is built against the `WhatIfRunner` port alone.
+part in `not_reported`. This package ships no scenario runner, so
+`run_whatif` is built against the `WhatIfRunner` port. `twinflow-evals` has
+one, `TwinWhatIf`, which reruns the line of a recorded run with the patched
+profile.
 
 ## The bottleneck tool
 

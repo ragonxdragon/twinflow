@@ -57,14 +57,22 @@ lists what is still open. This section is the summary a reporter needs.
 
 ### What runs today
 
-| Surface                                               | Where                                                       | Who can reach it at the garage tier                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| REST API                                              | `packages/twinflow-api`                                     | Anything on the host: it is published on `127.0.0.1:8000`                           |
-| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080`                           |
-| Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`                                    |
-| MCP server, stdio transport                           | `packages/twinflow-agent/src/twinflow/agent/mcp.py`         | The process that starts `python -m twinflow.agent.mcp` and holds its standard input |
-| Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                                            |
-| MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA                                  |
+| Surface                                               | Where                                                       | Who can reach it at the garage tier                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| REST API                                              | `packages/twinflow-api`                                     | Anything on the host: it is published on `127.0.0.1:8000`                                                                      |
+| Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080`                                                                      |
+| Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`                                                                               |
+| MCP server, stdio transport                           | `packages/twinflow-agent/src/twinflow/agent/mcp.py`         | The process that starts `python -m twinflow.agent.mcp` and holds its standard input                                            |
+| Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                                                                                       |
+| MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA                                                                             |
+| Voice desk, an HTTP and WebSocket server              | `web/voice/server.mjs`                                      | Whoever reaches its port. `/twiml` and `/relay` refuse a request with no valid Twilio signature, and `/healthz` answers anyone |
+| Shift desk, a static page                             | `web/agents/`                                               | Any visitor of the published site. It runs in the visitor's browser and has no server                                          |
+
+The last two rows are not part of the garage tier. The voice desk holds a Twilio
+auth token and a model key in its environment, and it sends a caller's words and
+the results of its reads to the model endpoint it is configured with. The shift
+desk sends a visitor's messages and the data its reads return to the AI provider
+the visitor picks, on the visitor's own key.
 
 Neither the REST API nor the dashboard authenticates a caller. At this tier the
 loopback binding is the boundary, so publishing either port beyond loopback
@@ -162,6 +170,7 @@ model ranks the full list; these are the ones a reporter is most likely to hit.
   watches a running broker refuse a publish.
 - There is no rate limit on any surface, so a caller that reaches a port can
   exhaust CPU or memory.
+- The threat model has no section for the voice desk or the shift desk.
 - The Python evaluator, once built, has no formal proof of confinement. It is a
   restricted interpreter, not a virtual machine, and it is scoped to
   arithmetic over a result set for that reason.

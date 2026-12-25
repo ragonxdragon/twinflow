@@ -32,6 +32,7 @@ import pytest
 import yaml
 
 from twinflow.fleet import (
+    CRASH_LOOP_MODE_ID,
     CrashLoopDetector,
     DetectedFault,
     DeviceBooted,
@@ -43,6 +44,7 @@ from twinflow.fleet import (
 from twinflow.kernel import SimClock, SimInstant
 from twinflow.rng import generator_for
 from twinflow.sensors import (
+    CRASHLOOP_FAULT_ID,
     BootRecord,
     CarriedMessage,
     DevicePlacement,
@@ -56,6 +58,7 @@ from twinflow.sensors import (
     SensorFaultSchedule,
     load_fault_schedule,
     load_sensor_catalog,
+    node_mode_compatibility,
     scheduled_fleet,
 )
 
@@ -769,3 +772,59 @@ def test_the_day_is_scored_through_the_payloads_alone(day, catalog, schedule):
         "uptime_monitor",
     ]
     assert len(outcomes) == 12
+
+
+def test_with_the_compatibility_rule_a_guess_counts_for_any_mode_of_its_class(
+    day, catalog, schedule
+):
+    fleet, heard = day
+    truth = _truth(fleet, catalog, schedule)
+    alarms = [(one.detector_id, one.record()) for one in _hear(fleet, heard).detections]
+    alarms.extend((record["detector_id"], record) for record in _rule_records(fleet))
+    faults = [
+        InjectedFault.from_record(one.injected_record(), clear_sim_ts=one.clear_sim_ts)
+        for one in truth
+    ]
+    detections = [
+        DetectedFault.from_record(record, event_id=f"{detector_id}-{index:04d}")
+        for index, (detector_id, record) in enumerate(alarms)
+    ]
+    # The crash loop rule of the fleet names a loop and no defect behind it,
+    # so its guess is given the class.
+    rule = node_mode_compatibility({CRASH_LOOP_MODE_ID: CRASHLOOP_FAULT_ID})
+
+    # Leakage is fatal here as it is by default, and none is raised.
+    outcomes = MttdAccountant(compatible_modes=rule).match(faults, detections)
+
+    found = sorted(
+        (outcome.detected_event_id, outcome.injected_fault_id, round(outcome.latency_s or 0.0, 3))
+        for outcome in outcomes
+        if outcome.match_kind == "true_positive"
+    )
+    # The chart of the clock finds the step, and the uptime monitor finds
+    # the leak 1,102.223 s before the heap rule names it.
+    assert found == [
+        ("latency_percentile_monitor.p90-0001", "F-NET-LATENCY.0001", 8100.049),
+        ("message_gap_monitor-0000", "F-DEV-DROP.0001", 900.0),
+        ("timestamp_delta_chart-0003", "F-DEV-CLOCKDRIFT.0001", 0.0),
+        ("uptime_monitor-0004", "F-DEV-CRASHLOOP.0001", 121.97),
+    ]
+    missed = sorted(
+        outcome.injected_fault_id or "" for outcome in outcomes if outcome.match_kind == "miss"
+    )
+    assert missed == ["F-DEV-DRIFT.0001", "F-NET-REORDER.0001"]
+    # A fault takes one detection, so each of the five that are left is a
+    # second alarm on a fault another detection has found.
+    false = sorted(
+        (outcome.detected_event_id or "").rsplit("-", 1)[0]
+        for outcome in outcomes
+        if outcome.match_kind == "false_positive"
+    )
+    assert false == [
+        "births_per_hour_chart",
+        "crash_loop_rule",
+        "heap_exhaustion_rule",
+        "heap_exhaustion_rule",
+        "message_gap_monitor",
+    ]
+    assert len(outcomes) == 11

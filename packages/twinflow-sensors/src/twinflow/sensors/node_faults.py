@@ -26,11 +26,18 @@ runs one instance at a time, so two instances that act on one part of one
 node are not active at one instant. The two connection classes share a
 part: `DroppingEdgeNode` refuses two down windows that overlap, whichever
 instance each came from.
+
+docs/design/iot-fleet.md 5.13 has the time to detect paired by "a mode
+compatibility rule" and gives none. `node_mode_compatibility` is one, and
+an ASSUMPTION of this module: a detector that guesses one mode of a fault
+class has found any mode of that class. A monitor reads what a listener
+has, and the modes of a class look alike from there: a crash loop is births
+with no death before them, whichever of three defects restarts the node.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from twinflow.sensors.connection import (
@@ -63,6 +70,7 @@ __all__ = [
     "NODE_FAULT_MODES",
     "NodeFaultMode",
     "node_fault_mode",
+    "node_mode_compatibility",
 ]
 
 
@@ -117,3 +125,35 @@ def node_fault_mode(mode_id: str) -> NodeFaultMode | None:
         if mode.mode_id == mode_id:
             return mode
     return None
+
+
+def node_mode_compatibility(
+    guess_classes: Mapping[str, str] | None = None,
+) -> dict[str, tuple[str, ...]]:
+    """Each mode a detector may guess, and the modes it stands for beyond itself.
+
+    A guess stands for every node fault mode of its fault class. The result
+    is what the `MttdAccountant` of `twinflow.fleet` takes as
+    `compatible_modes`. A mode that is the one mode of its class has no
+    entry, since a guess stands for itself with no rule.
+
+    `guess_classes` gives the fault class of a guess that is not a mode of
+    `NODE_FAULT_MODES`, such as a rule that names a crash loop and no defect
+    behind it. A class with no built mode, or a guess that is a built mode
+    already, raises a `ValueError`.
+    """
+    classes: dict[str, list[str]] = {}
+    for mode in NODE_FAULT_MODES:
+        classes.setdefault(mode.fault_id, []).append(mode.mode_id)
+    guesses = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
+    for guess, fault_id in (guess_classes or {}).items():
+        if guess in guesses:
+            raise ValueError(f"{guess!r} is a node fault mode, of the class {guesses[guess]}")
+        if fault_id not in classes:
+            raise ValueError(f"no node fault mode of the class {fault_id!r} is built")
+        guesses[guess] = fault_id
+    stands_for = {
+        guess: tuple(sorted(mode for mode in classes[fault_id] if mode != guess))
+        for guess, fault_id in guesses.items()
+    }
+    return {guess: modes for guess, modes in sorted(stands_for.items()) if modes}

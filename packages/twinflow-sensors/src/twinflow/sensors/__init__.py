@@ -285,7 +285,12 @@ from twinflow.sensors.listener import (
     NodeListener,
     NodeMonitors,
 )
-from twinflow.sensors.node_faults import NODE_FAULT_MODES, NodeFaultMode, node_fault_mode
+from twinflow.sensors.node_faults import (
+    NODE_FAULT_MODES,
+    NodeFaultMode,
+    node_fault_mode,
+    node_mode_compatibility,
+)
 from twinflow.sensors.placement import (
     Candidate,
     Evaluation,
@@ -848,6 +853,7 @@ __all__ = [
     "mirror_topic_for",
     "mismatch_loss_db",
     "node_fault_mode",
+    "node_mode_compatibility",
     "noise_sd",
     "noise_stream",
     "occlusion_loss_db",

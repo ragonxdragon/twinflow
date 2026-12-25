@@ -45,7 +45,8 @@ detector id carries the setting that tells two of one kind apart, the
 basis of a reorder monitor and the percentile of a latency monitor. And a
 detector guesses one mode where its fault class has several: the two clock
 detectors guess `clock_drift_ppm`, so a caller that scores them says which
-modes that guess stands for.
+modes that guess stands for. `node_mode_compatibility` of
+`twinflow.sensors.node_faults` is the rule this package gives for that.
 
 Not here: the event envelope and its id, which nothing at this layer
 makes, so a detection has its place among the detections of its listener

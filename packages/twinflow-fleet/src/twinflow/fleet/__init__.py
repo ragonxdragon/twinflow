@@ -2,7 +2,7 @@
 
     registry.py   DeviceRegistry, the projection of device and fleet events
     health.py     HealthScorer and MttdAccountant: the score, and time to detect
-    forensics.py  CrashLoopDetector: the crash loop signal, from boot events
+    forensics.py  the crash loop and the duplicate client id, from boot events
     pdm.py        the trend on a corrected signal and the time to a limit
     model_registry.py   ModelRegistry: each model version, and its lineage
     alarms.py     AlarmManager: dedupe, chatter, the rate per role, and the shelf
@@ -42,6 +42,9 @@ from twinflow.fleet.forensics import (
     CrashLoopConfig,
     CrashLoopDetector,
     CrashLoopSignal,
+    DuplicateClientDetector,
+    DuplicateClientSignal,
+    SessionCounts,
 )
 from twinflow.fleet.health import (
     DetectedFault,
@@ -198,6 +201,8 @@ __all__ = [
     "DeviceRetired",
     "DeviceSpec",
     "DeviceStateChanged",
+    "DuplicateClientDetector",
+    "DuplicateClientSignal",
     "DutyCycleFit",
     "DutyCycleRegression",
     "EwmaAlarm",
@@ -258,6 +263,7 @@ __all__ = [
     "RegistryError",
     "RegistryEvent",
     "RoleRate",
+    "SessionCounts",
     "ShelfAudit",
     "ShelfEntry",
     "SuppressedRule",

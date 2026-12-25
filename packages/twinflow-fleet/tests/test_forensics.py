@@ -1,9 +1,14 @@
-"""The crash loop signal the fleet derives from boot events.
+"""Two signals the fleet derives from boot events.
 
-docs/design/iot-fleet.md 5.9 gives the rule and 6.4 its defaults. This file
-holds `CrashLoopDetector` to both and to boot events written by hand.
-`tests/test_crash_loop_forensics.py`, at the root of the repository, runs
-it on the boots of an edge node in a crash loop.
+docs/design/iot-fleet.md 5.9 gives the rule of a crash loop and 6.4 its
+defaults. This file holds `CrashLoopDetector` to both and to boot events
+written by hand. `tests/test_crash_loop_forensics.py`, at the root of the
+repository, runs it on the boots of an edge node in a crash loop.
+
+5.9 gives the rule of a duplicate client id too. This file holds
+`DuplicateClientDetector` to that row and to boots and births written by
+hand, and `tests/test_duplicate_client_forensics.py` runs it on the
+sessions of edge nodes.
 """
 
 from __future__ import annotations
@@ -22,6 +27,9 @@ from twinflow.fleet import (
     CrashLoopDetector,
     CrashLoopSignal,
     DeviceBooted,
+    DuplicateClientDetector,
+    DuplicateClientSignal,
+    SessionCounts,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -187,3 +195,149 @@ def test_the_threshold_the_window_and_the_fault_set_are_the_caller_s_to_give():
     for bad in ({"crash_loop_threshold": 0}, {"crash_loop_window_s": 0.0}):
         with pytest.raises(ValidationError):
             CrashLoopConfig(**cast(Any, bad))
+
+
+# The duplicate client id signal.
+
+
+def test_the_duplicate_client_rule_is_the_row_of_the_design():
+    (row,) = [line for line in DESIGN.splitlines() if line.startswith("| Duplicate client id ")]
+    cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+    signal = DuplicateClientSignal(
+        device_id=DEVICE,
+        detect_sim_ts=0.0,
+        since_sim_ts=0.0,
+        bdseq_without_boot=1,
+        births=1,
+        boots=0,
+        bd_seq=0,
+    )
+
+    assert cells[1] == (
+        "`bdSeq` increments faster than `iot.device.boot.v1` events arrive for the same "
+        "`edge_node_id`"
+    )
+    assert cells[2] == f"`{signal.mode_id}`"
+    assert "`bdseq_without_boot`" in DESIGN[DESIGN.index("Duplicate client id is the") :]
+
+
+def test_a_birth_that_follows_a_boot_is_the_session_of_that_boot():
+    detector = DuplicateClientDetector()
+
+    raised = []
+    for count in range(1, 6):
+        detector.observe_boot(boot(100.0 * count, count))
+        raised.append(detector.observe_birth(100.0 * count + 1.0, DEVICE, count - 1))
+
+    assert raised == [None] * 5
+    assert detector.counts(DEVICE) == SessionCounts(births=5, boots=5)
+
+
+def test_a_birth_with_no_boot_since_the_birth_before_raises_the_signal():
+    detector = DuplicateClientDetector()
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    first = detector.observe_birth(1.0, DEVICE, 0)
+    second = detector.observe_birth(500.0, DEVICE, 1)
+
+    assert first is None
+    assert second == DuplicateClientSignal(
+        device_id=DEVICE,
+        mode_id="duplicate_client_id",
+        detect_sim_ts=500.0,
+        since_sim_ts=500.0,
+        bdseq_without_boot=1,
+        births=2,
+        boots=1,
+        bd_seq=1,
+    )
+
+
+def test_a_node_raises_one_signal_and_its_counts_go_on():
+    detector = DuplicateClientDetector()
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    raised = [detector.observe_birth(100.0 * index + 1.0, DEVICE, index) for index in range(5)]
+
+    assert [one is not None for one in raised] == [False, True, False, False, False]
+    assert detector.counts(DEVICE) == SessionCounts(
+        births=5, boots=1, bdseq_without_boot=4, raised=True
+    )
+
+
+def test_the_threshold_is_the_caller_s_to_give():
+    detector = DuplicateClientDetector(threshold=3)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    raised = [detector.observe_birth(100.0 * index + 1.0, DEVICE, index) for index in range(5)]
+
+    (signal,) = [one for one in raised if one is not None]
+    assert raised.index(signal) == 3
+    # The first birth with no boot is where the count starts.
+    assert (signal.since_sim_ts, signal.detect_sim_ts) == (101.0, 301.0)
+    assert (signal.bdseq_without_boot, signal.births, signal.boots, signal.bd_seq) == (3, 4, 1, 3)
+    for bad in (0, -1, True, 1.5):
+        with pytest.raises(ValueError, match="a threshold of 1 birth or more"):
+            DuplicateClientDetector(threshold=cast(Any, bad))
+
+
+def test_boots_answer_for_one_birth_however_many_came_before_it():
+    detector = DuplicateClientDetector()
+    # Two boots and then one birth: a node that crashed again while it booted.
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+    detector.observe_boot(boot(10.0, 2))
+
+    paired = detector.observe_birth(11.0, DEVICE, 0)
+    alone = detector.observe_birth(400.0, DEVICE, 1)
+
+    assert paired is None
+    assert alone is not None
+    assert detector.counts(DEVICE) == SessionCounts(
+        births=2, boots=2, bdseq_without_boot=1, raised=True
+    )
+
+
+def test_a_boot_event_delivered_twice_answers_for_one_birth():
+    detector = DuplicateClientDetector()
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+    detector.observe_birth(1.0, DEVICE, 0)
+
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+    raised = detector.observe_birth(300.0, DEVICE, 1)
+
+    assert raised is not None
+    assert detector.counts(DEVICE).boots == 1
+
+
+def test_each_edge_node_has_its_own_boots_and_births():
+    detector = DuplicateClientDetector()
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+    detector.observe_boot(boot(0.0, 1, "poweron", "line-02"))
+    detector.observe_birth(1.0, DEVICE, 0)
+    detector.observe_birth(1.0, "line-02", 0)
+    detector.observe_boot(boot(200.0, 2))
+
+    raised = [
+        detector.observe_birth(201.0, DEVICE, 1),
+        detector.observe_birth(201.0, "line-02", 1),
+    ]
+
+    assert [None if one is None else one.device_id for one in raised] == [None, "line-02"]
+    assert detector.counts("line-03") == SessionCounts()
+
+
+def test_a_birth_whose_bdseq_is_not_the_next_is_counted_as_out_of_step():
+    detector = DuplicateClientDetector(threshold=99)
+    detector.observe_boot(boot(0.0, 1, "poweron"))
+
+    # One client: 254, 255, and then 0 again. Then a value heard twice, and
+    # a value that goes back.
+    for index, bd_seq in enumerate([254, 255, 0, 0, 1, 0]):
+        detector.observe_birth(float(index), DEVICE, bd_seq)
+
+    assert detector.counts(DEVICE) == SessionCounts(
+        births=6, boots=1, bdseq_without_boot=5, bdseq_out_of_step=2
+    )
+    for bad in (-1, 256, True, 1.0):
+        with pytest.raises(ValueError, match="a bdSeq is a whole number from 0 to 255"):
+            detector.observe_birth(9.0, DEVICE, cast(Any, bad))

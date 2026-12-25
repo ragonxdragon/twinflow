@@ -83,7 +83,11 @@ supports a trend that never reaches the limit.
   crash loop. The rule is the one `docs/design/iot-fleet.md` 5.9 gives: at
   least five boots with a fault reset reason inside 600 s, unless a
   `CrashLoopConfig` says otherwise. A signal carries the mode `crash_loop`
-  and the severity floor 8 of that section.
+  and the severity floor 8 of that section. `DuplicateClientDetector` reads
+  the boot events and the NBIRTH messages of a fleet and raises one
+  `DuplicateClientSignal` for an edge node that opens a session with no boot
+  before it, which 5.9 calls `bdseq_without_boot`. A signal carries the mode
+  `duplicate_client_id`.
 - `twinflow.fleet.report`: `FleetHealthHistory` holds the device events and
   the fault events of one run and reports the fleet over any window of it.
   A report has each device's last score inside the window, its lifecycle state
@@ -249,10 +253,22 @@ lists each such rule with its reason and the number of findings it held back.
 - `CrashLoopDetector` raises a loop only when five crashes fit inside its
   window. A device that crashes every 600 s for six hours raises none, where
   a chart of births per hour finds it. `tests/test_crash_loop_forensics.py`,
-  at the root of the repository, measures both. The other three signals of
-  5.9 are not built: the brownout correlation, the heap exhaustion, and the
-  duplicate client id. Nothing applies the severity floor of a signal to a
-  health score, and no signal is published.
+  at the root of the repository, measures both. Two signals of 5.9 are not
+  built: the brownout correlation and the heap exhaustion. Nothing applies
+  the severity floor of a signal to a health score, and no signal is
+  published.
+- `DuplicateClientDetector` raises an edge node whose link dropped and came
+  back, since that node opens a session with no reboot as two clients on one
+  id do. `tests/test_duplicate_client_forensics.py`, at the root of the
+  repository, runs a day with a link that flaps: the rule raises the node
+  805 s after the link drops, the state change built from the signal
+  quarantines it in the registry, and the accountant scores the detection a
+  false positive. A threshold of N sessions delays the signal and does not
+  tell the two cases apart. The detector counts the births whose `bdSeq` is
+  not the one before plus one, which is 0 for the node of the flapping link
+  and 4 of 7 for two clients that take the session from each other, and the
+  rule does not read that count. No broker is in the test, so the takeover
+  of a session is two sessions of this repository's model opened in turn.
 - `FleetHealthHistory` keeps no checkpoint. Each report applies every event
   before the end of its window to a new registry, so the work of one report
   grows with the length of the run.

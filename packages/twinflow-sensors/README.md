@@ -1147,8 +1147,8 @@ written in code, message for message. What the listener of each node finds:
 | --------- | --------------------- | ------------ | ------------------------------------------------------------------- |
 | `line-01` | Latency monitor       | no alarm     | one alarm, at the first message of the slow uplink                  |
 | `line-01` | Timestamp-delta chart | one alarm    | that alarm, one at the clock step, and eight during the slow uplink |
-| `line-02` | Latency monitor       | one alarm    | no alarm                                                            |
-| `line-02` | Timestamp-delta chart | three alarms | four alarms                                                         |
+| `line-02` | Latency monitor       | one alarm    | that alarm                                                          |
+| `line-02` | Timestamp-delta chart | three alarms | those three alarms                                                  |
 
 Two findings are in that table. A slow uplink moves the timestamp-delta
 chart of a node whose clock is right: the delta of an arrival is the
@@ -1160,7 +1160,9 @@ and uplink are its own.
 
 On `line-02` the listener hears the will of the node at 57,600 s and its
 births at 58,405.053 s. The six readings of the one step inside that window
-are not sent.
+are sampled and numbered, and are not sent. Every other message of the day
+arrives when it does on the clean day, so the alarms of the two days are
+the same.
 
 The artifact carries `node_faults` when the schedule holds one and not
 otherwise. A node fault is never sampled, since no catalog entry declares a
@@ -1286,7 +1288,7 @@ the first node. The instants the fleet keeps:
 | `F-NET-LATENCY.0001`    | Median latency times four                          | 0.028 s               |
 | `F-DEV-CRASHLOOP.0001`  | A crash every 1,200 s                              | 5.321 s               |
 | `F-DEV-DROP.0001`       | A link that flaps, on the second node              | 0 s                   |
-| `F-DEV-CLOCKDRIFT.0001` | A clock 400 parts per million fast                 | 900.012 s             |
+| `F-DEV-CLOCKDRIFT.0001` | A clock 400 parts per million fast                 | 900.005 s             |
 | `F-DEV-CLOCKDRIFT.0002` | A clock told to run at the skew it has             | never                 |
 | `F-NET-REORDER.0002`    | A reorder window that is over before the next send | never                 |
 
@@ -1318,20 +1320,59 @@ the window of a fault and before the instant the fleet gives would raise.
 | Slow uplink on `line-01`, hours 6 to 9  | Latency monitor       | 0.423 s        |
 | Clock step on `line-01`, hour 12        | Timestamp-delta chart | 0 s            |
 | Link flap on `line-02`, hours 6 to 12   | Message gap monitor   | 900 s          |
-| Crash loop on `line-02`, hours 16 to 18 | Births-per-hour chart | 1,231.071 s    |
+| Crash loop on `line-02`, hours 16 to 18 | Births-per-hour chart | 1,231.072 s    |
 
-Every fault is detected by the monitor of its class. The day raises 17
-alarms, and the accountant scores 12 of them as false positives:
+Every fault is detected by the monitor of its class. The day raises 18
+alarms, and the accountant scores 13 of them as false positives:
 
 - Eight are the timestamp-delta chart of `line-01` while its uplink is slow
   and its clock is right.
 - One is the message gap monitor at the second window of the flapping link.
   The accountant gives a fault one alarm, and the alarm of the first window
   took it.
-- Three are the timestamp-delta chart on a message no fault acted on.
+- Four are the alarms a clean day of the same fleet raises under limits
+  fitted on that day, at the instants it raises them: three from the two
+  charts and one from the latency monitor.
 
-A clean day of the same fleet raises four alarms under limits fitted on
-that day: three from the two charts and one from the latency monitor.
+No fault of the day moves the draw of a message it does not act on, so a
+message no fault acted on arrives when it does on the clean day.
+
+### No fault changes the draws of a stream that is not its own
+
+Rule R6 of `docs/design/variability-and-faults.md` C.1 has a fault change a
+sample, replace a value, or gate a publish, and never take the draws of a
+subsystem. What a fault draws comes from a stream named
+`fault.<fault_id>.<serial>.<quantity>`. The design names the check
+`draw_counts_invariant_under_faults`: the draw count of every stream is the
+same with and without every fault, one at a time and together.
+
+`packages/twinflow-sensors/tests/test_draw_counts_invariant.py` counts the
+draws of a day of two nodes at seed 11, each with three vibration sensors
+and one temperature probe. A clean day draws from 22 streams. The test runs
+the day with each of eight faults alone and with the eight together:
+
+| Fault                                         | Draws from its own streams                            |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Drift, calibration loss, a held value         | none                                                  |
+| A clock 400 parts per million fast            | none                                                  |
+| Reorder, two hours                            | 33                                                    |
+| Slow uplink, two hours at a duty cycle of 0.5 | 26                                                    |
+| Crash loop, six crashes                       | 6 for the jitter, 36 for the latency of what it sends |
+| Link flap, one window                         | 2 for the window, 6 for the latency of what it sends  |
+
+On each of those nine days the count of every one of the 22 streams is its
+count on the clean day. Two things follow, and the test holds both. Each of
+the 624 samples of the day measures what it measures on the clean day, and
+what a sensor reports differs only on the two probes a sensor fault acts
+on. And a reading both days sent arrives at the same instant on both.
+
+A connection fault is where the rule does work. A node that is down takes
+its samples and sends none, and its latency path skips the draw of each
+message it did not send. The will and the births the fault causes draw
+their latency from `fault.<fault_id>.<serial>.latency`. The test carries
+the same day with neither rule, and the count moves: the stream of the
+first path takes 353 draws where the clean day takes 317, and the stream of
+the second takes 320.
 
 ## A sample becomes a reading and an answer key
 
@@ -1380,10 +1421,12 @@ key has no gap where the telemetry has one:
 | `published`   | The device published a reading of it | The `seq` of that reading |
 | `deadbanded`  | The deadband held it back            | null                      |
 | `dropped`     | A dropout removed it                 | null                      |
+| `unsent`      | Its edge node had no connection      | The `seq` it was numbered |
 
 A record whose disposition contradicts its sample is refused: a `dropped`
-sample is the one with no reported value, and only a `published` sample has
-a `seq`. The pair is joined by the device, the channel, and the `seq`. The
+sample is the one with no reported value, and a `seq` is on a `published`
+or an `unsent` sample and on no other. The pair is joined by the device,
+the channel, and the `seq`. The
 design joins it by `reading_event_id`, the id of an event envelope, and
 nothing at this layer makes an envelope.
 
@@ -1522,6 +1565,12 @@ the `BufferCounters` every channel of the device moves, and
 `device.dropouts` counts the samples a dropout removed, which are in none of
 its counts. Before a sample is taken the device checks that no due channel
 is asked to go back in time, so a refused instant takes no draw.
+
+`sample(ctx, connected=False)` is the sample of a device whose edge node
+has no connection. The sample is taken, filtered and numbered as at any
+other instant. A sample the deadband lets through makes no reading, and its
+outcome is `unsent`. The counters hold it as dropped, and `device.unsent`
+counts them.
 
 `ddata` hands the readings of one instant to an edge node session:
 
@@ -1891,6 +1940,10 @@ message the same draw, and the two are compared message by message. Only a
 `duty_cycle` below 1 draws from the stream of the instance, once for each
 send in its window.
 
+Two calls keep that stream where a clean run has it. `send(at_s, message,
+stream=name)` draws the latency of a message a fault caused from the stream
+named, and `skip(count)` takes the draws of messages a node did not send.
+
 A message never arrives before one sent earlier, so a slow message holds
 back the ones behind it. That is a modeling assumption of this package, as
 are the two other choices: a `duty_cycle` decides each send alone, and the
@@ -2102,7 +2155,7 @@ while driver.next_change_s is not None and driver.next_change_s <= at_s:
     change.up  # False for a loss, True for a return
     heard.extend(change.messages)
 
-taken = driver.sample(context)  # None while the node is down
+taken = driver.sample(context)  # a step with no message while the node is down
 driver.ground_truth()
 ```
 
@@ -2111,8 +2164,9 @@ back the will the session registered at its last CONNECT. That will is the
 NDEATH a server publishes for the node, and it carries the `bdSeq` of the
 NBIRTH before it. On a return the node connects again, which takes the next
 `bdSeq`, and `change` hands back its birth certificates. While the node is
-down `sample` returns `None` and takes no draw, since nothing here stores a
-sample for later.
+down `sample` takes every sample that is due and sends none: the step has
+no message, each outcome is `unsent`, and `step.unsent` counts the devices
+with one. Nothing here stores a sample for later.
 
 `packages/twinflow-sensors/tests/test_connection_faults.py` holds the
 figures below, at seed 11.
@@ -2135,18 +2189,21 @@ The last figure is the behavior row VG-VAR-10 of the design's validation
 table names. The row stays `PENDING`: the test runs on the session model
 with no broker, and the test delivers the will.
 
-A sample that is not taken takes no draw. Each sample takes the next draw of
-its stream, so a sample after a window reads what the clean day read some
-steps earlier. On the day above, every DDATA before the first window is the
-one a clean day has, and no DDATA after it is.
+A sample a node does not send takes its draw all the same. Rule R6 of
+`docs/design/variability-and-faults.md` C.1 has a fault gate a publish and
+never change the draws a stream takes. On the day above, every DDATA the
+host hears carries the metrics of the clean day's DDATA of that instant,
+and the 78 the node did not send are in its counters as dropped.
 
-Five things here are modeling assumptions of this package. The design's
+Six things here are modeling assumptions of this package. The design's
 mapping table lists five modes and three classes in its dropped connections
 row and does not pair them, and `link_flap` is taken as a mode of
 F-DEV-DROP. A link that flaps is down from the onset of its instance. The
 jitter of a crash is uniform. The will is published at the instant the
 connection is lost, with no wait for a server to notice. A window still
-open when its instance clears ends at the clear.
+open when its instance clears ends at the clear. A node in a crash loop
+samples through its boot time as a node with a lost link does, where a
+device that is restarting may take no sample at all.
 
 Not built: `n_devices` and `correlated`, the two parameters that spread one
 F-DEV-DROP instance over a fleet. The step onset of F-DEV-DROP. The uptime

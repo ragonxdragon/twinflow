@@ -15,8 +15,9 @@ because they do not import each other.
 Two things are held. Each fault is detected by the monitor of its class,
 and never before the instant the fleet gives. And scored together the day
 is not clean: a slow uplink moves the timestamp-delta chart of a node whose
-clock is right, and the accountant gives a fault one alarm and scores the
-repeats as false positives.
+clock is right, the accountant gives a fault one alarm and scores the
+repeats as false positives, and the alarms a clean day raises are raised on
+this day too, at the same instants.
 """
 
 from __future__ import annotations
@@ -377,7 +378,7 @@ def test_each_fault_is_detected_by_the_monitor_of_its_class_and_never_before_it_
         # The first message stamped 45 s on is outside the limits of the chart.
         "F-DEV-CLOCKDRIFT.0001": ("timestamp_delta_chart", 0.0),
         # The third boot inside an hour.
-        "F-DEV-CRASHLOOP.0001": ("births_per_hour_chart", 1231.071),
+        "F-DEV-CRASHLOOP.0001": ("births_per_hour_chart", 1231.072),
     }
     assert [outcome.match_kind for outcome in outcomes].count("miss") == 0
 
@@ -399,7 +400,9 @@ def test_every_class_of_the_day_is_detected_once(day, limits, run_dir):
     ]
 
 
-def test_scored_together_twelve_of_the_seventeen_alarms_are_false_positives(day, limits, run_dir):
+def test_scored_together_thirteen_of_the_eighteen_alarms_are_false_positives(
+    day, clean_day, limits, run_dir
+):
     fleet, heard = day
     injected = _injected(run_dir)
     detections = _listen(heard, limits)
@@ -409,13 +412,14 @@ def test_scored_together_twelve_of_the_seventeen_alarms_are_false_positives(day,
     assert _counts(detections) == {
         ("births_per_hour_chart", "line-02"): 1,
         ("latency_percentile_monitor.p90", "line-01"): 1,
+        ("latency_percentile_monitor.p90", "line-02"): 1,
         ("message_gap_monitor", "line-02"): 2,
         ("reorder_rate_monitor.seq", "line-01"): 1,
         ("timestamp_delta_chart", "line-01"): 10,
         ("timestamp_delta_chart", "line-02"): 2,
     }
     kinds = [outcome.match_kind for outcome in outcomes]
-    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (5, 12)
+    assert (kinds.count("true_positive"), kinds.count("false_positive")) == (5, 13)
     unmatched = {
         outcome.detected_event_id for outcome in outcomes if outcome.match_kind == "false_positive"
     }
@@ -445,12 +449,20 @@ def test_scored_together_twelve_of_the_seventeen_alarms_are_false_positives(day,
     assert [round(down_s, 1) for down_s, _ in windows] == [21600.0, 38178.7]
     assert ("message_gap_monitor", "line-02", 39600.0) in false
     assert windows[1][0] < 39600.0 < windows[1][1]
-    # Three are the chart on a message that no fault acted on.
-    assert [one for one in false if one[2] not in slow and one[0] == "timestamp_delta_chart"] == [
-        ("timestamp_delta_chart", "line-02", 57600.105),
-        ("timestamp_delta_chart", "line-01", 58500.113),
-        ("timestamp_delta_chart", "line-02", 60655.006),
+    # Four are the four alarms of the clean day, at the instants it raises
+    # them. No fault of the day moves the draw of a message it does not act
+    # on, so a message no fault acted on arrives when it does on the clean
+    # day.
+    rest = [
+        one
+        for one in false
+        if one[2] not in slow and one != ("message_gap_monitor", "line-02", 39600.0)
     ]
+    assert rest == [
+        (one.detector_id, one.device_id, round(one.detect_sim_ts, 3))
+        for one in _listen(clean_day, limits)
+    ]
+    assert len(rest) == 4
     assert not [one for one in detections if one.detector_id == "timestamp_order_invariant"]
 
 

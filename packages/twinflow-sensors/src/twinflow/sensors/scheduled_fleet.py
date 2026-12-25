@@ -35,6 +35,15 @@ reorder instance that moved no message, a clock fault that moved no stamp
 by a tick. `detectable_from` is what `write_fault_run_files` takes as
 `node_detectable_from`.
 
+Rule R6 of C.1 has a fault leave the draws of every stream but its own as
+they are, and the fleet keeps a connection fault to it. While a node is
+down its devices take their samples and their draws, nothing is sent, and
+the latency path takes the draw of each message that was not sent. The will
+and the births a connection fault causes take their latency from the stream
+`fault.<fault_id>.<serial>.latency` of the instance. A sensor then reads
+after an outage what it reads on a run with no fault, and a message of the
+node takes the latency it takes there.
+
 A stamp is judged at the send. The clock of the run is read then, and the
 offset of the clock of the node is set against the offset of the same clock
 with the instance left out, each rounded to a tick. The NDEATH of a loss is
@@ -72,6 +81,7 @@ from twinflow.sensors.device_clock import (
 )
 from twinflow.sensors.edge_node import DevicePlacement, catalog_fleet
 from twinflow.sensors.fault_schedule import SensorFaultSchedule
+from twinflow.sensors.faults import fault_stream
 from twinflow.sensors.signal_models import SampleContext
 from twinflow.sensors.sparkplug import Message, MessageType
 from twinflow.sensors.transport import (
@@ -141,7 +151,9 @@ class ScheduledEdgeNode:
 
     `scheduled_fleet` builds one. `without` maps each clock fault of the
     node to the trajectory of its clock with that instance left out, which
-    is what a stamp is set against.
+    is what a stamp is set against. `latency_streams` maps each connection
+    fault of the node to the stream the latency of a will or a rebirth it
+    causes is drawn from.
 
     The caller owns the clock of the run. Before `start`, `change`, and
     `sample` it sets that clock to the instant of the call, since the node
@@ -157,6 +169,7 @@ class ScheduledEdgeNode:
         *,
         instance_ids: Sequence[str] = (),
         without: Mapping[str, ClockTrajectory] | None = None,
+        latency_streams: Mapping[str, str] | None = None,
     ) -> None:
         self._driver = driver
         self._clock = clock
@@ -164,8 +177,10 @@ class ScheduledEdgeNode:
         self._latency = latency
         self._instance_ids = tuple(instance_ids)
         self._without = dict(without or {})
+        self._latency_streams = dict(latency_streams or {})
         self._shown: dict[str, float] = {}
         self._stamped: dict[int, tuple[str, ...]] = {}
+        self._caused: dict[int, str] = {}
 
     @property
     def edge_node_id(self) -> str:
@@ -209,23 +224,26 @@ class ScheduledEdgeNode:
         change = self._driver.change()
         if not change.up:
             self._shown.setdefault(change.instance_id, change.at_s)
-        return self._carry(change.at_s, change.messages)
+        return self._carry(
+            change.at_s, change.messages, stream=self._latency_streams[change.instance_id]
+        )
 
     def sample(self, contexts: SampleContext | Mapping[str, SampleContext]) -> CarriedStep:
         """Sample the devices of the node, and send what they publish down the paths.
 
         `contexts` is as `CatalogEdgeNode.sample` takes it. The messages are
         sent at the latest instant the contexts name. A node with no
-        connection takes no sample and no draw.
+        connection takes its samples and sends none, and the latency path
+        takes the draw of each message that was not sent.
         """
+        up = self._driver.is_up
         step = self._driver.sample(contexts)
-        if step is None:
-            return CarriedStep(self.edge_node_id, False, (), ())
+        self._latency.skip(step.unsent)
         given = [contexts] if isinstance(contexts, SampleContext) else list(contexts.values())
-        if not given:
-            return CarriedStep(self.edge_node_id, True, step.outcomes, ())
+        if not step.messages:
+            return CarriedStep(self.edge_node_id, up, step.outcomes, ())
         at_s = max(ctx.at_s for ctx in given)
-        return CarriedStep(self.edge_node_id, True, step.outcomes, self._carry(at_s, step.messages))
+        return CarriedStep(self.edge_node_id, up, step.outcomes, self._carry(at_s, step.messages))
 
     def flush(self, at_s: float | None = None) -> tuple[CarriedMessage, ...]:
         """Release every message the reorder path holds, and return them as they arrive.
@@ -243,18 +261,25 @@ class ScheduledEdgeNode:
         """
         return {instance_id: self._shown.get(instance_id) for instance_id in self._instance_ids}
 
-    def _carry(self, at_s: float, messages: Sequence[Message]) -> tuple[CarriedMessage, ...]:
+    def _carry(
+        self, at_s: float, messages: Sequence[Message], *, stream: str | None = None
+    ) -> tuple[CarriedMessage, ...]:
         carried: list[CarriedMessage] = []
         for message in messages:
+            position = self._reorder.sent
             moved = self._moved_stamp(message)
             if moved:
-                self._stamped[self._reorder.sent] = moved
+                self._stamped[position] = moved
+            if stream is not None:
+                self._caused[position] = stream
             carried.extend(self._onward(self._reorder.send(at_s, message)))
         return tuple(carried)
 
     def _onward(self, released: Sequence[DeliveredMessage]) -> Iterator[CarriedMessage]:
         for held in released:
-            arrived = self._latency.send(held.arrived_s, held.message)
+            arrived = self._latency.send(
+                held.arrived_s, held.message, stream=self._caused.pop(held.position, None)
+            )
             if held.late and held.instance_id is not None:
                 self._shown.setdefault(held.instance_id, arrived.arrived_s)
             if arrived.instance_id is not None:
@@ -510,6 +535,11 @@ def scheduled_fleet(
                 ),
                 instance_ids=[fault.instance_id for fault in schedule.for_node(edge_node_id)],
                 without=without[edge_node_id],
+                latency_streams={
+                    fault.instance_id: fault_stream(fault_id, fault.instance_id, "latency")
+                    for fault_id in (DROP_FAULT_ID, CRASHLOOP_FAULT_ID)
+                    for fault in schedule.for_node(edge_node_id, fault_id)
+                },
             )
         )
     return ScheduledFleet(scheduled)

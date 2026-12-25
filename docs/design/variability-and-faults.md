@@ -723,6 +723,15 @@ The separation is enforced, not merely documented. A stuck sensor does not stop 
 
 That test only passes because of **R6**: faults transform samples, they never consume subsystem draws. A fault multiplies a parameter, replaces a returned value, or gates a publish. Any randomness a fault needs (jitter on a reconnect, which message a buffer drops, the exact progression of a degradation) comes from `fault.<fault_id>.<instance_id>.<quantity>`. Test `test_fault_activation_does_not_change_draw_counts` asserts the per-stream draw-count vector is identical with and without each fault.
 
+Status update 2026-12-24: the check has a test for the faults of the sensor
+chain, `packages/twinflow-sensors/tests/test_draw_counts_invariant.py`,
+which counts draws with a proxy around each generator since the kernel
+draw counter is not built. It found two connection faults that changed the
+draws of streams that are not their own, and both are corrected. Section
+5.3 of `docs/design/iot-fleet.md`, thirtieth entry, states what was
+measured, what is changed, and the choices made past this section.
+`test_telemetry_faults_are_physically_inert` is not built.
+
 ### C.2 The fault schedule
 
 Two modes, both producing the same artifact.

@@ -48,6 +48,7 @@ from twinflow.sensors import (
     catalog_fleet,
     clock_trajectory,
     down_windows,
+    fault_stream,
     label_leaks,
     load_fault_schedule,
     load_sensor_catalog,
@@ -192,8 +193,10 @@ def _day(
         )
         heard[edge_node_id] = []
 
-    def carry(edge_node_id: str, at_s: float, messages) -> None:
-        heard[edge_node_id].extend(paths[edge_node_id].send(at_s, message) for message in messages)
+    def carry(edge_node_id: str, at_s: float, messages, stream: str | None = None) -> None:
+        heard[edge_node_id].extend(
+            paths[edge_node_id].send(at_s, message, stream=stream) for message in messages
+        )
 
     def advance(at_s: float) -> None:
         instant = SimInstant(int(at_s * 1_000))
@@ -215,14 +218,24 @@ def _day(
                 break
             change_s, edge_node_id = due[0]
             advance(change_s)
-            carry(edge_node_id, change_s, drivers[edge_node_id].change().messages)
+            change = drivers[edge_node_id].change()
+            # A will and a rebirth are messages the fault causes, and take
+            # their latency from its stream. A message the node did not
+            # send has its draw taken from the stream of the path.
+            fault_id = change.instance_id.split(".")[0]
+            carry(
+                edge_node_id,
+                change_s,
+                change.messages,
+                fault_stream(fault_id, change.instance_id, "latency"),
+            )
         advance(at_s)
         for edge_node_id in NODES:
             taken = drivers[edge_node_id].sample(
                 SampleContext(at_s=at_s, state="running", environment=18.0)
             )
-            if taken is not None:
-                carry(edge_node_id, at_s, taken.messages)
+            paths[edge_node_id].skip(taken.unsent)
+            carry(edge_node_id, at_s, taken.messages)
     return {
         edge_node_id: tuple(sorted(deliveries, key=lambda delivery: delivery.arrived_s))
         for edge_node_id, deliveries in heard.items()
@@ -345,14 +358,33 @@ def test_the_listener_of_the_second_node_hears_the_link_the_file_flaps(from_file
         if 57600.0 <= delivery.sent_s < 58500.0
     ]
     assert changes == [(57600.0, "NDEATH"), (58405.053, "NBIRTH"), *[(58405.053, "DBIRTH")] * 6]
-    # The will is not judged by either monitor. After the window the path
-    # has carried other messages than on the clean day, so its draws fall
-    # on other arrivals and the alarms of the two days are not the same.
+    # The will is not judged by either monitor. The will and the births
+    # take their latency from the stream of the fault, and a reading the
+    # node did not send takes its draw all the same. Every other message of
+    # the day arrives when it does on the clean day, and the alarms of the
+    # two days are the same.
     slow_counts, off_counts, slow, off, _ = _watch(day["line-02"], "line-02")
-    assert (slow_counts, slow) == (LatencyCounts(584, 1, 0, False), [])
+    clean_slow_counts, clean_off_counts, clean_slow, clean_off, _ = _watch(
+        clean_day["line-02"], "line-02"
+    )
+    assert (slow, off) == (clean_slow, clean_off)
+    assert (slow_counts, slow) == (LatencyCounts(584, 5, 1, False), [64800.155])
     assert (off_counts, off) == (
-        TimestampDeltaCounts(584, 17, 4, False),
-        [(47700.093, 0.097), (54900.105, 0.1086), (58405.145, 0.0957), (63900.155, 0.1675)],
+        TimestampDeltaCounts(584, 15, 3, False),
+        [(47700.093, 0.097), (54900.105, 0.1086), (64800.155, 0.1545)],
+    )
+    unsent = {(delivery.sent_s, delivery.message.topic) for delivery in clean_day["line-02"]} - {
+        (delivery.sent_s, delivery.message.topic) for delivery in day["line-02"]
+    }
+    assert {sent_s for sent_s, _ in unsent} == {58500.0 - QUARTER}
+    arrivals = {
+        (delivery.sent_s, delivery.message.topic): delivery.arrived_s
+        for delivery in clean_day["line-02"]
+    }
+    assert all(
+        arrivals[(delivery.sent_s, delivery.message.topic)] == delivery.arrived_s
+        for delivery in day["line-02"]
+        if delivery.message.message_type.name == "DDATA"
     )
 
 

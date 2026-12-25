@@ -3789,6 +3789,43 @@ Not built: a correction for the repeated test, or a rule that waits for a
 set count of boots. The brownout correlation, the last signal of the table
 above. A `fleet.fault.detected.v1` for the signal.
 
+Status update 2026-12-24, fourth entry: each of the three signals above
+gives a `fleet.fault.detected.v1`, and scoring reads the event from its
+payload.
+
+`CrashLoopSignal`, `DuplicateClientSignal`, and `HeapExhaustionSignal`
+each have a `detected_record`: the seven key fields of 4.6, as
+`schemas/fleet/fault_detected/v1.json` publishes them. `DetectedFault`
+and `InjectedFault` of `twinflow.fleet` each have a `from_record`, which
+reads a payload of `fleet.fault.detected.v1` and of
+`iot.fault.injected.v1`.
+
+Measured at seed 11 in `tests/test_fault_event_schemas.py`, on a day of
+two edge nodes with a sensor fault and five node faults, one of them a
+panic loop with a leak. The crash loop rule raises one signal and the heap
+rule two, and the record of each is one the schema takes. A listener
+raises six alarms on the same day. Scored through the payloads alone, the
+nine detections and the six faults give three true positives, six false
+positives, and three misses. The heap rule finds the leak 1,224.193 s
+after it shows.
+
+Four things the design leaves open, and what the module does:
+
+- Nothing names the detectors. The ids are `crash_loop_rule`,
+  `duplicate_client_rule`, and `heap_exhaustion_rule`.
+- The `evidence_window` of a record runs from the oldest boot or birth the
+  signal rests on to the one that raised it, and its `channel_id` is null.
+- The `confidence` of a record is null. A rule that came true gives none,
+  and the p-value of the heap trend is not a confidence.
+- A payload has no id of its own, so `DetectedFault.from_record` takes the
+  event id from its caller. It reads a null confidence as 1, the default
+  of the model. `InjectedFault.from_record` refuses a payload whose
+  `detectable_from_sim_ts` is null, which is the gap 9.22 records, and
+  takes the instant the fault clears from its caller.
+
+Not built: the envelope of the event, and a subscriber that carries a
+record from a rule to the accountant. The brownout correlation.
+
 ### 5.10 Hold-after-N
 
 After `hold_after_consecutive_failures` (default 5) consecutive connect or publish failures, the

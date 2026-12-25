@@ -13,6 +13,12 @@ on it to refuse. And every record one day of a scheduled fleet makes, of
 each of the three kinds, is one its schema takes: the boots of two edge
 nodes, the answer key of a sensor fault and five node faults, and the
 alarms a listener raises on the arrivals and the boots.
+
+`twinflow.fleet` is the other side of two of the payloads. Its three
+rules over boot events make a detected-fault record each, and its scoring
+models read an injected fault and a detected fault from a payload. The
+last part of this file holds the records of the rules to the schema, and
+scores the day through the payloads alone.
 """
 
 from __future__ import annotations
@@ -25,6 +31,15 @@ import jsonschema
 import pytest
 import yaml
 
+from twinflow.fleet import (
+    CrashLoopDetector,
+    DetectedFault,
+    DeviceBooted,
+    DuplicateClientDetector,
+    HeapExhaustionDetector,
+    InjectedFault,
+    MttdAccountant,
+)
 from twinflow.kernel import SimClock, SimInstant
 from twinflow.rng import generator_for
 from twinflow.sensors import (
@@ -629,3 +644,128 @@ def test_every_detection_record_of_the_day_is_one_the_schema_takes(day):
         assert window["start_sim_ts"] <= window["end_sim_ts"] <= one.record()["detect_sim_ts"]
     assert {one.record()["confidence"] for one in detections} == {None}
     assert {one.record()["device_id"] for one in detections} <= set(NODES)
+
+
+# The fleet side: the records of its rules, and scoring from the payloads.
+
+
+def _event(boot_: BootRecord) -> DeviceBooted:
+    """One boot record as the boot event the fleet reads.
+
+    A node of the sensors package has no firmware and no OTA slot, and the
+    event of the fleet needs all three, so the test gives one of each.
+    """
+    record = boot_.record()
+    return DeviceBooted(
+        sim_ts=boot_.at_s,
+        producer_id=record["device_id"],
+        seq=record["boot_count"],
+        device_id=record["device_id"],
+        reset_reason=record["reset_reason"],
+        boot_count=record["boot_count"],
+        crash_loop_count=record["crash_loop_count"],
+        brownout_count=record["brownout_count"],
+        firmware_version="0.0.0",
+        firmware_hash="00" * 32,
+        ota_slot="a",
+        uptime_before_reset_s=record["uptime_before_reset_s"],
+        free_heap_min_bytes=record["free_heap_min_bytes"],
+    )
+
+
+def _rule_records(fleet: ScheduledFleet) -> list[dict]:
+    """The record of each signal the crash loop rule and the heap rule raise on the day."""
+    crash_loops, heaps = CrashLoopDetector(), HeapExhaustionDetector()
+    records = []
+    for event in sorted((_event(one) for one in _boots(fleet)), key=lambda event: event.order):
+        for detector in (crash_loops, heaps):
+            signal = detector.observe(event)
+            if signal is not None:
+                records.append(signal.detected_record())
+    return records
+
+
+def test_the_record_of_each_rule_of_the_fleet_is_one_the_schema_takes(day):
+    fleet, _ = day
+    records = _rule_records(fleet)
+
+    for record in records:
+        validate(DETECTED, record)
+    # The loop of the day is a leak: one crash loop signal, and the heap
+    # rule raises twice.
+    assert [(record["detector_id"], record["mode_id_guess"]) for record in records] == [
+        ("crash_loop_rule", "crash_loop"),
+        ("heap_exhaustion_rule", "heap_leak"),
+        ("heap_exhaustion_rule", "heap_leak"),
+    ]
+    assert {record["device_id"] for record in records} == {"line-02"}
+    for record in records:
+        window = record["evidence_window"]
+        assert window["start_sim_ts"] < window["end_sim_ts"] == record["detect_sim_ts"]
+
+
+def test_the_record_of_the_duplicate_client_rule_is_one_the_schema_takes():
+    sessions = DuplicateClientDetector()
+    sessions.observe_boot(_event(BootRecord("line-01", 0.0, ResetReason.POWERON, None, 1, 0, 0)))
+    sessions.observe_birth(1.0, "line-01", 0)
+
+    signal = sessions.observe_birth(500.0, "line-01", 1)
+
+    assert signal is not None
+    validate(DETECTED, signal.detected_record())
+    assert signal.detected_record()["detector_id"] == "duplicate_client_rule"
+
+
+def test_the_day_is_scored_through_the_payloads_alone(day, catalog, schedule):
+    fleet, heard = day
+    truth = _truth(fleet, catalog, schedule)
+    alarms = [(one.detector_id, one.record()) for one in _hear(fleet, heard).detections]
+    alarms.extend((record["detector_id"], record) for record in _rule_records(fleet))
+
+    faults = [
+        InjectedFault.from_record(one.injected_record(), clear_sim_ts=one.clear_sim_ts)
+        for one in truth
+    ]
+    detections = [
+        DetectedFault.from_record(record, event_id=f"{detector_id}-{index:04d}")
+        for index, (detector_id, record) in enumerate(alarms)
+    ]
+    outcomes = MttdAccountant().match(faults, detections)
+
+    # Six alarms of the listener and three of the rules, on six faults.
+    assert (len(faults), len(detections)) == (6, 9)
+    assert {detection.confidence for detection in detections} == {1.0}
+    found = sorted(
+        (outcome.detected_event_id, outcome.injected_fault_id, round(outcome.latency_s or 0.0, 3))
+        for outcome in outcomes
+        if outcome.match_kind == "true_positive"
+    )
+    assert found == [
+        ("heap_exhaustion_rule-0007", "F-DEV-CRASHLOOP.0001", 1224.193),
+        ("latency_percentile_monitor.p90-0001", "F-NET-LATENCY.0001", 8100.049),
+        ("message_gap_monitor-0000", "F-DEV-DROP.0001", 900.0),
+    ]
+    # A detection counts for a fault of the mode it guesses and of no other
+    # here. The clock chart guesses another mode than the step, the reorder
+    # monitor raises nothing, and no monitor of a node reads the drift.
+    missed = sorted(
+        outcome.injected_fault_id or "" for outcome in outcomes if outcome.match_kind == "miss"
+    )
+    assert missed == ["F-DEV-CLOCKDRIFT.0001", "F-DEV-DRIFT.0001", "F-NET-REORDER.0001"]
+    # The crash loop rule, the births chart, and the uptime monitor guess
+    # another mode than the leak, and the second gap alarm and the second
+    # heap signal are repeats.
+    false = sorted(
+        (outcome.detected_event_id or "").rsplit("-", 1)[0]
+        for outcome in outcomes
+        if outcome.match_kind == "false_positive"
+    )
+    assert false == [
+        "births_per_hour_chart",
+        "crash_loop_rule",
+        "heap_exhaustion_rule",
+        "message_gap_monitor",
+        "timestamp_delta_chart",
+        "uptime_monitor",
+    ]
+    assert len(outcomes) == 12

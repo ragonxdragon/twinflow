@@ -26,8 +26,11 @@ import pytest
 from pydantic import ValidationError
 
 from twinflow.fleet import (
+    CRASH_LOOP_DETECTOR_ID,
     CRASH_LOOP_MODE_ID,
     CRASH_LOOP_SEVERITY_FLOOR,
+    DUPLICATE_CLIENT_DETECTOR_ID,
+    HEAP_EXHAUSTION_DETECTOR_ID,
     HEAP_EXHAUSTION_MODE_ID,
     CrashLoopConfig,
     CrashLoopDetector,
@@ -525,3 +528,74 @@ def test_what_a_heap_exhaustion_detector_refuses():
             HeapExhaustionDetector(window=cast(Any, window))
     with pytest.raises(ValueError):
         HeapExhaustionDetector(alpha=1.5)
+
+
+# The record of a signal.
+
+
+def test_each_signal_gives_the_seven_key_fields_of_the_detected_fault_event():
+    (row,) = [
+        line for line in DESIGN.splitlines() if line.startswith("| `fleet.fault.detected.v1`")
+    ]
+    key_fields = [part.split("`")[1] for part in row.split("|")[2].split(", ")]
+    crash = cast(CrashLoopSignal, loop(CrashLoopDetector(), 100.0, 5)[4])
+    sessions = DuplicateClientDetector()
+    sessions.observe_boot(boot(0.0, 1, "poweron"))
+    sessions.observe_birth(1.0, DEVICE, 0)
+    twice = cast(DuplicateClientSignal, sessions.observe_birth(500.0, DEVICE, 1))
+    heap = cast(
+        HeapExhaustionSignal,
+        marks(HeapExhaustionDetector(), [40_000, 38_000, 36_000, 34_000, 32_000])[4],
+    )
+
+    records = [crash.detected_record(), twice.detected_record(), heap.detected_record()]
+
+    assert [list(record) for record in records] == [key_fields] * 3
+    assert records == [
+        {
+            "detector_id": "crash_loop_rule",
+            "device_id": DEVICE,
+            "channel_id": None,
+            "mode_id_guess": "crash_loop",
+            "evidence_window": {"start_sim_ts": 0.0, "end_sim_ts": 400.0},
+            "detect_sim_ts": 400.0,
+            "confidence": None,
+        },
+        {
+            "detector_id": "duplicate_client_rule",
+            "device_id": DEVICE,
+            "channel_id": None,
+            "mode_id_guess": "duplicate_client_id",
+            "evidence_window": {"start_sim_ts": 500.0, "end_sim_ts": 500.0},
+            "detect_sim_ts": 500.0,
+            "confidence": None,
+        },
+        {
+            "detector_id": "heap_exhaustion_rule",
+            "device_id": DEVICE,
+            "channel_id": None,
+            "mode_id_guess": "heap_leak",
+            "evidence_window": {"start_sim_ts": 0.0, "end_sim_ts": 240.0},
+            "detect_sim_ts": 240.0,
+            "confidence": None,
+        },
+    ]
+    assert [record["detector_id"] for record in records] == [
+        CRASH_LOOP_DETECTOR_ID,
+        DUPLICATE_CLIENT_DETECTOR_ID,
+        HEAP_EXHAUSTION_DETECTOR_ID,
+    ]
+
+
+def test_the_record_of_a_signal_holds_nothing_the_signal_alone_knows():
+    heap = cast(
+        HeapExhaustionSignal,
+        marks(HeapExhaustionDetector(), [40_000, 38_000, 36_000, 34_000, 32_000])[4],
+    )
+
+    record = heap.detected_record()
+
+    # The p-value of the trend is not a confidence, and the record has no
+    # place for the heap figures.
+    assert record["confidence"] is None
+    assert not {"p_value", "first_bytes", "last_bytes", "boots"} & set(record)

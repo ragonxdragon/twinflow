@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -403,6 +403,14 @@ def rpn_collisions() -> dict[int, int]:
 # Time to detect.
 
 
+def _fields(record: Mapping[str, Any], names: Sequence[str], what: str) -> tuple[Any, ...]:
+    """The values of `names` in a payload, refusing a payload that lacks one."""
+    missing = [name for name in names if name not in record]
+    if missing:
+        raise HealthError(f"{what} has no {missing[0]!r}")
+    return tuple(record[name] for name in names)
+
+
 class InjectedFault(BaseModel):
     """The fields of `iot.fault.injected.v1` and `iot.fault.cleared.v1` that scoring reads.
 
@@ -429,6 +437,40 @@ class InjectedFault(BaseModel):
             raise HealthError("a fault cannot clear before it is injected")
         return self
 
+    @classmethod
+    def from_record(
+        cls, record: Mapping[str, Any], *, clear_sim_ts: float | None = None
+    ) -> InjectedFault:
+        """One payload of `iot.fault.injected.v1`, as scoring reads it.
+
+        `record` is a mapping `schemas/iot/fault_injected/v1.json` takes.
+        `clear_sim_ts` is the instant of the `iot.fault.cleared.v1` of the
+        fault, and None for a fault that does not clear. A payload whose
+        `detectable_from_sim_ts` is null is refused: the effect of that
+        fault never stands clear of the noise, and scoring a detection
+        needs the instant.
+        """
+        fields = _fields(
+            record,
+            ("instance_id", "fault_id", "device_id", "mode_id", "inject_sim_ts"),
+            "an injected fault record",
+        )
+        detectable = _fields(record, ("detectable_from_sim_ts",), "an injected fault record")[0]
+        if detectable is None:
+            raise HealthError(
+                f"{fields[0]} has a null detectable_from_sim_ts: its effect never stands "
+                "clear of the noise, and a fault that is scored needs the instant"
+            )
+        return cls(
+            instance_id=fields[0],
+            fault_id=fields[1],
+            device_id=fields[2],
+            mode_id=fields[3],
+            inject_sim_ts=fields[4],
+            detectable_from_sim_ts=detectable,
+            clear_sim_ts=clear_sim_ts,
+        )
+
 
 class DetectedFault(BaseModel):
     """The fields of `fleet.fault.detected.v1` that scoring reads."""
@@ -441,6 +483,28 @@ class DetectedFault(BaseModel):
     mode_id_guess: str
     detect_sim_ts: float
     confidence: float = Field(default=1.0, gt=0, le=1)
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any], *, event_id: str) -> DetectedFault:
+        """One payload of `fleet.fault.detected.v1`, as scoring reads it.
+
+        `record` is a mapping `schemas/fleet/fault_detected/v1.json` takes.
+        The payload has no id of its own, so the caller names the event. A
+        null confidence is read as 1, the default of this model.
+        """
+        fields = _fields(
+            record,
+            ("detector_id", "device_id", "mode_id_guess", "detect_sim_ts", "confidence"),
+            "a detected fault record",
+        )
+        return cls(
+            event_id=event_id,
+            detector_id=fields[0],
+            device_id=fields[1],
+            mode_id_guess=fields[2],
+            detect_sim_ts=fields[3],
+            confidence=1.0 if fields[4] is None else fields[4],
+        )
 
 
 MatchKind = Literal["false_positive", "leakage", "miss", "true_positive"]

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- gate the in-control run length of the individuals chart
 - score detections for precision, recall, and false alarms
 - score a register that holds its last count
 - give scoring a mode compatibility rule for the sensor faults

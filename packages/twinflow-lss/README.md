@@ -594,7 +594,10 @@ Each validation gate in `gates.yaml` names a test in `tests/` and the reference
 it reproduces. The NIST StRD datasets cover summary statistics, ANOVA, linear
 regression, and nonlinear regression. The NIST/SEMATECH e-Handbook worked examples cover chart
 constants, limits, and capability. A simulated gage study with known variance
-components covers interval coverage. The source and checksum of every reference
+components covers interval coverage. One million seeded samples of a process in
+control cover the false alarms of an individuals chart: 2,748 alarms, or one in
+363.9 samples, against the 370.4 that three-sigma limits give a normal process.
+The 95 percent interval around that reference is 356.7 to 384.7. The source and checksum of every reference
 file is in [tests/fixtures/README.md](tests/fixtures/README.md).
 
 Least squares never forms the normal equations. It solves by Householder QR and

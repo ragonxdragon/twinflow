@@ -109,7 +109,7 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -134,6 +134,7 @@ from twinflow.sensors.faults import (
     detectable_instant,
 )
 from twinflow.sensors.node_faults import NODE_FAULT_MODES, node_fault_mode
+from twinflow.sensors.signal_models import SampleContext
 
 __all__ = [
     "FAULT_SCHEDULE_FORMAT",
@@ -321,6 +322,7 @@ class SensorFaultSchedule:
         levels: Mapping[tuple[str, str], float] | None = None,
         k: float = 3.0,
         registry: FaultTransformRegistry = FAULT_TRANSFORMS,
+        contexts: Mapping[tuple[str, str], Sequence[SampleContext]] | None = None,
     ) -> tuple[FaultGroundTruth, ...]:
         """The answer key of every fault, in the order of the schedule.
 
@@ -328,9 +330,12 @@ class SensorFaultSchedule:
         that channel. A held value and a calibration loss are measured
         against it, and a schedule that holds one needs the level of its
         channel. `k` is the number of noise standard deviations an effect
-        has to pass to be detectable.
+        has to pass to be detectable. `contexts` maps the same pair to the
+        context of each sample of the channel, in time order. A schedule
+        that holds a register at its last count needs those of its channel.
         """
         levels = levels or {}
+        contexts = contexts or {}
         truth = []
         for fault in self.faults:
             entry = catalog.entry(fault.type_id)
@@ -346,6 +351,7 @@ class SensorFaultSchedule:
                 level=levels.get((fault.device_id, mode.target_channel)),
                 k=k,
                 registry=registry,
+                contexts=contexts.get((fault.device_id, mode.target_channel)),
             )
             params = {**dict(mode.params), **dict(fault.params)}
             truth.append(

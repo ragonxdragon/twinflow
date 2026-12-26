@@ -88,13 +88,24 @@ instance, taken alone, with the noise the channel declares:
                  further than the threshold from the level, and never
                  otherwise. `nan`: the onset. `last`: never, since a held
                  last value sits inside the noise and its signature is a
-                 spread that collapses.
+                 spread that collapses. `last` on a counter channel: the
+                 first sample whose count is not the one held.
     calibration  the onset when `gain_error * level + offset_error` is
                  beyond the threshold, and never otherwise.
     noise_up     never: it moves the spread and leaves the level.
     dropout      the onset.
 
 Never is None, and so is an instant at or after the instance clears.
+
+A held register is the one case that needs the samples. A counter has no
+noise, so its effect shows once the count goes past the one held, and that
+waits for the shaft to turn. The caller gives `contexts`, the context of each
+sample of the channel in time order from before the onset, and the counter
+model of the channel is run over them. It takes no draw. The instant is that
+of a sample and not of a count between two, because the channel reports at its
+samples and nothing sooner. An instance held past the last context without a
+change gives None. That a counter is read this way is an ASSUMPTION of this
+module, since C.3 gives no rule for a fault.
 
 `sensor_mode_compatibility` says which modes a detector's guess stands for
 when its alarms are scored: every mode of the fault class it names. The rule
@@ -124,7 +135,7 @@ from twinflow.sensors.catalog import (
     CatalogFailureMode,
     SensorCatalog,
 )
-from twinflow.sensors.signal_models import ChannelSample, noise_sd
+from twinflow.sensors.signal_models import ChannelSample, SampleContext, bind_channel, noise_sd
 
 __all__ = [
     "FAULT_TRANSFORMS",
@@ -355,7 +366,8 @@ class FaultInjector:
             link = _Link(instance, f"{mode.kind}:{mode.mode_id}", transform, rng)
             chain.append(((order, instance.onset_s, instance.instance_id), link))
         self._owner = f"{entry.type_id}.{channel_id}"
-        self._noise_sd = noise_sd(entry, channel_id)
+        self._entry = entry
+        self._registry = registry
         self._chain = tuple(link for _, link in sorted(chain, key=lambda item: item[0]))
         self._last_s: float | None = None
 
@@ -396,7 +408,12 @@ class FaultInjector:
         return tuple(self.apply(sample) for sample in samples)
 
     def detectable_from(
-        self, instance_id: str, *, level: float | None = None, k: float = 3.0
+        self,
+        instance_id: str,
+        *,
+        level: float | None = None,
+        k: float = 3.0,
+        contexts: Sequence[SampleContext] | None = None,
     ) -> float | None:
         """The earliest instant the effect of one instance is beyond `k` noise deviations.
 
@@ -404,12 +421,21 @@ class FaultInjector:
         `scoring.detectability_k`. The noise is the channel's declared noise,
         and the instance is taken alone, as if no other fault were active.
         `level` is the fault-free level of the channel, which a stuck value
-        and a calibration loss are measured against. None when the effect
-        never gets that far, or not before the instance clears.
+        and a calibration loss are measured against. `contexts` are those of
+        the samples of the channel, which a register that holds its last
+        count is measured over. None when the effect never gets that far, or
+        not before the instance clears.
         """
         for link in self._chain:
             if link.instance.instance_id == instance_id:
-                return _instant(link.transform, link.instance, self._noise_sd, level, k)
+                return detectable_instant(
+                    self._entry,
+                    link.instance,
+                    level=level,
+                    k=k,
+                    registry=self._registry,
+                    contexts=contexts,
+                )
         raise FaultTransformError(
             f"{self._owner} applies no instance named {instance_id}; it applies "
             + (", ".join(link.instance.instance_id for link in self._chain) or "none")
@@ -423,13 +449,17 @@ def detectable_instant(
     level: float | None = None,
     k: float = 3.0,
     registry: FaultTransformRegistry = FAULT_TRANSFORMS,
+    contexts: Sequence[SampleContext] | None = None,
 ) -> float | None:
     """The earliest instant the effect of one fault instance is beyond `k` noise deviations.
 
     What `FaultInjector.detectable_from` returns, for an instance that is in
-    no injector. It reads the parameters and the declared noise and takes no
-    sample, so an instance whose transform draws needs no generator here. A
+    no injector. It reads the parameters and the declared noise and draws
+    nothing, so an instance whose transform draws needs no generator here. A
     schedule calls it to write the answer key of each fault.
+
+    A register that holds its last count needs `contexts`, the context of
+    each sample of its channel in time order from before the onset.
     """
     mode = next((mode for mode in entry.failure_modes if mode.mode_id == instance.mode_id), None)
     if mode is None:
@@ -441,22 +471,38 @@ def detectable_instant(
     params = {**dict(mode.params), **dict(instance.params)}
     context = FaultContext(mode, instance, entry.channel(mode.target_channel), owner, params)
     deviation = noise_sd(entry, mode.target_channel)
-    return _instant(registry.build(context), instance, deviation, level, k)
-
-
-def _instant(
-    transform: FaultTransform,
-    instance: FaultInstance,
-    deviation: float,
-    level: float | None,
-    k: float,
-) -> float | None:
+    transform = registry.build(context)
     if not k > 0:
         raise FaultTransformError(f"k is {k:g}, which is not above 0")
+    if isinstance(transform, _StuckAt) and transform.holds_a_count:
+        return _count_falls_behind(entry, context, transform, contexts)
     at_s = transform.detectable_from(k * deviation, level)
     if at_s is None or (instance.clear_s is not None and at_s >= instance.clear_s):
         return None
     return at_s
+
+
+def _count_falls_behind(
+    entry: CatalogEntry,
+    context: FaultContext,
+    transform: _StuckAt,
+    contexts: Sequence[SampleContext] | None,
+) -> float | None:
+    """The first sample at which a held register reports a count that is not the true one."""
+    if contexts is None:
+        raise FaultTransformError(
+            f"{context.owner} holds a count, which shows once the register would have moved, "
+            "and no contexts of the samples were given"
+        )
+    channel = bind_channel(entry, context.mode.target_channel)
+    for ctx in contexts:
+        # A counter declares no noise and no drift, so the model takes no draw.
+        sample = channel.sample(ctx, None)
+        if not context.instance.active(ctx.at_s):
+            transform.idle(sample.clean_value, sample)
+        elif transform.apply(sample.clean_value, sample, None) != sample.clean_value:
+            return ctx.at_s
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -610,7 +656,6 @@ class _Drift(_Stateless):
 _STUCK_MODES = ("last", "fixed", "rail_high", "rail_low", "nan")
 
 
-@register_fault_mode("stuck_at")
 class _StuckAt:
     """The channel reports one value whatever it measures."""
 
@@ -630,6 +675,8 @@ class _StuckAt:
                 "fixed and with no other"
             )
         self._follow = mode == "last"
+        #: Whether what is held is the last count of a register.
+        self.holds_a_count = self._follow and context.channel.signal_kind == "counter"
         self._owner = context.owner
         self._onset_s = context.instance.onset_s
         self._held: float | None = None
@@ -663,6 +710,11 @@ class _StuckAt:
             # No sample came before the onset, so the first value is the one held.
             self._held = value
         return self._held if value is not None else None
+
+
+#: Registered by a call and not as a decorator, which would leave the name a
+#: factory: `detectable_instant` asks whether a transform is this class.
+register_fault_mode("stuck_at")(_StuckAt)
 
 
 @register_fault_mode("calibration")

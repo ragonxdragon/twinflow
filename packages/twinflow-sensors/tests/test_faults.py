@@ -109,12 +109,12 @@ def _mode(kind: str, params: str = "{}", mode_id: str | None = None, channel: st
     )
 
 
-def _entry(root: Path, *modes: str, channel_extra: str = "") -> CatalogEntry:
+def _entry(root: Path, *modes: str, channel_extra: str = "", text: str = ENTRY) -> CatalogEntry:
     sensors = root / "catalog" / "sensors"
     sensors.mkdir(parents=True, exist_ok=True)
     (root / "catalog" / "capabilities.yaml").write_text(REGISTRY, encoding="utf-8")
-    text = ENTRY.format(modes="".join(modes), channel_extra=channel_extra)
-    (sensors / "industrial_equipment.yaml").write_text(text, encoding="utf-8")
+    filled = text.format(modes="".join(modes), channel_extra=channel_extra)
+    (sensors / "industrial_equipment.yaml").write_text(filled, encoding="utf-8")
     return load_sensor_catalog(sensors).entry("test_type")
 
 
@@ -891,6 +891,79 @@ def test_a_fault_measured_against_the_level_needs_the_level(tmp_path, kind, para
         _detectable(tmp_path, kind, params)
 
     assert str(refusal.value).startswith(f"test_type.value a_{kind} (F-1) is measured against")
+
+
+# A register that holds its last count. It gains 5 counts a second while the
+# motor runs and none while it idles, and wraps at 1,000.
+
+
+NO_NOISE = "{{ kind: none }}"
+RESOLUTION = "\n      resolution: 1"
+
+
+def _register(root: Path, params: str = "{ mode: last }") -> CatalogEntry:
+    steady = "kind: steady_state\n        baseline: {{ kind: constant, value: 20.0 }}\n"
+    counting = (
+        "kind: counter\n        params: {{ rollover: 1000 }}\n"
+        "        baseline: {{ kind: by_state, running: 5.0, idle: 0.0 }}\n"
+    )
+    text = ENTRY.replace(steady, counting).replace("{{ kind: gaussian, sigma: 0.5 }}", NO_NOISE)
+    return _entry(root, _mode("stuck_at", params), channel_extra=RESOLUTION, text=text)
+
+
+def _shows(entry: CatalogEntry, onset_s: float, states: str, clear_s: float | None = None):
+    """Samples ten seconds apart from 0, one a letter: r for running and i for idle."""
+    contexts = [
+        SampleContext(at_s=10.0 * step, state={"r": "running", "i": "idle"}[letter])
+        for step, letter in enumerate(states)
+    ]
+    instance = FaultInstance("F-1", "a_stuck_at", onset_s, clear_s=clear_s)
+    injector = FaultInjector(entry, "value", [instance])
+    at_s = injector.detectable_from("F-1", contexts=contexts)
+    assert detectable_instant(entry, instance, contexts=contexts) == at_s
+    # The instant is the first at which a run of the same samples reports a
+    # count that is not the true one, and asking for it leaves the injector
+    # as it was.
+    samples = bind_channel(entry, "value").series(contexts, None)
+    apart = [
+        seen.at_s for seen in injector.series(samples) if seen.observed_value != seen.clean_value
+    ]
+    assert at_s == (apart[0] if apart else None)
+    return at_s
+
+
+def test_a_held_register_is_detectable_at_the_first_sample_its_count_falls_behind(tmp_path):
+    entry = _register(tmp_path)
+
+    # Running through the onset, the sample at the onset is behind already.
+    assert _shows(entry, 20.0, "rrrrr") == 20.0
+    # Between two samples, the next one is the first to say anything.
+    assert _shows(entry, 21.0, "rrrrr") == 30.0
+    # Idle at the onset, it waits for the motor.
+    assert _shows(entry, 20.0, "rriiir") == 50.0
+    # Held from the first sample on, it is behind at the second.
+    assert _shows(entry, 0.0, "rrr") == 10.0
+
+
+def test_a_held_register_that_never_falls_behind_is_never_detectable(tmp_path):
+    entry = _register(tmp_path)
+
+    assert _shows(entry, 20.0, "rriiii") is None
+    # It clears in the idle hours, before the motor runs.
+    assert _shows(entry, 20.0, "rriiirr", clear_s=50.0) is None
+    # No sample comes at or after the onset.
+    assert _shows(entry, 90.0, "rrr") is None
+
+
+def test_a_held_register_needs_the_contexts_of_its_samples(tmp_path):
+    entry = _register(tmp_path / "a")
+    instance = FaultInstance("F-1", "a_stuck_at", 20.0)
+
+    with pytest.raises(FaultTransformError, match="no contexts of the samples were given"):
+        detectable_instant(entry, instance)
+    # A fixed value is measured against the level, on a register as elsewhere.
+    fixed = _register(tmp_path / "b", "{ mode: fixed, stuck_value: 7.0 }")
+    assert detectable_instant(fixed, instance, level=100.0) == 20.0
 
 
 def test_the_detectable_instant_of_an_instance_the_injector_does_not_apply_is_refused(tmp_path):

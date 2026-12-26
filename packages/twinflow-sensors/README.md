@@ -959,6 +959,21 @@ the caller passes, and are detectable at the onset or never. A held last
 value and a noise rise never move the level that far, and the answer is
 `None`.
 
+A register that holds its last count is different. It has no noise, and it
+shows once the count under it moves, which waits for the shaft to turn. Give
+`contexts`, the context of each sample of the channel, and the instant is the
+first sample whose true count is not the one held:
+
+```python
+truth = schedule.ground_truth(catalog, contexts={("enc-01", "pulse_count"): contexts})
+```
+
+`tests/test_sensor_fault_scoring.py`, at the root of the repository, stops
+the register of the shipped encoder twice. Stopped in the idle hours, it is
+detectable two hours later, when the shaft turns. Stopped while the shaft
+turns, it is detectable at the onset. The stalled-register check finds each
+at that instant, and the accountant scores both as found.
+
 The instant is where the effect alone clears the noise on one reading, and a
 chart rule that reads a run of readings signals sooner. In the drift test
 above the instant is 50.4 hours after the onset. The run of nine above the

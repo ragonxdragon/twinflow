@@ -10,6 +10,10 @@ rail, and the other reads high by a fixed offset. The detector is the
 plausibility band of `TemperatureSensor`. It sees a reading outside the
 band and cannot see why, so it guesses `held_value`, a name of its own that
 the test gives the class F-DEV-STUCK.
+
+A third device, an encoder of the shipped entry, has a register that stops.
+The check that names it compares the register with the speed channel, and the
+fault is scored from the first sample whose count differs from the held one.
 """
 
 from __future__ import annotations
@@ -20,15 +24,18 @@ from pathlib import Path
 import pytest
 import yaml
 
-from twinflow.fleet import DetectedFault, FaultMatch, HealthError, InjectedFault, MttdAccountant
+from twinflow.fleet import DetectedFault, FaultMatch, InjectedFault, MttdAccountant
 from twinflow.kernel import SimInstant
 from twinflow.rng import generator_for
 from twinflow.sensors import (
+    CatalogDevice,
+    CounterRateMeter,
     FaultInjector,
     PlausibilityBand,
     SampleContext,
     SensorCatalog,
     SensorFaultSchedule,
+    SparkplugIds,
     TemperatureSensor,
     TemperatureSensorConfig,
     bind_channel,
@@ -37,12 +44,14 @@ from twinflow.sensors import (
     load_sensor_catalog,
     node_mode_compatibility,
     noise_stream,
+    register_stalled,
     sensor_mode_compatibility,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SEED = 11
 HOUR = 3600.0
+DAY = 24 * HOUR
 LEVEL_C = 18.0
 GUESS = "held_value"
 STUCK = "F-DEV-STUCK"
@@ -71,14 +80,14 @@ faults:
     params: {{ offset_error: 150.0 }}
 """
 
-STALLED = f"""\
+STALLED = """\
 format: 1
 faults:
   - instance_id: F-DEV-STUCK.0002
     device_id: encoder
     type_id: rotary_encoder_incremental
     mode_id: register_stalled
-    onset_s: {6 * HOUR}
+    onset_s: {onset_s}
 """
 
 
@@ -166,16 +175,84 @@ def test_the_rule_credits_the_class_a_detector_names_and_no_other_class(catalog,
     assert missed.injected_fault_id == "F-DEV-CALIB.0001"
 
 
-def test_a_register_that_holds_its_last_count_has_no_instant_to_score_from(catalog, tmp_path):
-    # `held_value` stands for this mode as well, and the accountant cannot
-    # score it: a held last value has a null detectable instant.
-    assert "register_stalled" in sensor_mode_compatibility(catalog, {GUESS: STUCK})[GUESS]
-    schedule = _schedule(catalog, tmp_path / "stalled.yaml", STALLED)
-    (record,) = schedule.ground_truth(catalog, levels={("encoder", "pulse_count"): 0.0})
+def _encoder_contexts() -> list[SampleContext]:
+    """Two days, a sample a minute: idle for the first three hours of each, and then running."""
+    return [
+        SampleContext(at_s=at_s, state="idle" if at_s % DAY < 3 * HOUR else "running")
+        for at_s in (step * 60.0 for step in range(2 * 1440))
+    ]
 
-    assert record.detectable_from_sim_ts is None
-    with pytest.raises(HealthError, match=r"F-DEV-STUCK\.0002 has a null detectable_from_sim_ts"):
-        InjectedFault.from_record(record.injected_record())
+
+def _stall_alarms(catalog: SensorCatalog, schedule: SensorFaultSchedule) -> list[dict]:
+    """The first interval of the run the stalled-register check names."""
+    entry = catalog.entry("rotary_encoder_incremental")
+    register, speed = entry.channel("pulse_count"), entry.channel("speed")
+    pulses = register.baseline.get("running") * 60.0 / speed.baseline.get("running")
+    device = CatalogDevice(
+        entry,
+        SparkplugIds(
+            group_id="twinflow:dc-01:conveyance", edge_node_id="line-01", device_id="enc-01"
+        ),
+        lambda stream: generator_for(stream, base_seed=SEED),
+        faults=list(schedule.for_device("encoder")),
+    )
+    meter = CounterRateMeter(rollover=dict(register.signal_params)["rollover"])
+    for context in _encoder_contexts():
+        count, turning = device.sample(context)
+        assert count.reading is not None and turning.reading is not None
+        rate = meter.observe(context.at_s, count.reading["observed_value"])
+        if rate is not None and register_stalled(
+            rate, turning.reading["observed_value"], counts_per_revolution=pulses
+        ):
+            return [
+                {
+                    "detector_id": "register_stalled",
+                    "device_id": "encoder",
+                    "channel_id": "pulse_count",
+                    "mode_id_guess": GUESS,
+                    "evidence_window": {
+                        "start_sim_ts": context.at_s - rate.interval_s,
+                        "end_sim_ts": context.at_s,
+                    },
+                    "detect_sim_ts": context.at_s,
+                    "confidence": None,
+                }
+            ]
+    return []
+
+
+@pytest.mark.parametrize(
+    ("onset_h", "shows_h"),
+    [
+        # The register stops in the idle hours of the second day, and shows
+        # nothing until the shaft turns two hours later.
+        (25, 27),
+        # It stops while the shaft turns, and shows at once.
+        (30, 30),
+    ],
+)
+def test_a_stalled_register_is_scored_from_the_sample_its_count_falls_behind(
+    catalog, tmp_path, onset_h, shows_h
+):
+    text = STALLED.format(onset_s=onset_h * HOUR)
+    schedule = _schedule(catalog, tmp_path / "stalled.yaml", text)
+    (record,) = schedule.ground_truth(
+        catalog, contexts={("encoder", "pulse_count"): _encoder_contexts()}
+    )
+    injected = InjectedFault.from_record(record.injected_record())
+    detections = [
+        DetectedFault.from_record(alarm, event_id="alarm:encoder")
+        for alarm in _stall_alarms(catalog, schedule)
+    ]
+    accountant = MttdAccountant(compatible_modes=sensor_mode_compatibility(catalog, {GUESS: STUCK}))
+
+    (outcome,) = accountant.match([injected], detections)
+    (summary,) = accountant.summarize([injected], detections)
+
+    assert record.detectable_from_sim_ts == shows_h * HOUR
+    assert (outcome.match_kind, outcome.latency_s) == ("true_positive", 0.0)
+    assert (summary.n_detected, summary.censored_n, summary.mttd_mean_s) == (1, 0, 0.0)
+    assert summary.mttd_from_onset_mean_s == (shows_h - onset_h) * HOUR
 
 
 def test_the_rules_of_the_sensor_and_the_node_faults_share_no_guess(catalog):

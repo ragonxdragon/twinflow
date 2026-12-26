@@ -1021,7 +1021,9 @@ Because ground truth exists, every one of these is measured rather than asserted
 Status update 2026-12-26: the metrics of this section are built for device and
 network faults, in `MttdAccountant` of `twinflow.fleet`. `docs/design/iot-fleet.md`
 5.13 has the figures of one day and what the module assumes. The comparison
-with the in-control run length, VG-VAR-01, is not built.
+with the in-control run length has its reference: VG-VAR-01 of F.7 passes for
+the individuals chart of `twinflow.lss`. No detector is run on `SCN-CLEAN`, so
+the comparison itself is not built.
 
 ### C.7 Labeled scenario packs
 
@@ -1353,7 +1355,7 @@ Gates register in the same `validation/valgates.yaml` the LSS engine defines, un
 
 | Gate      | Statistic                                                                                           | Reference   | Tolerance and noise floor                                                                                                                                                                                                                         | Falsified by                                                                                | Status  |
 |-----------|-----------------------------------------------------------------------------------------------------|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|---------|
-| VG-VAR-01 | In-control run length of a single three-sigma individuals rule                                      | B.13 ref 2  | `1 / 0.0027 = 370.4`. The noise floor is measured, not assumed: at 10^6 seeded in-control samples the expected alarm count is 2,700 and the Clopper-Pearson interval on the run length is 356.7 to 384.7, which is 3.7 to 3.9 percent either side | A measured in-control run length outside 356.7 to 384.7                                     | PENDING |
+| VG-VAR-01 | In-control run length of a single three-sigma individuals rule                                      | B.13 ref 2  | `1 / 0.0027 = 370.4`. The noise floor is measured, not assumed: at 10^6 seeded in-control samples the expected alarm count is 2,700 and the Clopper-Pearson interval on the run length is 356.7 to 384.7, which is 3.7 to 3.9 percent either side | A measured in-control run length outside 356.7 to 384.7                                     | PASSING |
 | VG-VAR-02 | In-control run length of the combined Western Electric rule set                                     | B.13 ref 17 | 91.75, printed to two decimals. The tolerance is the wider of that precision and the measured noise floor, and the noise floor governs: at 10^6 seeded samples the Clopper-Pearson interval is 90.05 to 93.49, about 1.9 percent either side      | A measured in-control run length outside 90.05 to 93.49                                     | PENDING |
 | VG-VAR-03 | Weibull hazard direction and magnitude across the shape parameter                                   | B.13 ref 3  | The published hazard is a closed form, so agreement to 1e-12 relative at 20 points spanning shapes 0.5, 1.0, and 2.3                                                                                                                              | A hazard that fails to fall below shape 1, stay flat at shape 1, or rise above shape 1      | PENDING |
 | VG-VAR-04 | Rayleigh equals Weibull at shape 2 and equals the radial magnitude of two equal independent normals | B.13 ref 7  | Anderson-Darling at the suite alpha, on 500,000 draws from each of the three constructions                                                                                                                                                        | Any pair of the three constructions rejected against each other                             | PENDING |
@@ -1372,6 +1374,21 @@ in `packages/twinflow-sensors/tests/test_connection_faults.py`. It drives an
 edge node through a crash loop of 300 crashes on the session model of
 `twinflow.sensors`. The row stays `PENDING`: no broker runs in the test, the
 test delivers the will itself, and the row is not registered as a gate.
+
+Status update 2026-12-26: VG-VAR-01 passes. The registry carries it as
+`VAL-GATE-ARL-001`, and the test is
+`packages/twinflow-lss/tests/test_validation_run_length.py`. The individuals
+chart of `twinflow.lss`, with the standard given, reads 1,000,000 samples of a
+normal process at base seed 0 and raises 2,748 alarms, a run length of 363.9.
+The same samples fall outside the interval with the limit at 2.9 sigma (266.5)
+or at 3.1 sigma (506.8). A lognormal process of shape 0.5 charted raw against
+its true mean and deviation has a run length of 64.8, which is the
+mis-specified chart of C.6.
+
+VG-VAR-02 stays `PENDING`, because the paper it cites is not retrieved. The same
+test file computes the run length of the four Western Electric rules of
+`twinflow.lss` exactly, from the Markov chain of the zones. The result is 91.75
+to two decimals, the figure the row quotes.
 
 Neither of the two Monte Carlo tolerances is a round number chosen for comfort. Each is the width of an exact binomial interval on an alarm count, computed at the stated sample size and printed as an interval so a reader can redo the arithmetic. VG-VAR-02 also shows why D-11's second condition matters: the paper prints 91.75 to two decimals, so a gate asserting more decimals would be checking the transcription rather than the implementation.
 

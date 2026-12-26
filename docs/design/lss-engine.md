@@ -2973,6 +2973,11 @@ per gate, because the difference decides the reference class.
 VG-SPC-11 and VG-SPC-12 are the two gates that prove the rules are not merely implemented but
 implemented correctly together, which is where implementations usually diverge.
 
+Status update 2026-12-26: the run-length half of VG-SPC-11 is tested in
+`packages/twinflow-lss/tests/test_validation_run_length.py`. The chart raises 2,748 alarms in
+1,000,000 seeded in-control points, and the 95 percent interval on the run length is 350.6 to
+377.9, which contains 371. The registry carries the same measurement as `VAL-GATE-ARL-001`.
+
 #### 7.5.6 Capability, MSA, trend, and chart gates
 
 | Gate      | Statistic                                                                                                                     | Reference                                                                                                                                                                                                                                                                                                                             | Class                 | Tolerance and falsifier                                                                                                                                                                                                                                                                                                                                                                                                                                  |

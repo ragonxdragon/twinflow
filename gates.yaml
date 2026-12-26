@@ -118,6 +118,30 @@ gates:
       below 0.98.
     test_path: packages/twinflow-evals/tests/test_gate_agt_001.py
     command: "uv run pytest packages/twinflow-evals/tests/test_gate_agt_001.py -q"
+  VAL-GATE-ARL-001:
+    kind: validation
+    status: implemented
+    first_phase: P3
+    standing: false
+    owner_section: "docs/design/variability-and-faults.md F.7"
+    reference: >-
+      NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.1, What are Control Charts?,
+      which puts 0.0027 of a normal process outside three-sigma limits, both tails together. The
+      in-control run length is its reciprocal, 370.4 samples. The design carries this gate as
+      VG-VAR-01.
+    reference_url: "https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc31.htm"
+    noise_floor: >-
+      The 95 percent Clopper-Pearson interval around the 2,700 alarms the reference expects in
+      1,000,000 samples, which is a run length of 356.7 to 384.7.
+    assertion: >-
+      An individuals chart with the standard given reads 1,000,000 seeded samples of a normal
+      process in control, and its measured run length to a point beyond three sigma is inside 356.7
+      to 384.7. The alarm count is published.
+    falsified_by: >-
+      A measured run length outside 356.7 to 384.7. A limit at 2.9 or 3.1 sigma lands outside it,
+      and so does a lognormal process charted raw.
+    test_path: packages/twinflow-lss/tests/test_validation_run_length.py
+    command: "uv run pytest packages/twinflow-lss/tests/test_validation_run_length.py -q -k arl_001"
   VAL-GATE-ATP-001:
     kind: invariant
     status: declared

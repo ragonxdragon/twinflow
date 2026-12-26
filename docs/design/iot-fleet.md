@@ -4406,7 +4406,8 @@ and whose clock is right at the time. The same day with no fault has 4 false ala
 rate of 83.3. One day at one seed is a count and not an estimate of a rate.
 
 Not built: the comparison of the rate with the in-control run length of a
-chart, which is gate VG-VAR-01.
+chart. The reference for it is gate VG-VAR-01, which passes for the individuals
+chart of `twinflow.lss`.
 
 ### 5.14 Predictive maintenance
 

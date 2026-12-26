@@ -26,7 +26,7 @@ Three statuses, and the required field set widens with each:
 that set which is not `implemented` fails the run rather than being skipped,
 because the registry already promised it at the phase it starts at.
 
-## The registry (143 gates)
+## The registry (144 gates)
 
 | Gate                       | First phase | Kind         | Standing | Status      | Owner                                     |
 |----------------------------|-------------|--------------|----------|-------------|-------------------------------------------|
@@ -36,6 +36,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-ACT-001`         | P1          | policy       | yes      | implemented | docs/design/repo-craft.md                 |
 | `VAL-GATE-ADOPT-001`       | P5          | invariant    | no       | declared    | docs/design/repo-craft.md                 |
 | `VAL-GATE-AGT-001`         | P2          | invariant    | yes      | implemented | docs/design/ai-layer.md                   |
+| `VAL-GATE-ARL-001`         | P3          | validation   | no       | implemented | docs/design/variability-and-faults.md F.7 |
 | `VAL-GATE-ATP-001`         | 6a12        | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-AUTON-001`       | P6-W4       | invariant    | no       | declared    | docs/design/ai-layer.md                   |
 | `VAL-GATE-BATCH-001`       | P3i         | invariant    | no       | declared    | docs/design/production-quality.md         |
@@ -213,6 +214,18 @@ Declared at P5, owned by docs/design/repo-craft.md. Its assertion is specified o
 **Falsified by.** A tag whose release notes carry no eval figures, or accuracy above the abstention threshold below 0.98.
 
 **Runs.** `uv run pytest packages/twinflow-evals/tests/test_gate_agt_001.py -q`, tested by `packages/twinflow-evals/tests/test_gate_agt_001.py`.
+
+### `VAL-GATE-ARL-001`
+
+**Asserts.** An individuals chart with the standard given reads 1,000,000 seeded samples of a normal process in control, and its measured run length to a point beyond three sigma is inside 356.7 to 384.7. The alarm count is published.
+
+**Falsified by.** A measured run length outside 356.7 to 384.7. A limit at 2.9 or 3.1 sigma lands outside it, and so does a lognormal process charted raw.
+
+**Reference.** NIST/SEMATECH e-Handbook of Statistical Methods, section 6.3.1, What are Control Charts?, which puts 0.0027 of a normal process outside three-sigma limits, both tails together. The in-control run length is its reciprocal, 370.4 samples. The design carries this gate as VG-VAR-01. <https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc31.htm>
+
+**Noise floor.** The 95 percent Clopper-Pearson interval around the 2,700 alarms the reference expects in 1,000,000 samples, which is a run length of 356.7 to 384.7.
+
+**Runs.** `uv run pytest packages/twinflow-lss/tests/test_validation_run_length.py -q -k arl_001`, tested by `packages/twinflow-lss/tests/test_validation_run_length.py`.
 
 ### `VAL-GATE-ATP-001`
 
@@ -1015,7 +1028,7 @@ registry cannot disagree.
 | `P0`      | 14             |
 | `P1`      | 24             |
 | `P2`      | 38             |
-| `P3`      | 39             |
+| `P3`      | 40             |
 | `P3b`     | 29             |
 | `P3c`     | 31             |
 | `P3d`     | 31             |

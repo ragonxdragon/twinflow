@@ -1264,9 +1264,10 @@ work_packages:
     gates:
       - VAL-GATE-PDM-001
       - VAL-GATE-NIST-004
+      - VAL-GATE-ARL-001
     brick: twinflow-fleet
     release: v0.4.0
-    # The four deliverables are in the tree and both gates run. The scenario
+    # The four deliverables are in the tree and the three gates run. The scenario
     # clause of VAL-GATE-PDM-001 is met on the straight and the accelerating
     # bearing ramp by the ramp model of docs/design/iot-fleet.md 9.24. The
     # straight line of 5.14 step 4 stays late on the accelerating one. What

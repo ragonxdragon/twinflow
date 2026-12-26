@@ -24,7 +24,9 @@ penalty, and the score says which prior it used.
 `MttdAccountant` pairs each injected fault with the detection that found it.
 Its summary always carries the detection rate and the count of faults never
 detected beside the mean, since a mean over detected faults alone hides the
-ones nobody found.
+ones nobody found. `MttdAccountant.score` gives the other figures
+variability-and-faults.md C.6 asks for: precision, recall, F1, and the false
+alarms per 1,000 operating hours.
 
 The Action Priority rating method of 5.13 is not built. `HealthConfig`
 refuses `method: action_priority` by name.
@@ -33,7 +35,7 @@ refuses `method: action_priority` by name.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -570,6 +572,84 @@ class Mttd(BaseModel):
     censored_n: int
 
 
+class DetectionScore(BaseModel):
+    """What the alarms on one fault class were worth, or on all of them.
+
+    variability-and-faults.md C.6. `n_alarms` is every alarm: the ones that
+    found a fault, the false ones, and the leaked ones. Precision is over all
+    of them, so an alarm that fired before its fault could be seen counts
+    against it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    #: None for the score over every class.
+    fault_class: str | None
+    n_faults: int
+    n_alarms: int
+    true_positives: int
+    #: A second alarm on a found fault is one of these (F.5).
+    false_positives: int
+    false_negatives: int
+    #: Alarms before the fault could be seen. The expected count is zero.
+    leakage: int
+    #: None when there was no alarm.
+    precision: float | None
+    #: None when there was no fault to find.
+    recall: float | None
+    #: None when there was neither.
+    f1: float | None
+    false_alarms_per_1000_h: float
+
+
+class ExcludedFault(BaseModel):
+    """A fault left out of recall, and why."""
+
+    model_config = ConfigDict(frozen=True)
+
+    instance_id: str
+    fault_class: str
+    reason: str
+
+
+class DetectionReport(BaseModel):
+    """The scores of one run, by fault class and over all of them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The hours the watched devices ran, added over the devices.
+    operating_hours: float
+    overall: DetectionScore
+    #: Sorted by class: each class with a fault or an alarm.
+    by_class: tuple[DetectionScore, ...]
+    #: Sorted by instance id.
+    excluded: tuple[ExcludedFault, ...]
+
+
+def _detection_score(
+    fault_class: str | None, kinds: Sequence[MatchKind], operating_hours: float
+) -> DetectionScore:
+    found = kinds.count("true_positive")
+    # A repeat is an alarm F.5 calls false, whatever the accountant names it.
+    false = kinds.count("false_positive") + kinds.count("repeat")
+    leaked = kinds.count("leakage")
+    missed = kinds.count("miss")
+    alarms, faults = found + false + leaked, found + missed
+    return DetectionScore(
+        fault_class=fault_class,
+        n_faults=faults,
+        n_alarms=alarms,
+        true_positives=found,
+        false_positives=false,
+        false_negatives=missed,
+        leakage=leaked,
+        precision=found / alarms if alarms else None,
+        recall=found / faults if faults else None,
+        f1=2 * found / (alarms + faults) if alarms + faults else None,
+        false_alarms_per_1000_h=1000.0 * false / operating_hours,
+    )
+
+
 class MttdConfig(BaseModel):
     """The `fleet.mttd` settings (6.7)."""
 
@@ -774,3 +854,91 @@ class MttdAccountant:
                 )
             )
         return tuple(summaries)
+
+    def score(
+        self,
+        injected: Sequence[InjectedFault],
+        detections: Sequence[DetectedFault],
+        *,
+        operating_hours: Mapping[str, float],
+        guess_classes: Mapping[str, str],
+        monitored: Collection[tuple[str, str | None]] | None = None,
+    ) -> DetectionReport:
+        """Precision, recall, F1, and false alarms per 1,000 operating hours.
+
+        `operating_hours` gives the hours each watched device ran. The rate
+        is over their sum, so ten devices for a day are 240 hours. A class
+        has the same hours as the whole, since every device was watched for
+        it.
+
+        `guess_classes` gives the fault class of each mode a detector
+        guesses. An alarm that finds no fault is counted against the class
+        it guessed.
+
+        `monitored` holds the `(device_id, channel_id)` streams a detector
+        reads, with a channel of None for a device as a whole. A fault on any
+        other stream is left out of the matching and of recall, and the
+        report names it with the reason (F.5). With no `monitored`, each
+        device of `operating_hours` is watched on every stream.
+
+        The sum over devices, the class of a false alarm, and the leaked
+        alarm that counts against precision are each an ASSUMPTION of this
+        module. C.6 gives none of the three.
+        """
+        for device_id, hours in operating_hours.items():
+            if not math.isfinite(hours) or hours < 0:
+                raise HealthError(f"{device_id} ran {hours} hours, which is not a length of time")
+        total_h = math.fsum(operating_hours.values())
+        if not total_h > 0:
+            raise HealthError("no device ran, so there are no operating hours to score over")
+        for detection in detections:
+            if detection.device_id not in operating_hours:
+                raise HealthError(
+                    f"{detection.event_id} is an alarm on {detection.device_id}, which has no "
+                    "operating hours"
+                )
+            if detection.mode_id_guess not in guess_classes:
+                raise HealthError(
+                    f"{detection.event_id} guesses {detection.mode_id_guess!r}, and "
+                    "guess_classes gives no class for it"
+                )
+        watched: list[InjectedFault] = []
+        excluded: list[ExcludedFault] = []
+        for fault in injected:
+            stream = (fault.device_id, fault.channel_id)
+            if fault.device_id not in operating_hours:
+                reason = f"{fault.device_id} has no operating hours"
+            elif monitored is not None and stream not in monitored:
+                part = "as a whole" if fault.channel_id is None else f"channel {fault.channel_id}"
+                reason = f"no detector reads {fault.device_id} {part}"
+            else:
+                watched.append(fault)
+                continue
+            excluded.append(
+                ExcludedFault(
+                    instance_id=fault.instance_id, fault_class=fault.fault_id, reason=reason
+                )
+            )
+        guessed = {
+            detection.event_id: guess_classes[detection.mode_id_guess] for detection in detections
+        }
+        if len(guessed) != len(detections):
+            raise HealthError("two detections share an event id")
+        kinds: dict[str, list[MatchKind]] = {}
+        for outcome in self.match(watched, detections):
+            if outcome.match_kind in ("false_positive", "repeat"):
+                owner = guessed[str(outcome.detected_event_id)]
+            else:
+                owner = str(outcome.fault_class)
+            kinds.setdefault(owner, []).append(outcome.match_kind)
+        return DetectionReport(
+            operating_hours=total_h,
+            overall=_detection_score(
+                None, [kind for each in kinds.values() for kind in each], total_h
+            ),
+            by_class=tuple(
+                _detection_score(fault_class, kinds[fault_class], total_h)
+                for fault_class in sorted(kinds)
+            ),
+            excluded=tuple(sorted(excluded, key=lambda one: one.instance_id)),
+        )

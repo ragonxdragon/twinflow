@@ -107,6 +107,14 @@ supports a trend that never reaches the limit.
   `schemas/fleet/fault_detected/v1.json` publishes for
   `fleet.fault.detected.v1`, under the detector ids `crash_loop_rule`,
   `duplicate_client_rule`, and `heap_exhaustion_rule`.
+- `MttdAccountant.score` says how good the alarms were: precision, recall,
+  F1, and false alarms per 1,000 operating hours, for each fault class and
+  over all of them. It takes the hours each device ran and the fault class of
+  each mode a detector guesses. A fault on a stream no detector reads is left
+  out of recall, and `DetectionReport.excluded` names it with the reason.
+  `tests/test_scheduled_fleet_scoring.py`, at the root of the repository,
+  scores one day of two edge nodes: all five faults are found, and 13 of the
+  18 alarms are false.
 - Scoring reads the published payloads. `DetectedFault.from_record` takes a
   payload of `fleet.fault.detected.v1` and an event id, and reads a null
   confidence as 1. `InjectedFault.from_record` takes a payload of

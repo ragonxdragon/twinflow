@@ -607,6 +607,139 @@ def test_ground_truth_that_contradicts_itself_is_refused():
         )
 
 
+# Precision, recall, F1, and false alarms (variability-and-faults.md C.6, F.5).
+
+BEARING, CURRENT = "F-MECH-BEARING", "F-MECH-CURRENT"
+CLASSES = {"bearing_wear": BEARING, "winding_short": CURRENT}
+HOURS = {"motor-01": 150.0, "motor-02": 100.0}
+
+
+def _score(faults, detections, *, hours=HOURS, monitored=None, **config):
+    return MttdAccountant(config=MttdConfig(**config)).score(
+        faults, detections, operating_hours=hours, guess_classes=CLASSES, monitored=monitored
+    )
+
+
+def test_a_run_is_scored_by_class_and_over_every_class():
+    faults = [
+        _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0),
+        _fault(2, "motor-02", 0.0, detectable=1000.0, clear=9000.0),
+    ]
+    detections = [
+        _detection("found", "motor-01", 2000.0),
+        _detection("again", "motor-01", 3000.0),
+        _detection("wrong", "motor-01", 4000.0, mode="winding_short"),
+    ]
+
+    report = _score(faults, detections)
+
+    bearing, current = report.by_class
+    assert (bearing.fault_class, current.fault_class) == (BEARING, CURRENT)
+    # One found, one missed, and a second alarm on the one that was found.
+    assert (bearing.true_positives, bearing.false_positives, bearing.false_negatives) == (1, 1, 1)
+    assert (bearing.precision, bearing.recall, bearing.f1) == (0.5, 0.5, 0.5)
+    # One false alarm in 250 device hours is four in a thousand.
+    assert (report.operating_hours, bearing.false_alarms_per_1000_h) == (250.0, 4.0)
+    # An alarm that finds nothing counts against the class it guessed.
+    assert (current.n_faults, current.n_alarms, current.false_positives) == (0, 1, 1)
+    assert (current.precision, current.recall, current.f1) == (0.0, None, 0.0)
+    overall = report.overall
+    assert (overall.fault_class, overall.n_faults, overall.n_alarms) == (None, 2, 3)
+    assert overall.precision == pytest.approx(1 / 3)
+    assert (overall.recall, overall.f1) == (0.5, pytest.approx(2 / 5))
+    assert overall.false_alarms_per_1000_h == 8.0
+
+
+def test_the_rate_is_over_operating_hours_and_not_over_the_devices_or_the_alarms():
+    alarm = [_detection("d1", "motor-01", 2000.0)]
+
+    assert _score([], alarm, hours={"motor-01": 500.0}).overall.false_alarms_per_1000_h == 2.0
+    # The same alarm on a device that ran half as long is twice the rate, and
+    # a second device that never ran adds nothing.
+    idle = {"motor-01": 250.0, "motor-02": 0.0}
+    assert _score([], alarm, hours=idle).overall.false_alarms_per_1000_h == 4.0
+
+
+def test_a_repeat_counts_as_a_false_alarm_with_the_setting_on_or_off():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0)
+    twice = [_detection("d1", "motor-01", 2000.0), _detection("d2", "motor-01", 3000.0)]
+
+    assert _score([fault], twice) == _score([fault], twice, repeat_is_false_positive=False)
+    assert _score([fault], twice).overall.false_positives == 1
+
+
+def test_a_leaked_alarm_finds_nothing_and_counts_against_precision():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0)
+    early = [_detection("d1", "motor-01", 500.0)]
+
+    with pytest.raises(LeakageError):
+        _score([fault], early)
+    overall = _score([fault], early, leakage_is_fatal=False).overall
+
+    assert (overall.leakage, overall.false_positives, overall.false_negatives) == (1, 0, 1)
+    assert (overall.n_alarms, overall.precision, overall.recall) == (1, 0.0, 0.0)
+
+
+def test_the_edges_of_a_window_and_two_faults_with_one_alarm():
+    whole = _fault(1, "motor-01", 1000.0, detectable=1000.0, clear=5000.0)
+
+    def found(at_s: float) -> int:
+        return _score([whole], [_detection("d1", "motor-01", at_s)]).overall.true_positives
+
+    assert (found(1000.0), found(5300.0), found(5300.000001)) == (1, 1, 0)
+    overlapping = [whole, _fault(2, "motor-01", 2000.0, detectable=2000.0, clear=5000.0)]
+    overall = _score(overlapping, [_detection("d1", "motor-01", 3000.0)]).overall
+    assert (overall.true_positives, overall.false_negatives, overall.false_positives) == (1, 1, 0)
+
+
+def test_a_fault_no_detector_reads_is_left_out_of_recall_and_named():
+    faults = [
+        _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0, channel="velocity_rms"),
+        _fault(2, "motor-01", 0.0, detectable=1000.0, clear=9000.0, channel="temperature"),
+        _fault(3, "motor-02", 0.0, detectable=1000.0, clear=9000.0),
+        _fault(4, "motor-09", 0.0, detectable=1000.0, clear=9000.0),
+    ]
+    alarm = [_detection("d1", "motor-01", 2000.0, channel="velocity_rms")]
+
+    report = _score(faults, alarm, monitored={("motor-01", "velocity_rms")})
+
+    assert (report.overall.n_faults, report.overall.recall) == (1, 1.0)
+    assert [(one.instance_id, one.reason) for one in report.excluded] == [
+        ("F-MECH-BEARING.0002", "no detector reads motor-01 channel temperature"),
+        ("F-MECH-BEARING.0003", "no detector reads motor-02 as a whole"),
+        ("F-MECH-BEARING.0004", "motor-09 has no operating hours"),
+    ]
+    # With no streams named, each device that ran is watched whole.
+    every = _score(faults, alarm)
+    assert (every.overall.n_faults, len(every.excluded)) == (3, 1)
+
+
+def test_a_run_with_no_fault_and_no_alarm_has_no_precision_and_no_recall():
+    report = _score([], [])
+
+    assert report.by_class == () and report.excluded == ()
+    overall = report.overall
+    assert (overall.precision, overall.recall, overall.f1) == (None, None, None)
+    assert overall.false_alarms_per_1000_h == 0.0
+
+
+def test_what_a_score_refuses():
+    alarm = _detection("d1", "motor-01", 2000.0)
+
+    for hours in ({}, {"motor-01": 0.0}):
+        with pytest.raises(HealthError, match="no operating hours to score over"):
+            _score([], [], hours=hours)
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(HealthError, match="not a length of time"):
+            _score([], [], hours={"motor-01": bad})
+    with pytest.raises(HealthError, match="d1 is an alarm on motor-01, which has no operating"):
+        _score([], [alarm], hours={"motor-02": 1.0})
+    with pytest.raises(HealthError, match="gives no class for it"):
+        _score([], [_detection("d1", "motor-01", 2000.0, mode="ghost")])
+    with pytest.raises(HealthError, match="share an event id"):
+        _score([], [alarm, alarm])
+
+
 # Scoring reads the published payloads.
 
 

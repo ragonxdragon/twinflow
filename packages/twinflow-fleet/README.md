@@ -64,7 +64,8 @@ supports a trend that never reaches the limit.
   positive, as `docs/design/variability-and-faults.md` F.5 has it. With
   `MttdConfig(repeat_is_false_positive=False)` it is a `repeat`, which names
   the fault and is not counted, so a reader can sort the false positives by
-  cause.
+  cause. A detection and a fault that both name a channel pair only when it is
+  the same channel.
 - `twinflow.fleet.pdm`: the duty-cycle correction, window features, bearing
   defect frequencies, and band energies. The trend side has Mann-Kendall,
   Theil-Sen, least squares, an EWMA change detector, and the time-to-threshold

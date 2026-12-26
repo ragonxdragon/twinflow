@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- give scoring a mode compatibility rule for the sensor faults
 - give the mean time to detect from the start of the effect
 - let the accountant score a second alarm on a found fault as a repeat
 - give the latency fault a ramp for its onset

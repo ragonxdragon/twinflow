@@ -96,6 +96,11 @@ instance, taken alone, with the noise the channel declares:
 
 Never is None, and so is an instant at or after the instance clears.
 
+`sensor_mode_compatibility` says which modes a detector's guess stands for
+when its alarms are scored: every mode of the fault class it names. The rule
+is an ASSUMPTION of this module, and the one
+`twinflow.sensors.node_faults` makes for the faults of an edge node.
+
 Not here: the `quality` of a reading, the rounding of step 4 (the caller
 rounds the reported value with `BoundChannel.quantize`), and the
 device-scope and network faults of
@@ -113,7 +118,12 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from twinflow.config import nearest
-from twinflow.sensors.catalog import CatalogChannel, CatalogEntry, CatalogFailureMode
+from twinflow.sensors.catalog import (
+    CatalogChannel,
+    CatalogEntry,
+    CatalogFailureMode,
+    SensorCatalog,
+)
 from twinflow.sensors.signal_models import ChannelSample, noise_sd
 
 __all__ = [
@@ -128,6 +138,7 @@ __all__ = [
     "detectable_instant",
     "fault_stream",
     "register_fault_mode",
+    "sensor_mode_compatibility",
 ]
 
 _DAY_S = 86400.0
@@ -721,3 +732,55 @@ class _Dropout(_Stateless):
 
     def apply(self, value: float | None, sample: ChannelSample, rng: Any) -> float | None:
         return None if self._dropped.acts(rng) else value
+
+
+def _class_compatibility(
+    modes: Mapping[str, str], guess_classes: Mapping[str, str] | None, noun: str
+) -> dict[str, tuple[str, ...]]:
+    """Each guess, and the modes of its fault class it stands for beyond itself.
+
+    `modes` maps a mode to its fault class, and `guess_classes` a guess that
+    is no mode to the class it names. `noun` is what a refusal calls a mode.
+    """
+    classes: dict[str, list[str]] = {}
+    for mode_id, fault_id in modes.items():
+        classes.setdefault(fault_id, []).append(mode_id)
+    guesses = dict(modes)
+    for guess, fault_id in (guess_classes or {}).items():
+        if guess in modes:
+            raise ValueError(f"{guess!r} is a {noun}, of the class {modes[guess]}")
+        if fault_id not in classes:
+            raise ValueError(f"no {noun} of the class {fault_id!r} is built")
+        guesses[guess] = fault_id
+    stands_for = {
+        guess: tuple(sorted(mode for mode in classes[fault_id] if mode != guess))
+        for guess, fault_id in guesses.items()
+    }
+    return {guess: modes_ for guess, modes_ in sorted(stands_for.items()) if modes_}
+
+
+def sensor_mode_compatibility(
+    catalog: SensorCatalog, guess_classes: Mapping[str, str] | None = None
+) -> dict[str, tuple[str, ...]]:
+    """Each mode a detector may guess, and the modes it stands for beyond itself.
+
+    A guess stands for every failure mode of `catalog` that is of its fault
+    class, on any sensor type. The result is what the `MttdAccountant` of
+    `twinflow.fleet` takes as `compatible_modes`, and the accountant holds a
+    detection to its device and its channel. A mode that is the one mode of
+    its class has no entry, since a guess stands for itself with no rule.
+
+    `guess_classes` gives the fault class of a guess that is no mode of the
+    catalog, such as a check that sees a held value and not which mode holds
+    it. A class with no mode in the catalog, a guess that is a mode already,
+    and a mode id the catalog gives two classes raise a `ValueError`.
+    """
+    modes: dict[str, str] = {}
+    for entry in catalog.entries:
+        for mode in entry.failure_modes:
+            known = modes.setdefault(mode.mode_id, mode.catalog_id)
+            if known != mode.catalog_id:
+                raise ValueError(
+                    f"{mode.mode_id!r} is of two fault classes, {known} and {mode.catalog_id}"
+                )
+    return _class_compatibility(modes, guess_classes, "sensor fault mode")

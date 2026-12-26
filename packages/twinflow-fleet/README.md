@@ -114,7 +114,8 @@ supports a trend that never reaches the limit.
   out of recall, and `DetectionReport.excluded` names it with the reason.
   `tests/test_scheduled_fleet_scoring.py`, at the root of the repository,
   scores one day of two edge nodes: all five faults are found, and 13 of the
-  18 alarms are false.
+  18 alarms are false. With a window of seven arrivals on the timestamp-delta
+  chart, 3 of 8 are.
 - Scoring reads the published payloads. `DetectedFault.from_record` takes a
   payload of `fleet.fault.detected.v1` and an event id, and reads a null
   confidence as 1. `InjectedFault.from_record` takes a payload of

@@ -93,7 +93,13 @@ def test_the_delta_of_an_arrival_is_its_instant_less_its_source_timestamp():
     seen = deltas.observe(100.25, msg(100.0))
 
     assert seen == TimestampDeltaObservation(
-        arrival=0, at_s=100.25, group_id=GROUP, edge_node_id=NODE, delta_s=0.25, alarm=None
+        arrival=0,
+        at_s=100.25,
+        group_id=GROUP,
+        edge_node_id=NODE,
+        delta_s=0.25,
+        charted_s=0.25,
+        alarm=None,
     )
     assert (deltas.lower_s, deltas.upper_s) == (-0.5, 0.5)
 
@@ -121,10 +127,15 @@ def test_a_clock_that_runs_fast_leaves_the_lower_limit():
 
     assert seen is not None
     assert seen.alarm == TimestampDeltaAlarm(
-        at_s=900.0, group_id=GROUP, edge_node_id=NODE, delta_s=-2.0, lower_s=-0.5, upper_s=0.5
+        at_s=900.0,
+        group_id=GROUP,
+        edge_node_id=NODE,
+        delta_s=-2.0,
+        lower_s=-0.5,
+        upper_s=0.5,
+        # One delta is enough, so the alarm rests on that arrival alone.
+        since_s=900.0,
     )
-    # The chart judges one point, so the alarm rests on that arrival alone.
-    assert seen.alarm.since_s == 900.0
     assert deltas.counts(GROUP, NODE) == TimestampDeltaCounts(1, 1, 1, True)
 
 
@@ -161,6 +172,70 @@ def test_an_excursion_that_changes_side_is_still_one_alarm():
     assert first is not None
     assert second is None
     assert deltas.counts(GROUP, NODE) == TimestampDeltaCounts(2, 2, 1, True)
+
+
+# The chart over a window of arrivals.
+
+
+def windowed(window: int, arrivals: list[tuple[float, float]]) -> tuple[Any, list[Any]]:
+    """A chart of that window, and what it made of each arrival and its delta."""
+    deltas = TimestampDeltaMonitor(lower_s=-0.5, upper_s=0.5, epoch_ms=EPOCH_MS, window=window)
+    return deltas, [
+        cast(Any, deltas.observe(at_s, msg(at_s - delta_s))) for at_s, delta_s in arrivals
+    ]
+
+
+def test_a_window_of_three_plots_the_smallest_of_the_last_three_deltas():
+    deltas, seen = windowed(3, [(10.0, 0.25), (20.0, 0.125), (30.0, 0.5), (40.0, 0.375)])
+
+    assert deltas.window == 3
+    assert [one.delta_s for one in seen] == [0.25, 0.125, 0.5, 0.375]
+    assert [one.charted_s for one in seen] == [0.25, 0.125, 0.125, 0.125]
+
+
+def test_slow_messages_short_of_a_window_raise_nothing():
+    late = [(10.0, 0.0), (20.0, 2.0), (30.0, 2.0), (40.0, 0.0), (50.0, 2.0)]
+
+    assert [one.alarm is not None for one in windowed(1, late)[1]] == [
+        False,
+        True,
+        False,
+        False,
+        True,
+    ]
+    assert not [one for one in windowed(3, late)[1] if one.alarm is not None]
+
+
+def test_a_slow_clock_is_found_when_the_window_is_full_of_its_messages():
+    _, seen = windowed(3, [(10.0, 0.0), (20.0, 2.0), (30.0, 3.0), (40.0, 4.0), (50.0, 4.0)])
+
+    (alarm,) = [one.alarm for one in seen if one.alarm is not None]
+    assert (alarm.at_s, alarm.delta_s, alarm.since_s) == (40.0, 2.0, 20.0)
+
+
+def test_a_fast_clock_is_found_at_its_first_message_whatever_the_window():
+    _, seen = windowed(3, [(10.0, 0.0), (20.0, -2.0), (30.0, -2.0)])
+
+    (alarm,) = [one.alarm for one in seen if one.alarm is not None]
+    assert (alarm.at_s, alarm.delta_s, alarm.since_s) == (20.0, -2.0, 20.0)
+
+
+def test_one_late_message_does_not_end_the_alarm_of_a_fast_clock():
+    fast = [(10.0, -2.0), (20.0, 0.0), (30.0, -2.0)]
+
+    assert windowed(1, fast)[0].counts(GROUP, NODE).alarms == 2
+    assert windowed(3, fast)[0].counts(GROUP, NODE) == TimestampDeltaCounts(3, 3, 1, True)
+
+
+def test_a_window_that_is_not_full_is_held_to_the_lower_limit_alone():
+    assert not [one for one in windowed(3, [(10.0, 2.0), (20.0, 2.0)])[1] if one.alarm]
+    assert [one.alarm is not None for one in windowed(3, [(10.0, -2.0)])[1]] == [True]
+
+
+@pytest.mark.parametrize("window", [0, -1, 2.0, True, "3"])
+def test_a_chart_window_that_is_not_a_count_is_refused(window):
+    with pytest.raises(ClockFaultError, match="a window of 1 arrival or more"):
+        TimestampDeltaMonitor(lower_s=-0.5, upper_s=0.5, window=cast(Any, window))
 
 
 def test_each_edge_node_has_its_own_chart():

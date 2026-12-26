@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -525,15 +526,14 @@ class TimestampDeltaAlarm:
     at_s: float
     group_id: str
     edge_node_id: str
-    #: The instant of the arrival less its source timestamp, seconds.
+    #: The point that left the limits: the smallest delta of the window, seconds.
     delta_s: float
     lower_s: float
     upper_s: float
-
-    @property
-    def since_s(self) -> float:
-        """Sim time of the one arrival the chart judged, which is `at_s`."""
-        return self.at_s
+    #: Sim time of the oldest arrival the alarm rests on, seconds. Below the
+    #: lower limit that is the alarming arrival, since one delta is enough.
+    #: Above the upper limit it is the oldest arrival of the window.
+    since_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -545,9 +545,11 @@ class TimestampDeltaObservation:
     at_s: float
     group_id: str
     edge_node_id: str
-    #: The instant of the arrival less its source timestamp, seconds. The
-    #: point the chart plots. Below zero for a timestamp after the arrival.
+    #: The instant of the arrival less its source timestamp, seconds. Below
+    #: zero for a timestamp after the arrival.
     delta_s: float
+    #: The point the chart plots: the smallest delta of the window, seconds.
+    charted_s: float
     #: The alarm this arrival raised. None for an arrival that raised none.
     alarm: TimestampDeltaAlarm | None
 
@@ -557,16 +559,18 @@ class TimestampDeltaCounts:
     """What a timestamp-delta chart has counted for one edge node."""
 
     arrivals: int
-    #: Arrivals whose delta was outside the limits.
+    #: Arrivals at which the charted point was outside the limits.
     outside: int
     alarms: int
     in_alarm: bool
 
 
 class _Charted:
-    __slots__ = ("alarms", "arrivals", "in_alarm", "outside")
+    __slots__ = ("alarms", "arrivals", "in_alarm", "outside", "window")
 
-    def __init__(self) -> None:
+    def __init__(self, window: int) -> None:
+        #: The instant and the delta of the last arrivals, oldest first.
+        self.window: deque[tuple[float, float]] = deque(maxlen=window)
         self.arrivals = 0
         self.outside = 0
         self.alarms = 0
@@ -583,18 +587,32 @@ class TimestampDeltaMonitor:
     clock that stamped the message. A clock that runs fast pulls the delta
     down, and below zero once the offset is larger than the latency.
 
-    The chart plots each delta against two limits and applies one rule: a
-    point outside the limits. An alarm is raised when the delta of an edge
-    node leaves the limits, and no other is raised for that node until a
-    delta is back inside them. C.4 names the chart and gives no limits, so
-    the caller gives both, as a control chart over a stretch known to be
-    clean would set them.
+    The chart plots the smallest delta of the last `window` arrivals of an
+    edge node against two limits and applies one rule: a point outside the
+    limits. An alarm is raised when the point leaves the limits, and no
+    other is raised for that node until a point is back inside them. C.4
+    names the chart and gives no limits, so the caller gives both, as a
+    control chart over a stretch known to be clean would set them.
+
+    With a window of one the point is the delta itself, and a path that
+    slows reads as a clock that is behind. A path can only add to a delta,
+    and it adds a different amount to each message, while the clock moves
+    every delta alike. So a longer window passes over a few slow messages.
+    Its price is that a clock running slow is found once the window is full
+    of its messages. A clock running fast is found at its first message past
+    the limit, whatever the window.
+
+    A message that waits behind a slow one takes its delay, and an edge node
+    sends the readings of a step together. A window longer than the messages
+    of one step is what keeps one blocked step from an alarm.
 
     `epoch_ms` is the wall clock time of sim time zero, in milliseconds, as
     the edge node has it.
     """
 
-    def __init__(self, *, lower_s: float, upper_s: float, epoch_ms: int = 0) -> None:
+    def __init__(
+        self, *, lower_s: float, upper_s: float, epoch_ms: int = 0, window: int = 1
+    ) -> None:
         for name, value in (("lower", lower_s), ("upper", upper_s)):
             if (
                 isinstance(value, bool)
@@ -614,9 +632,14 @@ class TimestampDeltaMonitor:
             raise ClockFaultError(
                 f"an epoch is a whole number of milliseconds, and got {epoch_ms!r}"
             )
+        if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+            raise ClockFaultError(
+                f"a timestamp-delta chart has a window of 1 arrival or more, and got {window!r}"
+            )
         self._lower_s = float(lower_s)
         self._upper_s = float(upper_s)
         self._epoch_ms = epoch_ms
+        self._window = window
         self._arrivals = _Arrivals()
         self._nodes: dict[tuple[str, str], _Charted] = {}
 
@@ -628,28 +651,39 @@ class TimestampDeltaMonitor:
     def upper_s(self) -> float:
         return self._upper_s
 
+    @property
+    def window(self) -> int:
+        return self._window
+
     def observe(self, at_s: float, message: Message) -> TimestampDeltaObservation | None:
         """Take one arrival, and say what it shows.
 
         None for a message that is not judged: a STATE message, a command,
-        and an NDEATH.
+        and an NDEATH. A window that is not full yet is held to the lower
+        limit alone.
         """
         self._arrivals.take(at_s)
         if message.message_type in _NOT_JUDGED:
             return None
         key = _node_of(message)
-        node = self._nodes.setdefault(key, _Charted())
+        node = self._nodes.setdefault(key, _Charted(self._window))
         delta_s = at_s - (message.payload.timestamp - self._epoch_ms) / 1_000
-        outside = not self._lower_s <= delta_s <= self._upper_s
+        node.window.append((at_s, delta_s))
+        charted_s = min(delta for _, delta in node.window)
+        above = charted_s > self._upper_s and len(node.window) == self._window
+        outside = above or charted_s < self._lower_s
         alarm = None
         if outside and not node.in_alarm:
             node.alarms += 1
-            alarm = TimestampDeltaAlarm(at_s, key[0], key[1], delta_s, self._lower_s, self._upper_s)
+            since_s = node.window[0][0] if above else at_s
+            alarm = TimestampDeltaAlarm(
+                at_s, key[0], key[1], charted_s, self._lower_s, self._upper_s, since_s
+            )
         node.in_alarm = outside
         node.outside += outside
         arrival = node.arrivals
         node.arrivals += 1
-        return TimestampDeltaObservation(arrival, at_s, key[0], key[1], delta_s, alarm)
+        return TimestampDeltaObservation(arrival, at_s, key[0], key[1], delta_s, charted_s, alarm)
 
     def counts(self, group_id: str, edge_node_id: str) -> TimestampDeltaCounts:
         """What the chart has counted for one edge node, all zero for one it has not heard."""

@@ -189,6 +189,8 @@ class ListenerLimits:
     #: The uptime a boot reports that is still in control, seconds. None
     #: for a node with no uptime monitor.
     uptime_limit_s: float | None = None
+    #: How many arrivals the timestamp-delta chart takes its smallest delta over.
+    delta_window: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -454,7 +456,10 @@ def _monitors(limits: ListenerLimits, epoch_ms: int) -> NodeMonitors:
             epoch_ms=epoch_ms,
         ),
         delta=TimestampDeltaMonitor(
-            lower_s=limits.delta_lower_s, upper_s=limits.delta_upper_s, epoch_ms=epoch_ms
+            lower_s=limits.delta_lower_s,
+            upper_s=limits.delta_upper_s,
+            epoch_ms=epoch_ms,
+            window=limits.delta_window,
         ),
         order=TimestampOrderMonitor(),
         gap=MessageGapMonitor(limit_s=limits.gap_limit_s),

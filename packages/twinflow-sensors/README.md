@@ -3036,6 +3036,27 @@ instance that clears after an hour raises two alarms. With a tolerance of
 half a second the offset reaches the tolerance 22,905 s after the onset,
 which is 21,105 s after the first alarm.
 
+A path that slows moves the chart too, with a clock that is right. The path
+can only add to a delta, and it adds a different amount to each message, while
+the clock moves every delta alike. `window` has the chart plot the smallest
+delta of the last arrivals in place of each one. A step of a node sends its
+readings together, and one slow message holds back those behind it, so a window
+one longer than the messages of a step keeps one blocked step from an alarm.
+`ListenerLimits` takes it as `delta_window`. The default is 1.
+
+`tests/test_scheduled_fleet_scoring.py` compares the two on two nodes of six
+sensors, over ten seeds of a clean day and of a day with one fault of each node
+class:
+
+| Window | Chart alarms, ten days with faults | Chart alarms, ten clean days | Clock step found within a step |
+| ------ | ---------------------------------- | ---------------------------- | ------------------------------ |
+| 1      | 122                                | 48                           | 9 of 10                        |
+| 7      | 31                                 | 0                            | 10 of 10                       |
+
+The window has a price. A clock that jumps 45 s back is found 900 s later than
+with a window of 1, since the window has to fill with its messages. A clock
+that jumps 45 s ahead is found at the same message.
+
 The chart does not say which mode it caught. The test tells the accountant
 that a guess of `clock_drift_ppm` may stand for `clock_step` and for
 `sntp_unreachable`. Without that word a fault of either mode is scored a

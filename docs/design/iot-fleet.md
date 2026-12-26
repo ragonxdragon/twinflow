@@ -2669,6 +2669,9 @@ that entry records, and a clock that gains as much raises none. The delta
 is latency less offset, so a latency fault moves the chart too, and no test
 holds a figure for that.
 
+Status update 2026-12-26: `tests/test_scheduled_fleet_scoring.py` holds the
+figure, and a window on the chart cuts it. 5.13 has both.
+
 Six things the design leaves open, and what the module does:
 
 - C.4 names the chart and gives no limits and no rule. The caller gives
@@ -4404,6 +4407,26 @@ Recall is 1 and says nothing of the noise. The timestamp-delta chart raises
 11 of the 13 false alarms, and 8 of the 11 are on a node whose uplink is slow
 and whose clock is right at the time. The same day with no fault has 4 false alarms, a
 rate of 83.3. One day at one seed is a count and not an estimate of a rate.
+
+Status update 2026-12-26, later the same day: the timestamp-delta chart takes a
+window, and plots the smallest delta of the last arrivals of a node. A path can
+only add to a delta, and it adds a different amount to each message, while a
+clock moves every delta alike. The window is `delta_window` of
+`ListenerLimits`, and its default of 1 is the chart of the table above.
+
+With a window of 7, one more than the messages a node of this fleet sends in a
+step, the same day has 3 false alarms in place of 13. Precision is 0.625 and the
+rate is 62.5 per 1,000 h. All five faults are found. The clean day has 1 false
+alarm in place of 4, and it is the latency monitor's. Over ten seeds the chart
+alarms 31 times in place of 122 on the day with faults, and 0 times in place of
+48 on the clean day.
+
+The price is a clock that runs slow. A jump of 45 s back is found 900 s later
+than with a window of 1. A jump of 45 s ahead is found at the same message.
+
+C.4 names the chart and not what it plots, so the window is an assumption of
+`twinflow.sensors.device_clock`. The limits are the ones fitted on single
+deltas.
 
 Not built: the comparison of the rate with the in-control run length of a
 chart. The reference for it is gate VG-VAR-01, which passes for the individuals

@@ -1716,23 +1716,27 @@ instant past the end of the trajectory.
 
 ### Clock monitors
 
-| Symbol                                                   | What it is                                                       |
-| -------------------------------------------------------- | ---------------------------------------------------------------- |
-| `TimestampDeltaMonitor(*, lower_s, upper_s, epoch_ms=0)` | The timestamp-delta control chart, for each edge node            |
-| `TimestampDeltaObservation`                              | What the chart made of one arrival: `delta_s` and `alarm`        |
-| `TimestampDeltaAlarm`                                    | A delta left the limits: `delta_s`, `lower_s`, `upper_s`         |
-| `TimestampDeltaCounts`                                   | `arrivals`, `outside`, `alarms`, `in_alarm`                      |
-| `TimestampOrderMonitor()`                                | The monotone-clock invariant on ingest order, for each edge node |
-| `TimestampOrderAlarm`                                    | A timestamp went back: `timestamp_ms`, `previous_ms`, `back_s`   |
-| `TimestampOrderCounts`                                   | `arrivals`, `alarms`                                             |
+| Symbol                                                             | What it is                                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `TimestampDeltaMonitor(*, lower_s, upper_s, epoch_ms=0, window=1)` | The timestamp-delta control chart, for each edge node               |
+| `TimestampDeltaObservation`                                        | What the chart made of one arrival: `delta_s`, `charted_s`, `alarm` |
+| `TimestampDeltaAlarm`                                              | The point left the limits: `delta_s`, `lower_s`, `upper_s`          |
+| `TimestampDeltaCounts`                                             | `arrivals`, `outside`, `alarms`, `in_alarm`                         |
+| `TimestampOrderMonitor()`                                          | The monotone-clock invariant on ingest order, for each edge node    |
+| `TimestampOrderAlarm`                                              | A timestamp went back: `timestamp_ms`, `previous_ms`, `back_s`      |
+| `TimestampOrderCounts`                                             | `arrivals`, `alarms`                                                |
 
 `TimestampDeltaMonitor.observe(at_s, message)` returns a
 `TimestampDeltaObservation`, or None for a STATE message, an NCMD, a DCMD,
 and an NDEATH. `delta_s` is `at_s` less the payload timestamp, with
-`epoch_ms` taken off the timestamp first. A delta at a limit is inside it.
-The arrival that takes the delta of an edge node outside the limits carries
-a `TimestampDeltaAlarm`, and no other does until a delta of that node is
-back inside. It raises `ClockFaultError` for limits that are not finite or
+`epoch_ms` taken off the timestamp first. `charted_s` is the smallest
+`delta_s` of the last `window` arrivals of the edge node, and it is the point
+the chart holds to its limits. A point at a limit is inside it. Until the
+window is full the lower limit alone applies. The arrival that takes the point
+of an edge node outside the limits carries a `TimestampDeltaAlarm`, whose
+`delta_s` is that point, and no other does until a point of that node is back
+inside. It raises `ClockFaultError` for a window that is not a whole number of
+1 or more. It also raises `ClockFaultError` for limits that are not finite or
 not in order, for an arrival earlier than the one before it, and for a
 topic with fewer than four levels.
 
@@ -1746,8 +1750,9 @@ not judged here, and are not the arrival the next one is held against.
 one edge node, all zero for a node it has not heard.
 
 Each alarm has `since_s`, the instant of the oldest observation it rests
-on. For a `TimestampDeltaAlarm` that is `at_s`, since the chart judges one
-point. For a `TimestampOrderAlarm` it is the instant the arrival before it
+on. For a `TimestampDeltaAlarm` below the lower limit that is `at_s`, since
+one delta is enough, and above the upper limit it is the oldest arrival of the
+window. For a `TimestampOrderAlarm` it is the instant the arrival before it
 came.
 
 ## Fleet from a schedule (`scheduled_fleet`)
@@ -1840,7 +1845,7 @@ read for a clock fault.
 | `UPTIME_DETECTOR`          | `"uptime_monitor"`                                                |
 | `ListenerError`            | A `ValueError` for a listener, or a call on one, that is refused  |
 
-`ListenerLimits(reorder_window, reorder_rate, latency_window, latency_quantile, latency_limit_s, delta_lower_s, delta_upper_s, gap_limit_s, births_limit, births_window_s=3600.0, reorder_basis=ReorderBasis.SEQ, uptime_limit_s=None)`
+`ListenerLimits(reorder_window, reorder_rate, latency_window, latency_quantile, latency_limit_s, delta_lower_s, delta_upper_s, gap_limit_s, births_limit, births_window_s=3600.0, reorder_basis=ReorderBasis.SEQ, uptime_limit_s=None, delta_window=1)`
 holds the arguments of the monitors. The monitor a limit goes to checks
 it. A node whose limits give no `uptime_limit_s` has no uptime monitor.
 

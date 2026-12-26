@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import pytest
 
@@ -114,8 +114,9 @@ node_faults:
 """
 
 
-def _streams(stream: str) -> Any:
-    return generator_for(stream, base_seed=SEED)
+#: The chart window that keeps one blocked step of a node from an alarm: one
+#: more than the six messages a node sends in a step.
+DELTA_WINDOW = 7
 
 
 @pytest.fixture(scope="module")
@@ -131,7 +132,7 @@ def schedule(catalog, tmp_path_factory) -> SensorFaultSchedule:
 
 
 def _day(
-    catalog: SensorCatalog, schedule: SensorFaultSchedule
+    catalog: SensorCatalog, schedule: SensorFaultSchedule, seed: int = SEED
 ) -> tuple[ScheduledFleet, list[CarriedMessage]]:
     """A day of the fleet, a sample each quarter hour, and its arrivals in order of arrival.
 
@@ -142,7 +143,7 @@ def _day(
         catalog,
         GROUP,
         PLACEMENTS,
-        _streams,
+        lambda stream: generator_for(stream, base_seed=seed),
         clock=run,
         schedule=schedule,
         until_s=DAY,
@@ -185,6 +186,10 @@ def _node_of(carried: CarriedMessage) -> str:
 
 @pytest.fixture(scope="module")
 def limits(clean_day) -> dict[str, tuple[float, float]]:
+    return _fitted(clean_day)
+
+
+def _fitted(clean_day: list[CarriedMessage]) -> dict[str, tuple[float, float]]:
     """The limits an individuals chart sets from the deltas of a clean day of each node."""
     fitted = {}
     for edge_node_id in NODES:
@@ -206,7 +211,7 @@ def limits(clean_day) -> dict[str, tuple[float, float]]:
     return fitted
 
 
-def _listener(limits: dict[str, tuple[float, float]]) -> NodeListener:
+def _listener(limits: dict[str, tuple[float, float]], delta_window: int = 1) -> NodeListener:
     """The six monitors of each node, with the chart limits fitted for that node."""
     return NodeListener(
         {
@@ -220,6 +225,7 @@ def _listener(limits: dict[str, tuple[float, float]]) -> NodeListener:
                 delta_upper_s=upper_s,
                 gap_limit_s=GAP_LIMIT_S,
                 births_limit=BIRTHS_LIMIT,
+                delta_window=delta_window,
             )
             for edge_node_id, (lower_s, upper_s) in limits.items()
         },
@@ -227,13 +233,15 @@ def _listener(limits: dict[str, tuple[float, float]]) -> NodeListener:
     )
 
 
-def _hear(heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]) -> NodeListener:
+def _hear(
+    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]], delta_window: int = 1
+) -> NodeListener:
     """A listener that has heard the arrivals of a day, in order of time.
 
     It hears each arrival as it comes and looks for a silent node once a
     quarter hour.
     """
-    listener = _listener(limits)
+    listener = _listener(limits, delta_window)
     events: list[tuple[float, int, CarriedMessage | None]] = [
         (carried.arrived_s, 0, carried) for carried in heard
     ]
@@ -247,11 +255,11 @@ def _hear(heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]) -
 
 
 def _listen(
-    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]]
+    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]], delta_window: int = 1
 ) -> list[DetectedFault]:
     """The detections of a day as scoring reads them, from the record of each."""
     found = []
-    for detection in _hear(heard, limits).detections:
+    for detection in _hear(heard, limits, delta_window).detections:
         record = detection.record()
         found.append(
             DetectedFault(
@@ -592,3 +600,101 @@ def test_the_day_scored_for_precision_recall_and_false_alarms(day, clean_day, li
         "F-DEV-CLOCKDRIFT": 3,
         "F-NET-LATENCY": 1,
     }
+
+
+# The chart over a window of seven arrivals, one more than a step of a node.
+
+
+def _chart_alarms(
+    heard: list[CarriedMessage], limits: dict[str, tuple[float, float]], delta_window: int
+) -> list[tuple[str, float]]:
+    return [
+        (one.device_id, round(one.detect_sim_ts, 3))
+        for one in _listen(heard, limits, delta_window)
+        if one.detector_id == "timestamp_delta_chart"
+    ]
+
+
+def test_a_window_longer_than_a_step_takes_the_false_alarms_from_thirteen_to_three(
+    day, clean_day, limits, run_dir
+):
+    _, heard = day
+    operating_hours = dict.fromkeys(NODES, DAY / HOUR)
+    classes = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
+
+    def score(injected, detections):
+        return _accountant().score(
+            injected, detections, operating_hours=operating_hours, guess_classes=classes
+        )
+
+    report = score(_injected(run_dir), _listen(heard, limits, DELTA_WINDOW))
+    clean = score([], _listen(clean_day, limits, DELTA_WINDOW))
+
+    overall = report.overall
+    assert (overall.true_positives, overall.false_positives, overall.false_negatives) == (5, 3, 0)
+    assert overall.precision == 5 / 8
+    assert overall.f1 == pytest.approx(10 / 13)
+    assert overall.false_alarms_per_1000_h == pytest.approx(62.5)
+    # The clock step is found at the same message, and one alarm of the
+    # chart is false. The other two are of other detectors.
+    assert _chart_alarms(heard, limits, DELTA_WINDOW)[-1] == ("line-01", 43200.017)
+    assert {str(one.fault_class): one.false_positives for one in report.by_class} == {
+        "F-DEV-CLOCKDRIFT": 1,
+        "F-DEV-CRASHLOOP": 0,
+        "F-DEV-DROP": 1,
+        "F-NET-LATENCY": 1,
+        "F-NET-REORDER": 0,
+    }
+    assert (clean.overall.false_positives, clean.overall.precision) == (1, 0.0)
+    assert _chart_alarms(clean_day, limits, DELTA_WINDOW) == []
+
+
+def test_over_ten_seeds_the_window_leaves_a_quarter_of_the_chart_alarms(catalog, schedule):
+    counts = {1: [0, 0], DELTA_WINDOW: [0, 0]}
+    found = {1: 0, DELTA_WINDOW: 0}
+    for seed in range(SEED, SEED + 10):
+        _, clean = _day(catalog, SensorFaultSchedule(), seed)
+        _, faulted = _day(catalog, schedule, seed)
+        fitted = _fitted(clean)
+        for window, (on_faults, on_clean) in counts.items():
+            alarms = _chart_alarms(faulted, fitted, window)
+            counts[window] = [
+                on_faults + len(alarms),
+                on_clean + len(_chart_alarms(clean, fitted, window)),
+            ]
+            # An alarm at the message of the clock step, before the next step.
+            found[window] += any(
+                node == "line-01" and 43200 <= at_s < 43200 + QUARTER for node, at_s in alarms
+            )
+
+    assert counts == {1: [122, 48], DELTA_WINDOW: [31, 0]}
+    assert found == {1: 9, DELTA_WINDOW: 10}
+
+
+@pytest.mark.parametrize(
+    ("jump_s", "one_arrival", "windowed"), [(45, 43200, 43200), (-45, 43200, 44100)]
+)
+def test_the_window_finds_a_fast_clock_as_soon_and_a_slow_one_a_step_later(
+    catalog, limits, tmp_path, jump_s, one_arrival, windowed
+):
+    path = tmp_path / "clock_step.yaml"
+    path.write_text(
+        "format: 1\nfaults: []\nnode_faults:\n"
+        "  - instance_id: F-DEV-CLOCKDRIFT.0001\n"
+        "    edge_node_id: line-01\n    mode_id: clock_step\n"
+        "    onset_s: 43200\n    clear_s: 46800\n"
+        f"    params: {{ jump_s: {jump_s} }}\n",
+        encoding="utf-8",
+    )
+    _, heard = _day(catalog, load_fault_schedule(path, catalog, edge_nodes=NODES))
+
+    first = {
+        window: next(
+            int(at_s)
+            for node, at_s in _chart_alarms(heard, limits, window)
+            if node == "line-01" and at_s >= 43200
+        )
+        for window in (1, DELTA_WINDOW)
+    }
+
+    assert first == {1: one_arrival, DELTA_WINDOW: windowed}

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- let the clock chart read past a slow uplink
 - gate the in-control run length of the individuals chart
 - score detections for precision, recall, and false alarms
 - score a register that holds its last count

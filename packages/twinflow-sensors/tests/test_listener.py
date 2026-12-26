@@ -196,12 +196,24 @@ def test_a_window_of_slow_arrivals_is_a_detection_of_the_latency_monitor():
     assert detection.alarm.percentile_s == pytest.approx(0.15)
 
 
+def test_the_window_of_the_delta_chart_is_a_limit_of_the_node():
+    assert LIMITS.delta_window == 1
+    heard = listener(replace(LIMITS, delta_window=2, latency_limit_s=100.0))
+
+    assert heard.observe(10.0, msg(8.0)) == ()
+    (detection,) = heard.observe(20.0, msg(18.0))
+
+    assert heard.monitors(NODE).delta.window == 2
+    assert detection.detector_id == "timestamp_delta_chart"
+    assert (detection.since_s, detection.at_s) == (10.0, 20.0)
+
+
 def test_a_stamp_far_from_the_arrival_is_a_detection_of_the_delta_chart():
     heard = listener()
 
     (detection,) = heard.observe(900.0, msg(902.0))
 
-    assert detection.alarm == TimestampDeltaAlarm(900.0, GROUP, NODE, -2.0, -0.5, 0.5)
+    assert detection.alarm == TimestampDeltaAlarm(900.0, GROUP, NODE, -2.0, -0.5, 0.5, 900.0)
     assert (detection.detector_id, detection.mode_id_guess) == (
         "timestamp_delta_chart",
         "clock_drift_ppm",

@@ -322,12 +322,12 @@ def _same_side(z: Sequence[float], rule_id: str, length: int) -> list[Firing]:
     return found
 
 
-def _beyond(z: Sequence[float], rule_id: str) -> list[Firing]:
+def _beyond(z: Sequence[float], rule_id: str, limit: float) -> list[Firing]:
     found: list[Firing] = []
     for index, value in enumerate(z):
-        if value > 3.0:
+        if value > limit:
             found.append((rule_id, index, index, "above"))
-        elif value < -3.0:
+        elif value < -limit:
             found.append((rule_id, index, index, "below"))
     return found
 
@@ -377,19 +377,22 @@ def _mixture(z: Sequence[float], rule_id: str, length: int) -> list[Firing]:
     return found
 
 
-_SCANNERS: Mapping[str, Callable[[Sequence[float], Sequence[float]], list[Firing]]] = {
-    "we.1": lambda z, v: _beyond(z, "we.1"),
-    "we.2": lambda z, v: _k_of_m(z, "we.2", 2, 3, 2.0),
-    "we.3": lambda z, v: _k_of_m(z, "we.3", 4, 5, 1.0),
-    "we.4": lambda z, v: _same_side(z, "we.4", 8),
-    "nelson.1": lambda z, v: _beyond(z, "nelson.1"),
-    "nelson.2": lambda z, v: _same_side(z, "nelson.2", 9),
-    "nelson.3": lambda z, v: _trend(v, "nelson.3", 6),
-    "nelson.4": lambda z, v: _alternating(v, "nelson.4", 14),
-    "nelson.5": lambda z, v: _k_of_m(z, "nelson.5", 2, 3, 2.0),
-    "nelson.6": lambda z, v: _k_of_m(z, "nelson.6", 4, 5, 1.0),
-    "nelson.7": lambda z, v: _stratified(z, "nelson.7", 15),
-    "nelson.8": lambda z, v: _mixture(z, "nelson.8", 8),
+#: A rule over the sigma units, the plotted values, and the control limit in sigma units.
+Scanner = Callable[[Sequence[float], Sequence[float], float], list[Firing]]
+
+_SCANNERS: Mapping[str, Scanner] = {
+    "we.1": lambda z, v, limit: _beyond(z, "we.1", limit),
+    "we.2": lambda z, v, limit: _k_of_m(z, "we.2", 2, 3, 2.0),
+    "we.3": lambda z, v, limit: _k_of_m(z, "we.3", 4, 5, 1.0),
+    "we.4": lambda z, v, limit: _same_side(z, "we.4", 8),
+    "nelson.1": lambda z, v, limit: _beyond(z, "nelson.1", limit),
+    "nelson.2": lambda z, v, limit: _same_side(z, "nelson.2", 9),
+    "nelson.3": lambda z, v, limit: _trend(v, "nelson.3", 6),
+    "nelson.4": lambda z, v, limit: _alternating(v, "nelson.4", 14),
+    "nelson.5": lambda z, v, limit: _k_of_m(z, "nelson.5", 2, 3, 2.0),
+    "nelson.6": lambda z, v, limit: _k_of_m(z, "nelson.6", 4, 5, 1.0),
+    "nelson.7": lambda z, v, limit: _stratified(z, "nelson.7", 15),
+    "nelson.8": lambda z, v, limit: _mixture(z, "nelson.8", 8),
 }
 
 
@@ -418,12 +421,16 @@ def evaluate_rules(
     sigma_units: Sequence[float],
     values: Sequence[float],
     rule_ids: Sequence[str],
+    *,
+    limit: float = 3.0,
 ) -> list[Firing]:
     """Run the named rules over a zone-encoded series.
 
     ``sigma_units`` is each point's signed distance from the center line in
     units of that point's sigma; ``values`` are the plotted values, read only
-    by the trend and alternation rules. Returns merged firings as
+    by the trend and alternation rules. ``limit`` is the control limit in the
+    same units, which rule 1 of either set reads; the published rules put it at
+    3. The zone rules keep their published 1 and 2 sigma. Returns merged firings as
     ``(rule_id, start_index, end_index, direction)``, sorted by start then id.
     """
     if len(sigma_units) != len(values):
@@ -432,7 +439,7 @@ def evaluate_rules(
     for rule_id in rule_ids:
         if rule_id not in _SCANNERS:
             raise LssError(f"unknown rule {rule_id!r}; known: {sorted(_SCANNERS)}")
-        firings.extend(_SCANNERS[rule_id](sigma_units, values))
+        firings.extend(_SCANNERS[rule_id](sigma_units, values, limit))
     return sorted(_merge(firings), key=lambda f: (f[1], f[0], f[2]))
 
 
@@ -824,7 +831,7 @@ class ControlChart:
     ) -> ChartPoints:
         """The plotted statistic and the limits in force at each point."""
         chart = self.spec.chart_type
-        k = fit.sigma_multiplier
+        k = self._limit_multiplier(fit)
         clamp_low: float | None = None
         clamp_high: float | None = None
         if chart == "i_mr":
@@ -845,7 +852,6 @@ class ControlChart:
                     factor *= 1.0 - (1.0 - lam) ** (2 * t)
                 sigmas.append(fit.sigma_hat * math.sqrt(factor))
             centers = [fit.center_line] * len(stat)
-            k = float(fit.params.get("L", k))
         elif chart in ("xbar_r", "xbar_s"):
             groups = self._groups(series)
             n = fit.subgroup_size or 1
@@ -913,7 +919,9 @@ class ControlChart:
         if not plotted.zone_validity:
             rule_ids = tuple(rule for rule in rule_ids if rule in _ZONE_FREE_RULES)
         violations = []
-        for rule_id, start, end, direction in evaluate_rules(units, plotted.statistic, rule_ids):
+        for rule_id, start, end, direction in evaluate_rules(
+            units, plotted.statistic, rule_ids, limit=self._limit_multiplier(fit)
+        ):
             set_name: Literal["western_electric", "nelson"] = (
                 "western_electric" if rule_id.startswith("we.") else "nelson"
             )
@@ -955,6 +963,13 @@ class ControlChart:
         return violations
 
     # -- helpers ----------------------------------------------------------
+
+    @staticmethod
+    def _limit_multiplier(fit: ChartFit) -> float:
+        """How many sigma of the plotted point the control limits stand from the center."""
+        if fit.chart_type == "ewma":
+            return float(fit.params.get("L", fit.sigma_multiplier))
+        return fit.sigma_multiplier
 
     def _require(self, count: int, *, individuals: bool) -> None:
         floor = self.limits.min_points_individuals if individuals else self.limits.min_subgroups

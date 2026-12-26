@@ -2145,8 +2145,10 @@ class DetectionTime(BaseModel):
 
     `n_detected` of the `n_injected` faults were found, `detection_rate` is
     that share, and `censored_n` counts the faults nothing had found by the end
-    of the window. The four latencies are in seconds over the detected faults,
+    of the window. The five latencies are in seconds over the detected faults,
     and each is None when no fault of the class was detected.
+    `mttd_from_onset_mean_s` counts from where the effect of a fault starts,
+    and the other four count from the instant that effect can be seen.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -2156,6 +2158,7 @@ class DetectionTime(BaseModel):
     n_detected: int = Field(ge=0)
     detection_rate: Decimal = Field(ge=0, le=1)
     censored_n: int = Field(ge=0)
+    mttd_from_onset_mean_s: Decimal | None = Field(default=None, ge=0)
     mttd_mean_s: Decimal | None = Field(default=None, ge=0)
     p50_s: Decimal | None = Field(default=None, ge=0)
     p90_s: Decimal | None = Field(default=None, ge=0)
@@ -2386,14 +2389,19 @@ def _detection_problem(row: DetectionTime) -> str | None:
             f"reports a detection rate of {row.detection_rate}, and {row.n_detected} of "
             f"{row.n_injected} is {share}"
         )
-    latencies = (row.mttd_mean_s, row.p50_s, row.p90_s, row.max_s)
+    latencies = (row.mttd_from_onset_mean_s, row.mttd_mean_s, row.p50_s, row.p90_s, row.max_s)
     if row.n_detected == 0:
         if any(value is not None for value in latencies):
             return "detected no fault and reports a time to detect"
         return None
-    mean, p50, p90, longest = latencies
-    if mean is None or p50 is None or p90 is None or longest is None:
+    onset, mean, p50, p90, longest = latencies
+    if onset is None or mean is None or p50 is None or p90 is None or longest is None:
         return "detected a fault and leaves a time to detect out"
+    if onset < mean:
+        return (
+            f"reports a mean of {onset} s from the start of the effect, under the {mean} s "
+            "from when the effect can be seen"
+        )
     if not (p50 <= p90 <= longest and mean <= longest):
         return (
             f"reports a median of {p50} s, a 90th percentile of {p90} s, a mean of {mean} s, "

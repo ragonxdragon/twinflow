@@ -2329,6 +2329,10 @@ fault to grow.
 | 2        | 5,400.495                       | a true positive                   | 4,500.479 s    |
 | 4        | 7,200.267 and 12,600.227        | a true positive, a false positive | 6,300.253 s    |
 
+The time to detect is from the first slowed message. The accountant also gives
+the mean from the onset, `mttd_from_onset_mean_s`, which for one fault is the
+first alarm of its row.
+
 A ramp of two hours is caught three quarters of the way up, and one of four
 hours half way up. No alarm comes before the fault could be seen.
 

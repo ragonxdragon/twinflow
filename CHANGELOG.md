@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- give the mean time to detect from the start of the effect
 - let the accountant score a second alarm on a found fault as a repeat
 - give the latency fault a ramp for its onset
 - let the duplicate client rule wait for a bdSeq out of step

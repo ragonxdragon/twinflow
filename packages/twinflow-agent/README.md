@@ -124,7 +124,8 @@ first row. A device the window never scored comes last and has no score.
 `degraded` and `failed` list the devices in those two states. `detection`
 holds the time to detect for each class of injected fault: how many faults
 were found, the share, and the mean, the median, the 90th percentile, and the
-longest latency in seconds.
+longest latency in seconds. Those count from the instant a fault can be seen.
+A second mean, `mttd_from_onset_mean_s`, counts from the start of its effect.
 
 A call can keep one `area`, one `device_type`, or the devices with a failure
 mode of at least `min_severity` on the scale from 1 to 10. A call that narrows

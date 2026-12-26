@@ -110,6 +110,7 @@ class FaultClassDetection(BaseModel):
     n_detected: int
     detection_rate: float
     censored_n: int
+    mttd_from_onset_mean_s: float | None = None
     mttd_mean_s: float | None = None
     p50_s: float | None = None
     p90_s: float | None = None

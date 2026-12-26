@@ -428,6 +428,8 @@ class InjectedFault(BaseModel):
     #: The earliest instant the effect stands clear of the noise.
     detectable_from_sim_ts: float
     clear_sim_ts: float | None = None
+    #: The channel of a sensor fault. None for a fault of an edge node.
+    channel_id: str | None = None
 
     @model_validator(mode="after")
     def _ordered(self) -> InjectedFault:
@@ -452,7 +454,7 @@ class InjectedFault(BaseModel):
         """
         fields = _fields(
             record,
-            ("instance_id", "fault_id", "device_id", "mode_id", "inject_sim_ts"),
+            ("instance_id", "fault_id", "device_id", "mode_id", "inject_sim_ts", "channel_id"),
             "an injected fault record",
         )
         detectable = _fields(record, ("detectable_from_sim_ts",), "an injected fault record")[0]
@@ -469,6 +471,7 @@ class InjectedFault(BaseModel):
             inject_sim_ts=fields[4],
             detectable_from_sim_ts=detectable,
             clear_sim_ts=clear_sim_ts,
+            channel_id=fields[5],
         )
 
 
@@ -483,6 +486,8 @@ class DetectedFault(BaseModel):
     mode_id_guess: str
     detect_sim_ts: float
     confidence: float = Field(default=1.0, gt=0, le=1)
+    #: The channel the alarm is about. None for one that names no channel.
+    channel_id: str | None = None
 
     @classmethod
     def from_record(cls, record: Mapping[str, Any], *, event_id: str) -> DetectedFault:
@@ -494,7 +499,14 @@ class DetectedFault(BaseModel):
         """
         fields = _fields(
             record,
-            ("detector_id", "device_id", "mode_id_guess", "detect_sim_ts", "confidence"),
+            (
+                "detector_id",
+                "device_id",
+                "mode_id_guess",
+                "detect_sim_ts",
+                "confidence",
+                "channel_id",
+            ),
             "a detected fault record",
         )
         return cls(
@@ -504,6 +516,7 @@ class DetectedFault(BaseModel):
             mode_id_guess=fields[2],
             detect_sim_ts=fields[3],
             confidence=1.0 if fields[4] is None else fields[4],
+            channel_id=fields[5],
         )
 
 
@@ -579,6 +592,10 @@ class MttdAccountant:
     at injection. It closes `grace_s` after the fault clears, or, for a fault
     that never clears, `match_window_s` after it became detectable.
 
+    When the fault and the detection both name a channel, it has to be the
+    same one: variability-and-faults.md C.6 pairs an alarm with a fault of
+    its own stream. When either names none, the device and the mode decide.
+
     A match earlier than `detectable_from_sim_ts` is leakage: the detector
     fired before the signal could have told it anything. It raises by default
     and is otherwise recorded, and it is never counted as a detection.
@@ -617,6 +634,11 @@ class MttdAccountant:
     def _fits(self, fault: InjectedFault, detection: DetectedFault) -> bool:
         return (
             fault.device_id == detection.device_id
+            and (
+                fault.channel_id is None
+                or detection.channel_id is None
+                or fault.channel_id == detection.channel_id
+            )
             and self._is_compatible(detection.mode_id_guess, fault.mode_id)
             and fault.inject_sim_ts <= detection.detect_sim_ts <= self._window_end(fault)
         )

@@ -241,6 +241,7 @@ from twinflow.sensors.faults import (
     detectable_instant,
     fault_stream,
     register_fault_mode,
+    sensor_mode_compatibility,
 )
 from twinflow.sensors.gen2 import (
     ANNEX_D_LOOP,
@@ -886,6 +887,7 @@ __all__ = [
     "schedule_labels",
     "scheduled_fleet",
     "search",
+    "sensor_mode_compatibility",
     "shift_schedule",
     "singulation_probability",
     "speed_step_rpm",

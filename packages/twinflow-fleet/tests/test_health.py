@@ -289,7 +289,9 @@ def test_rpn_collides_on_ordered_triples():
 # Time to detect.
 
 
-def _fault(instance: int, device: str, inject: float, *, detectable: float, clear=None):
+def _fault(
+    instance: int, device: str, inject: float, *, detectable: float, clear=None, channel=None
+):
     return InjectedFault(
         instance_id=f"F-MECH-BEARING.{instance:04d}",
         fault_id="F-MECH-BEARING",
@@ -298,13 +300,14 @@ def _fault(instance: int, device: str, inject: float, *, detectable: float, clea
         inject_sim_ts=inject,
         detectable_from_sim_ts=detectable,
         clear_sim_ts=clear,
+        channel_id=channel,
     )
 
 
-def _detection(event: str, device: str, at: float, mode: str = "bearing_wear"):
+def _detection(event: str, device: str, at: float, mode: str = "bearing_wear", channel=None):
     return DetectedFault(
         event_id=event, detector_id="pdm.trend", device_id=device, mode_id_guess=mode,
-        detect_sim_ts=at,
+        detect_sim_ts=at, channel_id=channel,
     )  # fmt: skip
 
 
@@ -551,6 +554,38 @@ def test_a_guess_matches_another_mode_only_where_the_rule_says_so():
     assert mapped[0].match_kind == "true_positive"
 
 
+def test_a_detection_finds_a_fault_of_its_own_channel_and_not_of_another():
+    fault = _fault(1, "motor-01", 0.0, detectable=1000.0, clear=9000.0, channel="velocity_rms")
+    rule = {"vibration_high": ["bearing_wear"]}
+
+    def kinds(mode: str, channel: str | None) -> list[str]:
+        detection = _detection("d1", "motor-01", 2000.0, mode=mode, channel=channel)
+        outcomes = MttdAccountant(compatible_modes=rule).match([fault], [detection])
+        return [outcome.match_kind for outcome in outcomes]
+
+    for mode in ("bearing_wear", "vibration_high"):
+        assert kinds(mode, "velocity_rms") == ["true_positive"]
+        assert kinds(mode, "temperature") == ["false_positive", "miss"]
+        # An alarm that names no channel is held to the device and the mode.
+        assert kinds(mode, None) == ["true_positive"]
+
+
+def test_an_alarm_on_one_channel_takes_the_fault_of_that_channel_when_two_are_active():
+    faults = [
+        _fault(1, "motor-01", 0.0, detectable=1000.0, channel="temperature"),
+        _fault(2, "motor-01", 500.0, detectable=1000.0, channel="velocity_rms"),
+    ]
+
+    outcomes = MttdAccountant().match(
+        faults, [_detection("d1", "motor-01", 2000.0, channel="velocity_rms")]
+    )
+
+    assert [(o.match_kind, o.injected_fault_id) for o in outcomes] == [
+        ("true_positive", "F-MECH-BEARING.0002"),
+        ("miss", "F-MECH-BEARING.0001"),
+    ]
+
+
 def test_a_detection_before_the_fault_could_be_detected_is_leakage_and_fails_the_run():
     fault = _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0)
     early = _detection("d1", "motor-01", 2500.0)
@@ -608,7 +643,9 @@ def _detected_record(**overrides):
 def test_an_injected_fault_is_read_from_the_payload_of_its_event():
     fault = InjectedFault.from_record(_injected_record(), clear_sim_ts=90000.0)
 
-    assert fault == _fault(1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0)
+    assert fault == _fault(
+        1, "motor-01", 1000.0, detectable=4000.0, clear=90000.0, channel="velocity_rms"
+    )
     assert InjectedFault.from_record(_injected_record()).clear_sim_ts is None
 
 
@@ -618,6 +655,8 @@ def test_a_detected_fault_is_read_from_the_payload_of_its_event():
     # The payload has no id, and a null confidence is the default of the model.
     assert detection == _detection("d1", "motor-01", 4600.0)
     assert detection.confidence == 1.0
+    named = DetectedFault.from_record(_detected_record(channel_id="velocity_rms"), event_id="d1")
+    assert named.channel_id == "velocity_rms"
     assert (
         DetectedFault.from_record(_detected_record(confidence=0.4), event_id="d1").confidence == 0.4
     )
@@ -637,11 +676,18 @@ def test_a_fault_that_never_shows_is_refused_and_so_is_a_payload_with_a_field_go
         HealthError, match=r"F-MECH-BEARING\.0001 has a null detectable_from_sim_ts"
     ):
         InjectedFault.from_record(_injected_record(detectable_from_sim_ts=None))
-    for field in ("instance_id", "fault_id", "device_id", "mode_id", "inject_sim_ts"):
+    for field in ("instance_id", "fault_id", "device_id", "channel_id", "mode_id", "inject_sim_ts"):
         gone = {key: value for key, value in _injected_record().items() if key != field}
         with pytest.raises(HealthError, match=f"an injected fault record has no '{field}'"):
             InjectedFault.from_record(gone)
-    for field in ("detector_id", "device_id", "mode_id_guess", "detect_sim_ts", "confidence"):
+    for field in (
+        "detector_id",
+        "device_id",
+        "channel_id",
+        "mode_id_guess",
+        "detect_sim_ts",
+        "confidence",
+    ):
         gone = {key: value for key, value in _detected_record().items() if key != field}
         with pytest.raises(HealthError, match=f"a detected fault record has no '{field}'"):
             DetectedFault.from_record(gone, event_id="d1")

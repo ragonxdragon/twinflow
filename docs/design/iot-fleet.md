@@ -4304,6 +4304,42 @@ Two things this section leaves open, and what the module does:
   instant, `inject_sim_ts`, and in `twinflow.sensors` it is where the
   effect starts. A fault that is armed and waits is not modeled.
 
+Status update 2026-12-26, second entry: a mode compatibility rule is built
+for the sensor faults, and the accountant reads the channel.
+
+`sensor_mode_compatibility` in `twinflow.sensors.faults` is the rule of the
+node faults over a sensor catalog: a guess stands for every mode of its
+fault class. It is an assumption of that module, as the first is. A mode id
+the catalog gives two classes is refused, since a guess of it has no one
+class.
+
+`MttdAccountant` pairs a detection with a fault of the same channel when
+both name one, which is the stream C.6 of
+`docs/design/variability-and-faults.md` matches on. A mode of an entry
+targets one channel, so a guess of the exact mode implied the channel, and
+a guess that stands for a class does not. When either names no channel, the
+device and the mode decide. That leniency is an assumption of
+`twinflow.fleet.health`. The node faults and the alarms on them name none.
+
+What the rule changes today is small. No sensor type of the shipped catalog
+declares two modes of one class, so on one device a guess that is a shipped
+mode scores as it did. The rule is for a detector that names a class and no
+mode. Measured at seed 11 in `tests/test_sensor_fault_scoring.py`, on two
+probes a check on the plausibility band reads, one held at a rail and one
+150 C high:
+
+| Scored with | True positives | False positives | Misses |
+|-------------|----------------|-----------------|--------|
+| no rule     | 0              | 2               | 2      |
+| the rule    | 1              | 1               | 1      |
+
+The check guesses a held value for both probes. The offset is of
+F-DEV-CALIB, so the rule gives that alarm nothing.
+
+Not scored: `register_stalled` of the encoder, which holds its last count.
+A held last value has a null `detectable_from_sim_ts`, and the accountant
+refuses a fault with no such instant.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

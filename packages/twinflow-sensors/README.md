@@ -970,6 +970,28 @@ recorded it counts the run rule as having detected none of the 20 faults.
 The test holds those figures. Which side moves is open question 9.22 of
 `docs/design/iot-fleet.md`.
 
+A detector that sees a fault may not know which mode it is.
+`sensor_mode_compatibility(catalog)` gives the rule this package scores by: a
+guess stands for every mode of its fault class in the catalog. A guess that
+is no mode takes the class its caller gives:
+
+```python
+from twinflow.sensors import sensor_mode_compatibility
+
+rule = sensor_mode_compatibility(catalog, {"held_value": "F-DEV-STUCK"})
+# rule["held_value"] == ("held_at_rail", "register_stalled")
+```
+
+The rule is a modeling assumption of this package, the one
+`node_mode_compatibility` makes for the faults of an edge node. No sensor type
+of the shipped catalog declares two modes of one class, so on one device the
+rule changes the score only of a guess that is no mode.
+`tests/test_sensor_fault_scoring.py`, at the root of the repository, scores
+two faulted probes by a check on the plausibility band that guesses
+`held_value`. With no rule both alarms are false positives. With the rule the
+held probe is found, and the probe with an offset is still a miss, because an
+offset is of another class.
+
 Not built: the faults of a device or a network, which act on a session and
 not on a sample. A fault that changes the
 twin, such as the bearing wear of the

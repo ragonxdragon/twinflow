@@ -56,7 +56,7 @@ from twinflow.sensors.device_clock import (
     SNTP_UNREACHABLE_MODE_ID,
 )
 from twinflow.sensors.device_clock import _params as _clock_params
-from twinflow.sensors.faults import FaultInstance
+from twinflow.sensors.faults import FaultInstance, _class_compatibility
 from twinflow.sensors.transport import (
     LATENCY_FAULT_ID,
     LATENCY_MODE_ID,
@@ -142,18 +142,5 @@ def node_mode_compatibility(
     behind it. A class with no built mode, or a guess that is a built mode
     already, raises a `ValueError`.
     """
-    classes: dict[str, list[str]] = {}
-    for mode in NODE_FAULT_MODES:
-        classes.setdefault(mode.fault_id, []).append(mode.mode_id)
-    guesses = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
-    for guess, fault_id in (guess_classes or {}).items():
-        if guess in guesses:
-            raise ValueError(f"{guess!r} is a node fault mode, of the class {guesses[guess]}")
-        if fault_id not in classes:
-            raise ValueError(f"no node fault mode of the class {fault_id!r} is built")
-        guesses[guess] = fault_id
-    stands_for = {
-        guess: tuple(sorted(mode for mode in classes[fault_id] if mode != guess))
-        for guess, fault_id in guesses.items()
-    }
-    return {guess: modes for guess, modes in sorted(stands_for.items()) if modes}
+    modes = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
+    return _class_compatibility(modes, guess_classes, "node fault mode")

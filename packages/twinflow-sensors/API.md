@@ -802,19 +802,20 @@ it, and it does not clip to `range`.
 
 ## Fault transforms (`faults`)
 
-| Symbol                   | What it is                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `FaultInjector`          | The faults of one channel of one device: `apply`, `series`, and `detectable_from`                       |
-| `FaultInstance`          | One instance of a failure mode: `instance_id`, `mode_id`, `onset_s`, `clear_s`, `params`                |
-| `ObservedSample`         | `at_s`, `observed_value`, `unit`, and the answer key: `clean_value`, `fault_tags`, `fault_instance_ids` |
-| `FaultTransform`         | The protocol of a transform: `draws`, `idle`, `apply`, and `detectable_from`                            |
-| `FaultContext`           | What a transform factory is handed: the mode, the instance, the channel, the merged `params`            |
-| `FaultTransformRegistry` | The transforms registered for the fault kinds, one per kind                                             |
-| `FAULT_TRANSFORMS`       | The registry a `FaultInjector` reads unless it is handed another                                        |
-| `register_fault_mode`    | `FAULT_TRANSFORMS.register`, a decorator taking the kind                                                |
-| `fault_stream`           | `fault.<catalog_id>.<serial>.progression`, the stream one instance draws                                |
-| `detectable_instant`     | The instant `FaultInjector.detectable_from` returns, for an instance in no injector                     |
-| `FaultTransformError`    | A fault an injector cannot apply as declared, or a sample it cannot take                                |
+| Symbol                      | What it is                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `FaultInjector`             | The faults of one channel of one device: `apply`, `series`, and `detectable_from`                       |
+| `FaultInstance`             | One instance of a failure mode: `instance_id`, `mode_id`, `onset_s`, `clear_s`, `params`                |
+| `ObservedSample`            | `at_s`, `observed_value`, `unit`, and the answer key: `clean_value`, `fault_tags`, `fault_instance_ids` |
+| `FaultTransform`            | The protocol of a transform: `draws`, `idle`, `apply`, and `detectable_from`                            |
+| `FaultContext`              | What a transform factory is handed: the mode, the instance, the channel, the merged `params`            |
+| `FaultTransformRegistry`    | The transforms registered for the fault kinds, one per kind                                             |
+| `FAULT_TRANSFORMS`          | The registry a `FaultInjector` reads unless it is handed another                                        |
+| `register_fault_mode`       | `FAULT_TRANSFORMS.register`, a decorator taking the kind                                                |
+| `fault_stream`              | `fault.<catalog_id>.<serial>.progression`, the stream one instance draws                                |
+| `detectable_instant`        | The instant `FaultInjector.detectable_from` returns, for an instance in no injector                     |
+| `FaultTransformError`       | A fault an injector cannot apply as declared, or a sample it cannot take                                |
+| `sensor_mode_compatibility` | Each mode a detector may guess, and the modes of its fault class it stands for beyond itself            |
 
 `drift`, `stuck_at`, `calibration`, `noise_up`, and `dropout` are registered.
 README.md gives the parameters each one reads.
@@ -868,6 +869,16 @@ transform. `idle` is called with each sample the instance is not active on,
 and `apply` with each one it is active on. `value` is `None` once a sample is
 dropped. `detectable_from(threshold, level)` returns the instant the effect
 passes `threshold`, or `None`.
+
+`sensor_mode_compatibility(catalog, guess_classes=None)` returns a mapping
+from a mode of the catalog to a sorted tuple of the other modes of its fault
+class, on any sensor type. It is what `MttdAccountant(compatible_modes=...)`
+of `twinflow.fleet` takes. A mode that is the one mode of its class has no
+entry. `guess_classes` maps a guess that is no mode of the catalog to its
+fault class, and the guess then stands for every mode of that class. A class
+with no mode in the catalog, a guess that is a mode already, and a mode id
+the catalog gives two classes raise a `ValueError`.
+`node_mode_compatibility` is the same rule for the faults of an edge node.
 
 ## Deadband (`deadband`)
 

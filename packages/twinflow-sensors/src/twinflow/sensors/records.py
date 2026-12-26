@@ -53,7 +53,7 @@ import dataclasses
 import hashlib
 import json
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -62,6 +62,7 @@ from typing import TYPE_CHECKING, Any
 from twinflow.sensors.catalog import SensorCatalog
 from twinflow.sensors.device_clock import ClockStamp
 from twinflow.sensors.faults import ObservedSample
+from twinflow.sensors.signal_models import SampleContext
 
 if TYPE_CHECKING:
     # The schedule module reads the list of node fault modes, whose
@@ -307,10 +308,12 @@ def write_fault_run_files(
     levels: Mapping[tuple[str, str], float] | None = None,
     k: float = 3.0,
     node_detectable_from: Mapping[str, float | None] | None = None,
+    contexts: Mapping[tuple[str, str], Sequence[SampleContext]] | None = None,
 ) -> FaultRunFiles:
     """Write the schedule artifact and the fault answer key of a run.
 
-    `levels` and `k` are those of `SensorFaultSchedule.ground_truth`, and
+    `levels`, `k`, and `contexts` are those of
+    `SensorFaultSchedule.ground_truth`, and
     `node_detectable_from` is the argument of `node_ground_truth`. A
     schedule that holds a node fault needs it, so that the key holds every
     fault of the schedule. The records are written in order of onset and
@@ -337,7 +340,7 @@ def write_fault_run_files(
         )
     truth = sorted(
         (
-            *schedule.ground_truth(catalog, levels=levels, k=k),
+            *schedule.ground_truth(catalog, levels=levels, k=k, contexts=contexts),
             *schedule.node_ground_truth(node_detectable_from or {}),
         ),
         key=lambda record: (record.inject_sim_ts, record.instance_id),

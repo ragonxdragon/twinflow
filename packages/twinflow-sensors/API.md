@@ -828,10 +828,10 @@ acted on in runs whose length is geometric with that mean. `FaultInjector`
 raises `FaultTransformError` for a `burst_len_mean` beside a share of 1, and
 for a share above `burst_len_mean / (burst_len_mean + 1)`.
 
-`detectable_instant(entry, instance, *, level=None, k=3.0)` returns what
-`FaultInjector.detectable_from` returns, for an instance that is in no
-injector. It takes no sample and needs no generator. It raises
-`FaultTransformError` for a mode the entry does not declare.
+`detectable_instant(entry, instance, *, level=None, k=3.0, contexts=None)`
+returns what `FaultInjector.detectable_from` returns, for an instance that is
+in no injector. It needs no generator. It raises `FaultTransformError` for a
+mode the entry does not declare.
 
 `FaultInjector(entry, channel_id, instances, *, rngs=None)` takes the schedule
 of a device. It applies the instances whose mode targets `channel_id` and
@@ -857,12 +857,19 @@ A `FaultInstance` is active on a sample at `at_s` when
 The chain order is the order of `entry.failure_modes`, then `onset_s`, then
 `instance_id`. A tag in `fault_tags` is `kind:mode_id`.
 
-`detectable_from(instance_id, *, level=None, k=3.0)` returns the earliest
+`detectable_from(instance_id, *, level=None, k=3.0, contexts=None)` returns the earliest
 instant the effect of one instance, taken alone, is beyond `k` times
 `noise_sd(entry, channel_id)`. It returns `None` when the effect never gets
 that far or the instance clears first. It raises `FaultTransformError` when
 the injector applies no such instance, when `k` is not above 0, and when a
 `stuck_at` or `calibration` instance is asked without a `level`.
+
+A `stuck_at` instance of mode `last` on a `counter` channel takes no `level`.
+It needs `contexts`, a `SampleContext` for each sample of the channel in time
+order from before the onset, and a call without them raises
+`FaultTransformError`. The instant is that of the first active sample whose
+true count is not the one held, and `None` when no sample given is one. On a
+channel of another kind a held last value returns `None`.
 
 A factory registered for a kind takes a `FaultContext` and returns a
 transform. `idle` is called with each sample the instance is not active on,
@@ -979,7 +986,7 @@ those of one fault class when `fault_id` names it. The artifact has the key
 `catalog_id` of a `ScheduledNodeFault` is read from `NODE_FAULT_MODES` and
 is not in the artifact. `materialize_fault_schedule` samples no node fault.
 
-`ground_truth(catalog, *, levels=None, k=3.0)` returns one `FaultGroundTruth`
+`ground_truth(catalog, *, levels=None, k=3.0, contexts=None)` returns one `FaultGroundTruth`
 for each sensor fault, in the order of the schedule, and none for a node
 fault. Its fields are `fault_id`,
 `instance_id`, `device_id`, `channel_id`, `mode_id`, `catalog_id`, `params`,
@@ -990,7 +997,9 @@ them. `detectable_from_sim_ts` is `detectable_instant` of the instance, and
 is `None` when the effect never clears the noise. `levels` maps
 `(device_id, channel_id)` to the fault-free level of a channel, and the call
 raises `FaultTransformError` when a `stuck_at` or `calibration` fault has
-none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
+none. `contexts` maps the same pair to the `SampleContext` of each sample of
+the channel, and the call raises the same error when a register that holds
+its last count has none. `as_record()` returns the fields as a mapping that `json.dumps` takes.
 `injected_record()` returns the nine key fields of `iot.fault.injected.v1`
 alone, the payload `schemas/iot/fault_injected/v1.json` publishes.
 
@@ -1092,8 +1101,8 @@ bytes read as UTF-8. An empty label matches nothing. `ANSWER_KEY_FIELDS` is
 `clean_value`, `fault_tags`, `fault_instance_ids`, `ground_truth`,
 `fault_id`, and `instance_id`.
 
-`write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0, node_detectable_from=None)`
-passes `levels` and `k` to `SensorFaultSchedule.ground_truth` and
+`write_fault_run_files(run_dir, schedule, catalog, *, levels=None, k=3.0, node_detectable_from=None, contexts=None)`
+passes `levels`, `k`, and `contexts` to `SensorFaultSchedule.ground_truth` and
 `node_detectable_from` to `node_ground_truth`, and raises what they raise,
 before anything is written. It raises `FileExistsError` when either file is
 already there, and `ValueError` for a schedule that holds a node fault when

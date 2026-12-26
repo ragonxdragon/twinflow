@@ -4340,6 +4340,36 @@ Not scored: `register_stalled` of the encoder, which holds its last count.
 A held last value has a null `detectable_from_sim_ts`, and the accountant
 refuses a fault with no such instant.
 
+Status update 2026-12-26, third entry: `register_stalled` is scored.
+
+A register has no noise, so the rule of 5.3, fifth entry, that a held last
+value is never detectable does not hold for one. Its effect shows at the
+first sample whose true count is not the count held.
+`twinflow.sensors.detectable_instant` finds that sample by running the counter
+model of the channel over `contexts`, the context of each sample. The model
+takes no draw. The caller gives the contexts because the parameters of the
+fault do not say when the shaft turns. A schedule that holds such a fault and
+no contexts for its channel is refused, as one is that holds a fixed value
+and no level.
+
+The instant is that of a sample. A count between two samples would put it
+after the sample at which the check can first fire, because the counter model
+holds the rate of the later sample over the gap. The accountant would read
+that alarm as leakage. C.3 of `docs/design/variability-and-faults.md` gives
+no rule for this fault, so this one is an assumption of
+`twinflow.sensors.faults`.
+
+Measured in `tests/test_sensor_fault_scoring.py`, on a shaft that idles for
+the first three hours of a day, with one sample a minute:
+
+| Register stops       | Detectable after | Found after |
+|----------------------|------------------|-------------|
+| in the idle hours    | 7,200 s          | 7,200 s     |
+| while the shaft runs | 0 s              | 0 s         |
+
+Both times are from the onset. A held last value on any other kind of channel
+still has a null instant, a noisy channel whose level moves included.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

@@ -59,7 +59,8 @@ supports a trend that never reaches the limit.
   order. A device with no history is scored from priors, with its confidence
   cut and the priors named. `MttdAccountant` pairs injected faults with
   detections and reports the detection rate and the undetected count beside
-  the mean. A second detection of a fault that is found already is a false
+  the mean. It gives that mean from the instant a fault can be seen, and again
+  from the start of its effect as `mttd_from_onset_mean_s`. A second detection of a fault that is found already is a false
   positive, as `docs/design/variability-and-faults.md` F.5 has it. With
   `MttdConfig(repeat_is_false_positive=False)` it is a `repeat`, which names
   the fault and is not counted, so a reader can sort the false positives by

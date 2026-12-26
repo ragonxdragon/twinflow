@@ -457,10 +457,11 @@ _STATION_LOAD_UNITS = (
 
 
 #: The quantities of one fault class in a fleet health result, each with its
-#: unit: the share of the injected faults that were found, and the four
+#: unit: the share of the injected faults that were found, and the five
 #: latencies. A health score and a rating are numbers with no unit.
 _DETECTION_TIME_UNITS = (
     ("detection_rate", "ratio"),
+    ("mttd_from_onset_mean_s", "s"),
     ("mttd_mean_s", "s"),
     ("p50_s", "s"),
     ("p90_s", "s"),

@@ -179,6 +179,8 @@ def test_the_monitor_detects_the_fault_and_never_before_it_could(catalog):
     assert alarm.within == pytest.approx(26 / 30)
     assert summary.mttd_mean_s is not None
     assert round(summary.mttd_mean_s, 3) == 0.423
+    assert summary.mttd_from_onset_mean_s is not None
+    assert round(summary.mttd_from_onset_mean_s, 3) == 0.455
 
 
 def test_the_one_alarm_falls_in_the_step_the_fault_starts_in(catalog):
@@ -239,6 +241,8 @@ def test_a_ramp_of_two_hours_is_caught_three_quarters_of_the_way_up(catalog):
     assert kinds == ["true_positive"]
     assert summary.mttd_mean_s is not None
     assert round(summary.mttd_mean_s, 3) == 4_500.479
+    assert summary.mttd_from_onset_mean_s is not None
+    assert round(summary.mttd_from_onset_mean_s, 3) == 5_400.495
 
 
 def test_a_ramp_of_four_hours_is_caught_half_way_up_and_alarms_again(catalog):
@@ -251,6 +255,8 @@ def test_a_ramp_of_four_hours_is_caught_half_way_up_and_alarms_again(catalog):
     assert summary.n_detected == 1
     assert summary.mttd_mean_s is not None
     assert round(summary.mttd_mean_s, 3) == 6_300.253
+    assert summary.mttd_from_onset_mean_s is not None
+    assert round(summary.mttd_from_onset_mean_s, 3) == 7_200.267
 
 
 def test_a_ramp_acts_on_every_message_of_the_window_but_the_onset_step(catalog):

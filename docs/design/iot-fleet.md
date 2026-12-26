@@ -4275,6 +4275,35 @@ effect, and gives a second figure from `detectable_from`. `fleet.mttd.v1`
 carries one figure, from the `detectable_from_sim_ts` of the answer key.
 Not built: the figure from the start of the effect.
 
+Status update 2026-12-26: the mean time to detect is given from the start
+of the effect too.
+
+`fleet.mttd.v1` takes `mttd_from_onset_mean_s`, which C.6 of
+`docs/design/variability-and-faults.md` asks for beside the figure from
+`detectable_from`. It is over the same detected faults as `mttd_mean_s`, is
+null when that is, and is never below it. The percentiles and the longest
+latency are from `detectable_from` alone. The fleet health report and the
+`get_fleet_health` tool carry the new mean, and the tool refuses a source
+whose mean from the onset is the smaller of the two.
+
+Measured at seed 11 in `tests/test_latency_detection.py`, one latency fault
+a row:
+
+| `ramp_h` | From `detectable_from` | From the start of the effect |
+|----------|------------------------|------------------------------|
+| 0        | 0.423 s                | 0.455 s                      |
+| 2        | 4,500.479 s            | 5,400.495 s                  |
+| 4        | 6,300.253 s            | 7,200.267 s                  |
+
+Two things this section leaves open, and what the module does:
+
+- The table of 4.6 lists the key fields of `fleet.mttd.v1` and not
+  this one. The name is this module's.
+- C.3 tells the instant a fault is armed from the instant its effect
+  starts, and scores from the second. `iot.fault.injected.v1` has one
+  instant, `inject_sim_ts`, and in `twinflow.sensors` it is where the
+  effect starts. A fault that is armed and waits is not modeled.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

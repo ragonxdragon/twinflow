@@ -241,6 +241,10 @@ def test_the_tool_reports_the_time_to_detect_the_fleets_accountant_computed(regi
     assert float(out.detection[0].detection_rate) == bearing.detection_rate == 0.5
     assert float(out.detection[0].p90_s or 0) == bearing.p90_s == 50.0
     assert float(out.detection[1].mttd_mean_s or 0) == vswr.mttd_mean_s == 20.0
+    assert [float(row.mttd_from_onset_mean_s or 0) for row in out.detection] == [
+        bearing.mttd_from_onset_mean_s,
+        vswr.mttd_from_onset_mean_s,
+    ]
 
 
 def test_a_narrowed_call_reaches_the_fleets_areas_and_types(registry):

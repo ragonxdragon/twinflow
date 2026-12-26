@@ -323,6 +323,8 @@ def test_inv_mttd_1_every_summary_carries_the_detection_rate_and_the_censored_co
     assert summary.detection_rate == pytest.approx(2 / 3)
     assert summary.mttd_mean_s == pytest.approx((600.0 + 3000.0) / 2)
     assert (summary.p50_s, summary.max_s) == (pytest.approx(1800.0), 3000.0)
+    # From the start of each effect: 3,600 s and 7,000 s.
+    assert summary.mttd_from_onset_mean_s == pytest.approx((3600.0 + 7000.0) / 2)
 
 
 def test_inv_mttd_1_holds_when_nothing_was_detected():
@@ -331,6 +333,36 @@ def test_inv_mttd_1_holds_when_nothing_was_detected():
     assert summary.detection_rate == 0.0
     assert summary.censored_n == 1
     assert summary.mttd_mean_s is None
+    assert summary.mttd_from_onset_mean_s is None
+
+
+@given(
+    waits=st.lists(
+        st.tuples(
+            st.floats(min_value=0.0, max_value=5000.0),
+            st.floats(min_value=0.0, max_value=5000.0),
+        ),
+        min_size=1,
+        max_size=6,
+    )
+)
+def test_the_mean_from_the_start_of_the_effect_adds_the_wait_until_it_can_be_seen(waits):
+    faults = [
+        _fault(index, f"motor-{index}", 1000.0, detectable=1000.0 + unseen, clear=50000.0)
+        for index, (unseen, _) in enumerate(waits)
+    ]
+    detections = [
+        _detection(f"d{index}", f"motor-{index}", 1000.0 + unseen + seen)
+        for index, (unseen, seen) in enumerate(waits)
+    ]
+
+    (summary,) = MttdAccountant().summarize(faults, detections)
+
+    assert summary.mttd_mean_s is not None and summary.mttd_from_onset_mean_s is not None
+    assert summary.mttd_from_onset_mean_s >= summary.mttd_mean_s
+    assert summary.mttd_from_onset_mean_s == pytest.approx(
+        sum(unseen + seen for unseen, seen in waits) / len(waits), abs=1e-6
+    )
 
 
 def test_a_detection_matches_the_earliest_open_fault_on_its_device_and_only_once():

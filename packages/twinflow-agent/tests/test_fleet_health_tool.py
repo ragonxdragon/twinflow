@@ -83,9 +83,25 @@ def detection(fault_class: str, injected: int, detected: int, **latencies: str) 
 
 
 BEARING = detection(
-    "F-MECH-BEARING", 3, 2, mttd_mean_s="300.0", p50_s="300.0", p90_s="500.0", max_s="550.0"
+    "F-MECH-BEARING",
+    3,
+    2,
+    mttd_from_onset_mean_s="350.0",
+    mttd_mean_s="300.0",
+    p50_s="300.0",
+    p90_s="500.0",
+    max_s="550.0",
 )
-VSWR = detection("F-RF-VSWR", 1, 1, mttd_mean_s="20.0", p50_s="20.0", p90_s="20.0", max_s="20.0")
+VSWR = detection(
+    "F-RF-VSWR",
+    1,
+    1,
+    mttd_from_onset_mean_s="20.0",
+    mttd_mean_s="20.0",
+    p50_s="20.0",
+    p90_s="20.0",
+    max_s="20.0",
+)
 
 
 def reading(**overrides: Any) -> dict[str, Any]:
@@ -317,7 +333,15 @@ def change(target: dict[str, Any], **fields: Any) -> dict[str, Any]:
             "which are out of order",
         ),
         (
-            {"detection": [change(BEARING, mttd_mean_s="551.0")]},
+            {"detection": [change(BEARING, mttd_from_onset_mean_s=None)]},
+            "detected a fault and leaves a time to detect out",
+        ),
+        (
+            {"detection": [change(BEARING, mttd_from_onset_mean_s="299.0")]},
+            "a mean of 299.0 s from the start of the effect, under the 300.0 s",
+        ),
+        (
+            {"detection": [change(BEARING, mttd_mean_s="551.0", mttd_from_onset_mean_s="551.0")]},
             "which are out of order",
         ),
     ],
@@ -434,6 +458,7 @@ def test_the_trace_holds_each_latency_in_seconds_and_each_device_by_id(repo_root
     numerals = {n.path: n for n in trace.numerals()}
     assert numerals["detection[0].p90_s"].unit == "s"
     assert numerals["detection[0].mttd_mean_s"].unit == "s"
+    assert numerals["detection[0].mttd_from_onset_mean_s"].unit == "s"
     assert numerals["detection[0].detection_rate"].unit == "ratio"
     assert numerals["devices[0].health_score"].unit is None
     assert numerals["devices[0].active_modes[0].rpn"].unit is None

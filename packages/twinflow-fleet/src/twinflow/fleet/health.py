@@ -532,6 +532,10 @@ class Mttd(BaseModel):
     `detection_rate` and `censored_n` are never absent (INV-MTTD-1). The
     latency figures are over detected faults, and they are None when no fault
     of the class was detected.
+
+    variability-and-faults.md C.6 asks for the mean twice: from the start of
+    the effect, which holds the whole wait, and from the instant the effect
+    can be seen, which lets faults of different severities be compared.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -541,6 +545,10 @@ class Mttd(BaseModel):
     n_injected: int
     n_detected: int
     detection_rate: float
+    #: The mean from `inject_sim_ts`, where the effect starts. It is never
+    #: below `mttd_mean_s`.
+    mttd_from_onset_mean_s: float | None
+    #: This mean and the three figures below are from `detectable_from_sim_ts`.
     mttd_mean_s: float | None
     p50_s: float | None
     p90_s: float | None
@@ -710,24 +718,32 @@ class MttdAccountant:
     ) -> tuple[Mttd, ...]:
         """One `fleet.mttd.v1` per fault class, sorted by class."""
         outcomes = self.match(injected, detections)
+        #: Seconds from the start of each fault's effect to when it can be seen.
+        unseen_s = {
+            fault.instance_id: fault.detectable_from_sim_ts - fault.inject_sim_ts
+            for fault in injected
+        }
         summaries = []
         for fault_class in sorted({fault.fault_id for fault in injected}):
             n_injected = sum(1 for fault in injected if fault.fault_id == fault_class)
-            latencies = [
-                outcome.latency_s
+            waits = [
+                (outcome.latency_s, unseen_s[outcome.injected_fault_id])
                 for outcome in outcomes
                 if outcome.match_kind == "true_positive"
                 and outcome.fault_class == fault_class
                 and outcome.latency_s is not None
+                and outcome.injected_fault_id is not None
             ]
-            values = np.asarray(latencies, dtype=float)
-            found = len(latencies)
+            values = np.asarray([seen for seen, _ in waits], dtype=float)
+            from_onset = np.asarray([seen + unseen for seen, unseen in waits], dtype=float)
+            found = len(waits)
             summaries.append(
                 Mttd(
                     fault_class=fault_class,
                     n_injected=n_injected,
                     n_detected=found,
                     detection_rate=found / n_injected,
+                    mttd_from_onset_mean_s=float(from_onset.mean()) if found else None,
                     mttd_mean_s=float(values.mean()) if found else None,
                     p50_s=float(np.percentile(values, 50)) if found else None,
                     p90_s=float(np.percentile(values, 90)) if found else None,

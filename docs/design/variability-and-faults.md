@@ -1018,6 +1018,11 @@ Applying D-11, the false-alarm comparison is a gate and carries all four of a ga
 
 Because ground truth exists, every one of these is measured rather than asserted. That is the differentiator stated plainly in section D.
 
+Status update 2026-12-26: the metrics of this section are built for device and
+network faults, in `MttdAccountant` of `twinflow.fleet`. `docs/design/iot-fleet.md`
+5.13 has the figures of one day and what the module assumes. The comparison
+with the in-control run length, VG-VAR-01, is not built.
+
 ### C.7 Labeled scenario packs
 
 These are the fixed evaluation set. Each is a named config under `config/scenarios/`, with a pinned seed and a pinned fault schedule, and each has a golden ground-truth file.

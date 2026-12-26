@@ -36,6 +36,7 @@ from twinflow.rng import generator_for
 from twinflow.sensors import (
     CLOCK_DRIFT_MODE_ID,
     CLOCK_STEP_MODE_ID,
+    NODE_FAULT_MODES,
     SNTP_UNREACHABLE_MODE_ID,
     CarriedMessage,
     DevicePlacement,
@@ -551,3 +552,43 @@ def test_with_repeats_marked_the_false_positives_left_are_alarms_on_no_fault(day
     # four are the alarms of the clean day.
     assert repeats == [("message_gap_monitor", "line-02", "F-DEV-DROP.0001", 39600.0)]
     assert (kinds.count("true_positive"), kinds.count("false_positive")) == (5, 12)
+
+
+def test_the_day_scored_for_precision_recall_and_false_alarms(day, clean_day, limits, run_dir):
+    _, heard = day
+    operating_hours = dict.fromkeys(NODES, DAY / HOUR)
+    classes = {mode.mode_id: mode.fault_id for mode in NODE_FAULT_MODES}
+
+    def score(injected, detections):
+        return _accountant().score(
+            injected, detections, operating_hours=operating_hours, guess_classes=classes
+        )
+
+    report = score(_injected(run_dir), _listen(heard, limits))
+    clean = score([], _listen(clean_day, limits))
+
+    def row(one):
+        return (one.n_faults, one.true_positives, one.false_positives, one.false_negatives)
+
+    # Every fault is found, and 13 of the 18 alarms are false. The chart of
+    # the node clocks raises eleven of the thirteen.
+    overall = report.overall
+    assert (report.operating_hours, report.excluded) == (48.0, ())
+    assert (row(overall), overall.leakage) == ((5, 5, 13, 0), 0)
+    assert (overall.precision, overall.recall) == (5 / 18, 1.0)
+    assert overall.f1 == pytest.approx(10 / 23)
+    assert overall.false_alarms_per_1000_h == pytest.approx(270.8, abs=0.05)
+    assert {str(one.fault_class): row(one) for one in report.by_class} == {
+        "F-DEV-CLOCKDRIFT": (1, 1, 11, 0),
+        "F-DEV-CRASHLOOP": (1, 1, 0, 0),
+        "F-DEV-DROP": (1, 1, 1, 0),
+        "F-NET-LATENCY": (1, 1, 1, 0),
+        "F-NET-REORDER": (1, 1, 0, 0),
+    }
+    # The clean day has no fault to find, so it has a rate and no recall.
+    assert (clean.overall.recall, clean.overall.false_positives) == (None, 4)
+    assert clean.overall.false_alarms_per_1000_h == pytest.approx(83.3, abs=0.05)
+    assert {str(one.fault_class): one.false_positives for one in clean.by_class} == {
+        "F-DEV-CLOCKDRIFT": 3,
+        "F-NET-LATENCY": 1,
+    }

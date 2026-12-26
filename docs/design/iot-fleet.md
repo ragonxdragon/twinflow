@@ -4370,6 +4370,44 @@ the first three hours of a day, with one sample a minute:
 Both times are from the onset. A held last value on any other kind of channel
 still has a null instant, a noisy channel whose level moves included.
 
+Status update 2026-12-26: precision, recall, F1, and the false alarm rate are
+built.
+
+`MttdAccountant.score` gives the figures C.6 of
+`docs/design/variability-and-faults.md` lists beside the mean time to detect,
+for each fault class and over all of them. It scores by the rules of F.5: a
+second alarm on a found fault is false, the rate is over operating hours, and
+a fault on a stream no detector reads is left out of recall with its reason.
+
+C.6 leaves three things open, and what the module does is an assumption of
+`twinflow.fleet.health`:
+
+- The operating hours of a fleet are the hours of its devices, added up.
+- An alarm that finds no fault has no fault class. It counts against the
+  class its detector guessed, which the caller gives.
+- An alarm before its fault could be seen finds nothing. It counts against
+  precision and has a count of its own.
+
+Measured at seed 11 in `tests/test_scheduled_fleet_scoring.py`, on two edge
+nodes for a day, which is 48 operating hours:
+
+| Class            | Faults | Found | False alarms | Precision | False alarms per 1,000 h |
+|------------------|--------|-------|--------------|-----------|--------------------------|
+| F-DEV-CLOCKDRIFT | 1      | 1     | 11           | 0.083     | 229.2                    |
+| F-DEV-CRASHLOOP  | 1      | 1     | 0            | 1         | 0                        |
+| F-DEV-DROP       | 1      | 1     | 1            | 0.5       | 20.8                     |
+| F-NET-LATENCY    | 1      | 1     | 1            | 0.5       | 20.8                     |
+| F-NET-REORDER    | 1      | 1     | 0            | 1         | 0                        |
+| all              | 5      | 5     | 13           | 0.278     | 270.8                    |
+
+Recall is 1 and says nothing of the noise. The timestamp-delta chart raises
+11 of the 13 false alarms, and 8 of the 11 are on a node whose uplink is slow
+and whose clock is right at the time. The same day with no fault has 4 false alarms, a
+rate of 83.3. One day at one seed is a count and not an estimate of a rate.
+
+Not built: the comparison of the rate with the in-control run length of a
+chart, which is gate VG-VAR-01.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

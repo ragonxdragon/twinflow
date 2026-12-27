@@ -154,17 +154,26 @@ It prints the three tries and the tick of each:
 - A failed try is retried up to `max_attempts`, 6 by default. The delay grows
   as `fixed`, `linear`, or `exponential`, and each delay takes one draw from
   the stream `kernel.webhook.jitter`.
-- The last failed try writes a dead letter. Every try leaves a record with the
-  seven fields of `twinflow.integration.webhook_delivery_attempted`.
+- The last failed try writes a dead letter.
+- Every try leaves a `twinflow.integration.webhook_delivery_attempted` event.
+  `DeliveryEvents(dispatcher, run_id="run-1").take()` returns the envelopes of
+  the tries made since the last call. No subscription receives that event,
+  because each delivery of one makes another.
+
+Gate `VAL-GATE-WEBHOOK-001` holds this across a broker restart, in
+[tests/test_validation_webhook.py](tests/test_validation_webhook.py). The test
+replaces an in-memory broker while messages are unpublished or unacknowledged,
+and the producer sends those again. It runs no MQTT broker, and the dispatcher
+stays up throughout.
 
 The transport is a port: the dispatcher calls `send` on whatever it is given.
 This package ships no transport that opens a connection, so nothing here sends
 a request over a network.
 
 Not built: the routes, the `filter` expression of a subscription, a store that
-outlives the process, a change of subscriptions or secrets while the
-dispatcher runs, and the publishing of the delivery record as an event. Gate
-`VAL-GATE-WEBHOOK-001` stays `specified` for that reason.
+outlives the process, and a change of subscriptions or secrets while the
+dispatcher runs. A restart of the process that holds the dispatcher loses its
+retries and its dead letters.
 
 The delay is full jitter: the draw times the shaped delay. Foundations section
 5.13 names the three shapes and no formula. The form is the one

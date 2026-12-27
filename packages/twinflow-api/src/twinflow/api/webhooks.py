@@ -9,6 +9,8 @@ retries a failed one, and keeps what it could not deliver:
     attempts  one record per try, the payload of `webhook_delivery_attempted` v1.0
     dead_letters   the events of one subscription that used up `max_attempts`
 
+`DeliveryEvents` puts each try in an envelope, ready for the event log.
+
 Delivery is at least once, with the event id as the idempotency key. An event
 the broker hands over again is ignored for a subscription that already has it,
 so a broker that replays after a restart causes no second delivery. A consumer
@@ -47,14 +49,17 @@ The design leaves these open, and this module chooses:
 - The transport is a port. An `OSError` from it counts as no answer. Any
   other error reaches the caller and leaves the try queued.
 - A secret is resolved once, when the dispatcher is built.
+- `webhook_delivery_attempted` is itself sent to no subscription. Each delivery
+  of one makes another, so a subscription to `twinflow.*` would never fall
+  silent. A subscription that names it outright is refused.
+- The delivery events are published under the producer id `api`, with a
+  sequence from 0. The event delivered is the `twinflowcausationid`.
 
 Not built: the `filter` expression of a subscription, which is refused by
 name; the routes under `/api/v1/webhooks`; subscriptions added or removed
 after the dispatcher is built; a transport that sends over HTTP; a store that
-outlives the process; a change of secret while the dispatcher runs; and the
-publishing of `webhook_delivery_attempted`, whose schema is not in
-`/schemas`. The `http` rule for tiers, `TF-C210`, belongs to the config
-loader.
+outlives the process; and a change of secret while the dispatcher runs. The
+`http` rule for tiers, `TF-C210`, belongs to the config loader.
 """
 
 from __future__ import annotations
@@ -65,6 +70,7 @@ import heapq
 import hmac
 import re
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -82,6 +88,13 @@ SIGNATURE_TOLERANCE_S = 300
 
 #: The RNG stream every retry's jitter is drawn from.
 WEBHOOK_JITTER_STREAM = "kernel.webhook.jitter"
+
+#: The CloudEvents `type` of the event each try leaves.
+WEBHOOK_DELIVERY_SUBJECT = "twinflow.integration.webhook_delivery_attempted"
+
+_DELIVERY_DATASCHEMA = "twinflow:schemas/integration/webhook_delivery_attempted/v1.json"
+_DELIVERY_SOURCE = "/twinflow/api/webhooks"
+_UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 BackoffShape = Literal["fixed", "linear", "exponential"]
 
@@ -351,6 +364,11 @@ class WebhookDispatcher:
         for subscription in sorted(subscriptions, key=lambda each: each.id):
             if subscription.id in self._subscriptions:
                 raise WebhookError(f"subscription id {subscription.id!r} is used twice")
+            if WEBHOOK_DELIVERY_SUBJECT in subscription.subjects:
+                raise WebhookError(
+                    f"subscription {subscription.id!r} asks for {WEBHOOK_DELIVERY_SUBJECT}, "
+                    f"and each delivery of one would make another"
+                )
             if known_subjects is not None:
                 for glob in subscription.subjects:
                     if not any(fnmatch.fnmatchcase(subject, glob) for subject in known_subjects):
@@ -387,6 +405,20 @@ class WebhookDispatcher:
         """Every try so far, in the order it ran."""
         return tuple(self._attempts)
 
+    def attempts_since(self, count: int) -> tuple[DeliveryAttempt, ...]:
+        """The tries after the first `count`, in the order they ran."""
+        return tuple(self._attempts[count:])
+
+    @property
+    def sim_epoch_unix_s(self) -> int:
+        """The unix second sim tick 0 stands for."""
+        return self._epoch
+
+    @property
+    def tick_hz(self) -> int:
+        """Sim ticks in one second."""
+        return self._tick_hz
+
     @property
     def pending_count(self) -> int:
         """Deliveries with a retry still scheduled."""
@@ -417,11 +449,14 @@ class WebhookDispatcher:
 
         Retries due by then run first. Each subscription that matches and does
         not already have the event then gets its first try at `now_ticks`.
-        Returns the tries this call made.
+        Returns the tries this call made. The dispatcher's own delivery event
+        goes to no subscription.
         """
         self._advance(now_ticks)
         before = len(self._attempts)
         self._drain(now_ticks)
+        if event.subject == WEBHOOK_DELIVERY_SUBJECT:
+            return tuple(self._attempts[before:])
         for subscription in self._subscriptions.values():
             if not subscription.matches(event.subject):
                 continue
@@ -536,4 +571,53 @@ class WebhookDispatcher:
                 latency_ticks=latency_ticks,
                 next_retry_sim_ts=next_retry,
             )
+        )
+
+
+class DeliveryEvents:
+    """One `webhook_delivery_attempted` envelope for every try of a dispatcher.
+
+    `take` returns the envelopes of the tries made since the last call, so a
+    caller appends them to the event log or publishes them, whenever it likes.
+    It reads the dispatcher's own record, and a try whose call ended in a
+    transport error is in there too.
+    """
+
+    def __init__(self, dispatcher: WebhookDispatcher, *, run_id: str) -> None:
+        if not run_id:
+            raise WebhookError("run_id is empty")
+        self._dispatcher = dispatcher
+        self._run_id = run_id
+        self._taken = 0
+
+    def take(self) -> tuple[Envelope, ...]:
+        """The envelopes of the tries not yet taken, in the order the tries ran."""
+        fresh = self._dispatcher.attempts_since(self._taken)
+        envelopes = tuple(
+            self._envelope(attempt, seq) for seq, attempt in enumerate(fresh, start=self._taken)
+        )
+        self._taken += len(fresh)
+        return envelopes
+
+    def _envelope(self, attempt: DeliveryAttempt, seq: int) -> Envelope:
+        whole, rest = divmod(attempt.sim_ts, self._dispatcher.tick_hz)
+        since_epoch = timedelta(
+            seconds=self._dispatcher.sim_epoch_unix_s + whole,
+            microseconds=rest * 1_000_000 // self._dispatcher.tick_hz,
+        )
+        return Envelope(
+            specversion="1.0",
+            id=f"{self._run_id}-api-{seq}",
+            source=_DELIVERY_SOURCE,
+            type=WEBHOOK_DELIVERY_SUBJECT,
+            time=_UNIX_EPOCH + since_epoch,
+            datacontenttype="application/json",
+            subject=attempt.subscription_id,
+            dataschema=_DELIVERY_DATASCHEMA,
+            twinflowsimts=str(attempt.sim_ts),
+            twinflowrunid=self._run_id,
+            twinflowproducerid="api",
+            twinflowseq=str(seq),
+            twinflowcausationid=attempt.event_id,
+            data=attempt.payload(),
         )

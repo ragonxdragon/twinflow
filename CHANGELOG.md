@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish an event for every webhook try and gate the delivery
 - size the listener windows from the messages of a step
 - let the clock chart read past a slow uplink
 - gate the in-control run length of the individuals chart

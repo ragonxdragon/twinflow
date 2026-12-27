@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- drive load through a broker into the historian
 - read a scaling curve and hold its knee to a measured band
 - serve the webhook subscriptions and dead letters over REST
 - keep the webhook dispatcher's state across a restart

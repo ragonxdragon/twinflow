@@ -1311,12 +1311,21 @@ dependencies = [
     { name = "twinflow-rng" },
 ]
 
+[package.optional-dependencies]
+broker = [
+    { name = "twinflow-kernel", extra = ["mqtt"] },
+    { name = "twinflow-storage" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.1,<3" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "twinflow-kernel", extras = ["mqtt"], marker = "extra == 'broker'", editable = "packages/twinflow-kernel" },
     { name = "twinflow-rng", editable = "packages/twinflow-rng" },
+    { name = "twinflow-storage", marker = "extra == 'broker'", editable = "packages/twinflow-storage" },
 ]
+provides-extras = ["broker"]
 
 [[package]]
 name = "twinflow-lss"

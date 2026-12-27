@@ -179,6 +179,53 @@ def measure_spread(reports: Sequence[ScalingReport]) -> RepeatabilityEntry:
     )
 
 
+def middle_baseline(reports: Sequence[ScalingReport]) -> BaselineEntry:
+    """The middle knee of repeated measured curves, for `benchmarks/baseline.json`.
+
+    The runs are ordered by device count and then by rate, and the lower of the
+    two middle ones is taken from an even number, so the knee is one that a run
+    had. A criterion that some run never broke is left out, as its spread is.
+    """
+    spread = measure_spread(reports)
+    knees: dict[Criterion, Knee] = {}
+    for criterion in spread.spreads:
+        found = [knee for report in reports if (knee := report.knee(criterion)) is not None]
+        found.sort(key=lambda knee: (knee.device_count, knee.achieved_eps))
+        knees[criterion] = found[(len(found) - 1) // 2]
+    first = reports[0]
+    return BaselineEntry(
+        hardware_id=first.hardware.id,
+        topology=first.topology,
+        manifest=first.manifest,
+        knees=knees,
+    )
+
+
+def write_benchmarks(reports: Sequence[ScalingReport], directory: Path) -> None:
+    """Write both files. An entry for other hardware or another topology stays."""
+    entry, spread = middle_baseline(reports), measure_spread(reports)
+    key = (entry.hardware_id, entry.topology)
+    baseline = read_baseline(directory / "baseline.json")
+    repeats = read_repeatability(directory / "repeatability.json")
+    entries = [
+        each
+        for each in (baseline.entries if baseline else ())
+        if (each.hardware_id, each.topology) != key
+    ]
+    spreads = [
+        each
+        for each in (repeats.entries if repeats else ())
+        if (each.hardware_id, each.topology) != key
+    ]
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, document in (
+        ("baseline.json", Baseline(entries=(*entries, entry))),
+        ("repeatability.json", Repeatability(entries=(*spreads, spread))),
+    ):
+        text = document.model_dump_json(indent=2) + "\n"
+        (directory / name).write_text(text, encoding="utf-8", newline="\n")
+
+
 def read_baseline(path: Path) -> Baseline | None:
     """The committed baseline, or None when the file is not there."""
     return Baseline.model_validate_json(path.read_bytes()) if path.exists() else None
@@ -198,6 +245,8 @@ __all__ = [
     "RepeatabilityEntry",
     "compare_to_baseline",
     "measure_spread",
+    "middle_baseline",
     "read_baseline",
     "read_repeatability",
+    "write_benchmarks",
 ]

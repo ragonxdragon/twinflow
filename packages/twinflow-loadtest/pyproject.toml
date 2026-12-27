@@ -18,6 +18,15 @@ dynamic = ["version"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 
+[project.optional-dependencies]
+# Driving a real broker: the MQTT client of the kernel's production network,
+# and the historian the load ends in. Reading a curve needs neither, so
+# doctrine D-10 keeps them out of the base install.
+broker = [
+    "twinflow-kernel[mqtt]",
+    "twinflow-storage",
+]
+
 [project.scripts]
 twinflow-loadtest = "twinflow.loadtest.cli:main"
 
@@ -37,4 +46,6 @@ include = ["src", "tests", "pyproject.toml"]
 exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
 
 [tool.uv.sources]
+twinflow-kernel = { workspace = true }
 twinflow-rng = { workspace = true }
+twinflow-storage = { workspace = true }

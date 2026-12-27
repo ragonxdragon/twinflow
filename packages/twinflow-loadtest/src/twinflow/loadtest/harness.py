@@ -3,8 +3,8 @@
 What drives the load is a port. `SimulatedDriver` is the one that ships: a
 model of devices, a network delay, and one ingest queue. It exists to test
 the harness against answers known in closed form. A curve it makes is marked
-`simulated`, and the regression gate refuses it. A driver that publishes
-through a broker is not built.
+`simulated`, and the regression gate refuses it. The driver that publishes
+through a broker is `twinflow.loadtest.broker`.
 """
 
 from __future__ import annotations
@@ -84,14 +84,25 @@ class Harness:
         self._hardware = hardware
         self._driver = driver
 
-    def run(self, *, topology: str, manifest: Mapping[str, str] | None = None) -> ScalingReport:
-        """One sample per device count, in rising order."""
+    def run(
+        self,
+        *,
+        topology: str,
+        manifest: Mapping[str, str] | None = None,
+        on_sample: Callable[[LoadSample], None] | None = None,
+    ) -> ScalingReport:
+        """One sample per device count, in rising order. `on_sample` hears each as it is made."""
+        samples = []
+        for count in self._profile.device_counts:
+            samples.append(self._sample(count))
+            if on_sample is not None:
+                on_sample(samples[-1])
         return ScalingReport(
             source=self._driver.source,
             hardware=self._hardware,
             topology=topology,
             manifest=dict(manifest or {}),
-            samples=tuple(self._sample(count) for count in self._profile.device_counts),
+            samples=tuple(samples),
         )
 
     def _sample(self, device_count: int) -> LoadSample:

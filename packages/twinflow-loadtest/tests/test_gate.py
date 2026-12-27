@@ -15,6 +15,10 @@ from twinflow.loadtest import (
     ScalingReport,
     compare_to_baseline,
     measure_spread,
+    middle_baseline,
+    read_baseline,
+    read_repeatability,
+    write_benchmarks,
 )
 from twinflow.loadtest.cli import main
 
@@ -143,3 +147,60 @@ def test_the_command_line_reads_reports_and_fails(
     path.write_text("{}")
     assert main(gate) == 2
     assert main(["knee", str(tmp_path / "absent.json")]) == 2
+
+
+def test_the_baseline_is_the_lower_middle_knee_of_the_runs() -> None:
+    runs = [curve(knee_at, 500.0) for knee_at in (90, 90, 90, 90, 100, 110, 110, 110, 110, 110)]
+    entry = middle_baseline(runs)
+    assert entry.knees[LATENCY].device_count == 100
+    assert entry.knees[LATENCY] in [run.knee(LATENCY) for run in runs]
+
+
+def test_new_files_replace_their_own_entry_and_keep_the_others(tmp_path: Path) -> None:
+    other = [run.model_copy(update={"topology": "growth"}) for run in REPEATS]
+    write_benchmarks(other, tmp_path)
+    write_benchmarks(REPEATS, tmp_path)
+    write_benchmarks([curve(200, 900.0 + step) for step in range(10)], tmp_path)
+
+    committed, spreads = (
+        read_baseline(tmp_path / "baseline.json"),
+        read_repeatability(tmp_path / "repeatability.json"),
+    )
+    assert committed is not None and spreads is not None
+    assert [entry.topology for entry in committed.entries] == ["growth", "garage"]
+    assert [entry.topology for entry in spreads.entries] == ["growth", "garage"]
+    assert committed.entries[1].knees[LATENCY].device_count == 200
+    assert {result.status for result in compare_to_baseline(REPEATS[0], committed, spreads)} == {
+        "fail"
+    }
+
+
+def test_the_baseline_command_writes_what_the_gate_command_reads(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = []
+    for index, run in enumerate(REPEATS):
+        paths.append(str(tmp_path / f"run-{index}.json"))
+        run.to_json(Path(paths[-1]))
+    where = ["--benchmarks", str(tmp_path / "benchmarks")]
+
+    assert main(["baseline", *paths, *where]) == 0
+    assert main(["gate", paths[0], *where]) == 0
+    assert capsys.readouterr().out.count("PASS") == 2
+    assert main(["baseline", *paths[1:], *where]) == 2
+
+
+def test_a_run_against_no_certificates_ends_with_a_reason(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("twinflow.loadtest.cli.this_machine", lambda prefix: HARDWARE)
+    facility = Path(__file__).resolve().parents[3] / "profiles" / "micro_fulfillment.yaml"
+    missing = str(tmp_path / "none")
+    code = main(
+        ["run", "--devices", "1,2", "--rate-hz", "1", "--duration-s", "1", "--payload-bytes", "64"]
+        + ["--publisher-certs", missing, "--historian-certs", missing]
+        + ["--facility", str(facility), "--topology", "t", "--out", str(tmp_path / "out.json")]
+    )
+    assert code == 2
+    assert "ca_certs names" in capsys.readouterr().err
+    assert not (tmp_path / "out.json").exists()

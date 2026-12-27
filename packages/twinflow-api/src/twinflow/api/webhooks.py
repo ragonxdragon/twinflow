@@ -55,8 +55,11 @@ The design leaves these open, and this module chooses:
 - The delivery events are published under the producer id `api`, with a
   sequence from 0. The event delivered is the `twinflowcausationid`.
 
-Not built: the `filter` expression of a subscription, which is refused by
-name; the routes under `/api/v1/webhooks`; subscriptions added or removed
+- A `filter` reads the `data` of the envelope, in the grammar of
+  `twinflow.api.webhook_filter`. An event it cannot judge is not sent, and
+  `unjudged` counts it.
+
+Not built: the routes under `/api/v1/webhooks`; subscriptions added or removed
 after the dispatcher is built; a transport that sends over HTTP; a store that
 outlives the process; and a change of secret while the dispatcher runs. The
 `http` rule for tiers, `TF-C210`, belongs to the config loader.
@@ -69,13 +72,15 @@ import hashlib
 import heapq
 import hmac
 import re
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from twinflow.api.webhook_filter import WebhookFilter
 from twinflow.kernel import DEFAULT_TICK_HZ
 from twinflow.rng import generator_for
 from twinflow.schemas import Envelope, canonical_bytes
@@ -223,12 +228,10 @@ class WebhookSubscription(_Frozen):
 
     @field_validator("filter")
     @classmethod
-    def _no_filter(cls, value: str | None) -> None:
+    def _filter_parses(cls, value: str | None) -> str | None:
         if value is not None:
-            raise ValueError(
-                "filter is set, and the filter expression is not built; a subscription "
-                "with one would receive events it asked not to"
-            )
+            WebhookFilter(value)
+        return value
 
     @field_validator("secret_ref")
     @classmethod
@@ -246,17 +249,27 @@ class WebhookSubscription(_Frozen):
 
 
 class WebhookEvent(_Frozen):
-    """What the dispatcher needs of an event: its id, its subject, and the bytes to send."""
+    """What the dispatcher needs of an event: its id, its subject, and the bytes to send.
+
+    `data` is the payload a filter reads. An event built without one passes no
+    filter, and goes to every matching subscription that has none.
+    """
 
     event_id: _Name
     subject: _Name
     body: bytes
+    data: dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
     def from_envelope(cls, envelope: Envelope) -> WebhookEvent:
         """The envelope as canonical JSON, under its CloudEvents `id` and `type`."""
         payload = envelope.model_dump(mode="json", exclude_none=True)
-        return cls(event_id=envelope.id, subject=envelope.type, body=canonical_bytes(payload))
+        return cls(
+            event_id=envelope.id,
+            subject=envelope.type,
+            body=canonical_bytes(payload),
+            data=envelope.data,
+        )
 
 
 class WebhookRequest(_Frozen):
@@ -361,6 +374,8 @@ class WebhookDispatcher:
             raise WebhookError(f"sim_epoch_unix_s {sim_epoch_unix_s} is before the unix epoch")
         self._subscriptions: dict[str, WebhookSubscription] = {}
         self._secret_of: dict[str, bytes] = {}
+        self._filter_of: dict[str, WebhookFilter] = {}
+        self._unjudged: Counter[str] = Counter()
         for subscription in sorted(subscriptions, key=lambda each: each.id):
             if subscription.id in self._subscriptions:
                 raise WebhookError(f"subscription id {subscription.id!r} is used twice")
@@ -383,6 +398,8 @@ class WebhookDispatcher:
                 )
             self._subscriptions[subscription.id] = subscription
             self._secret_of[subscription.id] = secret
+            if subscription.filter is not None:
+                self._filter_of[subscription.id] = WebhookFilter(subscription.filter)
         self._transport = transport
         self._jitter = jitter
         self._epoch = sim_epoch_unix_s
@@ -434,6 +451,16 @@ class WebhookDispatcher:
         """The tick of the earliest scheduled retry, or None when nothing waits."""
         return self._queue[0][0] if self._queue else None
 
+    def unjudged(self, subscription_id: str) -> int:
+        """Offers of a matching subject the subscription's filter could not judge.
+
+        A field the payload does not carry is the usual cause, so a count that
+        grows with every event points at a misspelled filter.
+        """
+        if subscription_id not in self._subscriptions:
+            raise WebhookError(f"subscription {subscription_id!r} is not configured")
+        return self._unjudged[subscription_id]
+
     def status(self, subscription_id: str, event_id: str) -> str | None:
         """`pending`, `delivered` or `dead`, or None for an event never matched to it."""
         return self._status.get((subscription_id, event_id))
@@ -458,7 +485,7 @@ class WebhookDispatcher:
         if event.subject == WEBHOOK_DELIVERY_SUBJECT:
             return tuple(self._attempts[before:])
         for subscription in self._subscriptions.values():
-            if not subscription.matches(event.subject):
+            if not self._wants(subscription, event):
                 continue
             key = (subscription.id, event.event_id)
             if key in self._status:
@@ -476,6 +503,17 @@ class WebhookDispatcher:
         before = len(self._attempts)
         self._drain(now_ticks)
         return tuple(self._attempts[before:])
+
+    def _wants(self, subscription: WebhookSubscription, event: WebhookEvent) -> bool:
+        if not subscription.matches(event.subject):
+            return False
+        chosen = self._filter_of.get(subscription.id)
+        if chosen is None:
+            return True
+        answer = chosen.accepts(event.data)
+        if answer is None:
+            self._unjudged[subscription.id] += 1
+        return answer is True
 
     def _advance(self, now_ticks: int) -> None:
         if now_ticks < self._now:

@@ -43,6 +43,7 @@ from twinflow.api.problems import (
     ProblemError,
     problem_document,
 )
+from twinflow.api.webhook_filter import WebhookFilter, WebhookFilterError
 from twinflow.api.webhooks import (
     EVENT_ID_HEADER,
     SIGNATURE_HEADER,
@@ -103,6 +104,8 @@ __all__ = [
     "WebhookDispatcher",
     "WebhookError",
     "WebhookEvent",
+    "WebhookFilter",
+    "WebhookFilterError",
     "WebhookRequest",
     "WebhookResponse",
     "WebhookSignatureError",

@@ -26,7 +26,7 @@ ship a quantitative claim it has not measured.
 7. [Simplification is a performance strategy](#7-simplification-is-a-performance-strategy)
 8. [Never traded for speed](#8-never-traded-for-speed)
 9. [Recording the decision](#9-recording-the-decision)
-10. [What is not measured yet](#10-what-is-not-measured-yet)
+10. [The load curve](#10-the-load-curve)
 
 ## 1. No claim without a number
 
@@ -219,28 +219,59 @@ reader would otherwise assume, such as an input that looks small and is set by
 the caller. Marking a clean file as reviewed is noise that buries the markers
 that matter.
 
-## 10. What is not measured yet
+## 10. The load curve
 
-No profile exists, and no scaling curve has been recorded. `VAL-GATE-PERF-001`
-holds the A4 load harness to a published curve on stated hardware. It starts at
-v0.4.0, so nothing before that phase has a performance gate to pass.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/scaling-dark.svg">
+  <img src="assets/scaling-light.svg" alt="Two panels over device count on an AMD EPYC 7763 runner. The rate stored follows the rate offered up to 8,000 devices and falls short at 10,000. The p99 latency rises from a few milliseconds at 2,000 devices to over two seconds at 10,000.">
+</picture>
 
-The part that reads a curve is built, in
-[twinflow-loadtest](https://github.com/ragonxdragon/twinflow/blob/main/packages/twinflow-loadtest/README.md).
-It finds the knee and compares it with a baseline inside a measured band. What
-drives a real broker is not built, so there is no curve for it to read.
+The knee is at <!--METRIC:loadtest_knee_devices@v0.4.0-->10000<!--/METRIC--> devices on an AMD EPYC 7763 runner with four threads, where
+<!--METRIC:loadtest_knee_rate@v0.4.0-->8888<!--/METRIC--> messages a second reach the store. Each device sends one 64-byte message a
+second. Both figures are means of 20 curves from two runs of
+[loadtest.yml](https://github.com/ragonxdragon/twinflow/blob/main/.github/workflows/loadtest.yml).
+All 20 have the knee at the same device count, and the rate there has a standard
+deviation of 109 messages a second.
 
-What exists today is the budget layer. `ci_budget.yaml` carries a per-job time
-budget, the test tiers in
+**What a message passes through.** A publisher in a process of its own, Mosquitto
+with mutual TLS, and the recorder the historian service runs. The clock is
+monotonic and shared, because everything is on one host. Latency runs from when a
+message was due to when the historian has appended it.
+
+**What the curve does not show.** The devices are synthetic, one host carries
+every part, and the historian holds the run in memory, so no disk is measured.
+A plant with the broker on its own machine has another curve.
+
+**The processor decides.** Hosted runners differ. In single curves, an EPYC 9V74
+broke at 16,000 devices and a Xeon 6975P-C stored 19,858 of 20,000 messages a
+second. The hardware id carries the processor, so a curve is held only to a
+baseline from the same one. These curves and the next are in
+[benchmarks/comparisons](https://github.com/ragonxdragon/twinflow/tree/main/benchmarks/comparisons).
+
+**The sender is not the limit.** On one machine, at 20,000 devices, one publisher
+process stored 19,858 messages a second, two stored 19,116, and three stored
+18,354. More senders take processor time from the rest.
+
+**p99 rises well before the knee**, while p50 stays low. Part of it is Python's
+garbage collector: the historian keeps every event, and a full collection walks
+all of them and stops the recorder until it is done.
+
+`twinflow-loadtest gate` holds each weekly curve to
+[baseline.json](https://github.com/ragonxdragon/twinflow/blob/main/benchmarks/baseline.json),
+inside three standard deviations of the repeated runs. `VAL-GATE-PERF-001` asks
+for more: a curve that reproduces the one published at the previous tag. It
+starts at v0.4.0. To record a curve, start the workflow by hand, or follow the
+[package README](https://github.com/ragonxdragon/twinflow/blob/main/packages/twinflow-loadtest/README.md)
+on a Linux host with Docker.
+
+The other timing in the tree is the budget layer. `ci_budget.yaml` carries a per-job
+time budget, the test tiers in
 [CONTRIBUTING.md](https://github.com/ragonxdragon/twinflow/blob/main/CONTRIBUTING.md)
 carry their own, and a tier drifting past its budget gets split rather than
 tolerated. A budget is not a measurement of this system, and neither is a
-published figure from somebody else's hardware. Until the harness runs, every
-performance number about the simulated world is an unfilled marker, which is the
-intended state rather than an oversight.
+published figure from somebody else's hardware.
 
-The build tooling is the exception, and it is a narrow one. Hook startup is
-measured, because the change that cut it had to be justified against a number
-rather than a preference. Those figures live in the header of
+Hook startup is measured too, because the change that cut it had to be justified
+against a number rather than a preference. Those figures live in the header of
 `scripts/hooks/resolve-python.sh` and in the marker at the top of the justfile,
 each with the method that produced it. They say nothing about the simulation.

@@ -54,6 +54,11 @@ eval *ARGS:
 leakbench *ARGS:
     uv run python -m twinflow.evals.leakbench {{ARGS}}
 
+# Turn downloaded load curves into benchmarks/, the two charts, and
+# artifacts/measured/loadtest_*.json. loadtest.yml records the curves.
+load-evidence *ARGS:
+    uv run python tools/record_load_curves.py {{ARGS}}
+
 # The red-team run: configs/redteam/p3.yaml through the agent against a model
 # that obeys every planted instruction. Exits 1 if a payload was never read or
 # a run did not end the way its attack file says. `just redteam --write`

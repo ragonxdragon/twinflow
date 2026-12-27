@@ -324,6 +324,21 @@ this section in four places:
 Not built: the driver that publishes through a broker, the chart, `benchmarks/`, and
 `loadtest.yml`. No curve of a real system exists.
 
+Status update 2026-12-27, later the same day: the four are built, and curves are recorded in
+`benchmarks/`. Five things differ from this section and from 5.13:
+
+- The driver uses the kernel's MQTT adapter and the historian's own recorder, so the `[broker]`
+  extra pulls those two packages and not `aiomqtt`. There is no `[historian]` or `[plot]` extra.
+- Latency runs from the time a message was due, and not from its publish. A stalled sender would
+  hide the delay otherwise.
+- There is no `benchmarks/hardware.yaml`. The profile is read off the machine, because one runner
+  label covers several processors, and the id carries the processor.
+- `ref-gh` is the prefix of that id. No curve of a `ref-a` machine exists.
+- Broker CPU, broker memory, and the ingest queue depth are not recorded. The recorder has no
+  queue, so the knee names no binding resource unless the broker sheds.
+
+The `repo.loadtest` schemas, the growth tier, and the area-partitioned topology are not built.
+
 ### 2.5 `twinflow-repolint`
 
 Purpose: the nondeterminism lint that keeps the CLOCK / RNG / NETWORK / STORAGE seam intact, plus

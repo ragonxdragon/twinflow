@@ -1451,9 +1451,10 @@ work_packages:
       - VAL-GATE-PERF-001
     brick: null
     release: v0.4.0
-    # twinflow-loadtest reads a curve: the percentiles, both knees, and the
-    # comparison with a baseline inside a measured band. The driver that goes
-    # through a broker, the workflow, and the two benchmark files are not built.
+    # twinflow-loadtest drives Mosquitto into the historian's recorder and reads
+    # the knees. The first curve, its baseline, and the band are recorded. The
+    # package stays planned because the gate compares the curves of two tags,
+    # and v0.4.0 is the first tag that carries one.
     status: planned
   - id: WP-P3-16
     title: "Ship the growth deployment tier"

@@ -14,12 +14,13 @@ where the curve breaks, and whether that point moved since the last release.
 pip install twinflow-loadtest
 ```
 
-It brings pydantic, numpy, and `twinflow-rng`. It opens no connection. A curve
+It brings pydantic, numpy, and `twinflow-rng`, and opens no connection. A curve
 that another harness recorded can be written as a `ScalingReport` and read here.
-
-**No curve of a real system has been recorded with it yet.** The one driver in
-the package is a model that tests the harness. A curve it makes is marked
-`simulated`, and the gate refuses it.
+The `broker` extra adds the driver that sends load through a real MQTT broker into
+the historian. The recorded curves are in
+[benchmarks/](https://github.com/ragonxdragon/twinflow/tree/main/benchmarks), and
+[performance.md](https://github.com/ragonxdragon/twinflow/blob/main/docs/performance.md)
+reads them.
 
 ## Read a knee
 
@@ -41,7 +42,8 @@ knee = report.knee("achieved_eps<0.95*offered_eps")
 print(knee.device_count, knee.binding_resource)
 ```
 
-It prints `110 ingest_queue`. The model has one worker at 10 ms a message, so
+`SimulatedDriver` is a model that tests the harness. A curve it makes is marked
+`simulated`, and the gate refuses it. This one prints `110 ingest_queue`. The model has one worker at 10 ms a message, so
 100 devices at 1 Hz are the most it can serve.
 
 A curve has two knees, and each is the smallest device count that breaks a limit:
@@ -71,6 +73,36 @@ distribution whose quantiles are known in closed form. The errors are in
 [tests/fixtures/calibration/loadtest_percentiles.json](tests/fixtures/calibration/loadtest_percentiles.json),
 and a test holds one more run to three of them.
 
+## Record a curve
+
+From a clone, on Linux, with Docker:
+
+```bash
+sh deploy/garage/make-certs.sh
+docker run --detach --name broker --network host \
+  --volume "$PWD/deploy/garage/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+  --volume "$PWD/benchmarks/broker/acl:/mosquitto/config/acl:ro" \
+  --volume "$PWD/deploy/garage/certs/broker:/mosquitto/config/certs:ro" \
+  eclipse-mosquitto:2.0.22
+uv run twinflow-loadtest run --devices 2000,4000,6000,8000,10000,12000 \
+  --rate-hz 1 --duration-s 20 --payload-bytes 64 --stop-past-knees \
+  --publisher-certs deploy/garage/certs/inbound-line-01 \
+  --historian-certs deploy/garage/certs/historian \
+  --facility profiles/micro_fulfillment.yaml \
+  --topology mosquitto-one-host --out artifacts/loadtest/run.json
+uv run twinflow-loadtest plot artifacts/loadtest/run.json --out artifacts/loadtest/scaling
+```
+
+`run` refuses a device count at which the result would not mean what it says:
+
+- The generator sent late, by over 100 ms at the 99th percentile.
+- Messages were still arriving when the drain time ended, so a lost one cannot be
+  told from a late one.
+- The store raised.
+
+A message that never arrives once the system is quiet was dropped by the broker,
+because Sparkplug sends data at quality of service 0. It counts as shed.
+
 ## The gate
 
 ```bash
@@ -85,9 +117,11 @@ takes no tolerance. With no baseline or no band the gate prints `REPORT` and
 exits 0. A knee outside the band fails in both directions: one that moved up
 means the committed baseline no longer describes the system.
 
+`twinflow-loadtest baseline run-*.json` writes both files from ten or more curves.
+The committed knee is the middle one of the runs.
+
 ## Not built
 
-- A driver that publishes through a broker into the historian.
-- `benchmarks/baseline.json`, `benchmarks/repeatability.json`, and the workflow
-  that records them. `VAL-GATE-PERF-001` stays `specified` until they exist.
-- The chart of a curve. `to_csv` writes the rows one would be drawn from.
+- Broker CPU and memory, which a sample has fields for and no driver fills.
+- A topology with the broker on a host of its own, or one ingest worker per area.
+- The `repo.loadtest` event schemas of the design.

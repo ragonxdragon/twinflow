@@ -24,7 +24,7 @@ One simulated eight-hour shift, played back from its event log. [Play it in your
 | An append-only event log, a REST API over it, and the dashboard above, which lists the control-chart findings on the run's cycle times                                                                                                                                                                                                          | Metric queries in the hosted replay (E1, at v0.4.0)                                                            |
 | Control charts, capability, Gage R and R, and hypothesis tests, checked against NIST values or, for gage studies, a simulation with known answers                                                                                                                                                                                               | Checks of the gage study, the Pareto chart, and one hypothesis test against their published examples (P2)      |
 | An agent that takes a question, runs typed tools, a what-if run among them, and answers or says why it cannot, with a checker that rejects a number with no logged result. Its tests use a scripted model, [Agent accuracy](#agent-accuracy) gives a local model's score on the eval suite, and the hosted replay carries four recorded answers | Process mining (P3c) and planning (P3d)                                                                        |
-| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI builds its image and runs the demo in it, and does not start the full stack                                                                                                                                                                                     | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                                               |
+| A Docker Compose file that splits OT from IT, with mutual TLS at the broker. CI starts the stack and reads back the frames the historian recorded                                                                                                                                                                                               | Everything else [ROADMAP.md](ROADMAP.md) places in a later phase                                               |
 
 twinflow is designed in full and built from the bottom up. [ROADMAP.md](ROADMAP.md) places every milestone in a phase and records every change of order, and [ARCHITECTURE.md](ARCHITECTURE.md) holds the decisions and their rationale.
 
@@ -41,8 +41,8 @@ Every quantitative result in this file sits inside a pair of HTML comment marker
 an opening marker naming the metric, the value, then a closing marker. TBD means
 the number has not been measured.
 
-The four rates of the agent eval suite and the two leak bench counts are
-measured. No marker in this file reads TBD.
+The four rates of the agent eval suite, the two leak bench counts, and the two
+load figures are measured. No marker in this file reads TBD.
 
   1. A marker value is only ever replaced by a number from a recorded run, with
      the seed and the commit that produced it.
@@ -164,6 +164,15 @@ One run seed governs every stochastic stream through per-subsystem child seeds, 
 
 Determinism of the run is not predictability of the operation. No distribution is truncated at any sigma anywhere in the codebase, because telling a rare common-cause tail from a genuine special cause is the judgment the engine exists to make. Reproducing a run byte for byte and forecasting the next hour are different properties, and only the first is claimed here.
 
+## Load
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scaling-dark.svg">
+  <img src="docs/assets/scaling-light.svg" alt="Two panels over device count on an AMD EPYC 7763 runner. The rate stored follows the rate offered up to 8,000 devices and falls short at 10,000. The p99 latency rises from a few milliseconds at 2,000 devices to over two seconds at 10,000.">
+</picture>
+
+On a hosted runner with an AMD EPYC 7763 and four threads, the path from device to historian breaks at <!--METRIC:loadtest_knee_devices@v0.4.0-->10000<!--/METRIC--> devices sending once a second, where it stores <!--METRIC:loadtest_knee_rate@v0.4.0-->8888<!--/METRIC--> messages a second. Those are means of 20 curves, and all 20 broke at the same device count. Every message passes through Mosquitto with mutual TLS, and its latency runs from the moment it was due, so a slow system cannot hide a delay by slowing the sender. [docs/performance.md](docs/performance.md) says what the curve does not show and how to record one.
+
 ## Quickstart
 
 Both paths run locally with no cloud account and no API key.
@@ -190,7 +199,7 @@ The device services open a Sparkplug session over mTLS and hold it, the historia
 
 - **All data is synthetic.** Every reading, event, image, order, and lot is generated by this repository. Nothing here is evidence about any real facility.
 - **The computer vision runs on rendered synthetic frames.** Detection on clean synthetic imagery is easy, and no claim is made otherwise. The audit logic is the part worth reading: what counts as a standard-work violation, and how a vision count that disagrees with the RFID count is adjudicated.
-- **Laptop scale, not plant scale.** Scaling evidence, when it exists, is a published curve with stated hardware and a stated knee, not an adjective.
+- **Laptop scale, not plant scale.** The [load curve](#load) is of synthetic devices, the broker, and the historian on one host.
 - **No real PLC or OPC UA hardware in the default path.** The OT layer is simulated. An OPC UA bridge and a hardware-in-the-loop mode are roadmap milestones, not current capability.
 - **The statistical engine is validated, not certified.** Checking outputs against published reference values is reproducible evidence of correctness on the covered cases. It is not an independent certification, and it does not make this software fit for regulated measurement or release decisions.
 

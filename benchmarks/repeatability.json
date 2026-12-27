@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "hardware_id": "ref-gh-amd-epyc-7763-64-core-processor-4",
+      "topology": "mosquitto-one-host",
+      "spreads": {
+        "p99_latency_ms>1000": {
+          "runs": 20,
+          "device_count_mean": 10000.0,
+          "device_count_sd": 0.0,
+          "achieved_eps_mean": 8888.3875,
+          "achieved_eps_sd": 109.19272782200545
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "runs": 20,
+          "device_count_mean": 10000.0,
+          "device_count_sd": 0.0,
+          "achieved_eps_mean": 8888.3875,
+          "achieved_eps_sd": 109.19272782200545
+        }
+      }
+    }
+  ]
+}

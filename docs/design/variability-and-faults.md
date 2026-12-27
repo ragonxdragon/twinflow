@@ -1025,6 +1025,17 @@ with the in-control run length has its reference: VG-VAR-01 of F.7 passes for
 the individuals chart of `twinflow.lss`. No detector is run on `SCN-CLEAN`, so
 the comparison itself is not built.
 
+Status update 2026-12-27: `tests/test_clean_scenario.py` runs the six node
+monitors on 30 days with no fault, with two edge nodes and limits fitted on the
+day before. The timestamp-delta chart puts 380 of 34,572 points outside its
+limits, one in 91.0. The interval around 370.4 at that sample size is 303.5 to
+460.5, so the chart fails the comparison. The distributional assumption is what
+is wrong. VG-VAR-01 passes, and limits fitted on the 30 days themselves leave
+385 points outside, all of them above the upper limit. A delta is a latency with
+a long right tail less the offset of a clock that climbs and resyncs. With the window of 5.13 of
+`docs/design/iot-fleet.md` no point is outside. The scenario has no config file,
+and no detector that reads a facility runs on it.
+
 ### C.7 Labeled scenario packs
 
 These are the fixed evaluation set. Each is a named config under `config/scenarios/`, with a pinned seed and a pinned fault schedule, and each has a golden ground-truth file.

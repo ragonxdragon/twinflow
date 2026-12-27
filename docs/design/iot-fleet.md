@@ -4432,6 +4432,19 @@ Not built: the comparison of the rate with the in-control run length of a
 chart. The reference for it is gate VG-VAR-01, which passes for the individuals
 chart of `twinflow.lss`.
 
+Status update 2026-12-27: the comparison is built, in
+`tests/test_clean_scenario.py`. It runs two edge nodes for 30 days with no
+fault, which is 1,440 operating hours, under limits fitted on the day before:
+
+| Chart window | Timestamp-delta chart | Latency monitor | Other four | False alarms per 1,000 h |
+|--------------|-----------------------|-----------------|------------|--------------------------|
+| 1            | 100                   | 10              | 0          | 76.4                     |
+| 7            | 0                     | 10              | 0          | 6.9                      |
+
+At a window of 1 the chart has one point in 91.0 outside its limits, against one
+in 370.4 for independent normal readings. C.6 of
+`docs/design/variability-and-faults.md` says why. One seed gives the counts.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

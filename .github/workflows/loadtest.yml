@@ -1,0 +1,125 @@
+name: Load test
+
+# The scaling curve of requirement A4: devices through Mosquitto into the
+# historian's recorder, with mutual TLS, on a hosted runner.
+#
+# A pull request that touches the harness records one curve, which shows that the
+# harness still drives a broker. The weekly run records one and holds its knees
+# to benchmarks/. A manual run records `repeats` curves on one machine, and ten
+# of them write a baseline and the band it is held to.
+#
+# A hosted runner lands on more than one processor. The hardware id carries the
+# processor, and a curve from one with no baseline is reported and not failed.
+
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: Rising device counts, separated by commas
+        default: ""
+      publishers:
+        description: Processes that send the load. Counts separated by commas are compared on one machine
+        default: "1"
+      repeats:
+        description: Curves to record, and ten or more write a baseline
+        default: "1"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/twinflow-loadtest/**"
+      - "packages/twinflow-kernel/src/twinflow/kernel/_impl/real/**"
+      - "packages/twinflow-storage/src/twinflow/storage/__main__.py"
+      - "benchmarks/**"
+      - "deploy/garage/make-certs.sh"
+      - "deploy/garage/mosquitto/mosquitto.conf"
+      - ".github/workflows/loadtest.yml"
+
+permissions:
+  contents: read
+
+# A manual run has a group of its own, so several can sample several processors.
+concurrency:
+  group: loadtest-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BROKER_IMAGE: eclipse-mosquitto:2.0.22@sha256:212f89e1eaeb2c322d6441b64396e3346026674db8fa9c27beac293405c32b3c
+  DEVICES: ${{ inputs.devices || '2000,4000,6000,8000,10000,12000,14000,16000,18000,20000,22000,24000,26000,28000,30000' }}
+  PUBLISHERS: ${{ inputs.publishers || '1' }}
+  REPEATS: ${{ inputs.repeats || '1' }}
+
+jobs:
+  curve:
+    name: Record the scaling curve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Sync dependencies
+        run: uv sync --frozen --all-packages --all-extras --no-dev
+
+      - name: Start the broker
+        run: |
+          sh deploy/garage/make-certs.sh
+          docker run --detach --name broker --network host \
+            --volume "$PWD/deploy/garage/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            --volume "$PWD/benchmarks/broker/acl:/mosquitto/config/acl:ro" \
+            --volume "$PWD/deploy/garage/certs/broker:/mosquitto/config/certs:ro" \
+            "$BROKER_IMAGE"
+
+      - name: Record
+        run: |
+          for publishers in ${PUBLISHERS//,/ }; do
+            for index in $(seq -w 1 "$REPEATS"); do
+              echo "publishers ${publishers}, run ${index}"
+              uv run --no-sync twinflow-loadtest run \
+                --devices "$DEVICES" --rate-hz 1 --duration-s 20 --payload-bytes 64 \
+                --publishers "$publishers" --stop-past-knees \
+                --publisher-certs deploy/garage/certs/inbound-line-01 \
+                --historian-certs deploy/garage/certs/historian \
+                --facility profiles/micro_fulfillment.yaml \
+                --topology mosquitto-one-host --hardware-prefix ref-gh \
+                --component "broker=${BROKER_IMAGE}" \
+                --out "artifacts/loadtest/publishers-${publishers}/run-${index}.json"
+            done
+          done
+
+      - name: Read the knees
+        run: |
+          for first in artifacts/loadtest/publishers-*/run-*1.json; do
+            uv run --no-sync twinflow-loadtest knee "$first"
+          done
+          # The gate holds the last curve recorded, and a weekly run records one.
+          uv run --no-sync twinflow-loadtest gate "$first"
+
+      - name: Write a baseline and its band
+        if: ${{ fromJSON(inputs.repeats || '1') >= 10 }}
+        run: |
+          cp -r benchmarks artifacts/loadtest/benchmarks
+          for curves in artifacts/loadtest/publishers-*; do
+            uv run --no-sync twinflow-loadtest baseline "$curves"/run-*.json \
+              --benchmarks artifacts/loadtest/benchmarks
+          done
+
+      - name: Broker log
+        if: failure()
+        run: docker logs --tail 80 broker
+
+      - name: Upload the curves
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: loadtest
+          path: artifacts/loadtest
+          retention-days: 90

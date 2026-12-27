@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "hardware_id": "ref-gh-amd-epyc-7763-64-core-processor-4",
+      "topology": "mosquitto-one-host",
+      "manifest": {
+        "rate_hz": "1",
+        "duration_s": "20",
+        "payload_bytes": "64",
+        "publishers": "1",
+        "python": "3.12.3",
+        "broker": "eclipse-mosquitto:2.0.22@sha256:212f89e1eaeb2c322d6441b64396e3346026674db8fa9c27beac293405c32b3c"
+      },
+      "knees": {
+        "p99_latency_ms>1000": {
+          "criterion": "p99_latency_ms>1000",
+          "device_count": 10000,
+          "achieved_eps": 8877.4,
+          "binding_resource": null,
+          "evidence": "at 10000 devices p99 is 2245.0 ms and 8877.4 of 10000.0 events/s arrive"
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "criterion": "achieved_eps<0.95*offered_eps",
+          "device_count": 10000,
+          "achieved_eps": 8877.4,
+          "binding_resource": null,
+          "evidence": "at 10000 devices p99 is 2245.0 ms and 8877.4 of 10000.0 events/s arrive"
+        }
+      }
+    },
+    {
+      "hardware_id": "ref-gh-intel-r-xeon-r-6975p-c-4",
+      "topology": "mosquitto-one-host",
+      "manifest": {
+        "rate_hz": "1",
+        "duration_s": "20",
+        "payload_bytes": "64",
+        "publishers": "1",
+        "python": "3.12.3",
+        "broker": "eclipse-mosquitto:2.0.22@sha256:212f89e1eaeb2c322d6441b64396e3346026674db8fa9c27beac293405c32b3c"
+      },
+      "knees": {
+        "p99_latency_ms>1000": {
+          "criterion": "p99_latency_ms>1000",
+          "device_count": 22000,
+          "achieved_eps": 20705.2,
+          "binding_resource": null,
+          "evidence": "at 22000 devices p99 is 1176.8 ms and 20705.2 of 22000.0 events/s arrive"
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "criterion": "achieved_eps<0.95*offered_eps",
+          "device_count": 22000,
+          "achieved_eps": 20705.2,
+          "binding_resource": null,
+          "evidence": "at 22000 devices p99 is 1176.8 ms and 20705.2 of 22000.0 events/s arrive"
+        }
+      }
+    }
+  ]
+}

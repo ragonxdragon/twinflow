@@ -132,7 +132,8 @@ class Knee(_Frozen):
     evidence: str
 
 
-def _breaks(sample: LoadSample, criterion: Criterion) -> bool:
+def breaks(sample: LoadSample, criterion: Criterion) -> bool:
+    """Whether one sample is past the limit `criterion` names."""
     if criterion == "p99_latency_ms>1000":
         return sample.e2e_latency_ms_p99 > P99_LIMIT_MS
     return sample.achieved_eps < TRACKING_RATIO * sample.offered_eps
@@ -163,7 +164,7 @@ class ScalingReport(_Frozen):
         has no knee.
         """
         for index, sample in enumerate(self.samples):
-            if not _breaks(sample, criterion):
+            if not breaks(sample, criterion):
                 continue
             return Knee(
                 criterion=criterion,
@@ -222,5 +223,6 @@ __all__ = [
     "ScalingReport",
     "Source",
     "Stage",
+    "breaks",
     "percentile",
 ]

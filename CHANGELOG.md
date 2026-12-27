@@ -18,6 +18,9 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- draw a curve as a light and a dark SVG
+- end a curve once both of its knees are passed
+- drive load through a broker into the historian
 - read a scaling curve and hold its knee to a measured band
 - serve the webhook subscriptions and dead letters over REST
 - keep the webhook dispatcher's state across a restart
@@ -124,6 +127,8 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- send no message before it is due
+- compare publisher counts on one machine
 - test the broker boundary on what Mosquitto enforces
 - raise a refused broker connection in the caller
 - accept the reason code paho hands over on connect

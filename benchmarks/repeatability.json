@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "hardware_id": "ref-gh-amd-epyc-7763-64-core-processor-4",
+      "topology": "mosquitto-one-host",
+      "spreads": {
+        "p99_latency_ms>1000": {
+          "runs": 20,
+          "device_count_mean": 10000.0,
+          "device_count_sd": 0.0,
+          "achieved_eps_mean": 8888.3875,
+          "achieved_eps_sd": 109.19272782200545
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "runs": 20,
+          "device_count_mean": 10000.0,
+          "device_count_sd": 0.0,
+          "achieved_eps_mean": 8888.3875,
+          "achieved_eps_sd": 109.19272782200545
+        }
+      }
+    },
+    {
+      "hardware_id": "ref-gh-intel-r-xeon-r-6975p-c-4",
+      "topology": "mosquitto-one-host",
+      "spreads": {
+        "p99_latency_ms>1000": {
+          "runs": 10,
+          "device_count_mean": 22200.0,
+          "device_count_sd": 632.4555320336759,
+          "achieved_eps_mean": 20640.145,
+          "achieved_eps_sd": 277.11408445901066
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "runs": 10,
+          "device_count_mean": 22400.0,
+          "device_count_sd": 843.2740427115679,
+          "achieved_eps_mean": 20648.864999999998,
+          "achieved_eps_sd": 288.8542174119444
+        }
+      }
+    }
+  ]
+}

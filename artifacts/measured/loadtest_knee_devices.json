@@ -1,0 +1,18 @@
+{
+  "commit": "545553a",
+  "hardware": "ref-gh-amd-epyc-7763-64-core-processor-4",
+  "method": "devices at 1 Hz with a 64-byte payload, through Mosquitto with mutual TLS into the historian's recorder, all on one hosted runner; the knee is the first device count whose p99 latency from due to stored is over 1000 ms, over 20 curves",
+  "metric": "loadtest_knee_devices",
+  "run_id": "gh-52173503040+52173505884",
+  "seed": 0,
+  "spread": {
+    "achieved_eps_mean": 8888.3875,
+    "achieved_eps_sd": 109.19272782200545,
+    "device_count_mean": 10000.0,
+    "device_count_sd": 0.0,
+    "runs": 20
+  },
+  "tool": "tools/record_load_curves.py",
+  "unit": "device",
+  "value": 10000
+}

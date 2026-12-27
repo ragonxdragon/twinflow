@@ -26,9 +26,11 @@ SOURCE_ROOT = PACKAGE_ROOT / "src" / "twinflow" / "loadtest"
 #: Read from this package's own manifest rather than written twice, so a
 #: dependency added there without a matching import stays consistent and an
 #: import added here without a dependency fails.
-def _declared_workspace_dependencies() -> frozenset[str]:
+def _declared_workspace_dependencies(extra: str | None = None) -> frozenset[str]:
     manifest = tomllib.loads((PACKAGE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    declared = manifest["project"]["dependencies"]
+    declared = list(manifest["project"]["dependencies"])
+    if extra is not None:
+        declared += manifest["project"]["optional-dependencies"][extra]
     names = set()
     for entry in declared:
         head = entry.split(">")[0].split("<")[0].split("=")[0].split("[")[0].strip()
@@ -53,11 +55,34 @@ def _workspace_imports(path: Path) -> set[str]:
     return found
 
 
+#: The one module behind an extra. Nothing imports it at module scope.
+BROKER = SOURCE_ROOT / "broker.py"
+
+
+def _module_scope_imports(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return {node.module or "" for node in tree.body if isinstance(node, ast.ImportFrom)}
+
+
+def test_the_broker_module_imports_what_its_extra_declares():
+    borrowed = _workspace_imports(BROKER) - {"loadtest"}
+    assert {"kernel", "storage"} <= borrowed <= _declared_workspace_dependencies("broker")
+
+
+def test_a_bare_install_does_not_import_the_broker_module():
+    for path in sorted(SOURCE_ROOT.rglob("*.py")):
+        assert "twinflow.loadtest.broker" not in _module_scope_imports(path), path.name
+
+
 def test_package_imports_only_its_declared_workspace_dependencies():
     allowed = _declared_workspace_dependencies()
     offenders: dict[str, set[str]] = {}
     for path in sorted(SOURCE_ROOT.rglob("*.py")):
-        borrowed = _workspace_imports(path) - {"loadtest"} - allowed
+        if path == BROKER:
+            continue
+        # `cli` reads one name of the kernel inside the function that needs it.
+        lazy = {"kernel"} if path.name == "cli.py" else set()
+        borrowed = _workspace_imports(path) - {"loadtest"} - allowed - lazy
         if borrowed:
             offenders[str(path.relative_to(PACKAGE_ROOT))] = borrowed
 

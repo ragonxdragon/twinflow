@@ -1,0 +1,12 @@
+# Access rules for a load run, in place of deploy/garage/mosquitto/acl.
+#
+# The broker runs the garage tier's own mosquitto.conf, with its two mutual TLS
+# listeners. The garage rules grant two devices, and a load is thousands, so the
+# line's edge node carries them here. Each identity is a certificate that
+# deploy/garage/make-certs.sh issues.
+
+user inbound-line-01
+topic write spBv1.0/loadtest/DDATA/#
+
+user historian
+topic read spBv1.0/loadtest/DDATA/#

@@ -20,6 +20,7 @@ package's declared ownership disagree.
 | `HardwareProfile` | class    | The machine a curve belongs to                                         |
 | `Knee`            | class    | The smallest device count at which a curve breaks one criterion        |
 | `percentile`      | function | The nearest-rank percentile                                            |
+| `scaling_chart`   | function | The chart of a curve as SVG text, in a light or a dark theme           |
 | `CRITERIA`        | constant | The two limits a knee is read at                                       |
 | `Criterion`       | type     | One of `CRITERIA`                                                      |
 | `STAGES`          | constant | The five stages of a message, from the device to the store             |
@@ -36,6 +37,11 @@ package's declared ownership disagree.
 | `LoadDriver`      | protocol | The port load is driven through                                        |
 | `Measurement`     | class    | What a driver saw at one device count                                  |
 | `SimulatedDriver` | class    | A model of devices, a network delay, and one ingest worker             |
+| `this_machine`    | function | The hardware profile of this machine, read from `/proc`                |
+| `hardware_from`   | function | The hardware profile in the text of the `/proc` files                  |
+
+`twinflow.loadtest.broker` is an import path of its own, behind the `broker`
+extra. It has `BrokerDriver`, `MqttSession`, `historian_ingest`, and `processes`.
 
 ## The regression gate
 
@@ -43,6 +49,8 @@ package's declared ownership disagree.
 | --------------------- | -------- | ------------------------------------------------------------------ |
 | `compare_to_baseline` | function | Hold each knee of a measured curve to the committed one            |
 | `measure_spread`      | function | The run-to-run spread of ten or more measured curves               |
+| `middle_baseline`     | function | The middle knee of ten or more measured curves                     |
+| `write_benchmarks`    | function | Write both files from ten or more measured curves                  |
 | `RegressionResult`    | class    | `pass`, `fail`, or `report` for one criterion, with the reason     |
 | `Baseline`            | class    | The contents of `benchmarks/baseline.json`                         |
 | `BaselineEntry`       | class    | The committed knees of one hardware profile and topology           |

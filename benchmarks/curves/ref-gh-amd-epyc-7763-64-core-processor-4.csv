@@ -1,0 +1,6 @@
+device_count,offered_eps,achieved_eps,e2e_latency_ms_p50,e2e_latency_ms_p95,e2e_latency_ms_p99,e2e_latency_ms_p999,broker_cpu_pct,broker_rss_mb,ingest_queue_depth_max,shed_total,buffer_bytes_max,duration_s,seed,device_buffer,inflight_window,broker_queue,ingest_queue,batch_writer
+2000,2000.0,1999.95,0.34593,0.537084,3.698079,43.741817,,,0,0,0,20.0,0,0,0,0,0,0
+4000,4000.0,3991.3,0.400978,22.37527,44.442014,89.299582,,,0,0,0,20.0,0,0,0,0,0,0
+6000,6000.0,5999.85,0.667776,49.916709,126.692139,172.269942,,,0,0,0,20.0,0,0,0,0,0,0
+8000,8000.0,7990.65,26.691608,138.498535,198.880439,212.038619,,,0,0,0,20.0,0,0,0,0,0,0
+10000,10000.0,8877.4,943.625289,1937.721224,2244.994496,2248.361311,,,0,0,0,20.0,0,0,0,0,0,0

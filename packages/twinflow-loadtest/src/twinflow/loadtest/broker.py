@@ -117,10 +117,11 @@ def _publish(share: _Share) -> NDArray[np.float64]:
         for index, (sender, due) in enumerate(
             zip(share.sender.tolist(), share.due_ns.tolist(), strict=True)
         ):
-            early = due - share.now_ns()
-            if early > 0:
-                share.sleep(early / 1e9)
-            sent[index] = share.now_ns()
+            # A sleep can end early where the clock ticks coarsely, and a message
+            # sent before it is due would arrive with a latency below zero.
+            while (now := share.now_ns()) < due:
+                share.sleep((due - now) / 1e9)
+            sent[index] = now
             network.publish(Frame(share.topics[sender], _DUE.pack(due) + padding))
         # The client sends from a queue of its own, and a disconnect drops it.
         remaining = share.holds_until_ns - share.now_ns()

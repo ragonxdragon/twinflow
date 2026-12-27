@@ -98,6 +98,18 @@ def test_the_latency_runs_from_the_due_time_and_not_from_the_send():
     assert max(expected) > 30.0, "no message waited, so this drives nothing"
 
 
+def test_a_sleep_that_ends_early_does_not_send_early():
+    bench = Bench(service_ms=3.0)
+
+    def short(seconds: float) -> None:
+        bench.sleep(max(seconds * 0.9, 1e-6))
+
+    seen = bench.driver(sleep=short).drive(1, PROFILE)
+
+    assert seen.latencies_ms.min() >= 3.0
+    assert seen.latencies_ms == pytest.approx(np.full(20, 3.0), abs=2e-3)
+
+
 def test_every_device_sends_at_its_rate_on_a_topic_of_its_own():
     bench = Bench()
     bench.driver().drive(7, PROFILE)

@@ -1227,6 +1227,11 @@ computed once (the `-3, -2, -1, 0, +1, +2, +3` bucket plus the signed sigma dist
 rule reads the encoding rather than the raw values. That is what makes P-SPC-01's scale and
 location equivariance hold by construction.
 
+Rule 1 of either set reads the control limit of the chart. The published statement is 3 sigma,
+which is the limit of a chart at the default multiplier. An EWMA chart puts its limits at `L`, and
+section 6 gives `L` a default of 2.7, so a rule held to 3 sigma would pass over a point outside the
+limits the chart draws. The zone rules keep the published 1 and 2 sigma.
+
 Overlapping firings of the same rule merge into one `Violation` with the union evidence window
 when they share any point, so a sustained shift produces one violation that grows rather than one
 violation per point. Findings-level dedupe (5.10.3) is a second, independent layer.

@@ -92,6 +92,40 @@ def test_c4_matches_its_closed_form_and_the_constants_are_consistent() -> None:
         assert CONSTANTS.d2(n) > CONSTANTS.d2(n - 1) if n > 2 else True
 
 
+@pytest.mark.parametrize("rule_set", ["western_electric", "nelson"])
+def test_an_ewma_point_outside_its_own_limits_fires_rule_one(rule_set) -> None:
+    """At L = 2.7, the default of design section 6, the limit is inside three sigma."""
+    spec = ChartSpec(
+        chart_type="ewma",
+        data_type="continuous",
+        rule_sets=(rule_set,),
+        params={"lambda": 0.2, "L": 2.7},
+    )
+    chart = ControlChart(spec)
+    fit = chart.from_standard(0.0, 1.0)
+    series = [0.0] * 30 + [4.75]
+    plotted = chart.points(series, fit)
+
+    # The point is between the limit and three sigma.
+    assert plotted.ucl[-1] < plotted.statistic[-1] < 3.0 * plotted.point_sigma[-1]
+    # Thirty points on the center line also fire Nelson test 7.
+    (violation,) = [one for one in chart.evaluate(series, fit) if one.rule_number == 1]
+    assert violation.evidence_window.start_index == 30
+
+
+@pytest.mark.parametrize(
+    ("multiplier", "inside", "outside"), [(2.5, 2.5, 2.75), (3.0, 3.0, 3.25), (3.5, 3.5, 3.75)]
+)
+def test_rule_one_reads_the_limit_the_chart_draws(multiplier, inside, outside) -> None:
+    spec = ChartSpec(chart_type="i_mr", data_type="continuous", rule_sets=("western_electric",))
+    chart = ControlChart(spec, LimitPolicy(sigma_multiplier=multiplier))
+    fit = chart.from_standard(0.0, 1.0)
+
+    assert chart.points([outside], fit).ucl == (multiplier,)
+    assert chart.evaluate([inside, -inside], fit) == []
+    assert [v.direction for v in chart.evaluate([outside, -outside], fit)] == ["above", "below"]
+
+
 def test_the_fit_id_is_deterministic() -> None:
     values = [float((i * 13) % 17) for i in range(100)]
     chart = ControlChart(select_chart("continuous", 1))

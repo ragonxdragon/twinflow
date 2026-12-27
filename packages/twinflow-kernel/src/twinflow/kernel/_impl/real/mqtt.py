@@ -8,7 +8,13 @@ by name and nobody else.
 
 WHAT THIS ADAPTER IS RESPONSIBLE FOR BEING RIGHT ABOUT
 
-Three things, and each one is a place a plausible implementation goes wrong.
+Four things, and each one is a place a plausible implementation goes wrong.
+
+The answer. paho reports the broker's answer on its own thread, and an exception
+raised there ends that thread and nothing else. The process then runs on and
+publishes into a session that does not exist. So `connect` waits for the answer
+and raises in the caller, and a refusal on a later reconnect is kept for the
+next call that needs the session.
 
 The will. A Sparkplug NDEATH is registered at connect time and published by the
 broker when the connection ends without a DISCONNECT packet. `will_set` has to
@@ -44,6 +50,7 @@ code.
 from __future__ import annotations
 
 import ssl
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,7 +61,7 @@ import paho.mqtt.client as paho
 from twinflow.kernel._impl.network import Frame, NetworkError, filter_levels, topic_matches
 
 #: paho's own name for "the connection succeeded". Compared rather than assumed
-#: so a non-zero reason code fails loudly instead of leaving a client that
+#: so a non-zero reason code is an error for the caller and not a client that
 #: reports itself connected and delivers nothing.
 _CONNECTION_ACCEPTED = 0
 
@@ -165,6 +172,7 @@ class MqttNetwork:
         port: int,
         tls: TlsFiles,
         keepalive_seconds: int = 60,
+        answer_seconds: float = 10.0,
         client_factory: Callable[[str], _Client] = _default_client,
         context_factory: Callable[[TlsFiles], ssl.SSLContext] = tls_context,
     ) -> None:
@@ -172,6 +180,7 @@ class MqttNetwork:
         self._port = port
         self._tls = tls
         self._keepalive = keepalive_seconds
+        self._answer_seconds = answer_seconds
         self._client_factory = client_factory
         self._context_factory = context_factory
         self._client: _Client | None = None
@@ -179,6 +188,10 @@ class MqttNetwork:
         #: Held here rather than left with the broker, so `on_connect` can
         #: replay them after a reconnect nobody above this line was told about.
         self._subscriptions: list[_Subscription] = []
+        #: Set by the network thread once the broker has answered a CONNECT, with
+        #: the reason of the last refusal, or None after an acceptance.
+        self._answered = threading.Event()
+        self._refusal: str | None = None
 
     # ------------------------------------------------------------------- port
 
@@ -201,8 +214,22 @@ class MqttNetwork:
         client.on_connect = self._on_connect
         client.on_message = self._on_message
 
+        self._answered.clear()
+        self._refusal = None
         client.connect(self._host, self._port, self._keepalive)
         client.loop_start()
+        answered = self._answered.wait(self._answer_seconds)
+        if not answered or self._refusal is not None:
+            client.disconnect()
+            client.loop_stop()
+            if not answered:
+                raise NetworkError(
+                    f"the broker at {self._host}:{self._port} did not answer the connection "
+                    f"of {identity!r} in {self._answer_seconds:g} s"
+                )
+            raise NetworkError(
+                f"the broker refused the connection of {identity!r}: {self._refusal}"
+            )
 
         self._client = client
         self._identity = identity
@@ -239,19 +266,28 @@ class MqttNetwork:
                 f"so raising here is the difference between a visible defect and a "
                 f"message nobody receives"
             )
+        if self._refusal is not None:
+            raise NetworkError(
+                f"{call} on a lost session: the broker refused {self._identity!r} when it "
+                f"reconnected: {self._refusal}"
+            )
         return self._client
 
     def _on_connect(
         self, client: _Client, _userdata: Any, _flags: Any, reason: Any, *_: Any
     ) -> None:
-        """Replay every subscription, on this connect and on every reconnect."""
+        """Note the broker's answer, and replay every subscription when it accepts.
+
+        Nothing is raised here. This runs on paho's thread, which keeps trying
+        after a refusal, so a later acceptance clears it.
+        """
         # Compared and not converted. paho hands over a `ReasonCode`, which equals
         # its own number and has no `__int__`.
-        if reason != _CONNECTION_ACCEPTED:
-            raise NetworkError(
-                f"the broker refused the connection with reason {reason}. A client that "
-                f"treated this as connected would publish into a session that does not exist"
-            )
+        accepted = reason == _CONNECTION_ACCEPTED
+        self._refusal = None if accepted else str(reason)
+        self._answered.set()
+        if not accepted:
+            return
         for subscription in self._subscriptions:
             client.subscribe(subscription.filter, subscription.qos)
 

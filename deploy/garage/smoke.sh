@@ -1,6 +1,7 @@
 #!/bin/sh
-# Start the garage tier, and check that a device reaches the historian and that
-# the run it recorded reaches the REST surface.
+# Start the garage tier, and check that a device reaches the historian, that the
+# run it recorded reaches the REST surface, and that the broker turns away a
+# device under another one's certificate.
 #
 #   sh deploy/garage/make-certs.sh
 #   sh deploy/garage/smoke.sh
@@ -71,6 +72,25 @@ until_true "the historian holds a session" connected historian
 stack restart device-portal-03 device-temp-01
 until_true "portal-03 holds a session" connected portal-03
 until_true "temp-01 holds a session" connected temp-01
+
+# Rule 5: the certificate is the identity. This process says it is portal-03 and
+# presents the certificate of temp-01, whose rules do not grant the will.
+if refusal=$(stack run --rm --no-deps --no-TTY \
+  --volume "$here/certs/temp-01:/etc/twinflow/other:ro" \
+  --env TWINFLOW_CERT_DIR=/etc/twinflow/other \
+  device-portal-03 2>&1); then
+  echo "FAIL: the broker accepted portal-03 under the certificate of temp-01" >&2
+  exit 1
+fi
+case $refusal in
+  *"the broker refused the connection of 'portal-03'"*)
+    echo "ok: the broker refused portal-03 under the certificate of temp-01"
+    ;;
+  *)
+    echo "FAIL: portal-03 ended for another reason: $refusal" >&2
+    exit 1
+    ;;
+esac
 
 # A clean stop publishes the device death, and the historian writes on its own.
 stack stop device-portal-03 device-temp-01

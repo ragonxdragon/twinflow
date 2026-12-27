@@ -85,6 +85,7 @@ a consumer writing a star import whichever one it imported last.
 | `hmac_sha256_hex`          | function | HMAC-SHA256 as lowercase hex                                                        |
 | `backoff_delay_s`          | function | The seconds to wait after one failed try, for one jitter draw                       |
 | `webhook_jitter`           | function | Opens the jitter stream and gives its next draw                                     |
+| `webhook_secrets`          | function | A resolver of `env:WEBHOOK_SECRET_*` references, and of no other                    |
 | `WEBHOOK_DELIVERY_SUBJECT` | constant | The CloudEvents `type` of the event each try leaves                                 |
 | `WEBHOOK_JITTER_STREAM`    | constant | `kernel.webhook.jitter`                                                             |
 | `SIGNATURE_HEADER`         | constant | `X-Twinflow-Signature`                                                              |

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- serve the webhook subscriptions and dead letters over REST
 - keep the webhook dispatcher's state across a restart
 - let a webhook subscription filter on the payload
 - publish an event for every webhook try and gate the delivery

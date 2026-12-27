@@ -170,7 +170,7 @@ class BrokerDriver:
     subscriber: Callable[[], Network]
     ingest: Callable[[], Ingest]
     payload_bytes: int
-    publishers: int = 2
+    publishers: int = 1
     settle_s: float = 5.0
     drain_s: float = 5.0
     pool: Callable[[int], Executor] = field(default=processes)

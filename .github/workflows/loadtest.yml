@@ -21,7 +21,7 @@ on:
         default: ""
       publishers:
         description: Processes that send the load. Counts separated by commas are compared on one machine
-        default: "2"
+        default: "1"
       repeats:
         description: Curves to record, and ten or more write a baseline
         default: "1"
@@ -39,14 +39,15 @@ on:
 permissions:
   contents: read
 
+# A manual run has a group of its own, so several can sample several processors.
 concurrency:
-  group: loadtest-${{ github.ref }}
+  group: loadtest-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
   BROKER_IMAGE: eclipse-mosquitto:2.0.22@sha256:212f89e1eaeb2c322d6441b64396e3346026674db8fa9c27beac293405c32b3c
-  DEVICES: ${{ inputs.devices || '1000,2000,4000,6000,8000,10000,12000,16000,20000' }}
-  PUBLISHERS: ${{ inputs.publishers || '2' }}
+  DEVICES: ${{ inputs.devices || '2000,4000,6000,8000,10000,12000,14000,16000,18000,20000,22000,24000,26000,28000,30000' }}
+  PUBLISHERS: ${{ inputs.publishers || '1' }}
   REPEATS: ${{ inputs.repeats || '1' }}
 
 jobs:
@@ -84,7 +85,7 @@ jobs:
               echo "publishers ${publishers}, run ${index}"
               uv run --no-sync twinflow-loadtest run \
                 --devices "$DEVICES" --rate-hz 1 --duration-s 20 --payload-bytes 64 \
-                --publishers "$publishers" \
+                --publishers "$publishers" --stop-past-knees \
                 --publisher-certs deploy/garage/certs/inbound-line-01 \
                 --historian-certs deploy/garage/certs/historian \
                 --facility profiles/micro_fulfillment.yaml \

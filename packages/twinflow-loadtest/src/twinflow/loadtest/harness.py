@@ -18,12 +18,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from twinflow.loadtest.report import (
+    CRITERIA,
     HardwareProfile,
     LoadSample,
     LoadTestError,
     ScalingReport,
     Source,
     Stage,
+    breaks,
     percentile,
 )
 from twinflow.rng import generator_for
@@ -90,13 +92,22 @@ class Harness:
         topology: str,
         manifest: Mapping[str, str] | None = None,
         on_sample: Callable[[LoadSample], None] | None = None,
+        stop_past_knees: bool = False,
     ) -> ScalingReport:
-        """One sample per device count, in rising order. `on_sample` hears each as it is made."""
+        """One sample per device count, in rising order. `on_sample` hears each as it is made.
+
+        With `stop_past_knees` the curve ends at the sample that has broken the
+        last criterion. A knee is the first break, so no later sample moves one.
+        """
         samples = []
         for count in self._profile.device_counts:
             samples.append(self._sample(count))
             if on_sample is not None:
                 on_sample(samples[-1])
+            if stop_past_knees and all(
+                any(breaks(sample, criterion) for sample in samples) for criterion in CRITERIA
+            ):
+                break
         return ScalingReport(
             source=self._driver.source,
             hardware=self._hardware,

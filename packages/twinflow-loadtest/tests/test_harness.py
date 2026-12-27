@@ -20,6 +20,7 @@ import pytest
 from numpy.typing import NDArray
 
 from twinflow.loadtest import (
+    CRITERIA,
     Harness,
     LoadProfile,
     LoadSample,
@@ -149,3 +150,18 @@ def test_a_profile_that_drives_nothing_is_refused(
 ) -> None:
     with pytest.raises(LoadTestError):
         LoadProfile(device_counts=counts, rate_hz=rate_hz, duration_s=duration_s, seed=0)
+
+
+def test_a_curve_can_end_once_both_limits_are_broken() -> None:
+    """One worker at 10 ms serves 100 a second, so 120 devices lose events and 90 do not.
+
+    With no bound on the queue the wait grows by 0.2 s each second at 120 devices,
+    and past a second at the 99th percentile well inside the 60 s run.
+    """
+    profile = LoadProfile(device_counts=(50, 90, 120, 150, 200), rate_hz=1.0, duration_s=60, seed=3)
+    harness = Harness(profile, HARDWARE, SimulatedDriver(fixed(5.0), service_ms=10.0))
+    whole = harness.run(topology="simulated")
+    short = harness.run(topology="simulated", stop_past_knees=True)
+
+    assert [sample.device_count for sample in short.samples] == [50, 90, 120]
+    assert [short.knee(name) for name in CRITERIA] == [whole.knee(name) for name in CRITERIA]

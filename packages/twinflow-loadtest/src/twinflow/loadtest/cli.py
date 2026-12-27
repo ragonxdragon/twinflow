@@ -52,7 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--rate-hz", type=float, required=True, help="messages a second per device")
     run.add_argument("--duration-s", type=float, required=True, help="the length of each count")
     run.add_argument("--payload-bytes", type=int, required=True)
-    run.add_argument("--publishers", type=int, default=2, help="processes that send the load")
+    run.add_argument("--publishers", type=int, default=1, help="processes that send the load")
+    run.add_argument(
+        "--stop-past-knees",
+        action="store_true",
+        help="end the curve once each limit is broken",
+    )
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--host", default="localhost")
     run.add_argument("--port", type=int, default=8883)
@@ -121,7 +126,10 @@ def _run(args: argparse.Namespace) -> None:
     }
     try:
         report = Harness(profile, this_machine(args.hardware_prefix), driver).run(
-            topology=args.topology, manifest=manifest, on_sample=_show
+            topology=args.topology,
+            manifest=manifest,
+            on_sample=_show,
+            stop_past_knees=args.stop_past_knees,
         )
     except NetworkError as error:
         raise LoadTestError(f"the broker: {error}") from error

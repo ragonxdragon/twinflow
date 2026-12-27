@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- end a curve once both of its knees are passed
 - drive load through a broker into the historian
 - read a scaling curve and hold its knee to a measured band
 - serve the webhook subscriptions and dead letters over REST

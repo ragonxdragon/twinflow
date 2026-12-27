@@ -2314,6 +2314,10 @@ held step of six raises the alarm. A window of 60 lets six be late.
 six sensors for 30 days with no fault: 10 alarms with a window of 30, each from
 one held step, and none with a window of 60.
 
+`ListenerLimits.for_step(6)` returns the limits of a node with both windows
+sized this way: a `delta_window` of 7 and a `latency_window` of 60 for six
+messages a step. Use it unless a slow uplink has to be found fast.
+
 The longer window is slower. `tests/test_scheduled_fleet_scoring.py` slows one
 uplink for six hours at each of ten seeds, with the limit at 150 ms:
 

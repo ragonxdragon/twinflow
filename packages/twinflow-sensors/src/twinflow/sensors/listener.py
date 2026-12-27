@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
 
@@ -89,6 +89,7 @@ from twinflow.sensors.transport import (
     ReorderAlarm,
     ReorderBasis,
     ReorderMonitor,
+    nearest_rank,
 )
 
 __all__ = [
@@ -191,6 +192,35 @@ class ListenerLimits:
     uptime_limit_s: float | None = None
     #: How many arrivals the timestamp-delta chart takes its smallest delta over.
     delta_window: int = 1
+
+    def for_step(self, step_messages: int) -> ListenerLimits:
+        """These limits, with two windows sized for a node that sends that many at once.
+
+        The messages of a step leave together, and one slow message holds
+        back those behind it, so a whole step can be late with nothing
+        wrong. The timestamp-delta chart gets a window one longer than a
+        step. The latency monitor gets the shortest window whose percentile
+        lets a whole step be late. The other limits stay as they are.
+
+        Both windows trade speed for quiet: a clock that runs slow and an
+        uplink that slows are found later than with a shorter one.
+        """
+        if (
+            isinstance(step_messages, bool)
+            or not isinstance(step_messages, int)
+            or step_messages < 1
+        ):
+            raise ListenerError(f"a step has 1 message or more, and got {step_messages!r}")
+        quantile = self.latency_quantile
+        if not 0.0 < quantile < 1.0:
+            raise ListenerError(
+                "a latency window can let a step be late for a latency_quantile above 0 "
+                f"and below 1, and got {quantile!r}"
+            )
+        window = step_messages + 1
+        while window - nearest_rank(quantile, window) < step_messages:
+            window += 1
+        return replace(self, delta_window=step_messages + 1, latency_window=window)
 
 
 @dataclass(frozen=True, slots=True)

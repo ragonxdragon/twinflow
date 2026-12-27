@@ -4455,8 +4455,13 @@ monitors.
 
 The price is time. Over ten seeds an uplink at four times its median latency is
 found 1,890 s after the onset on average, against 720 s. One at twice its median,
-with the spread as it was, is found in 2 runs of 10, against 4. The caller gives
-the window, so no default changes. `tests/test_clean_scenario.py` and
+with the spread as it was, is found in 2 runs of 10, against 4.
+
+`ListenerLimits.for_step` sizes both windows from the messages a node sends in a
+step, and is the recommended setting: an alarm that asks for no action teaches
+an operator to pass over the next one. No fixed default can do it, since the
+size depends on the node. A caller that has to find a slow uplink fast keeps a
+shorter latency window. `tests/test_clean_scenario.py` and
 `tests/test_scheduled_fleet_scoring.py` hold the figures.
 
 ### 5.14 Predictive maintenance

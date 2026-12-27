@@ -993,7 +993,7 @@ class _Timed:
         self.times: deque[float] = deque(maxlen=window)
 
 
-def _rank(quantile: float, count: int) -> int:
+def nearest_rank(quantile: float, count: int) -> int:
     """The nearest rank of a quantile among `count` values.
 
     It is the least `r` for which `r / count` is at least `quantile`, by the
@@ -1071,7 +1071,7 @@ class LatencyMonitor:
         self._quantile = float(quantile)
         self._limit_s = float(limit_s)
         self._epoch_ms = epoch_ms
-        self._full_rank = _rank(self._quantile, window)
+        self._full_rank = nearest_rank(self._quantile, window)
         self._nodes: dict[tuple[str, str], _Timed] = {}
         self._last_s: float | None = None
 
@@ -1120,7 +1120,7 @@ class LatencyMonitor:
         node.times.append(at_s)
         insort(node.ordered, latency_s)
         held = len(node.ordered)
-        rank = self._full_rank if held == self._window else _rank(self._quantile, held)
+        rank = self._full_rank if held == self._window else nearest_rank(self._quantile, held)
         percentile_s = node.ordered[rank - 1]
         within = bisect_right(node.ordered, self._limit_s) / held
         arrival = node.arrivals

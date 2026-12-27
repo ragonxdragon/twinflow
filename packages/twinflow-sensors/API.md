@@ -1849,6 +1849,11 @@ read for a clock fault.
 holds the arguments of the monitors. The monitor a limit goes to checks
 it. A node whose limits give no `uptime_limit_s` has no uptime monitor.
 
+`ListenerLimits.for_step(step_messages)` returns the same limits with
+`delta_window` and `latency_window` sized for a node that sends that many
+messages at once, so one late step raises neither monitor. It raises
+`ListenerError` for a count below 1 and for a `latency_quantile` of 1.
+
 `NodeMonitors` has `reorder`, `latency`, `delta`, `order`, `gap`, `births`,
 and `uptime`, which is an `UptimeMonitor` or `None`.
 

@@ -34,6 +34,7 @@ from twinflow.sensors import (
     BirthRateAlarm,
     BootRecord,
     LatencyAlarm,
+    LatencyMonitor,
     ListenerError,
     ListenerLimits,
     Message,
@@ -194,6 +195,47 @@ def test_a_window_of_slow_arrivals_is_a_detection_of_the_latency_monitor():
     )
     assert (detection.since_s, detection.at_s) == (10.03, 40.17)
     assert detection.alarm.percentile_s == pytest.approx(0.15)
+
+
+@pytest.mark.parametrize(
+    ("step_messages", "quantile", "delta_window", "latency_window"),
+    [(6, 0.9, 7, 60), (1, 0.9, 2, 10), (12, 0.9, 13, 120), (6, 0.99, 7, 600), (6, 0.5, 7, 12)],
+)
+def test_the_windows_for_a_step_let_the_whole_step_be_late(
+    step_messages, quantile, delta_window, latency_window
+):
+    given = replace(LIMITS, latency_quantile=quantile)
+
+    sized = given.for_step(step_messages)
+
+    assert (sized.delta_window, sized.latency_window) == (delta_window, latency_window)
+    # Nothing else moves.
+    assert (
+        replace(sized, delta_window=given.delta_window, latency_window=given.latency_window)
+        == given
+    )
+    # A full window with one late step raises nothing, and one more late message does.
+    for late, raised in ((step_messages, False), (step_messages + 1, True)):
+        monitor = LatencyMonitor(
+            window=sized.latency_window, quantile=quantile, limit_s=0.1, epoch_ms=EPOCH_MS
+        )
+        delays = [0.0] * (latency_window - late) + [1.0] * late
+        seen = [
+            monitor.observe(10.0 * place + delay, msg(10.0 * place))
+            for place, delay in enumerate(delays, start=1)
+        ]
+        assert any(one is not None and one.alarm is not None for one in seen) is raised
+
+
+@pytest.mark.parametrize("step_messages", [0, -1, 2.0, True, "6"])
+def test_a_step_that_is_not_a_count_of_messages_is_refused(step_messages):
+    with pytest.raises(ListenerError, match="a step has 1 message or more"):
+        LIMITS.for_step(cast(Any, step_messages))
+
+
+def test_no_latency_window_lets_a_step_be_late_at_the_largest_of_a_window():
+    with pytest.raises(ListenerError, match="above 0 and below 1"):
+        replace(LIMITS, latency_quantile=1.0).for_step(6)
 
 
 def test_the_window_of_the_delta_chart_is_a_limit_of_the_node():

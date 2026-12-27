@@ -657,6 +657,11 @@ def _mean(values: Sequence[float]) -> float:
 def _fit_id(
     spec: ChartSpec, center: float, sigma: float, n: int, estimator: str, multiplier: float
 ) -> str:
+    # The default limit and subgroup are left out, so a fit at three sigma on
+    # single points has the id a recorded run holds for it.
+    named = [f"multiplier={float(multiplier)!r}"] if multiplier != 3.0 else []
+    if spec.subgroup_size not in (None, 1):
+        named.append(f"subgroup_size={spec.subgroup_size}")
     payload = "\x1f".join(
         [
             spec.chart_id,
@@ -666,9 +671,8 @@ def _fit_id(
             repr(center),
             repr(sigma),
             str(n),
-            repr(float(multiplier)),
-            repr(spec.subgroup_size),
             repr(sorted((k, repr(v)) for k, v in spec.params.items())),
+            *named,
         ]
     )
     return "fit-" + hashlib.blake2b(payload.encode("utf-8"), digest_size=8).hexdigest()

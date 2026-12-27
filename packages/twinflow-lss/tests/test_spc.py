@@ -149,6 +149,12 @@ def test_two_fits_with_different_limits_have_different_ids() -> None:
     assert len(subgroups) == 2
 
 
+def test_a_fit_at_the_default_limits_keeps_the_id_a_recorded_run_holds() -> None:
+    """The recorded answers of the hosted demo are keyed on a prompt that names it."""
+    chart = ControlChart(select_chart("continuous", 1, chart_id="recorded"))
+    assert chart.from_standard(0.0, 1.0).fit_id == "fit-c0485c135d46c63c"
+
+
 def test_a_series_in_the_wrong_shape_is_named_as_such() -> None:
     individuals = ControlChart(select_chart("continuous", 1))
     with pytest.raises(LssError, match="found a nested sequence"):

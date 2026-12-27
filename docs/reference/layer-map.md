@@ -91,6 +91,7 @@ name you install.
 | `twinflow-api`       | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                                                                    | Under 2 s for an operator dashboard update                                  | The read API behind an HMI and a BI tool                                       |
 | `twinflow-dashboard` | L2 for live line state, L4 for findings and KPIs | L2 and L4               | 2                                                                    | Under 2 s for an operator dashboard update                                  | HMI for the line view, BI for the analytics view                               |
 | `twinflow-replay`    | L4                                               | L4                      | Build time for record and publish, the reader's browser for playback | No run-time budget of its own. The page it publishes is held to `BG-LOAD-1` | A historian's offline playback export, published as a static report            |
+| `twinflow-loadtest`  | Outside the model                                | Outside the model       | 2 for the system under load, CI for the harness                      | No budget of its own. It measures the budgets of others                     | A load generator and its report                                                |
 | `twinflow-roadmap`   | Outside the model                                | Outside the model       | Build time, not run time                                             | No run-time budget                                                          | Program management tooling                                                     |
 
 Four of those rows say `Cross-cutting` in both level columns. `twinflow-schemas`,
@@ -141,7 +142,11 @@ and in a reader's browser, which fetches static files. The budget that matters
 is the published page's first frame, and that budget belongs to the gate that
 measures the page rather than to this package.
 
-`twinflow-roadmap` is the one member outside the layer model. It is program
+`twinflow-loadtest` measures the plant's software from outside it, so it has no
+level either. The system under load runs at tier 2, and the harness that drives
+it runs in CI.
+
+`twinflow-roadmap` is the other member outside the layer model. It is program
 management as code, it lives under `tools/` rather than under `packages/`, and
 nothing at run time imports it. It still owns a row, for two reasons. The gate
 says every package in the uv workspace, and `tools/roadmap` is a workspace

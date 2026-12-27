@@ -225,6 +225,11 @@ No profile exists, and no scaling curve has been recorded. `VAL-GATE-PERF-001`
 holds the A4 load harness to a published curve on stated hardware. It starts at
 v0.4.0, so nothing before that phase has a performance gate to pass.
 
+The part that reads a curve is built, in
+[twinflow-loadtest](https://github.com/ragonxdragon/twinflow/blob/main/packages/twinflow-loadtest/README.md).
+It finds the knee and compares it with a baseline inside a measured band. What
+drives a real broker is not built, so there is no curve for it to read.
+
 What exists today is the budget layer. `ci_budget.yaml` carries a per-job time
 budget, the test tiers in
 [CONTRIBUTING.md](https://github.com/ragonxdragon/twinflow/blob/main/CONTRIBUTING.md)

@@ -3053,6 +3053,10 @@ class:
 | 1      | 122                                | 48                           | 9 of 10                        |
 | 7      | 31                                 | 0                            | 10 of 10                       |
 
+Over 30 clean days of the same two nodes, under limits fitted on the day before,
+the chart alarms 100 times with a window of 1 and not at all with a window of 7.
+`tests/test_clean_scenario.py` holds both counts.
+
 The window has a price. A clock that jumps 45 s back is found 900 s later than
 with a window of 1, since the window has to fill with its messages. A clock
 that jumps 45 s ahead is found at the same message.

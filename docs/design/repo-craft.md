@@ -308,6 +308,22 @@ holds `[measurement_boundary]` allowances for TFD001 and TFD003. Each allowance 
 measurement records rather than simulation tape events. This is the observability-exporter
 allowance in D-02.
 
+Status update 2026-12-27: `twinflow-loadtest` is in the tree with the half that reads a curve. It
+has the records of 3.10 with their three invariants, both knees, A4-GATE-01, and `Harness` over a
+driver port. Section 7.8's tests of the percentiles, the knee, and the gate run. It differs from
+this section in four places:
+
+- `LoadSample` carries p99.9, which 5.13 asks for, and the backpressure count of each stage, which
+  INV-LT-03 needs.
+- The gate takes no `--tolerance`. The band of 5.13 is measured, so a chosen one has no use. A knee
+  above the band fails too, which is the falsifier of 5.13.
+- The simulated driver is a model of the network and one ingest queue. It does not pass frames
+  through the in-memory bus, which delivers at once and has no latency to measure.
+- A curve is `measured` or `simulated`, and the gate refuses a simulated one.
+
+Not built: the driver that publishes through a broker, the chart, `benchmarks/`, and
+`loadtest.yml`. No curve of a real system exists.
+
 ### 2.5 `twinflow-repolint`
 
 Purpose: the nondeterminism lint that keeps the CLOCK / RNG / NETWORK / STORAGE seam intact, plus

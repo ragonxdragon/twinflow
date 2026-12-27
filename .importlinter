@@ -13,7 +13,7 @@ root_packages =
 name = A1.3 layering, apps down to schemas
 type = layers
 layers =
-    twinflow.api | twinflow.dashboard | twinflow.evals | twinflow.replay
+    twinflow.api | twinflow.dashboard | twinflow.evals | twinflow.replay | twinflow.loadtest
     twinflow.twin | twinflow.lss | twinflow.sensors | twinflow.fleet | twinflow.agent
     twinflow.accuracy | twinflow.privacy
     twinflow.storage
@@ -43,6 +43,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -67,6 +68,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -91,6 +93,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -115,6 +118,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -139,6 +143,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -163,6 +168,7 @@ source_modules =
     twinflow.dashboard
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -187,6 +193,7 @@ source_modules =
     twinflow.dashboard
     twinflow.evals
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -211,6 +218,7 @@ source_modules =
     twinflow.dashboard
     twinflow.evals
     twinflow.fleet
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -222,6 +230,31 @@ source_modules =
 forbidden_modules =
     twinflow.kernel._impl
     twinflow.kernel._internal
+allow_indirect_imports = True
+
+[importlinter:contract:private-loadtest]
+name = A1.1 twinflow.loadtest private modules stay private
+type = forbidden
+source_modules =
+    twinflow.accuracy
+    twinflow.agent
+    twinflow.api
+    twinflow.config
+    twinflow.dashboard
+    twinflow.evals
+    twinflow.fleet
+    twinflow.kernel
+    twinflow.lss
+    twinflow.privacy
+    twinflow.replay
+    twinflow.rng
+    twinflow.schemas
+    twinflow.sensors
+    twinflow.storage
+    twinflow.twin
+forbidden_modules =
+    twinflow.loadtest._impl
+    twinflow.loadtest._internal
 allow_indirect_imports = True
 
 [importlinter:contract:private-lss]
@@ -236,6 +269,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.privacy
     twinflow.replay
     twinflow.rng
@@ -260,6 +294,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.replay
     twinflow.rng
@@ -284,6 +319,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.rng
@@ -308,6 +344,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -332,6 +369,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -356,6 +394,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -380,6 +419,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay
@@ -404,6 +444,7 @@ source_modules =
     twinflow.evals
     twinflow.fleet
     twinflow.kernel
+    twinflow.loadtest
     twinflow.lss
     twinflow.privacy
     twinflow.replay

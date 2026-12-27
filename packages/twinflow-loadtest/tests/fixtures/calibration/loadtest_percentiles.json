@@ -1,0 +1,11 @@
+{
+  "distribution": "exponential, mean 40 ms",
+  "messages": 100000,
+  "replicates": 50,
+  "seed": 7,
+  "standard_error_ms": {
+    "p50": 0.116135494,
+    "p95": 0.543072165,
+    "p99": 1.31197435
+  }
+}

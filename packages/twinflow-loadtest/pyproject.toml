@@ -1,0 +1,40 @@
+[project]
+name = "twinflow-loadtest"
+description = "The load harness: latency percentiles, the knee of a scaling curve, and the gate that compares it with a baseline."
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9",
+    # Percentiles over a run's latencies, and the arrays the simulated driver
+    # works in. BSD-3-Clause, inside the allowlist in CONTRIBUTING.md.
+    "numpy>=2.1,<3",
+    # The simulated driver draws phases and latencies from seeded streams.
+    "twinflow-rng",
+]
+
+# Read from the module, so __version__ and the distribution metadata are one
+# value and cannot disagree.
+dynamic = ["version"]
+
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[project.scripts]
+twinflow-loadtest = "twinflow.loadtest.cli:main"
+
+[build-system]
+# 1.27 is where hatchling accepts the PEP 639 license fields above.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/twinflow/loadtest/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinflow"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.py[co]", "**/.pytest_cache"]
+
+[tool.uv.sources]
+twinflow-rng = { workspace = true }

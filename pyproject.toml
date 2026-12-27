@@ -41,6 +41,7 @@ twinflow-api = { workspace = true }
 twinflow-dashboard = { workspace = true }
 twinflow-replay = { workspace = true }
 twinflow-evals = { workspace = true }
+twinflow-loadtest = { workspace = true }
 twinflow-roadmap = { workspace = true }
 
 # One lockfile for every member, so a contributor cannot resolve a different
@@ -94,6 +95,7 @@ dev = [
     "twinflow-dashboard",
     "twinflow-replay",
     "twinflow-evals",
+    "twinflow-loadtest",
     "twinflow-roadmap",
 ]
 
@@ -113,7 +115,9 @@ order = ["apps", "domain", "accuracy", "storage", "config", "kernel", "rng", "sc
 # the twin nor anything else in its own tier. replay sits here because nothing
 # imports it and it imports no other app: docs/design/dashboard-replay.md
 # section 2.5 has it reach the dashboard and a runner through entry points.
-apps = ["api", "dashboard", "cli", "evals", "replay"]
+# loadtest sits here because it drives the system from outside and nothing
+# imports it.
+apps = ["api", "dashboard", "cli", "evals", "replay", "loadtest"]
 domain = [
     "twin",
     "lss",

@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- read a scaling curve and hold its knee to a measured band
 - serve the webhook subscriptions and dead letters over REST
 - keep the webhook dispatcher's state across a restart
 - let a webhook subscription filter on the payload

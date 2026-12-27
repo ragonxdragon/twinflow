@@ -13,8 +13,9 @@
 #
 # Each device container holds a session of its own, and a Sparkplug edge node ID
 # belongs to one session, so each is the edge node of its one device. The node
-# birth and the node death are its own to publish. The death is the MQTT will,
-# and the broker refuses a connection whose will it would not deliver.
+# birth and the node death are its own to publish. The death is the MQTT will.
+# The broker accepts a session whose will has no grant here and then drops the
+# will without a word, so a missing line shows only as a death nobody hears.
 
 # --------------------------------------------------------------------------
 # Devices on the OT segment

@@ -57,7 +57,7 @@ def test_the_compose_file_has_devices_to_check():
 
 @pytest.mark.parametrize("equipment", DEVICES)
 def test_the_broker_lets_a_device_publish_every_frame_it_sends(equipment: str):
-    """The will counts: Mosquitto refuses the connection when it is not granted."""
+    """The will counts. Mosquitto drops a frame with no grant and reports nothing."""
     bus = InMemoryBus()
     seen: list[Frame] = []
     listener = bus.client()

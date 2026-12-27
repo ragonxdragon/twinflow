@@ -48,32 +48,38 @@ The design leaves these open, and this module chooses:
   binding was not read.
 - The transport is a port. An `OSError` from it counts as no answer. Any
   other error reaches the caller and leaves the try queued.
-- A secret is resolved once, when the dispatcher is built.
+- A secret is resolved once, when its subscription is added.
 - `webhook_delivery_attempted` is itself sent to no subscription. Each delivery
   of one makes another, so a subscription to `twinflow.*` would never fall
   silent. A subscription that names it outright is refused.
 - The delivery events are published under the producer id `api`, with a
   sequence from 0. The event delivered is the `twinflowcausationid`.
-
 - A `filter` reads the `data` of the envelope, in the grammar of
   `twinflow.api.webhook_filter`. An event it cannot judge is not sent, and
   `unjudged` counts it.
 
-Not built: the routes under `/api/v1/webhooks`; subscriptions added or removed
-after the dispatcher is built; a transport that sends over HTTP; a store that
-outlives the process; and a change of secret while the dispatcher runs. The
+With a `WebhookJournal`, the dispatcher writes each step to a file before it
+acts on it, and a dispatcher built on that file goes on where the last one
+stopped: the same retries at the same ticks, the same dead letters, the next
+draw of the jitter stream. A process that stops after a request went out and
+before its try was written sends that request again. That is the "at least" in
+at least once, and the consumer removes the repeat by the event id.
+
+Not built: the routes under `/api/v1/webhooks`; a transport that sends over
+HTTP; and a change of secret while the dispatcher runs. The
 `http` rule for tiers, `TF-C210`, belongs to the config loader.
 """
 
 from __future__ import annotations
 
+import base64
 import fnmatch
 import hashlib
 import heapq
 import hmac
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -81,6 +87,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from twinflow.api.webhook_filter import WebhookFilter
+from twinflow.api.webhook_journal import WebhookJournal
 from twinflow.kernel import DEFAULT_TICK_HZ
 from twinflow.rng import generator_for
 from twinflow.schemas import Envelope, canonical_bytes
@@ -343,12 +350,13 @@ def webhook_jitter(*, base_seed: int, replication_index: int = 0) -> Callable[[]
 
 
 class _Pending:
-    __slots__ = ("attempts_made", "event", "first_attempt_ticks")
+    __slots__ = ("attempts_made", "due_ticks", "event", "first_attempt_ticks")
 
     def __init__(self, event: WebhookEvent, first_attempt_ticks: int) -> None:
         self.event = event
         self.attempts_made = 0
         self.first_attempt_ticks = first_attempt_ticks
+        self.due_ticks = first_attempt_ticks
 
 
 _Key = tuple[str, str]
@@ -367,6 +375,7 @@ class WebhookDispatcher:
         sim_epoch_unix_s: int = 0,
         tick_hz: int = DEFAULT_TICK_HZ,
         known_subjects: Sequence[str] | None = None,
+        journal: WebhookJournal | None = None,
     ) -> None:
         if tick_hz < 1:
             raise WebhookError(f"tick_hz {tick_hz} is below 1")
@@ -376,30 +385,6 @@ class WebhookDispatcher:
         self._secret_of: dict[str, bytes] = {}
         self._filter_of: dict[str, WebhookFilter] = {}
         self._unjudged: Counter[str] = Counter()
-        for subscription in sorted(subscriptions, key=lambda each: each.id):
-            if subscription.id in self._subscriptions:
-                raise WebhookError(f"subscription id {subscription.id!r} is used twice")
-            if WEBHOOK_DELIVERY_SUBJECT in subscription.subjects:
-                raise WebhookError(
-                    f"subscription {subscription.id!r} asks for {WEBHOOK_DELIVERY_SUBJECT}, "
-                    f"and each delivery of one would make another"
-                )
-            if known_subjects is not None:
-                for glob in subscription.subjects:
-                    if not any(fnmatch.fnmatchcase(subject, glob) for subject in known_subjects):
-                        raise WebhookError(
-                            f"TF-C122: subject glob {glob!r} of subscription "
-                            f"{subscription.id!r} matches no registered subject"
-                        )
-            secret = secrets(subscription.secret_ref)
-            if not secret:
-                raise WebhookError(
-                    f"the secret of subscription {subscription.id!r} resolved to nothing"
-                )
-            self._subscriptions[subscription.id] = subscription
-            self._secret_of[subscription.id] = secret
-            if subscription.filter is not None:
-                self._filter_of[subscription.id] = WebhookFilter(subscription.filter)
         self._transport = transport
         self._jitter = jitter
         self._epoch = sim_epoch_unix_s
@@ -409,8 +394,138 @@ class WebhookDispatcher:
         self._pending: dict[_Key, _Pending] = {}
         self._queue: list[tuple[int, str, str]] = []
         self._attempts: list[DeliveryAttempt] = []
-        self._dead: dict[str, list[DeadLetter]] = {name: [] for name in self._subscriptions}
+        self._dead: dict[str, list[DeadLetter]] = {}
         self._duplicates_ignored = 0
+        self._secrets = secrets
+        self._known_subjects = None if known_subjects is None else tuple(known_subjects)
+        for subscription in subscriptions:
+            if subscription.id in self._subscriptions:
+                raise WebhookError(f"subscription id {subscription.id!r} is used twice")
+            self._add(subscription, self._checked(subscription))
+        self._configured = frozenset(self._subscriptions)
+        self._journal = journal
+        if journal is not None:
+            self._restore(journal.records)
+
+    def _checked(self, subscription: WebhookSubscription) -> bytes:
+        """Refuse a subscription this dispatcher cannot serve, and return its secret."""
+        if WEBHOOK_DELIVERY_SUBJECT in subscription.subjects:
+            raise WebhookError(
+                f"subscription {subscription.id!r} asks for {WEBHOOK_DELIVERY_SUBJECT}, "
+                f"and each delivery of one would make another"
+            )
+        if self._known_subjects is not None:
+            for glob in subscription.subjects:
+                if not any(fnmatch.fnmatchcase(name, glob) for name in self._known_subjects):
+                    raise WebhookError(
+                        f"TF-C122: subject glob {glob!r} of subscription "
+                        f"{subscription.id!r} matches no registered subject"
+                    )
+        secret = self._secrets(subscription.secret_ref)
+        if not secret:
+            raise WebhookError(
+                f"the secret of subscription {subscription.id!r} resolved to nothing"
+            )
+        return secret
+
+    def _add(self, subscription: WebhookSubscription, secret: bytes) -> None:
+        name = subscription.id
+        self._subscriptions = dict(sorted([*self._subscriptions.items(), (name, subscription)]))
+        self._secret_of[name] = secret
+        if subscription.filter is not None:
+            self._filter_of[name] = WebhookFilter(subscription.filter)
+        self._dead.setdefault(name, [])
+
+    def _forget(self, name: str) -> None:
+        """Drop a subscription with its waiting deliveries and its dead letters."""
+        self._subscriptions.pop(name, None)
+        self._secret_of.pop(name, None)
+        self._filter_of.pop(name, None)
+        self._dead.pop(name, None)
+        self._unjudged.pop(name, None)
+        self._status = {key: state for key, state in self._status.items() if key[0] != name}
+        self._pending = {key: each for key, each in self._pending.items() if key[0] != name}
+        self._rebuild_queue()
+
+    def _rebuild_queue(self) -> None:
+        self._queue = [(each.due_ticks, *key) for key, each in self._pending.items()]
+        heapq.heapify(self._queue)
+
+    def subscribe(self, subscription: WebhookSubscription) -> None:
+        """Add a subscription. It gets the events offered from here on."""
+        if subscription.id in self._subscriptions:
+            raise WebhookError(f"subscription id {subscription.id!r} is used twice")
+        secret = self._checked(subscription)
+        self._write("subscribed", subscription=subscription.model_dump(mode="json"))
+        self._add(subscription, secret)
+
+    def unsubscribe(self, subscription_id: str) -> None:
+        """Remove a subscription, its waiting retries, and its dead letters.
+
+        Its tries stay in `attempts`. A subscription the dispatcher was built
+        with is refused: it would be back at the next start.
+        """
+        if subscription_id not in self._subscriptions:
+            raise WebhookError(f"subscription {subscription_id!r} is not configured")
+        if subscription_id in self._configured:
+            raise WebhookError(
+                f"subscription {subscription_id!r} comes from the configuration, so the "
+                f"configuration is where it is removed"
+            )
+        self._write("unsubscribed", subscription_id=subscription_id)
+        self._forget(subscription_id)
+
+    @property
+    def now_ticks(self) -> int:
+        """The latest tick given. After a restore, the latest tick in the journal."""
+        return self._now
+
+    def _write(self, kind: str, **fields: Any) -> None:
+        if self._journal is not None:
+            self._journal.append({"kind": kind, **fields})
+
+    def _restore(self, records: Sequence[Mapping[str, Any]]) -> None:
+        """Apply the records of a journal, in order, without sending anything."""
+        for record in records:
+            kind = record["kind"]
+            if kind == "subscribed":
+                subscription = WebhookSubscription.model_validate(record["subscription"])
+                # The configuration wins an id it shares with an added subscription.
+                if subscription.id not in self._configured:
+                    self._add(subscription, b"")
+            elif kind == "unsubscribed":
+                name = record["subscription_id"]
+                kept = self._subscriptions[name] if name in self._configured else None
+                secret = self._secret_of.get(name, b"")
+                self._forget(name)
+                if kept is not None:
+                    self._add(kept, secret)
+            elif kind == "offered":
+                event = WebhookEvent(
+                    event_id=record["event_id"],
+                    subject=record["subject"],
+                    body=base64.b64decode(record["body_b64"]),
+                )
+                self._now = max(self._now, record["at_ticks"])
+                self._take(event, record["subscription_ids"], record["at_ticks"])
+            elif kind == "tried":
+                attempt = DeliveryAttempt.model_validate(record["attempt"])
+                self._now = max(self._now, attempt.sim_ts)
+                if attempt.outcome == "failed":
+                    # The try drew once, so the stream goes on from the draw after it.
+                    self._jitter()
+                self._record(attempt)
+            else:
+                raise WebhookError(f"the journal has a record of unknown kind {kind!r}")
+        # A secret is resolved for what is left, so one that went with its
+        # subscription does not stop the start.
+        for name, subscription in self._subscriptions.items():
+            if name not in self._configured:
+                self._secret_of[name] = self._checked(subscription)
+        for name in sorted({key[0] for key in self._status} - set(self._subscriptions)):
+            self._write("unsubscribed", subscription_id=name)
+            self._forget(name)
+        self._rebuild_queue()
 
     @property
     def subscriptions(self) -> tuple[WebhookSubscription, ...]:
@@ -484,18 +599,33 @@ class WebhookDispatcher:
         self._drain(now_ticks)
         if event.subject == WEBHOOK_DELIVERY_SUBJECT:
             return tuple(self._attempts[before:])
+        takers = []
         for subscription in self._subscriptions.values():
             if not self._wants(subscription, event):
                 continue
-            key = (subscription.id, event.event_id)
-            if key in self._status:
+            if (subscription.id, event.event_id) in self._status:
                 self._duplicates_ignored += 1
                 continue
-            self._status[key] = "pending"
-            self._pending[key] = _Pending(event, now_ticks)
-            heapq.heappush(self._queue, (now_ticks, subscription.id, event.event_id))
+            takers.append(subscription.id)
+        if takers:
+            self._write(
+                "offered",
+                at_ticks=now_ticks,
+                event_id=event.event_id,
+                subject=event.subject,
+                body_b64=base64.b64encode(event.body).decode("ascii"),
+                subscription_ids=takers,
+            )
+            self._take(event, takers, now_ticks)
         self._drain(now_ticks)
         return tuple(self._attempts[before:])
+
+    def _take(self, event: WebhookEvent, subscription_ids: Sequence[str], at_ticks: int) -> None:
+        for name in subscription_ids:
+            key = (name, event.event_id)
+            self._status[key] = "pending"
+            self._pending[key] = _Pending(event, at_ticks)
+            heapq.heappush(self._queue, (at_ticks, *key))
 
     def run_due(self, *, now_ticks: int) -> tuple[DeliveryAttempt, ...]:
         """Run every retry due at or before `now_ticks`, each at the tick it fell due."""
@@ -577,39 +707,44 @@ class WebhookDispatcher:
         else:
             outcome = "dropped"
 
-        pending.attempts_made = attempt_number
-        if outcome == "delivered":
-            self._status[key] = "delivered"
-            del self._pending[key]
-        elif next_retry is not None:
-            heapq.heappush(self._queue, (next_retry, key[0], key[1]))
+        attempt = DeliveryAttempt(
+            sim_ts=at_ticks,
+            subscription_id=subscription.id,
+            event_id=event.event_id,
+            attempt_number=attempt_number,
+            outcome=outcome,
+            status_code=status_code,
+            latency_ticks=latency_ticks,
+            next_retry_sim_ts=next_retry,
+        )
+        self._write("tried", attempt=attempt.model_dump(mode="json"))
+        self._record(attempt)
+
+    def _record(self, attempt: DeliveryAttempt) -> None:
+        """Move one delivery on by one try."""
+        key = (attempt.subscription_id, attempt.event_id)
+        pending = self._pending[key]
+        pending.attempts_made = attempt.attempt_number
+        if attempt.next_retry_sim_ts is not None:
+            pending.due_ticks = attempt.next_retry_sim_ts
+            heapq.heappush(self._queue, (attempt.next_retry_sim_ts, *key))
         else:
-            self._status[key] = "dead"
+            self._status[key] = "delivered" if attempt.outcome == "delivered" else "dead"
             del self._pending[key]
-            self._dead[subscription.id].append(
+        if attempt.outcome == "dropped":
+            self._dead.setdefault(attempt.subscription_id, []).append(
                 DeadLetter(
-                    subscription_id=subscription.id,
-                    event_id=event.event_id,
-                    subject=event.subject,
-                    body=event.body,
-                    attempts=attempt_number,
+                    subscription_id=attempt.subscription_id,
+                    event_id=attempt.event_id,
+                    subject=pending.event.subject,
+                    body=pending.event.body,
+                    attempts=attempt.attempt_number,
                     first_attempt_sim_ts=pending.first_attempt_ticks,
-                    last_attempt_sim_ts=at_ticks,
-                    last_status_code=status_code,
+                    last_attempt_sim_ts=attempt.sim_ts,
+                    last_status_code=attempt.status_code,
                 )
             )
-        self._attempts.append(
-            DeliveryAttempt(
-                sim_ts=at_ticks,
-                subscription_id=subscription.id,
-                event_id=event.event_id,
-                attempt_number=attempt_number,
-                outcome=outcome,
-                status_code=status_code,
-                latency_ticks=latency_ticks,
-                next_retry_sim_ts=next_retry,
-            )
-        )
+        self._attempts.append(attempt)
 
 
 class DeliveryEvents:
@@ -618,15 +753,20 @@ class DeliveryEvents:
     `take` returns the envelopes of the tries made since the last call, so a
     caller appends them to the event log or publishes them, whenever it likes.
     It reads the dispatcher's own record, and a try whose call ended in a
-    transport error is in there too.
+    transport error is in there too. After a restore from a journal,
+    `already_taken` is how many of these events the log already has.
     """
 
-    def __init__(self, dispatcher: WebhookDispatcher, *, run_id: str) -> None:
+    def __init__(
+        self, dispatcher: WebhookDispatcher, *, run_id: str, already_taken: int = 0
+    ) -> None:
         if not run_id:
             raise WebhookError("run_id is empty")
+        if not 0 <= already_taken <= len(dispatcher.attempts):
+            raise WebhookError(f"already_taken {already_taken} is not a count of tries made")
         self._dispatcher = dispatcher
         self._run_id = run_id
-        self._taken = 0
+        self._taken = already_taken
 
     def take(self) -> tuple[Envelope, ...]:
         """The envelopes of the tries not yet taken, in the order the tries ran."""

@@ -187,9 +187,20 @@ The transport is a port: the dispatcher calls `send` on whatever it is given.
 This package ships no transport that opens a connection, so nothing here sends
 a request over a network.
 
-Not built: the routes, a store that outlives the process, and a change of subscriptions or secrets while the
-dispatcher runs. A restart of the process that holds the dispatcher loses its
-retries and its dead letters.
+`dispatcher.subscribe(...)` and `dispatcher.unsubscribe("ops")` change the
+subscriptions while it runs. A new one gets the events offered from then on. A
+removed one takes its waiting retries and its dead letters along. One the
+dispatcher was built with is removed in the configuration instead.
+
+Pass `journal=WebhookJournal(path)` to keep the state in a file. Each step is on
+the disk before the dispatcher acts on it. A dispatcher built on that file goes
+on where the last one stopped, with the same retries at the same ticks. A
+process that stops after a request went out and before the try was written
+sends that request again, and the consumer removes the repeat by the event id.
+One dispatcher writes one journal, nothing locks the file, and it is never
+compacted. Without a journal, a restart loses the retries and the dead letters.
+
+Not built: the routes, and a change of secret while the dispatcher runs.
 
 The delay is full jitter: the draw times the shaped delay. Foundations section
 5.13 names the three shapes and no formula. The form is the one

@@ -2245,6 +2245,15 @@ that meets a missing field or two kinds of value answers unknown. The event is n
 dispatcher counts it, because a misspelled field would otherwise look like a quiet week. An
 unparseable filter is `TF-C013` with its column. Length and nesting are capped.
 
+Status update 2026-12-27, the store: `twinflow.api.WebhookJournal` is an append-only file of JSON
+records, each on the disk before the dispatcher acts on it. A dispatcher built on the file goes on
+where the last one stopped. A test cuts the journal of one run after every record and inside every
+record, and each cut ends in the same tries at the same ticks. The jitter stream goes on from its
+next draw, because a failed try is one draw. `subscribe` and `unsubscribe` change the subscriptions
+while the dispatcher runs, and the journal carries both. A subscription from the configuration is
+refused by `unsubscribe`, because it would be back at the next start. The file is not locked and not
+compacted. Still open: the three routes and a transport that sends over HTTP.
+
 The same service layer backs the MCP server (E2), the EPCIS export (E35), and the agent's tools
 (component 7). Those three sections wrap `twinflow.api.services`, they do not call the HTTP surface
 and they do not reimplement the queries. That is why the service layer is a separate module from

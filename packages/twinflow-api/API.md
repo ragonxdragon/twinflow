@@ -70,6 +70,8 @@ a consumer writing a star import whichever one it imported last.
 | `WebhookFilterError`       | class    | A filter that does not parse, with the column of the failure                        |
 | `WebhookEvent`             | class    | The id, the subject, and the bytes of one event to send                             |
 | `WebhookDispatcher`        | class    | Sends each event to every subscription that wants it, and retries what fails        |
+| `WebhookJournal`           | class    | The append-only file a dispatcher keeps its state in                                |
+| `WebhookJournalError`      | class    | A journal file this release cannot read                                             |
 | `WebhookTransport`         | class    | The port a try leaves through                                                       |
 | `WebhookRequest`           | class    | One try, as the transport receives it                                               |
 | `WebhookResponse`          | class    | The status and the latency of the answer, or no answer                              |

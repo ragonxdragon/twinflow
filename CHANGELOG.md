@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- draw a curve as a light and a dark SVG
 - end a curve once both of its knees are passed
 - drive load through a broker into the historian
 - read a scaling curve and hold its knee to a measured band

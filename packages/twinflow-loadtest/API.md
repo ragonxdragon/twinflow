@@ -20,6 +20,7 @@ package's declared ownership disagree.
 | `HardwareProfile` | class    | The machine a curve belongs to                                         |
 | `Knee`            | class    | The smallest device count at which a curve breaks one criterion        |
 | `percentile`      | function | The nearest-rank percentile                                            |
+| `scaling_chart`   | function | The chart of a curve as SVG text, in a light or a dark theme           |
 | `CRITERIA`        | constant | The two limits a knee is read at                                       |
 | `Criterion`       | type     | One of `CRITERIA`                                                      |
 | `STAGES`          | constant | The five stages of a message, from the device to the store             |

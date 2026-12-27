@@ -10,6 +10,7 @@ a broker is `twinflow.loadtest.broker`, behind the `broker` extra.
 
 from __future__ import annotations
 
+from twinflow.loadtest.chart import scaling_chart
 from twinflow.loadtest.gate import (
     Baseline,
     BaselineEntry,
@@ -79,6 +80,7 @@ __all__ = [
     "percentile",
     "read_baseline",
     "read_repeatability",
+    "scaling_chart",
     "this_machine",
     "write_benchmarks",
 ]

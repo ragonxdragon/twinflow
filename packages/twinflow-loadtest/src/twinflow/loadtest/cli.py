@@ -3,6 +3,7 @@
     twinflow-loadtest run --devices 500,1000,2000 ... --out report.json
     twinflow-loadtest knee artifacts/loadtest/report.json
     twinflow-loadtest gate artifacts/loadtest/report.json --benchmarks benchmarks
+    twinflow-loadtest plot artifacts/loadtest/report.json --out docs/assets/scaling
     twinflow-loadtest baseline artifacts/loadtest/run-*.json --benchmarks benchmarks
 
 `run` drives a broker, and needs the `broker` extra. `baseline` writes the two
@@ -19,6 +20,7 @@ import platform
 import sys
 from pathlib import Path
 
+from twinflow.loadtest.chart import THEMES, scaling_chart
 from twinflow.loadtest.gate import (
     compare_to_baseline,
     read_baseline,
@@ -42,7 +44,7 @@ def _component(text: str) -> tuple[str, str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The four commands and their arguments."""
+    """The five commands and their arguments."""
     parser = argparse.ArgumentParser(
         prog="twinflow-loadtest", description="Record and read a scaling curve."
     )
@@ -83,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("benchmarks"),
         help="the directory of baseline.json and repeatability.json",
+    )
+    plot = commands.add_parser("plot", help="draw the curve, in a light and a dark file")
+    plot.add_argument("report", type=Path)
+    plot.add_argument(
+        "--out", type=Path, required=True, help="writes OUT-light.svg and OUT-dark.svg"
     )
     baseline = commands.add_parser("baseline", help="write the baseline and its band")
     baseline.add_argument("reports", type=Path, nargs="+", help="ten or more runs of one curve")
@@ -151,6 +158,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         report = ScalingReport.from_json(args.report)
+        if args.command == "plot":
+            for theme in THEMES:
+                path = args.out.with_name(f"{args.out.name}-{theme}.svg")
+                path.write_text(scaling_chart(report, theme=theme), encoding="utf-8", newline="\n")
+            return 0
         if args.command == "knee":
             print(f"{report.source} on {report.hardware.id}, {report.topology}")
             for criterion in CRITERIA:

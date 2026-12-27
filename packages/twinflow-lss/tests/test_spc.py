@@ -135,6 +135,20 @@ def test_the_fit_id_is_deterministic() -> None:
     assert other.fit(values).fit_id != chart.fit(values).fit_id
 
 
+def test_two_fits_with_different_limits_have_different_ids() -> None:
+    individuals = select_chart("continuous", 1)
+    ids = {
+        ControlChart(individuals, LimitPolicy(sigma_multiplier=k)).from_standard(0.0, 1.0).fit_id
+        for k in (2.5, 3.0, 3.5)
+    }
+    subgroups = {
+        ControlChart(select_chart("continuous", n)).from_standard(0.0, 1.0).fit_id for n in (4, 5)
+    }
+
+    assert len(ids) == 3
+    assert len(subgroups) == 2
+
+
 def test_a_series_in_the_wrong_shape_is_named_as_such() -> None:
     individuals = ControlChart(select_chart("continuous", 1))
     with pytest.raises(LssError, match="found a nested sequence"):

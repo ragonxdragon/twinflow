@@ -118,6 +118,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- give two fits with different limits different ids
 - have rule 1 read the limits the chart draws
 - leave a node with one client out of quarantine by default
 - keep the draws of every stream the same under a connection fault

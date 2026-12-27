@@ -251,7 +251,8 @@ def test_a_subscription_matches_by_shell_style_glob() -> None:
         {"url": "https:///hook"},
         {"subjects": ()},
         {"subjects": ("",)},
-        {"filter": "severity >= high"},
+        {"filter": "severity >="},
+        {"filter": ""},
     ],
 )
 def test_a_subscription_that_is_not_well_formed_is_refused(bad: dict[str, Any]) -> None:
@@ -266,15 +267,35 @@ def test_a_subscription_that_is_not_well_formed_is_refused(bad: dict[str, Any]) 
         WebhookSubscription.model_validate({**good, **bad})
 
 
-def test_a_filter_is_refused_by_name() -> None:
-    with pytest.raises(ValidationError, match="filter expression is not built"):
-        WebhookSubscription(
-            id="ops",
-            url="https://consumer.example/hook",
-            subjects=("twinflow.lss.finding",),
-            filter="severity >= high",
-            secret_ref="env:WEBHOOK_SECRET_OPS",
-        )
+def filtered(text: str) -> WebhookSubscription:
+    return WebhookSubscription.model_validate({**subscription().model_dump(), "filter": text})
+
+
+def test_a_filter_that_does_not_parse_is_refused_with_its_column() -> None:
+    with pytest.raises(ValidationError, match="TF-C013: filter, column 10: '=' starts nothing"):
+        filtered("severity = high")
+
+
+def test_a_filter_chooses_among_the_events_of_a_matching_subject() -> None:
+    consumer = Consumer(ok)
+    target = dispatcher(consumer, filtered("severity >= high && station != 'pack-02'"))
+    payloads: list[dict[str, Any]] = [
+        {"severity": "HIGH", "station": "pack-01"},
+        {"severity": "HIGH", "station": "pack-02"},
+        {"severity": "LOW", "station": "pack-01"},
+        {"severity": "CRITICAL"},
+        {"severity": "LOW"},
+    ]
+    for number, data in enumerate(payloads):
+        target.offer(event(number).model_copy(update={"data": data}), now_ticks=number)
+    target.offer(event(9, "twinflow.twin.station"), now_ticks=9)
+
+    assert [request.event_id for request in consumer.requests] == ["evt-000"]
+    assert target.status("ops", "evt-003") is None
+    # The critical one names no station, so it is unjudged. The low one is settled without it.
+    assert target.unjudged("ops") == 1
+    with pytest.raises(WebhookError, match="not configured"):
+        target.unjudged("nobody")
 
 
 def test_a_literal_secret_is_refused_and_not_repeated_in_the_error() -> None:
@@ -297,6 +318,7 @@ def test_an_envelope_is_sent_as_its_canonical_json_under_its_id_and_type() -> No
     assert built.event_id == envelope.id
     assert built.subject == "twinflow.lss.finding"
     assert built.body.startswith(b'{"data":{')
+    assert built.data == envelope.data
     assert b'"twinflowsimts":"5"' in built.body
     assert built == WebhookEvent.from_envelope(envelope)
 

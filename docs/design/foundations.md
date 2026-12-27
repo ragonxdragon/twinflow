@@ -2237,6 +2237,14 @@ unpublished or unacknowledged, and the producer sends those again. No MQTT broke
 dispatcher stays up. The gate says nothing about a restart of the dispatcher's own process, which
 loses its state until the store is built.
 
+Status update 2026-12-27, the filter: `twinflow.api.webhook_filter` parses the `filter` of a
+subscription and reads it over the `data` of the envelope. This section says CEL-style and gives no
+grammar, so the grammar is the module's own and it is not CEL. The five severity levels are words of
+the grammar, which is what makes `severity >= high` an order and not a comparison of text. A filter
+that meets a missing field or two kinds of value answers unknown. The event is not sent, and the
+dispatcher counts it, because a misspelled field would otherwise look like a quiet week. An
+unparseable filter is `TF-C013` with its column. Length and nesting are capped.
+
 The same service layer backs the MCP server (E2), the EPCIS export (E35), and the agent's tools
 (component 7). Those three sections wrap `twinflow.api.services`, they do not call the HTTP surface
 and they do not reimplement the queries. That is why the service layer is a separate module from

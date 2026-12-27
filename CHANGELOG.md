@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- let a webhook subscription filter on the payload
 - publish an event for every webhook try and gate the delivery
 - size the listener windows from the messages of a step
 - let the clock chart read past a slow uplink

@@ -166,12 +166,28 @@ replaces an in-memory broker while messages are unpublished or unacknowledged,
 and the producer sends those again. It runs no MQTT broker, and the dispatcher
 stays up throughout.
 
+A subscription can carry a `filter`, a predicate over the payload of an event:
+
+```text
+severity >= high
+kind in ["SPC_RULE_VIOLATION", "CAPABILITY_SHORTFALL"] && subject.station != "pack-02"
+!shelved && (cpk < 1.33 || severity == critical)
+```
+
+- The operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `&&`, `||`, and
+  `!`, with parentheses. A dot reads a nested field.
+- `info`, `low`, `medium`, `high`, and `critical` are severity levels, in that
+  order. They compare with the severity record of a finding or with the word.
+- A filter that does not parse is refused with `TF-C013` and its column.
+- A missing field, or two sides of different kinds, makes the answer unknown.
+  The event is not sent, and `dispatcher.unjudged("ops")` counts it. A count
+  that grows with every event points at a misspelled field.
+
 The transport is a port: the dispatcher calls `send` on whatever it is given.
 This package ships no transport that opens a connection, so nothing here sends
 a request over a network.
 
-Not built: the routes, the `filter` expression of a subscription, a store that
-outlives the process, and a change of subscriptions or secrets while the
+Not built: the routes, a store that outlives the process, and a change of subscriptions or secrets while the
 dispatcher runs. A restart of the process that holds the dispatcher loses its
 retries and its dead letters.
 

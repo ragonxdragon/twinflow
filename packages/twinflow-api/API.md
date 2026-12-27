@@ -66,6 +66,8 @@ a consumer writing a star import whichever one it imported last.
 | -------------------------- | -------- | ----------------------------------------------------------------------------------- |
 | `WebhookSubscription`      | class    | One consumer: its URL, the subjects it wants, its secret reference, and its retries |
 | `DeliveryPolicy`           | class    | How one subscription is retried                                                     |
+| `WebhookFilter`            | class    | One parsed `filter`, which answers yes, no, or unknown for a payload                |
+| `WebhookFilterError`       | class    | A filter that does not parse, with the column of the failure                        |
 | `WebhookEvent`             | class    | The id, the subject, and the bytes of one event to send                             |
 | `WebhookDispatcher`        | class    | Sends each event to every subscription that wants it, and retries what fails        |
 | `WebhookTransport`         | class    | The port a try leaves through                                                       |

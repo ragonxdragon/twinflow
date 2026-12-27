@@ -4445,6 +4445,20 @@ At a window of 1 the chart has one point in 91.0 outside its limits, against one
 in 370.4 for independent normal readings. C.6 of
 `docs/design/variability-and-faults.md` says why. One seed gives the counts.
 
+Status update 2026-12-27, later the same day: the 10 alarms of the latency
+monitor have one cause, and a longer window of that monitor removes them. Each is
+one step in which a slow message holds back the messages behind it, so four to
+six arrive late together. The window of 30 arrivals at the 90th percentile lets
+three be late. A window of 60 lets six, a whole step of a node here. With it, and
+the chart window of 7, the 30 days have no false alarm from any of the six
+monitors.
+
+The price is time. Over ten seeds an uplink at four times its median latency is
+found 1,890 s after the onset on average, against 720 s. One at twice its median,
+with the spread as it was, is found in 2 runs of 10, against 4. The caller gives
+the window, so no default changes. `tests/test_clean_scenario.py` and
+`tests/test_scheduled_fleet_scoring.py` hold the figures.
+
 ### 5.14 Predictive maintenance
 
 Runs on any channel with a `degradation` block. The conveyor motor temperature, vibration, and

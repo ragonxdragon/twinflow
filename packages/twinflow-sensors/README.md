@@ -2306,6 +2306,26 @@ percentile goes over the limit, and raises no other until the percentile is
 back at or under it. C.4 gives the detectors no window, no percentile, and
 no limit, so the caller gives all three.
 
+Size the window by the messages a node sends in a step. They leave together,
+and one slow message holds back those behind it, so a whole step can be late at
+once. A window of 30 at a `quantile` of 0.9 lets three arrivals be late, and one
+held step of six raises the alarm. A window of 60 lets six be late.
+`tests/test_clean_scenario.py`, at the root of the repository, runs two nodes of
+six sensors for 30 days with no fault: 10 alarms with a window of 30, each from
+one held step, and none with a window of 60.
+
+The longer window is slower. `tests/test_scheduled_fleet_scoring.py` slows one
+uplink for six hours at each of ten seeds, with the limit at 150 ms:
+
+| Fault                   | Window | Found    | Mean wait from the onset |
+| ----------------------- | ------ | -------- | ------------------------ |
+| multiplier 4, delta 0.3 | 30     | 10 of 10 | 720 s                    |
+| multiplier 4, delta 0.3 | 60     | 10 of 10 | 1,890 s                  |
+| multiplier 2, delta 0   | 30     | 4 of 10  | 11,250 s                 |
+| multiplier 2, delta 0   | 60     | 2 of 10  | 17,100 s                 |
+
+The mean is over the runs that found the fault.
+
 The monitor takes the edge node and the listener to read one clock, as they
 do in the simulator. It is a modeling assumption: a source clock that is off
 moves every latency by the offset.

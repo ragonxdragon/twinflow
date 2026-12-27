@@ -40,6 +40,7 @@ from twinflow.sensors import (
     SNTP_UNREACHABLE_MODE_ID,
     CarriedMessage,
     DevicePlacement,
+    LatencyMonitor,
     ListenerLimits,
     NodeListener,
     SampleContext,
@@ -698,3 +699,50 @@ def test_the_window_finds_a_fast_clock_as_soon_and_a_slow_one_a_step_later(
     }
 
     assert first == {1: one_arrival, DELTA_WINDOW: windowed}
+
+
+# The latency window that lets one whole step of a node be late.
+
+
+@pytest.mark.parametrize(
+    ("median_multiplier", "sigma_log_delta", "found", "mean_s"),
+    [
+        (4.0, 0.3, {30: 10, 60: 10}, {30: 720, 60: 1890}),
+        (2.0, 0.0, {30: 4, 60: 2}, {30: 11250, 60: 17100}),
+    ],
+)
+def test_a_longer_latency_window_finds_a_slow_uplink_later_and_a_mild_one_less_often(
+    catalog, tmp_path, median_multiplier, sigma_log_delta, found, mean_s
+):
+    """Ten seeds of one node whose uplink is slow from hour 12 to hour 18."""
+    path = tmp_path / "slow_uplink.yaml"
+    path.write_text(
+        "format: 1\nfaults: []\nnode_faults:\n"
+        "  - instance_id: F-NET-LATENCY.0001\n"
+        "    edge_node_id: line-01\n    mode_id: uplink_latency_inflation\n"
+        "    onset_s: 43200\n    clear_s: 64800\n"
+        f"    params: {{ median_multiplier: {median_multiplier}, "
+        f"sigma_log_delta: {sigma_log_delta} }}\n",
+        encoding="utf-8",
+    )
+    slow = load_fault_schedule(path, catalog, edge_nodes=NODES)
+    waits: dict[int, list[float]] = {30: [], 60: []}
+    for seed in range(SEED, SEED + 10):
+        _, heard = _day(catalog, slow, seed)
+        for window, times in waits.items():
+            monitor = LatencyMonitor(
+                window=window, quantile=LATENCY_QUANTILE, limit_s=LATENCY_LIMIT_S, epoch_ms=EPOCH_MS
+            )
+            alarms = [
+                seen.at_s
+                for carried in heard
+                if (seen := monitor.observe(carried.arrived_s, carried.message)) is not None
+                and seen.alarm is not None
+                and seen.edge_node_id == "line-01"
+                and 43200 <= seen.at_s < 64800 + QUARTER
+            ]
+            times.extend(at_s - 43200 for at_s in alarms[:1])
+
+    assert {window: len(times) for window, times in waits.items()} == found
+    for window, times in waits.items():
+        assert sum(times) / len(times) == pytest.approx(mean_s[window], abs=1.0)

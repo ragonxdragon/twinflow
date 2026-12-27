@@ -6,9 +6,9 @@ the will reaches the client before the CONNECT, subscriptions are replayed on
 every reconnect, one delivery fans out to every matching handler, and a refused
 connection raises instead of leaving a client that reports itself connected.
 
-How Mosquitto answers is not asserted anywhere in this repository, and ADR-0003
-records that the two adapters agree by construction rather than by a shared
-conformance suite.
+How Mosquitto answers is not asserted here. `deploy/garage/smoke.sh` runs the
+adapter against it, and ADR-0003 records that the two adapters agree by
+construction rather than by a shared conformance suite.
 """
 
 from __future__ import annotations
@@ -18,12 +18,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.reasoncodes import ReasonCode
 
 from twinflow.kernel import Frame, Network, NetworkError
 from twinflow.kernel.mqtt import MqttNetwork, TlsFiles, tls_context
 
 WILL = Frame(topic="spBv1.0/dc-01/NDEATH/portal-03", payload=b"\x00", qos=1)
 TOPIC = "twinflow/dc-01/receiving/inbound-line-01/portal-03/tag_read"
+
+
+def connack(name: str) -> ReasonCode:
+    """The reason paho hands `on_connect`: its own type, which `int()` refuses."""
+    return ReasonCode(PacketTypes.CONNACK, name)
 
 
 class FakeMessage:
@@ -251,7 +258,7 @@ def test_every_subscription_is_replayed_on_each_connect(
     client = clients[0]
     client.subscribed.clear()
 
-    client.on_connect(client, None, None, 0)
+    client.on_connect(client, None, None, connack("Success"))
 
     assert client.subscribed == [("twinflow/#", 0), ("spBv1.0/#", 1)]
 
@@ -263,8 +270,8 @@ def test_a_refused_connection_raises(network: MqttNetwork, clients: list[FakeCli
     network.connect("portal-03")
     client = clients[0]
 
-    with pytest.raises(NetworkError, match="refused the connection"):
-        client.on_connect(client, None, None, 5)
+    with pytest.raises(NetworkError, match="refused the connection with reason Not authorized"):
+        client.on_connect(client, None, None, connack("Not authorized"))
 
 
 # --------------------------------------------------------------------- routing

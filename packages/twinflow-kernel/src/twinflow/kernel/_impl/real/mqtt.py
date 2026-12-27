@@ -33,7 +33,9 @@ WHAT IT DOES NOT CLAIM
 
 No integration test runs against a broker here. The units below are driven
 through an injected client double, which proves the ordering, the routing, and
-the refusals, and proves nothing about how Mosquitto answers. ADR-0003 states
+the refusals, and proves nothing about how Mosquitto answers.
+`deploy/garage/smoke.sh` runs this adapter against Mosquitto in CI, for one
+connect, one publish, and one delivery per device. ADR-0003 states
 that the two adapters agree by construction rather than by a shared conformance
 suite, and this docstring is the same admission at the place a reader meets the
 code.
@@ -243,7 +245,9 @@ class MqttNetwork:
         self, client: _Client, _userdata: Any, _flags: Any, reason: Any, *_: Any
     ) -> None:
         """Replay every subscription, on this connect and on every reconnect."""
-        if int(reason) != _CONNECTION_ACCEPTED:
+        # Compared and not converted. paho hands over a `ReasonCode`, which equals
+        # its own number and has no `__int__`.
+        if reason != _CONNECTION_ACCEPTED:
             raise NetworkError(
                 f"the broker refused the connection with reason {reason}. A client that "
                 f"treated this as connected would publish into a session that does not exist"

@@ -87,7 +87,10 @@ is a stronger and more dangerous claim than "nothing checked it".
 | `/api/v1/jobs/{id}`           | The job runner                                   |
 | `/api/v1/reports/capability`  | The capability report generator                  |
 | `/api/v1/genealogy/lots/{id}` | Lot genealogy                                    |
-| `/api/v1/webhooks`            | The routes that reach the webhook dispatcher     |
+
+The webhook routes answer the same way when `create_api` is given no `webhooks`.
+`python -m twinflow.api` gives it none: that process serves recorded runs and has
+no live events to deliver.
 
 Cross-cutting behavior that is also not built, listed so nobody reads its absence
 as a decision: `Idempotency-Key` replay on POST, the per-principal rate limit,
@@ -96,8 +99,7 @@ the auth tiers and their scopes, and the GraphQL surface at `/graphql`.
 ## Webhook delivery
 
 `twinflow.api.webhooks` holds the delivery side of the webhooks in foundations
-section 5.13. No route reaches it yet. A caller builds a `WebhookDispatcher`
-and hands it events.
+section 5.13. A caller builds a `WebhookDispatcher` and hands it events.
 
 ```python
 from twinflow.api import (
@@ -187,9 +189,39 @@ The transport is a port: the dispatcher calls `send` on whatever it is given.
 This package ships no transport that opens a connection, so nothing here sends
 a request over a network.
 
-Not built: the routes, a store that outlives the process, and a change of subscriptions or secrets while the
-dispatcher runs. A restart of the process that holds the dispatcher loses its
-retries and its dead letters.
+`dispatcher.subscribe(...)` and `dispatcher.unsubscribe("ops")` change the
+subscriptions while it runs. A new one gets the events offered from then on. A
+removed one takes its waiting retries and its dead letters along. One the
+dispatcher was built with is removed in the configuration instead.
+
+Pass `journal=WebhookJournal(path)` to keep the state in a file. Each step is on
+the disk before the dispatcher acts on it. A dispatcher built on that file goes
+on where the last one stopped, with the same retries at the same ticks. A
+process that stops after a request went out and before the try was written
+sends that request again, and the consumer removes the repeat by the event id.
+One dispatcher writes one journal, nothing locks the file, and it is never
+compacted. Without a journal, a restart loses the retries and the dead letters.
+
+Give the dispatcher to `create_api(webhooks=..., webhooks_key=...)` to serve
+these routes. Each needs the header `Authorization: Bearer <key>`, and one
+argument without the other is refused.
+
+| Route                                | Method | What it does                                                                     |
+| ------------------------------------ | ------ | -------------------------------------------------------------------------------- |
+| `/api/v1/webhooks`                   | GET    | Lists the subscriptions, with the count of dead letters and of events not judged |
+| `/api/v1/webhooks`                   | POST   | Adds a subscription. The same body again answers 200 and changes nothing         |
+| `/api/v1/webhooks/{id}`              | GET    | One subscription                                                                 |
+| `/api/v1/webhooks/{id}`              | DELETE | Removes one that was added. One from the configuration answers 409               |
+| `/api/v1/webhooks/{id}/dead_letters` | GET    | The dead letters, oldest first, in pages, with the bytes that were sent          |
+
+Whoever holds the key can have the process send events to any address it can
+reach, so treat the key as an administrator's. `webhook_secrets(os.environ)`
+resolves references to `WEBHOOK_SECRET_*` variables and refuses every other
+name, because a reference can arrive over HTTP. A refused body is described
+without repeating what was sent.
+
+Not built: a transport that sends over HTTP, and a change of secret while the
+dispatcher runs.
 
 The delay is full jitter: the draw times the shaped delay. Foundations section
 5.13 names the three shapes and no formula. The form is the one
@@ -222,6 +254,6 @@ contract the server actually implements.
 - `api/openapi.v1.json`, the committed spec that gate SEMVER-2 diffs. This
   package produces the document through `openapi_document(app)`; publishing it
   at the repository root is outside this package's boundary.
-- Error pages for the nine `TF-Axxx` codes listed in
+- Error pages for the `TF-Axxx` codes listed in
   `twinflow.api.problems.PROBLEMS`. The problem document's `type` points at
   them, and until they exist that link is a 404.

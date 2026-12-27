@@ -44,6 +44,7 @@ from twinflow.api.problems import (
     problem_document,
 )
 from twinflow.api.webhook_filter import WebhookFilter, WebhookFilterError
+from twinflow.api.webhook_journal import WebhookJournal, WebhookJournalError
 from twinflow.api.webhooks import (
     EVENT_ID_HEADER,
     SIGNATURE_HEADER,
@@ -67,6 +68,7 @@ from twinflow.api.webhooks import (
     sign_webhook,
     verify_webhook,
     webhook_jitter,
+    webhook_secrets,
 )
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
@@ -106,6 +108,8 @@ __all__ = [
     "WebhookEvent",
     "WebhookFilter",
     "WebhookFilterError",
+    "WebhookJournal",
+    "WebhookJournalError",
     "WebhookRequest",
     "WebhookResponse",
     "WebhookSignatureError",
@@ -123,4 +127,5 @@ __all__ = [
     "sign_webhook",
     "verify_webhook",
     "webhook_jitter",
+    "webhook_secrets",
 ]

@@ -70,6 +70,8 @@ a consumer writing a star import whichever one it imported last.
 | `WebhookFilterError`       | class    | A filter that does not parse, with the column of the failure                        |
 | `WebhookEvent`             | class    | The id, the subject, and the bytes of one event to send                             |
 | `WebhookDispatcher`        | class    | Sends each event to every subscription that wants it, and retries what fails        |
+| `WebhookJournal`           | class    | The append-only file a dispatcher keeps its state in                                |
+| `WebhookJournalError`      | class    | A journal file this release cannot read                                             |
 | `WebhookTransport`         | class    | The port a try leaves through                                                       |
 | `WebhookRequest`           | class    | One try, as the transport receives it                                               |
 | `WebhookResponse`          | class    | The status and the latency of the answer, or no answer                              |
@@ -83,6 +85,7 @@ a consumer writing a star import whichever one it imported last.
 | `hmac_sha256_hex`          | function | HMAC-SHA256 as lowercase hex                                                        |
 | `backoff_delay_s`          | function | The seconds to wait after one failed try, for one jitter draw                       |
 | `webhook_jitter`           | function | Opens the jitter stream and gives its next draw                                     |
+| `webhook_secrets`          | function | A resolver of `env:WEBHOOK_SECRET_*` references, and of no other                    |
 | `WEBHOOK_DELIVERY_SUBJECT` | constant | The CloudEvents `type` of the event each try leaves                                 |
 | `WEBHOOK_JITTER_STREAM`    | constant | `kernel.webhook.jitter`                                                             |
 | `SIGNATURE_HEADER`         | constant | `X-Twinflow-Signature`                                                              |

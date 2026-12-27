@@ -125,6 +125,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- compare publisher counts on one machine
 - accept the reason code paho hands over on connect
 - let a device reach the historian on the documented compose file
 - keep the id of a fit at the default limits

@@ -23,7 +23,7 @@ import struct
 import time
 from collections.abc import Callable
 from concurrent.futures import Executor, ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -173,7 +173,7 @@ class BrokerDriver:
     publishers: int = 2
     settle_s: float = 5.0
     drain_s: float = 5.0
-    pool: Callable[[int], Executor] = processes
+    pool: Callable[[int], Executor] = field(default=processes)
     now_ns: Callable[[], int] = time.monotonic_ns
     sleep: Callable[[float], None] = time.sleep
 

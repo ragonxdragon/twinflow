@@ -18,7 +18,7 @@ import pytest
 
 from twinflow.kernel import Frame, InMemoryBus
 from twinflow.loadtest import HardwareProfile, Harness, LoadProfile, LoadTestError
-from twinflow.loadtest.broker import BrokerDriver, historian_ingest
+from twinflow.loadtest.broker import BrokerDriver, historian_ingest, processes
 
 FACILITY = Path(__file__).resolve().parents[3] / "profiles" / "micro_fulfillment.yaml"
 PROFILE = LoadProfile(device_counts=(5, 10), rate_hz=1.0, duration_s=20.0, seed=11)
@@ -161,6 +161,19 @@ def test_an_error_in_the_store_reaches_the_caller():
 
     with pytest.raises(LoadTestError, match="the store refused a message: the disk is full"):
         Bench().driver(ingest=broken).drive(1, PROFILE)
+
+
+def test_the_pool_is_called_with_the_number_of_publishers():
+    """As a plain function, with no driver in front, and never more than the devices."""
+    asked: list[int] = []
+
+    def pool(count: int) -> Executor:
+        asked.append(count)
+        return Inline()
+
+    Bench().driver(publishers=4, pool=pool).drive(1, PROFILE)
+    assert asked == [1]
+    assert Bench().driver(pool=processes).pool is processes
 
 
 @pytest.mark.parametrize("change", [{"payload_bytes": 7}, {"publishers": 0}])

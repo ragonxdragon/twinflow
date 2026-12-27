@@ -20,7 +20,7 @@ on:
         description: Rising device counts, separated by commas
         default: ""
       publishers:
-        description: Processes that send the load
+        description: Processes that send the load. Counts separated by commas are compared on one machine
         default: "2"
       repeats:
         description: Curves to record, and ten or more write a baseline
@@ -79,28 +79,37 @@ jobs:
 
       - name: Record
         run: |
-          for index in $(seq -w 1 "$REPEATS"); do
-            uv run --no-sync twinflow-loadtest run \
-              --devices "$DEVICES" --rate-hz 1 --duration-s 20 --payload-bytes 64 \
-              --publishers "$PUBLISHERS" \
-              --publisher-certs deploy/garage/certs/inbound-line-01 \
-              --historian-certs deploy/garage/certs/historian \
-              --facility profiles/micro_fulfillment.yaml \
-              --topology mosquitto-one-host --hardware-prefix ref-gh \
-              --component "broker=${BROKER_IMAGE}" \
-              --out "artifacts/loadtest/run-${index}.json"
+          for publishers in ${PUBLISHERS//,/ }; do
+            for index in $(seq -w 1 "$REPEATS"); do
+              echo "publishers ${publishers}, run ${index}"
+              uv run --no-sync twinflow-loadtest run \
+                --devices "$DEVICES" --rate-hz 1 --duration-s 20 --payload-bytes 64 \
+                --publishers "$publishers" \
+                --publisher-certs deploy/garage/certs/inbound-line-01 \
+                --historian-certs deploy/garage/certs/historian \
+                --facility profiles/micro_fulfillment.yaml \
+                --topology mosquitto-one-host --hardware-prefix ref-gh \
+                --component "broker=${BROKER_IMAGE}" \
+                --out "artifacts/loadtest/publishers-${publishers}/run-${index}.json"
+            done
           done
 
       - name: Read the knees
         run: |
-          uv run --no-sync twinflow-loadtest knee artifacts/loadtest/run-*1.json
-          uv run --no-sync twinflow-loadtest gate artifacts/loadtest/run-*1.json
+          for first in artifacts/loadtest/publishers-*/run-*1.json; do
+            uv run --no-sync twinflow-loadtest knee "$first"
+          done
+          # The gate holds the last curve recorded, and a weekly run records one.
+          uv run --no-sync twinflow-loadtest gate "$first"
 
       - name: Write a baseline and its band
         if: ${{ fromJSON(inputs.repeats || '1') >= 10 }}
         run: |
-          uv run --no-sync twinflow-loadtest baseline artifacts/loadtest/run-*.json \
-            --benchmarks artifacts/loadtest/benchmarks
+          cp -r benchmarks artifacts/loadtest/benchmarks
+          for curves in artifacts/loadtest/publishers-*; do
+            uv run --no-sync twinflow-loadtest baseline "$curves"/run-*.json \
+              --benchmarks artifacts/loadtest/benchmarks
+          done
 
       - name: Broker log
         if: failure()

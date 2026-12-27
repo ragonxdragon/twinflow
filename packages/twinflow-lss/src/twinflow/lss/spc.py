@@ -654,7 +654,14 @@ def _mean(values: Sequence[float]) -> float:
     return summarize(values).mean
 
 
-def _fit_id(spec: ChartSpec, center: float, sigma: float, n: int, estimator: str) -> str:
+def _fit_id(
+    spec: ChartSpec, center: float, sigma: float, n: int, estimator: str, multiplier: float
+) -> str:
+    # The default limit and subgroup are left out, so a fit at three sigma on
+    # single points has the id a recorded run holds for it.
+    named = [f"multiplier={float(multiplier)!r}"] if multiplier != 3.0 else []
+    if spec.subgroup_size not in (None, 1):
+        named.append(f"subgroup_size={spec.subgroup_size}")
     payload = "\x1f".join(
         [
             spec.chart_id,
@@ -665,6 +672,7 @@ def _fit_id(spec: ChartSpec, center: float, sigma: float, n: int, estimator: str
             repr(sigma),
             str(n),
             repr(sorted((k, repr(v)) for k, v in spec.params.items())),
+            *named,
         ]
     )
     return "fit-" + hashlib.blake2b(payload.encode("utf-8"), digest_size=8).hexdigest()
@@ -800,7 +808,9 @@ class ControlChart:
         if sigma <= 0:
             raise LssError(f"sigma must be positive, got {sigma}")
         return ChartFit(
-            fit_id=_fit_id(self.spec, center_line, sigma, 0, "standard_given"),
+            fit_id=_fit_id(
+                self.spec, center_line, sigma, 0, "standard_given", self.limits.sigma_multiplier
+            ),
             chart_id=self.spec.chart_id,
             chart_type=self.spec.chart_type,
             stream=self.spec.stream,
@@ -1014,7 +1024,7 @@ class ControlChart:
             )
         n = len(series)
         provisional = ChartFit(
-            fit_id=_fit_id(self.spec, center, sigma, n, estimator),
+            fit_id=_fit_id(self.spec, center, sigma, n, estimator, self.limits.sigma_multiplier),
             chart_id=self.spec.chart_id,
             chart_type=self.spec.chart_type,
             stream=self.spec.stream,

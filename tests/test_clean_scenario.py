@@ -60,6 +60,10 @@ PLACEMENTS = tuple(
 )
 #: One more than the messages a node sends in a step.
 DELTA_WINDOW = 7
+#: The latency windows compared. At nine arrivals in ten within the limit, 30
+#: lets three be late and 60 lets six, which is one whole step of a node.
+LATENCY_WINDOW = 30
+STEP_LATENCY_WINDOW = 60
 #: The share of a normal process outside three-sigma limits (B.13 ref 2).
 PUBLISHED_SHARE = 0.0027
 
@@ -110,7 +114,7 @@ def limits(heard) -> dict[str, ListenerLimits]:
         fitted[edge_node_id] = ListenerLimits(
             reorder_window=30,
             reorder_rate=0.1,
-            latency_window=30,
+            latency_window=LATENCY_WINDOW,
             latency_quantile=0.9,
             latency_limit_s=0.150,
             delta_lower_s=fit.lcl[0],
@@ -122,12 +126,17 @@ def limits(heard) -> dict[str, ListenerLimits]:
 
 
 def _listen(
-    heard: list[CarriedMessage], limits: dict[str, ListenerLimits], delta_window: int
+    heard: list[CarriedMessage],
+    limits: dict[str, ListenerLimits],
+    delta_window: int,
+    latency_window: int = LATENCY_WINDOW,
 ) -> NodeListener:
     """A listener that has heard the 30 days, and looked for a silent node at each step."""
     listener = NodeListener(
         {
-            edge_node_id: dataclasses.replace(one, delta_window=delta_window)
+            edge_node_id: dataclasses.replace(
+                one, delta_window=delta_window, latency_window=latency_window
+            )
             for edge_node_id, one in limits.items()
         },
         epoch_ms=EPOCH_MS,
@@ -176,6 +185,33 @@ def test_the_false_alarms_of_thirty_clean_days_with_and_without_the_chart_window
     # Two nodes for 30 days are 1,440 operating hours.
     assert rate == pytest.approx(76.4, abs=0.05)
     assert windowed_rate == pytest.approx(6.9, abs=0.05)
+
+
+def test_each_latency_alarm_of_the_clean_days_is_one_step_held_behind_a_slow_message(heard, limits):
+    listener = _listen(heard, limits, DELTA_WINDOW)
+
+    late = []
+    for one in listener.detections:
+        step = one.at_s // QUARTER
+        late.append(
+            sum(
+                carried.arrived_s - (carried.message.payload.timestamp - EPOCH_MS) / 1_000 > 0.150
+                for carried in heard
+                if carried.message.topic.split("/")[3] == one.edge_node_id
+                and carried.arrived_s // QUARTER == step
+            )
+        )
+
+    # Three late arrivals are the most a window of 30 lets by.
+    assert late == [6, 6, 4, 5, 6, 6, 4, 6, 4, 6]
+
+
+def test_a_latency_window_that_lets_a_step_be_late_leaves_no_alarm_in_thirty_clean_days(
+    heard, limits
+):
+    listener = _listen(heard, limits, DELTA_WINDOW, STEP_LATENCY_WINDOW)
+
+    assert listener.detections == ()
 
 
 def test_the_chart_of_single_deltas_does_not_have_the_run_length_of_a_normal_process(heard, limits):

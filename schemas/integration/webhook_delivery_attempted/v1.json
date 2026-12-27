@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/integration/webhook_delivery_attempted/v1.json",
+  "title": "twinflow webhook delivery attempted",
+  "description": "One try to deliver one event to one webhook subscription: the seven fields docs/design/foundations.md section 5.5 lists for twinflow.integration.webhook_delivery_attempted. Every key is present on every record, and a figure a try does not have is null and never zero. The sim tick of the try is the twinflowsimts of the envelope.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subscription_id",
+    "event_id",
+    "attempt_number",
+    "outcome",
+    "status_code",
+    "latency_ticks",
+    "next_retry_sim_ts"
+  ],
+  "properties": {
+    "subscription_id": {
+      "description": "The subscription the event was sent to.",
+      "type": "string",
+      "minLength": 1
+    },
+    "event_id": {
+      "description": "The id of the event that was sent. A consumer removes a repeat by it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt_number": {
+      "description": "Which try this is, from 1.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "outcome": {
+      "description": "delivered for a 2xx answer inside the timeout, failed for a try with a retry scheduled, and dropped for the last failed try, which is the one that writes a dead letter.",
+      "type": "string",
+      "enum": ["delivered", "failed", "dropped"]
+    },
+    "status_code": {
+      "description": "The HTTP status of the answer. Null when no answer came inside the timeout.",
+      "type": ["integer", "null"],
+      "minimum": 100,
+      "maximum": 599
+    },
+    "latency_ticks": {
+      "description": "How long the answer took, in sim ticks, and at most the timeout.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "next_retry_sim_ts": {
+      "description": "The sim tick of the next try. Null for a delivered event and for a dropped one.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    }
+  }
+}

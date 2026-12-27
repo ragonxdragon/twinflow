@@ -168,7 +168,7 @@ because the registry already promised it at the phase it starts at.
 | `VAL-GATE-VMI-001`         | P6-W3       | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-VSM-001`         | P3c         | invariant    | no       | declared    | docs/design/lss-engine.md                 |
 | `VAL-GATE-WE-001`          | P2          | validation   | no       | implemented | docs/design/lss-engine.md                 |
-| `VAL-GATE-WEBHOOK-001`     | P3          | invariant    | no       | specified   | docs/design/iot-fleet.md                  |
+| `VAL-GATE-WEBHOOK-001`     | P3          | invariant    | no       | implemented | docs/design/iot-fleet.md                  |
 | `VAL-GATE-WX-001`          | P6-W5       | invariant    | no       | declared    | docs/design/back-office.md                |
 | `VAL-GATE-XDOCK-001`       | P3g         | invariant    | no       | declared    | docs/design/planning-supply.md            |
 | `VAL-GATE-YARD-001`        | P3d         | invariant    | no       | declared    | docs/design/planning-supply.md            |
@@ -996,6 +996,8 @@ Declared at P3c, owned by docs/design/lss-engine.md. Its assertion is specified 
 **Asserts.** Every webhook subscription receives every matching event exactly once after deduplication on event_id under a broker restart, failed deliveries are retried with exponential backoff and jitter drawn from kernel.webhook.jitter, and a delivery that exhausts max_attempts lands in the dead-letter store with a webhook_delivery_attempted event for every try.
 
 **Falsified by.** A matching event a subscription never receives or receives twice under one event_id, or a delivery past max_attempts with no dead-letter record.
+
+**Runs.** `uv run pytest packages/twinflow-api/tests/test_validation_webhook.py -q`, tested by `packages/twinflow-api/tests/test_validation_webhook.py`.
 
 ### `VAL-GATE-WX-001`
 

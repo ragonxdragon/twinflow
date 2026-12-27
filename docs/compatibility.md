@@ -79,20 +79,21 @@ Every cell is read from the tag or from the tree.
 The first table has one row for each subject of `schemas/registry.yaml`, in
 the order of that file, and the version of the subject at each release.
 
-| Subject                        | v0.1.0 | v0.2.0 | v0.3.0 | Unreleased |
-| ------------------------------ | ------ | ------ | ------ | ---------- |
-| `envelope`                     | 1.0    | 1.0    | 1.0    | 1.0        |
-| `config/metrics`               | 1.0    | 1.0    | 1.0    | 1.0        |
-| `config/sensor_catalog`        | absent | absent | absent | 1.0        |
-| `config/sensor_capabilities`   | absent | absent | absent | 1.0        |
-| `config/sensor_fault_schedule` | absent | absent | absent | 1.0        |
-| `config/facility`              | 1.0    | 1.0    | 1.0    | 1.0        |
-| `ops/release_tagged`           | absent | 1.0    | 1.0    | 1.0        |
-| `agent/eval_result`            | absent | absent | 1.0    | 1.0        |
-| `telemetry/sensor_reading`     | absent | absent | absent | 1.0        |
-| `iot/device_boot`              | absent | absent | absent | 1.0        |
-| `iot/fault_injected`           | absent | absent | absent | 1.0        |
-| `fleet/fault_detected`         | absent | absent | absent | 1.0        |
+| Subject                                  | v0.1.0 | v0.2.0 | v0.3.0 | Unreleased |
+| ---------------------------------------- | ------ | ------ | ------ | ---------- |
+| `envelope`                               | 1.0    | 1.0    | 1.0    | 1.0        |
+| `config/metrics`                         | 1.0    | 1.0    | 1.0    | 1.0        |
+| `config/sensor_catalog`                  | absent | absent | absent | 1.0        |
+| `config/sensor_capabilities`             | absent | absent | absent | 1.0        |
+| `config/sensor_fault_schedule`           | absent | absent | absent | 1.0        |
+| `config/facility`                        | 1.0    | 1.0    | 1.0    | 1.0        |
+| `ops/release_tagged`                     | absent | 1.0    | 1.0    | 1.0        |
+| `agent/eval_result`                      | absent | absent | 1.0    | 1.0        |
+| `telemetry/sensor_reading`               | absent | absent | absent | 1.0        |
+| `iot/device_boot`                        | absent | absent | absent | 1.0        |
+| `iot/fault_injected`                     | absent | absent | absent | 1.0        |
+| `fleet/fault_detected`                   | absent | absent | absent | 1.0        |
+| `integration/webhook_delivery_attempted` | absent | absent | absent | 1.0        |
 
 The second table has what each release reads and serves.
 

@@ -1535,7 +1535,7 @@ gates:
     command: "uv run pytest packages/twinflow-lss/tests/test_validation_rules.py -q"
   VAL-GATE-WEBHOOK-001:
     kind: invariant
-    status: specified
+    status: implemented
     first_phase: P3
     standing: false
     owner_section: "docs/design/iot-fleet.md"
@@ -1547,6 +1547,8 @@ gates:
     falsified_by: >-
       A matching event a subscription never receives or receives twice under one event_id, or a
       delivery past max_attempts with no dead-letter record.
+    test_path: packages/twinflow-api/tests/test_validation_webhook.py
+    command: "uv run pytest packages/twinflow-api/tests/test_validation_webhook.py -q"
   VAL-GATE-WX-001:
     kind: invariant
     status: declared

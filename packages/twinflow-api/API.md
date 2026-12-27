@@ -60,6 +60,33 @@ a consumer writing a star import whichever one it imported last.
 | `PROBLEM_MEDIA_TYPE`       | constant | `application/problem+json`                                   |
 | `DEFAULT_PROBLEM_BASE_URL` | constant | Where the published explanation of each code lives           |
 
+## Webhooks
+
+| Symbol                     | Kind     | What it is                                                                          |
+| -------------------------- | -------- | ----------------------------------------------------------------------------------- |
+| `WebhookSubscription`      | class    | One consumer: its URL, the subjects it wants, its secret reference, and its retries |
+| `DeliveryPolicy`           | class    | How one subscription is retried                                                     |
+| `WebhookEvent`             | class    | The id, the subject, and the bytes of one event to send                             |
+| `WebhookDispatcher`        | class    | Sends each event to every subscription that wants it, and retries what fails        |
+| `WebhookTransport`         | class    | The port a try leaves through                                                       |
+| `WebhookRequest`           | class    | One try, as the transport receives it                                               |
+| `WebhookResponse`          | class    | The status and the latency of the answer, or no answer                              |
+| `DeliveryAttempt`          | class    | The record of one try                                                               |
+| `DeliveryEvents`           | class    | One `webhook_delivery_attempted` envelope for every try of a dispatcher             |
+| `DeadLetter`               | class    | An event one subscription did not take in `max_attempts` tries                      |
+| `WebhookError`             | class    | A subscription, an event, or a time the dispatcher cannot honor                     |
+| `WebhookSignatureError`    | class    | A signature header that fails the check                                             |
+| `sign_webhook`             | function | The value of the signature header for one body at one second                        |
+| `verify_webhook`           | function | The check a consumer makes of that header                                           |
+| `hmac_sha256_hex`          | function | HMAC-SHA256 as lowercase hex                                                        |
+| `backoff_delay_s`          | function | The seconds to wait after one failed try, for one jitter draw                       |
+| `webhook_jitter`           | function | Opens the jitter stream and gives its next draw                                     |
+| `WEBHOOK_DELIVERY_SUBJECT` | constant | The CloudEvents `type` of the event each try leaves                                 |
+| `WEBHOOK_JITTER_STREAM`    | constant | `kernel.webhook.jitter`                                                             |
+| `SIGNATURE_HEADER`         | constant | `X-Twinflow-Signature`                                                              |
+| `EVENT_ID_HEADER`          | constant | `X-Twinflow-Event-Id`                                                               |
+| `SIGNATURE_TOLERANCE_S`    | constant | 300                                                                                 |
+
 ## Packaging
 
 | Symbol        | Kind     | What it is                                                             |

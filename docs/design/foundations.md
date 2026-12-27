@@ -2226,6 +2226,17 @@ outlives the process, a change of subscriptions or secrets while the dispatcher 
 publishing of the delivery record, whose schema is not in `/schemas`. `VAL-GATE-WEBHOOK-001` stays
 `specified`.
 
+Status update 2026-12-27: the delivery record is an event. Its schema is
+`schemas/integration/webhook_delivery_attempted/v1.json`, and `twinflow.api.DeliveryEvents` puts
+each try in an envelope under the producer id `api`, with the event it delivered as the
+`twinflowcausationid`. The dispatcher sends this one subject to no subscription. Each delivery of
+one makes another, so a subscription to `twinflow.*` would never fall silent.
+
+`VAL-GATE-WEBHOOK-001` is `implemented`. Its test replaces an in-memory broker while messages are
+unpublished or unacknowledged, and the producer sends those again. No MQTT broker runs, and the
+dispatcher stays up. The gate says nothing about a restart of the dispatcher's own process, which
+loses its state until the store is built.
+
 The same service layer backs the MCP server (E2), the EPCIS export (E35), and the agent's tools
 (component 7). Those three sections wrap `twinflow.api.services`, they do not call the HTTP surface
 and they do not reimplement the queries. That is why the service layer is a separate module from

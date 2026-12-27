@@ -202,3 +202,19 @@ subjects:
         status: current
         since: "0.4.0"
         parallel_until: null
+
+  integration/webhook_delivery_attempted:
+    description: >-
+      One try to deliver one event to one webhook subscription. It is
+      twinflow.integration.webhook_delivery_attempted of
+      docs/design/foundations.md section 5.5, and the record
+      twinflow.api.DeliveryEvents puts in an envelope. No webhook
+      subscription receives this subject, because each delivery of one would
+      make another.
+    owner: twinflow-api
+    versions:
+      - version: "1.0"
+        file: integration/webhook_delivery_attempted/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null

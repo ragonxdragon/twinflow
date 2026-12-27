@@ -26,7 +26,7 @@ from twinflow.sensors.__main__ import (
 )
 
 EQUIPMENT = "temp-01"
-GROUP_ID = "dc-01:receiving:inbound-line-01"
+GROUP_ID = "twinflow:dc-01:receiving"
 
 
 @pytest.fixture

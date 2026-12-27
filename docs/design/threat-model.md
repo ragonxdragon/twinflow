@@ -213,7 +213,9 @@ enforced. Static checks are in `tests/test_compose_segmentation_gate.py`.
 | E      | The CA key is stolen and mints any identity           | `make-certs.sh` writes the key under `deploy/garage/certs`, which `.gitignore` excludes. The key is unencrypted, the CA is valid for 3650 days, and no revocation list is configured. Device certificates are valid for 30 days | None                                                                                                                                                                     | Partial |
 
 Gate `VAL-GATE-MTLS-001` is declared for P5. It owns the runtime half of this
-boundary, which no test covers today.
+boundary. `deploy/garage/smoke.sh` runs in CI and shows the half that lets a
+frame through: a device reaches the historian under its own certificate. No test
+watches the broker refuse one.
 
 ## 9. B7 MCP client to MCP server
 

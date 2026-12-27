@@ -27,7 +27,7 @@ from twinflow.storage.__main__ import (
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROFILE = REPO_ROOT / "profiles" / "micro_fulfillment.yaml"
-BIRTH = "spBv1.0/dc-01:receiving:inbound-line-01/NBIRTH/temp-01"
+BIRTH = "spBv1.0/twinflow:dc-01:receiving/NBIRTH/temp-01"
 
 
 @pytest.fixture

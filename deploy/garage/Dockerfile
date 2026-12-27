@@ -44,8 +44,12 @@ RUN uv sync --frozen --all-packages --all-extras --no-dev
 
 # Run as a non-root user. A device container that is compromised should not be
 # root inside the OT segment, which is the segment with the least monitoring.
+# /var/lib/twinflow is where the historian writes a run. A named volume takes the
+# owner of the directory it is mounted over, and with no directory here that
+# owner is root.
 RUN useradd --system --create-home --uid 10001 twinflow \
-    && chown -R twinflow:twinflow /srv/twinflow
+    && chown -R twinflow:twinflow /srv/twinflow \
+    && install -d -o twinflow -g twinflow /var/lib/twinflow
 USER twinflow
 
 ENV PATH="/srv/twinflow/.venv/bin:${PATH}"

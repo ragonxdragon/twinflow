@@ -123,6 +123,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- let a device reach the historian on the documented compose file
 - keep the id of a fit at the default limits
 - give two fits with different limits different ids
 - have rule 1 read the limits the chart draws

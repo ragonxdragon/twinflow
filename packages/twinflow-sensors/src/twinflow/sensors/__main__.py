@@ -90,7 +90,10 @@ DEVICE_METRICS: dict[str, tuple[MetricSpec, ...]] = {
     ),
 }
 
-DEFAULT_GROUP_ID = "dc-01:receiving:inbound-line-01"
+#: The enterprise, the site, and the area, per section 4 of ARCHITECTURE.md. The
+#: edge node ID is the device's own rather than the line's: each container holds
+#: one session, and an edge node ID belongs to one session.
+DEFAULT_GROUP_ID = "twinflow:dc-01:receiving"
 DEFAULT_CERT_DIR = "/etc/twinflow/certs"
 DEFAULT_BROKER_URL = "mqtts://broker:8883"
 
@@ -202,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--group-id",
         default=os.environ.get("TWINFLOW_GROUP_ID", DEFAULT_GROUP_ID),
-        help="the Sparkplug group id, which is the ISA-95 address above the device",
+        help="the Sparkplug group id: the enterprise, the site, and the area",
     )
     parser.add_argument(
         "--broker-url",

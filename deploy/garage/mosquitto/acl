@@ -10,6 +10,11 @@
 # Each device gets exactly its own UNS prefix, on both namespaces. The
 # Sparkplug side is authoritative and the plain ISA-95 JSON mirror is derived,
 # so a device that publishes one publishes both and needs both grants.
+#
+# Each device container holds a session of its own, and a Sparkplug edge node ID
+# belongs to one session, so each is the edge node of its one device. The node
+# birth and the node death are its own to publish. The death is the MQTT will,
+# and the broker refuses a connection whose will it would not deliver.
 
 # --------------------------------------------------------------------------
 # Devices on the OT segment
@@ -17,18 +22,24 @@
 
 user portal-03
 topic write twinflow/dc-01/receiving/inbound-line-01/portal-03/#
-topic write spBv1.0/twinflow:dc-01:receiving/DBIRTH/inbound-line-01/portal-03
-topic write spBv1.0/twinflow:dc-01:receiving/DDATA/inbound-line-01/portal-03
-topic write spBv1.0/twinflow:dc-01:receiving/DDEATH/inbound-line-01/portal-03
+topic write spBv1.0/twinflow:dc-01:receiving/NBIRTH/portal-03
+topic write spBv1.0/twinflow:dc-01:receiving/NDEATH/portal-03
+topic write spBv1.0/twinflow:dc-01:receiving/DBIRTH/portal-03/portal-03
+topic write spBv1.0/twinflow:dc-01:receiving/DDATA/portal-03/portal-03
+topic write spBv1.0/twinflow:dc-01:receiving/DDEATH/portal-03/portal-03
 # Commands travel the other way, so the device subscribes rather than publishes.
-topic read spBv1.0/twinflow:dc-01:receiving/DCMD/inbound-line-01/portal-03
+topic read spBv1.0/twinflow:dc-01:receiving/NCMD/portal-03
+topic read spBv1.0/twinflow:dc-01:receiving/DCMD/portal-03/portal-03
 
 user temp-01
 topic write twinflow/dc-01/receiving/inbound-line-01/temp-01/#
-topic write spBv1.0/twinflow:dc-01:receiving/DBIRTH/inbound-line-01/temp-01
-topic write spBv1.0/twinflow:dc-01:receiving/DDATA/inbound-line-01/temp-01
-topic write spBv1.0/twinflow:dc-01:receiving/DDEATH/inbound-line-01/temp-01
-topic read spBv1.0/twinflow:dc-01:receiving/DCMD/inbound-line-01/temp-01
+topic write spBv1.0/twinflow:dc-01:receiving/NBIRTH/temp-01
+topic write spBv1.0/twinflow:dc-01:receiving/NDEATH/temp-01
+topic write spBv1.0/twinflow:dc-01:receiving/DBIRTH/temp-01/temp-01
+topic write spBv1.0/twinflow:dc-01:receiving/DDATA/temp-01/temp-01
+topic write spBv1.0/twinflow:dc-01:receiving/DDEATH/temp-01/temp-01
+topic read spBv1.0/twinflow:dc-01:receiving/NCMD/temp-01
+topic read spBv1.0/twinflow:dc-01:receiving/DCMD/temp-01/temp-01
 
 # --------------------------------------------------------------------------
 # The edge node that carries the line

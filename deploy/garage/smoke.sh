@@ -1,6 +1,7 @@
 #!/bin/sh
-# Start the garage tier, and check that a device reaches the historian and that
-# the run it recorded reaches the REST surface.
+# Start the garage tier, and check that a device reaches the historian, that the
+# run it recorded reaches the REST surface, and that the broker drops a frame
+# outside a grant and turns away a certificate from another CA.
 #
 #   sh deploy/garage/make-certs.sh
 #   sh deploy/garage/smoke.sh
@@ -72,6 +73,37 @@ stack restart device-portal-03 device-temp-01
 until_true "portal-03 holds a session" connected portal-03
 until_true "temp-01 holds a session" connected temp-01
 
+# Rule 5, the rules half. portal-03 publishes its births for an area it has no
+# grant in. The broker drops them and says nothing, so what shows it is that the
+# recorded run below holds no frame of that area.
+stack run --rm --no-deps --no-TTY --env TWINFLOW_GROUP_ID=twinflow:dc-01:shipping \
+  device-portal-03 timeout 60 python -m twinflow.sensors --births-only
+echo "ok: portal-03 published outside its grant"
+
+# Rule 5, the certificate half. A key pair from another CA, beside the real CA
+# certificate, so that the device trusts the broker and the broker is the one
+# that decides.
+foreign=$(mktemp -d)
+cp "$here/make-certs.sh" "$foreign/"
+sh "$foreign/make-certs.sh" >/dev/null 2>&1
+cp "$here/certs/portal-03/ca.pem" "$foreign/certs/portal-03/ca.pem"
+if answer=$(stack run --rm --no-deps --no-TTY \
+  --volume "$foreign/certs/portal-03:/etc/twinflow/foreign:ro" \
+  --env TWINFLOW_CERT_DIR=/etc/twinflow/foreign \
+  device-portal-03 timeout 60 python -m twinflow.sensors --births-only 2>&1); then
+  echo "FAIL: the broker accepted a certificate from another CA" >&2
+  exit 1
+fi
+case $answer in
+  *"NetworkError: the broker"* | *"_ALERT_"*)
+    echo "ok: the broker turned away a certificate from another CA"
+    ;;
+  *)
+    echo "FAIL: the device ended for another reason: $answer" >&2
+    exit 1
+    ;;
+esac
+
 # A clean stop publishes the device death, and the historian writes on its own.
 stack stop device-portal-03 device-temp-01
 stack stop historian
@@ -93,8 +125,11 @@ wanted = {
         f"{group}/DDEATH/{name}/{name}",
     )
 }
+outside = sorted(topic for topic in seen if not topic.startswith(f"{group}/"))
+assert not outside, f"the broker passed a frame outside a grant: {outside}"
 assert wanted <= seen, f"not recorded: {sorted(wanted - seen)}; recorded: {sorted(seen)}"
 print(f"ok: {len(run)} frames recorded, with both births and the death of each device")
+print("ok: no frame outside a grant was recorded")
 PY
 
 # The REST surface reads the volume when it starts.

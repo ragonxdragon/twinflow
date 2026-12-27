@@ -129,6 +129,8 @@ here freely: the hook only ever adds.
 
 - send no message before it is due
 - compare publisher counts on one machine
+- test the broker boundary on what Mosquitto enforces
+- raise a refused broker connection in the caller
 - accept the reason code paho hands over on connect
 - let a device reach the historian on the documented compose file
 - keep the id of a fit at the default limits

@@ -65,8 +65,10 @@ draw of the jitter stream. A process that stops after a request went out and
 before its try was written sends that request again. That is the "at least" in
 at least once, and the consumer removes the repeat by the event id.
 
-Not built: the routes under `/api/v1/webhooks`; a transport that sends over
-HTTP; and a change of secret while the dispatcher runs. The
+The routes under `/api/v1/webhooks` are in `twinflow.api.app`.
+
+Not built: a transport that sends over HTTP, and a change of secret while the
+dispatcher runs. The
 `http` rule for tiers, `TF-C210`, belongs to the config loader.
 """
 
@@ -231,6 +233,8 @@ class WebhookSubscription(_Frozen):
         parts = urlsplit(value)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError("url is not an http or https address with a host")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("url carries a user name or a password, and neither is sent")
         return value
 
     @field_validator("filter")
@@ -335,6 +339,25 @@ class DeadLetter(_Frozen):
     first_attempt_sim_ts: int
     last_attempt_sim_ts: int
     last_status_code: int | None
+
+
+def webhook_secrets(environ: Mapping[str, str]) -> Callable[[str], bytes]:
+    """A resolver of `env:WEBHOOK_SECRET_*` references, over the mapping it is given.
+
+    A subscription can arrive over HTTP, and its reference with it. Any other
+    name is refused, so no caller has the process sign with a variable that is
+    not a webhook secret. `file:` and `k8s:` references are refused as not built.
+    """
+
+    def resolve(reference: str) -> bytes:
+        if not reference.startswith("env:WEBHOOK_SECRET_"):
+            raise WebhookError(
+                "secret_ref does not start with env:WEBHOOK_SECRET_, the one kind of "
+                "reference this resolver reads"
+            )
+        return environ.get(reference.removeprefix("env:"), "").encode("utf-8")
+
+    return resolve
 
 
 def webhook_jitter(*, base_seed: int, replication_index: int = 0) -> Callable[[], float]:
@@ -450,6 +473,10 @@ class WebhookDispatcher:
     def _rebuild_queue(self) -> None:
         self._queue = [(each.due_ticks, *key) for key, each in self._pending.items()]
         heapq.heapify(self._queue)
+
+    def is_configured(self, subscription_id: str) -> bool:
+        """Whether the dispatcher was built with this subscription."""
+        return subscription_id in self._configured
 
     def subscribe(self, subscription: WebhookSubscription) -> None:
         """Add a subscription. It gets the events offered from here on."""

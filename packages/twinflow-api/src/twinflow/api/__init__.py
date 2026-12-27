@@ -68,6 +68,7 @@ from twinflow.api.webhooks import (
     sign_webhook,
     verify_webhook,
     webhook_jitter,
+    webhook_secrets,
 )
 
 #: Read by tool.hatch.version, so this is the only place the version is written.
@@ -126,4 +127,5 @@ __all__ = [
     "sign_webhook",
     "verify_webhook",
     "webhook_jitter",
+    "webhook_secrets",
 ]

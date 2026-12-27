@@ -2254,6 +2254,19 @@ while the dispatcher runs, and the journal carries both. A subscription from the
 refused by `unsubscribe`, because it would be back at the next start. The file is not locked and not
 compacted. Still open: the three routes and a transport that sends over HTTP.
 
+Status update 2026-12-27, the routes: `create_api` serves the subscription and dead-letter routes
+when it is given a dispatcher and a key. This section leaves these open. The scope `webhooks:admin`
+is one bearer key, compared in constant time, and both reads and writes need it. DELETE and a
+single GET take the id in the path, as the dead-letter route does. A POST of a body that already
+exists answers 200, and `Idempotency-Key` is not built. Dead letters are not in the event log, so
+their cursor is a position in the store and not the triple of E4. The codes are `TF-A050` to
+`TF-A054`. A `secret_ref` can now arrive over HTTP, so `webhook_secrets` resolves the
+`WEBHOOK_SECRET_*` variables of section 6 and no other name.
+
+The garage tier's `api` process builds no dispatcher, because it serves recorded runs. A transport
+that sends over HTTP is still open. It has to measure how long an answer took, and doctrine D-02
+allows a wall clock in four places that do not include this package.
+
 The same service layer backs the MCP server (E2), the EPCIS export (E35), and the agent's tools
 (component 7). Those three sections wrap `twinflow.api.services`, they do not call the HTTP surface
 and they do not reimplement the queries. That is why the service layer is a separate module from

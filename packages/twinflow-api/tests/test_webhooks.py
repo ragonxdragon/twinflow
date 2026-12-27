@@ -249,6 +249,7 @@ def test_a_subscription_matches_by_shell_style_glob() -> None:
         {"id": ""},
         {"url": "ftp://consumer.example/hook"},
         {"url": "https:///hook"},
+        {"url": "https://user:pass@consumer.example/hook"},
         {"subjects": ()},
         {"subjects": ("",)},
         {"filter": "severity >="},

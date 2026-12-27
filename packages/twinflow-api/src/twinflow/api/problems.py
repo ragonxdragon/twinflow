@@ -140,6 +140,38 @@ NOT_READY = Problem(
     title="Not ready",
 )
 
+#: The one status here that tells a client to come back with a credential.
+WEBHOOK_KEY_REFUSED = Problem(
+    code="TF-A050",
+    status=401,
+    title="No valid key for webhooks:admin",
+)
+
+UNKNOWN_SUBSCRIPTION = Problem(
+    code="TF-A051",
+    status=404,
+    title="No such webhook subscription",
+)
+
+SUBSCRIPTION_REFUSED = Problem(
+    code="TF-A052",
+    status=422,
+    title="Webhook subscription refused",
+)
+
+SUBSCRIPTION_EXISTS = Problem(
+    code="TF-A053",
+    status=409,
+    title="Webhook subscription id in use",
+)
+
+#: The configuration is where it is removed, or it is back at the next start.
+SUBSCRIPTION_CONFIGURED = Problem(
+    code="TF-A054",
+    status=409,
+    title="Webhook subscription comes from the configuration",
+)
+
 #: Every code this surface can answer with, sorted, so the published error pages
 #: and the router cannot disagree about which codes exist.
 PROBLEMS: tuple[Problem, ...] = tuple(
@@ -156,6 +188,11 @@ PROBLEMS: tuple[Problem, ...] = tuple(
             AUTONOMY_TIER_REFUSES_APPLY,
             GUARDRAIL_EVALUATOR_ABSENT,
             NOT_READY,
+            WEBHOOK_KEY_REFUSED,
+            UNKNOWN_SUBSCRIPTION,
+            SUBSCRIPTION_REFUSED,
+            SUBSCRIPTION_EXISTS,
+            SUBSCRIPTION_CONFIGURED,
         ),
         key=lambda problem: problem.code,
     )

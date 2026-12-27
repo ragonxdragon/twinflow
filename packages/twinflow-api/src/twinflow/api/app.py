@@ -29,13 +29,16 @@ serialized once, canonically, and both the hash and the response read it.
 
 from __future__ import annotations
 
+import base64
+import hmac
 import json
+import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.cors import CORSMiddleware
 
 from twinflow.agent import AutonomySession, AutonomyTier, TierRefused
@@ -53,12 +56,18 @@ from twinflow.api.problems import (
     PROBLEM_MEDIA_TYPE,
     ROUTER_NOT_INSTALLED,
     RUN_NOT_JUDGED,
+    SUBSCRIPTION_CONFIGURED,
+    SUBSCRIPTION_EXISTS,
+    SUBSCRIPTION_REFUSED,
     UNKNOWN_FINDING,
     UNKNOWN_METRIC,
     UNKNOWN_RUN,
+    UNKNOWN_SUBSCRIPTION,
+    WEBHOOK_KEY_REFUSED,
     ProblemError,
     problem_document,
 )
+from twinflow.api.webhooks import DeadLetter, WebhookDispatcher, WebhookError, WebhookSubscription
 from twinflow.kernel import Clock
 from twinflow.schemas import Envelope, canonical_bytes, canonical_json, digest_hex
 from twinflow.storage import Historian
@@ -117,8 +126,13 @@ NOT_INSTALLED: tuple[tuple[str, str], ...] = (
     ("/jobs/{job_id}", "needs the job runner"),
     ("/reports/capability", "needs the capability report generator"),
     ("/genealogy/lots/{lot_id}", "needs lot genealogy"),
-    ("/webhooks", "needs the subscription and dead-letter routes wired to the dispatcher"),
+    ("/webhooks", "this server was given no webhook dispatcher"),
+    ("/webhooks/{subscription_id}", "this server was given no webhook dispatcher"),
+    ("/webhooks/{subscription_id}/dead_letters", "this server was given no webhook dispatcher"),
 )
+
+#: The largest body `POST /api/v1/webhooks` reads, in bytes.
+MAX_SUBSCRIPTION_BYTES = 65_536
 
 _NOT_INSTALLED_METHODS = ["GET", "POST", "PATCH", "DELETE"]
 
@@ -133,6 +147,8 @@ def create_api(
     problem_base_url: str = DEFAULT_PROBLEM_BASE_URL,
     browser_origins: Sequence[str] = (),
     findings: Mapping[str, Mapping[str, Any]] | None = None,
+    webhooks: WebhookDispatcher | None = None,
+    webhooks_key: bytes | None = None,
 ) -> FastAPI:
     """Build the ASGI application over one set of recorded runs.
 
@@ -158,7 +174,19 @@ def create_api(
     data, so this package installs no statistics. Left out, the two findings
     routes answer TF-A020 like any other router this build did not install, and
     a run it does not name is refused, because neither was checked.
+
+    `webhooks` is the dispatcher the webhook routes read and change, and
+    `webhooks_key` is the key a caller sends as `Authorization: Bearer <key>`.
+    One without the other is refused: a subscription makes this process send
+    events to an address of the caller's choosing. The handlers run on the
+    event loop and take no lock, so whatever calls `offer` and `run_due` on the
+    dispatcher does it on that loop too.
     """
+    if (webhooks is None) != (not webhooks_key):
+        raise ValueError(
+            "webhooks and webhooks_key go together: the webhook routes answer no caller "
+            "without a key, and a key with no dispatcher guards nothing"
+        )
     if "*" in browser_origins:
         raise ValueError(
             "browser_origins refuses the wildcard: any page a reader has open could then "
@@ -190,6 +218,7 @@ def create_api(
             status_code=exc.problem.status,
             content=problem_document(exc.problem, exc.detail, base_url=problem_base_url),
             media_type=PROBLEM_MEDIA_TYPE,
+            headers={"www-authenticate": "Bearer"} if exc.problem.status == 401 else None,
         )
 
     def _run_or_refuse(run_id: str) -> Historian:
@@ -392,9 +421,16 @@ def create_api(
         }
         return JSONResponse(status_code=202, content=recorded)
 
+    # ---------------------------------------------------------------- webhooks
+
+    if webhooks is not None and webhooks_key:
+        _install_webhooks(app, webhooks, webhooks_key)
+
     # ------------------------------------------------- declared, not installed
 
     for path, reason in NOT_INSTALLED:
+        if webhooks is not None and path.startswith("/webhooks"):
+            continue
         _install_refusal(app, path, reason)
 
     return app
@@ -430,6 +466,147 @@ def _install_refusal(app: FastAPI, path: str, reason: str) -> None:
         include_in_schema=False,
         name=f"not_installed:{path}",
     )
+
+
+def _install_webhooks(app: FastAPI, dispatcher: WebhookDispatcher, key: bytes) -> None:
+    """The subscription and dead-letter routes, each behind the `webhooks:admin` key.
+
+    Reads need the key as well as writes. A consumer's URL often carries a
+    token of its own, and a dead letter carries the event.
+    """
+
+    def _authorize(request: Request) -> None:
+        scheme, _, offered = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(offered.encode("utf-8"), key):
+            raise WEBHOOK_KEY_REFUSED.raised(
+                "the webhook routes need the header Authorization: Bearer <key>"
+            )
+
+    def _one(subscription_id: str) -> WebhookSubscription:
+        for each in dispatcher.subscriptions:
+            if each.id == subscription_id:
+                return each
+        raise UNKNOWN_SUBSCRIPTION.raised(f"no subscription has the id {subscription_id!r}")
+
+    def _view(each: WebhookSubscription) -> dict[str, object]:
+        return {
+            **each.model_dump(mode="json"),
+            "configured": dispatcher.is_configured(each.id),
+            "dead_letters": len(dispatcher.dead_letters(each.id)),
+            "unjudged": dispatcher.unjudged(each.id),
+        }
+
+    @app.get(f"{API_PREFIX}/webhooks", tags=["webhooks"])
+    async def list_webhooks(request: Request) -> Response:
+        _authorize(request)
+        return _serve(request, {"webhooks": [_view(each) for each in dispatcher.subscriptions]})
+
+    @app.post(
+        f"{API_PREFIX}/webhooks",
+        status_code=201,
+        tags=["webhooks"],
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {"application/json": {"schema": _subscription_schema()}},
+            }
+        },
+    )
+    async def add_webhook(request: Request) -> Response:
+        """Add a subscription. The same body again answers 200 and changes nothing.
+
+        The body is parsed here and not by the framework, whose refusal repeats
+        the input. A literal secret sent by mistake must not come back.
+        """
+        _authorize(request)
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_SUBSCRIPTION_BYTES:
+                raise SUBSCRIPTION_REFUSED.raised(
+                    f"the body is longer than {MAX_SUBSCRIPTION_BYTES} bytes"
+                )
+        try:
+            wanted = WebhookSubscription.model_validate_json(body)
+        except ValidationError as exc:
+            raise SUBSCRIPTION_REFUSED.raised(
+                "; ".join(
+                    f"{'.'.join(str(part) for part in error['loc']) or 'body'}: {error['msg']}"
+                    for error in exc.errors(include_input=False, include_url=False)
+                )
+            ) from None
+        status = 201
+        if any(each.id == wanted.id for each in dispatcher.subscriptions):
+            if _one(wanted.id) != wanted:
+                raise SUBSCRIPTION_EXISTS.raised(
+                    f"subscription {wanted.id!r} exists with other settings; delete it first"
+                )
+            status = 200
+        else:
+            try:
+                dispatcher.subscribe(wanted)
+            except WebhookError as exc:
+                raise SUBSCRIPTION_REFUSED.raised(str(exc)) from exc
+        return JSONResponse(
+            status_code=status,
+            content=_view(wanted),
+            headers={"location": f"{API_PREFIX}/webhooks/{wanted.id}"},
+        )
+
+    @app.get(f"{API_PREFIX}/webhooks/{{subscription_id}}", tags=["webhooks"])
+    async def get_webhook(request: Request, subscription_id: str) -> Response:
+        _authorize(request)
+        return _serve(request, _view(_one(subscription_id)))
+
+    @app.delete(f"{API_PREFIX}/webhooks/{{subscription_id}}", status_code=204, tags=["webhooks"])
+    async def delete_webhook(request: Request, subscription_id: str) -> Response:
+        _authorize(request)
+        _one(subscription_id)
+        if dispatcher.is_configured(subscription_id):
+            raise SUBSCRIPTION_CONFIGURED.raised(
+                f"subscription {subscription_id!r} comes from the configuration, so the "
+                f"configuration is where it is removed"
+            )
+        dispatcher.unsubscribe(subscription_id)
+        return Response(status_code=204)
+
+    @app.get(f"{API_PREFIX}/webhooks/{{subscription_id}}/dead_letters", tags=["webhooks"])
+    async def get_dead_letters(
+        request: Request,
+        subscription_id: str,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
+    ) -> Response:
+        """The dead letters, oldest first. The store only grows, so a position is a cursor."""
+        _authorize(request)
+        _refuse_offset(request)
+        _one(subscription_id)
+        if cursor and not re.fullmatch(r"[0-9]{1,18}", cursor):
+            raise MALFORMED_CURSOR.raised("this cursor did not come from a page of dead letters")
+        start = int(cursor) if cursor else 0
+        letters = dispatcher.dead_letters(subscription_id)
+        end = start + limit
+        return _serve(
+            request,
+            {
+                "subscription_id": subscription_id,
+                "dead_letters": [_dead_letter_view(each) for each in letters[start:end]],
+                "next_cursor": str(end) if end < len(letters) else None,
+            },
+        )
+
+
+def _subscription_schema() -> dict[str, Any]:
+    """The body of the POST, with the delivery settings inline."""
+    schema = WebhookSubscription.model_json_schema()
+    schema["properties"]["delivery"] = schema.pop("$defs")["DeliveryPolicy"]
+    return schema
+
+
+def _dead_letter_view(letter: DeadLetter) -> dict[str, object]:
+    view: dict[str, object] = letter.model_dump(exclude={"body", "subscription_id"})
+    view["body_b64"] = base64.b64encode(letter.body).decode("ascii")
+    return view
 
 
 def _refuse_offset(request: Request) -> None:

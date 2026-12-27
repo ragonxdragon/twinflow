@@ -650,6 +650,36 @@ def test_a_window_longer_than_a_step_takes_the_false_alarms_from_thirteen_to_thr
     assert _chart_alarms(clean_day, limits, DELTA_WINDOW) == []
 
 
+def test_the_windows_sized_for_a_step_leave_two_false_alarms_and_find_every_fault(
+    day, clean_day, limits, run_dir
+):
+    _, heard = day
+    base = _listener(limits)
+    sized = {node: base.limits(node).for_step(6) for node in NODES}
+    injected = _injected(run_dir)
+
+    def listen(arrivals):
+        listener = NodeListener(sized, epoch_ms=EPOCH_MS)
+        for carried in arrivals:
+            listener.check(carried.arrived_s)
+            listener.observe(carried.arrived_s, carried.message)
+        return [
+            DetectedFault(
+                event_id=f"alarm-{one.sequence:04d}",
+                detector_id=one.detector_id,
+                device_id=one.edge_node_id,
+                mode_id_guess=one.mode_id_guess,
+                detect_sim_ts=one.at_s,
+            )
+            for one in listener.detections
+        ]
+
+    kinds = Counter(one.match_kind for one in _accountant().match(injected, listen(heard)))
+
+    assert kinds == {"true_positive": 5, "false_positive": 2}
+    assert listen(clean_day) == []
+
+
 def test_over_ten_seeds_the_window_leaves_a_quarter_of_the_chart_alarms(catalog, schedule):
     counts = {1: [0, 0], DELTA_WINDOW: [0, 0]}
     found = {1: 0, DELTA_WINDOW: 0}

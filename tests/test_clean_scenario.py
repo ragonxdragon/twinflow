@@ -212,6 +212,10 @@ def test_a_latency_window_that_lets_a_step_be_late_leaves_no_alarm_in_thirty_cle
     listener = _listen(heard, limits, DELTA_WINDOW, STEP_LATENCY_WINDOW)
 
     assert listener.detections == ()
+    # The windows are the ones the limits size for a node of six sensors.
+    for one in limits.values():
+        sized = one.for_step(6)
+        assert (sized.delta_window, sized.latency_window) == (DELTA_WINDOW, STEP_LATENCY_WINDOW)
 
 
 def test_the_chart_of_single_deltas_does_not_have_the_run_length_of_a_normal_process(heard, limits):

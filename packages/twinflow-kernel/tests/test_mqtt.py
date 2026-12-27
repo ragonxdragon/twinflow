@@ -4,7 +4,7 @@ No broker runs here, and the tests say so rather than implying otherwise. What
 they can prove is the part this adapter is responsible for being right about:
 the will reaches the client before the CONNECT, subscriptions are replayed on
 every reconnect, one delivery fans out to every matching handler, and a refused
-connection raises instead of leaving a client that reports itself connected.
+connection raises in the caller and not on the network thread.
 
 How Mosquitto answers is not asserted here. `deploy/garage/smoke.sh` runs the
 adapter against it, and ADR-0003 records that the two adapters agree by
@@ -44,8 +44,10 @@ class FakeMessage:
 class FakeClient:
     """Records the calls the adapter makes, in the order it makes them."""
 
-    def __init__(self, identity: str) -> None:
+    def __init__(self, identity: str, answer: str | None = "Success") -> None:
         self.identity = identity
+        #: What the broker says to a CONNECT, or None when it says nothing.
+        self.answer = answer
         self.calls: list[str] = []
         self.published: list[tuple[str, bytes, int, bool]] = []
         self.subscribed: list[tuple[str, int]] = []
@@ -78,6 +80,8 @@ class FakeClient:
 
     def loop_start(self) -> None:
         self.calls.append("loop_start")
+        if self.answer is not None:
+            self.on_connect(self, None, None, connack(self.answer))
 
     def loop_stop(self) -> None:
         self.calls.append("loop_stop")
@@ -263,15 +267,50 @@ def test_every_subscription_is_replayed_on_each_connect(
     assert client.subscribed == [("twinflow/#", 0), ("spBv1.0/#", 1)]
 
 
-def test_a_refused_connection_raises(network: MqttNetwork, clients: list[FakeClient]):
-    """A client that treated a non-zero reason code as connected would publish
-    into a session that does not exist, and every message would be dropped with
-    nothing reporting it."""
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ("Not authorized", "refused the connection of 'portal-03': Not authorized"),
+        (None, "did not answer the connection of 'portal-03' in 0.01 s"),
+    ],
+)
+def test_a_connection_the_broker_does_not_accept_raises_in_the_caller(
+    certs: TlsFiles, answer: str | None, reason: str
+):
+    """The network thread is the wrong place to raise. The process would run on
+    with no session, and every message would be dropped with nothing reporting it."""
+    client = FakeClient("portal-03", answer)
+    network = MqttNetwork(
+        host="broker",
+        port=8883,
+        tls=certs,
+        answer_seconds=0.01,
+        client_factory=lambda _: client,
+        context_factory=lambda _: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+    )
+
+    with pytest.raises(NetworkError, match=reason):
+        network.connect("portal-03")
+
+    assert client.calls[-2:] == ["disconnect", "loop_stop"]
+    with pytest.raises(NetworkError, match="publish before connect"):
+        network.publish(WILL)
+
+
+def test_a_refused_reconnect_raises_until_the_broker_accepts_again(
+    network: MqttNetwork, clients: list[FakeClient]
+):
+    """A certificate can be revoked while its session is down."""
     network.connect("portal-03")
     client = clients[0]
 
-    with pytest.raises(NetworkError, match="refused the connection with reason Not authorized"):
-        client.on_connect(client, None, None, connack("Not authorized"))
+    client.on_connect(client, None, None, connack("Not authorized"))
+    with pytest.raises(NetworkError, match="publish on a lost session"):
+        network.publish(WILL)
+
+    client.on_connect(client, None, None, connack("Success"))
+    network.publish(WILL)
+    assert len(client.published) == 1
 
 
 # --------------------------------------------------------------------- routing

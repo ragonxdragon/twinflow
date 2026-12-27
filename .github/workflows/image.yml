@@ -67,6 +67,7 @@ jobs:
 
       # compose finds the image under the tag it names, so nothing builds twice.
       - name: Start the garage tier and read back what it recorded
+        timeout-minutes: 6
         run: |
           sh deploy/garage/make-certs.sh
           sh deploy/garage/smoke.sh

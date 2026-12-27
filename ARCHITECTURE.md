@@ -390,6 +390,8 @@ spBv1.0/twinflow:dc-01:receiving/NBIRTH/inbound-line-01
 spBv1.0/twinflow:dc-01:receiving/NDEATH/inbound-line-01
 ```
 
+In the garage tier each device is a container with a session of its own. An edge node ID belongs to one session, so there each device is its own edge node, and its birth is `spBv1.0/twinflow:dc-01:receiving/DBIRTH/portal-03/portal-03`.
+
 Lifecycle and payload behavior, as the v3.0.0 specification defines it:
 
 | Message         | When                                             | Contents                                                    | Notes                                                                                                                                   |

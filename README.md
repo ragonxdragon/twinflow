@@ -180,6 +180,7 @@ The full stack splits the OT and IT segments across two Docker networks, with th
 
 ```bash
 sh deploy/garage/make-certs.sh
+export TWINFLOW_RUN_ID=garage-001 TWINFLOW_EPOCH=2026-01-01T00:00:00Z
 docker compose -f deploy/garage/docker-compose.yaml up
 ```
 

@@ -1,24 +1,37 @@
 name: Image
 
-# Build the garage tier's image and run the scripted demo inside it.
+# Build the garage tier's image, run the scripted demo inside it, and start the
+# tier's own compose file.
 #
 # The test matrix runs on the runner's interpreters and never opens the
 # Dockerfile, so a base image bump can pass every other check while a locked
 # dependency has no wheel for the new interpreter. The slim base carries no
 # compiler, so that failure is a build that does not finish.
+#
+# The compose file is the documented way to run the tier, and no other job starts
+# a broker. A certificate, an access rule, or a file owner that stops a device
+# from reaching the historian shows here.
 
 on:
   push:
     branches: [main]
     paths:
-      - "deploy/garage/Dockerfile"
+      - "deploy/garage/**"
+      - "packages/twinflow-api/src/twinflow/api/__main__.py"
+      - "packages/twinflow-kernel/src/twinflow/kernel/_impl/real/**"
+      - "packages/twinflow-sensors/src/twinflow/sensors/__main__.py"
+      - "packages/twinflow-storage/src/twinflow/storage/__main__.py"
       - "uv.lock"
       - "packages/*/pyproject.toml"
       - ".github/workflows/image.yml"
   pull_request:
     branches: [main]
     paths:
-      - "deploy/garage/Dockerfile"
+      - "deploy/garage/**"
+      - "packages/twinflow-api/src/twinflow/api/__main__.py"
+      - "packages/twinflow-kernel/src/twinflow/kernel/_impl/real/**"
+      - "packages/twinflow-sensors/src/twinflow/sensors/__main__.py"
+      - "packages/twinflow-storage/src/twinflow/storage/__main__.py"
       - "uv.lock"
       - "packages/*/pyproject.toml"
       - ".github/workflows/image.yml"
@@ -41,7 +54,9 @@ jobs:
           persist-credentials: false
 
       - name: Build
-        run: docker build --file deploy/garage/Dockerfile --tag twinflow-garage:ci .
+        run: >-
+          docker build --file deploy/garage/Dockerfile
+          --tag twinflow-garage:ci --tag twinflow/garage:dev .
 
       # The checkout is mounted read-only for the demo script and the profile it
       # reads. The packages under test are the ones installed in the image.
@@ -49,3 +64,9 @@ jobs:
         run: |
           docker run --rm --volume "$PWD:/repo:ro" --workdir /repo twinflow-garage:ci \
             python scripts/demo/ten_minute_demo.py
+
+      # compose finds the image under the tag it names, so nothing builds twice.
+      - name: Start the garage tier and read back what it recorded
+        run: |
+          sh deploy/garage/make-certs.sh
+          sh deploy/garage/smoke.sh

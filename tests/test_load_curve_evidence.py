@@ -98,7 +98,16 @@ def test_the_comparisons_in_the_text_are_the_recorded_ones():
     )
     assert f"one publisher process stored {one} messages a second" in text
     assert f"two stored {two}, and three stored {three}" in text
-    assert f"a Xeon 6975P-C stored {one} of 20,000 messages a second" in text
+
+    repeats = read_repeatability(ROOT / "benchmarks" / "repeatability.json")
+    assert repeats is not None
+    (xeon,) = (each for each in repeats.entries if each.hardware_id == curves[0].hardware.id)
+    spread = xeon.spreads[LATENCY]
+    assert spread.runs == 10
+    assert (
+        f"a mean knee of {spread.device_count_mean:,.0f} devices and "
+        f"{spread.achieved_eps_mean:,.0f} messages a second"
+    ) in text
 
     other = comparison("epyc-9v74")
     knee = other.knee(LATENCY)

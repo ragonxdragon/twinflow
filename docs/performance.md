@@ -221,10 +221,10 @@ that matter.
 
 ## 10. The load curve
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/scaling-dark.svg">
-  <img src="assets/scaling-light.svg" alt="Two panels over device count on an AMD EPYC 7763 runner. The rate stored follows the rate offered up to 8,000 devices and falls short at 10,000. The p99 latency rises from a few milliseconds at 2,000 devices to over two seconds at 10,000.">
-</picture>
+![Two panels over device count on an AMD EPYC 7763 runner. The rate stored follows
+the rate offered up to 8,000 devices and falls short at 10,000. The p99 latency
+rises from a few milliseconds at 2,000 devices to over two seconds at
+10,000.](assets/scaling-light.svg)
 
 The knee is at <!--METRIC:loadtest_knee_devices@v0.4.0-->10000<!--/METRIC--> devices on an AMD EPYC 7763 runner with four threads, where
 <!--METRIC:loadtest_knee_rate@v0.4.0-->8888<!--/METRIC--> messages a second reach the store. Each device sends one 64-byte message a
@@ -242,13 +242,13 @@ message was due to when the historian has appended it.
 every part, and the historian holds the run in memory, so no disk is measured.
 A plant with the broker on its own machine has another curve.
 
-**The processor decides.** Hosted runners differ. In single curves, an EPYC 9V74
-broke at 16,000 devices and a Xeon 6975P-C stored 19,858 of 20,000 messages a
-second. The hardware id carries the processor, so a curve is held only to a
-baseline from the same one. These curves and the next are in
+**The processor decides.** Hosted runners differ. Ten curves on a Xeon 6975P-C
+runner have a mean knee of 22,200 devices and 20,640 messages a second. One curve
+on an EPYC 9V74 broke at 16,000 devices. The hardware id carries the processor, so
+a curve is held only to a baseline from the same one. These curves and the next are in
 [benchmarks/comparisons](https://github.com/ragonxdragon/twinflow/tree/main/benchmarks/comparisons).
 
-**The sender is not the limit.** On one machine, at 20,000 devices, one publisher
+**The sender is not the limit.** On one Xeon machine, at 20,000 devices, one publisher
 process stored 19,858 messages a second, two stored 19,116, and three stored
 18,354. More senders take processor time from the rest.
 

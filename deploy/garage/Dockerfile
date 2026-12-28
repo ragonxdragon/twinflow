@@ -7,7 +7,7 @@
 # Pinned by digest. The tag beside it says which version the digest is, and the
 # digest is what docker resolves. A tag is a mutable pointer, and a supply chain
 # that rests on one is a supply chain nobody has pinned.
-FROM python:3.15-slim-bookworm@sha256:575f8bc12ec26542e0678bc6b60e385218248019d433157ec327264a78c3a853
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017
 
 # uv resolves the workspace from uv.lock, so the container installs the versions
 # CI locked rather than whatever the index serves today.

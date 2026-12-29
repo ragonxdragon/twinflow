@@ -22,6 +22,26 @@
       }
     },
     {
+      "hardware_id": "ref-gh-amd-epyc-9v45-96-core-processor-4",
+      "topology": "mosquitto-one-host",
+      "spreads": {
+        "p99_latency_ms>1000": {
+          "runs": 10,
+          "device_count_mean": 25400.0,
+          "device_count_sd": 1349.8971154211058,
+          "achieved_eps_mean": 23378.235,
+          "achieved_eps_sd": 927.7125228365619
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "runs": 10,
+          "device_count_mean": 25600.0,
+          "device_count_sd": 1577.621275493231,
+          "achieved_eps_mean": 23199.965,
+          "achieved_eps_sd": 932.3099320892287
+        }
+      }
+    },
+    {
       "hardware_id": "ref-gh-intel-r-xeon-r-6975p-c-4",
       "topology": "mosquitto-one-host",
       "spreads": {

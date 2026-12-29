@@ -109,6 +109,14 @@ def test_the_comparisons_in_the_text_are_the_recorded_ones():
         f"{spread.achieved_eps_mean:,.0f} messages a second"
     ) in text
 
+    (epyc,) = (each for each in repeats.entries if "9v45" in each.hardware_id)
+    spread = epyc.spreads[LATENCY]
+    assert spread.runs == 10
+    assert (
+        f"Ten on an EPYC 9V45 have a mean knee of {spread.device_count_mean:,.0f} devices and "
+        f"{spread.achieved_eps_mean:,.0f} messages a second"
+    ) in text
+
     other = comparison("epyc-9v74")
     knee = other.knee(LATENCY)
     assert knee is not None and "9V74" in other.hardware.cpu_class

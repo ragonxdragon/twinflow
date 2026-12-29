@@ -17,7 +17,7 @@ The defaults:
 
     model       PLACEHOLDER for everything. The model never sees a value.
     reply       REHYDRATE what the user typed, with two exceptions. A card,
-                SSN, or IBAN comes back MASKED, the way a statement prints it,
+                SSN, IBAN, or national id comes back MASKED, the way a statement prints it,
                 and a credential or secret not at all: the boundary does not
                 echo those even to their owner.
                 PLACEHOLDER for anything retrieved, returned by a tool, or made
@@ -98,7 +98,7 @@ class Decision(StrEnum):
 NEVER_ECHOED = frozenset({DataClass.CREDENTIAL, DataClass.SECRET})
 
 #: Classes the reply echoes to their owner masked to the last four characters.
-MASKED_ON_ECHO = frozenset({DataClass.CARD, DataClass.SSN, DataClass.IBAN})
+MASKED_ON_ECHO = frozenset({DataClass.CARD, DataClass.SSN, DataClass.IBAN, DataClass.NATIONAL_ID})
 
 
 @dataclass(frozen=True, slots=True)

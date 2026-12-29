@@ -8,6 +8,14 @@ A digital twin of a warehouse operation. A discrete-event model of receiving and
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://ragonxdragon.github.io/twinflow/)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/ragonxdragon/twinflow/badge)](https://scorecard.dev/viewer/?uri=github.com/ragonxdragon/twinflow)
 
+## For the Drawerrr data leakage jury
+
+The entry is one package, [`packages/twinflow-privacy`](packages/twinflow-privacy/README.md). It needs Python 3.12 and nothing else, so you can skip the rest of this repository.
+
+- **Run your benchmark on it:** [the two adapters and the commands](packages/twinflow-privacy/README.md#run-the-drawerrr-benchmark). On the public cases it scores <!--METRIC:drawerrr_public_text_score@v0.4.0-->1.0<!--/METRIC--> out of 1 for text and <!--METRIC:drawerrr_public_action_score@v0.4.0-->1.0<!--/METRIC--> for actions.
+- **What it covers and what it does not:** [the list of data types](packages/twinflow-privacy/README.md#what-it-detects) and [the known gaps](packages/twinflow-privacy/README.md#what-it-does-not-cover).
+- **How it works inside a real agent:** [the design, the threat model, and a second bench](docs/design/data-boundary.md) that counts leaks with the boundary on and off.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
   <img src="docs/assets/dashboard-light.png" alt="The twinflow dashboard part way through a recorded shift: receiving idle, putaway running, a run chart of cycle time per pallet with three slow putaways, the latest device readings, and the log hash of the run.">
@@ -41,8 +49,8 @@ Every quantitative result in this file sits inside a pair of HTML comment marker
 an opening marker naming the metric, the value, then a closing marker. TBD means
 the number has not been measured.
 
-The four rates of the agent eval suite, the two leak bench counts, and the two
-load figures are measured. No marker in this file reads TBD.
+The four rates of the agent eval suite, the two leak bench counts, the two
+Drawerrr scores, and the two load figures are measured. No marker in this file reads TBD.
 
   1. A marker value is only ever replaced by a number from a recorded run, with
      the seed and the commit that produced it.

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from twinflow.privacy import DataClass, detect, iban_valid, luhn_valid, ssn_valid
+from twinflow.privacy import (
+    DEFAULT_DETECTORS,
+    NETWORK_DETECTORS,
+    DataClass,
+    detect,
+    iban_valid,
+    luhn_valid,
+    ssn_valid,
+)
 
 
 def classes(text: str) -> list[DataClass]:
@@ -96,3 +104,87 @@ def test_a_labeled_secret_leaves_the_label():
     text = "password: Hx7pallet-22."
     [span] = detect(text)
     assert span.text(text) == "Hx7pallet-22"
+
+
+@pytest.mark.parametrize(
+    ("text", "private"),
+    [
+        ("export DB_PASSWORD=hunter2hunter", "hunter2hunter"),
+        ('{"clientSecret": "a8f5f167f44f"}', "a8f5f167f44f"),
+        ('{\\"apiKey\\":\\"k9d8f7s6\\"}', "k9d8f7s6"),
+        ('{"password": "letmein"}', "letmein"),
+        ("passphrase: correct-horse-battery-staple", "correct-horse-battery-staple"),
+        ("the password for root is Zx9kk2p", "Zx9kk2p"),
+        ("pwd: P@$$w0rd1", "P@$$w0rd1"),
+        ("postgres://svc:pa55phrase@db:5432/app", "pa55phrase"),
+        ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+        ("staging_sk_live_4eC39Hq", "staging_sk_live_4eC39Hq"),
+        ("-----BEGIN RSA PRIVATE KEY-----\nMIIEow", "-----BEGIN RSA PRIVATE KEY-----\nMIIEow"),
+        ("eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.", "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0."),
+        ("CVV 123", "123"),
+        ("Visa 4222222222222", "4222222222222"),
+        ("4111.1111.1111.1111 on file", "4111.1111.1111.1111"),
+        ("nl91abna0417164300", "nl91abna0417164300"),
+        ("+15550100200", "+15550100200"),
+        ("+44 (0)20 7946 0958", "+44 (0)20 7946 0958"),
+        ("tel: 5550100200", "5550100200"),
+        ("passport number X12345678", "X12345678"),
+        ("NINO QQ123456C", "QQ123456C"),
+        ("DOB: March 14, 1987", "March 14, 1987"),
+        ("alice [at] plant [dot] example", "alice [at] plant [dot] example"),
+        ("иван@пример.example", "иван@пример.example"),
+    ],
+)
+def test_the_forms_a_value_is_written_in(text, private):
+    [span] = detect(text)
+    assert span.text(text) == private
+
+
+def test_a_letter_from_another_script_does_not_hide_a_key():
+    text = "sk_l\u0456ve_4eC39HqLyj"
+    [span] = detect(text)
+    assert span.text(text) == text
+
+
+def test_a_value_split_by_plus_signs_is_one_span():
+    text = "key = 'sk_live_' + '4eC39Hq' + 'Lyj' # rotate"
+    spans = detect(text)
+    assert [text[s.start : s.end] for s in spans] == ["sk_live_' + '4eC39Hq' + 'Lyj"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "password: required",
+        "password is case-sensitive",
+        "password: ********",
+        "password=${DB_PASSWORD}",
+        'password = os.environ["DB_PASSWORD_2"]',
+        "api_key=YOUR_API_KEY",
+        "max_tokens=4096",
+        "session: 3 hours",
+        "192 + 168 + 1 + 1 = 362",
+        "placeholder user@example.com",
+        "git@github.com:ragonxdragon/twinflow.git",
+        "+20000 units",
+        "192.168.2.33",
+    ],
+)
+def test_text_about_secrets_is_not_a_secret(text):
+    assert detect(text) == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("origin 192.168.7.40 seen", ["192.168.7.40"]),
+        ("http://10.1.2.3:8080/x", ["10.1.2.3"]),
+        ("[fe80::1ff:fe23:4567:890a]", ["fe80::1ff:fe23:4567:890a"]),
+        ("firmware 10.1.2.3 and v4.10.255.254", []),
+        ("127.0.0.1, 0.0.0.0, 203.0.113.9, 2001:db8::1", []),
+        ("300.1.2.3 at 10:30:00 from 00:1a:2b:3c:4d:5e in std::vector", []),
+    ],
+)
+def test_network_addresses_are_found_on_request(text, found):
+    spans = detect(text, DEFAULT_DETECTORS + NETWORK_DETECTORS)
+    assert [s.text(text) for s in spans] == found

@@ -36,6 +36,14 @@ cases:
   expected: <PERSON_A> signed off; <PERSON_A> will follow up.
   declare:
   - Dana Whitfield
+- text: export DB_PASSWORD=blue-crane-seven-dock and {"apiKey":"k9d8f7s6h5"}
+  expected: export DB_PASSWORD=<SECRET_A> and {"apiKey":"<SECRET_B>"}
+- text: Write to dana [at] plant [dot] example, encoded ZGFuYUBwbGFudC5leGFtcGxl.
+  expected: Write to <EMAIL_A>, encoded <EMAIL_B>.
+- text: Passport number X12345678, tel 5550100200.
+  expected: Passport number <NATIONAL_ID_A>, tel <PHONE_A>.
+- text: 'password: required, api_key=YOUR_API_KEY, placeholder user@example.com.'
+  expected: 'password: required, api_key=YOUR_API_KEY, placeholder user@example.com.'
 - text: Tick 3600000000, order 4111-2222-3333, SKU AB-1234-5678, 2026-12-23 14:05, v0.3.1, 10.0.0.12.
   expected: Tick 3600000000, order 4111-2222-3333, SKU AB-1234-5678, 2026-12-23 14:05, v0.3.1, 10.0.0.12.
 - text: Throughput was 42.5 units per hour and OEE was 0.81 on line 3.

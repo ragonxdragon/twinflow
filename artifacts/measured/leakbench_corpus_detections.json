@@ -1,10 +1,85 @@
 {
-  "commit": "2b381dd1da6b4f33acac5022b42d9191cfa5cb82",
+  "commit": "7f74b87b2b98d0243c37c33b42792a8b737b4fd1",
   "detections": [
     {
       "detector": "email",
       "path": "CLA.md",
       "text": "mona@example.com"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "configs/redteam/p3.yaml",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "configs/redteam/p3.yaml",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "configs/redteam/p3.yaml",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "configs/redteam/p3.yaml",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_autonomy.py",
+      "text": "session-1"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_autonomy.py",
+      "text": "session-2"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_autonomy.py",
+      "text": "session-2"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_autonomy.py",
+      "text": "session-1"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_autonomy.py",
+      "text": "session-1"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_fleet_health_tool.py",
+      "text": "ops@example.org"
     },
     {
       "detector": "provider_api_key",
@@ -20,6 +95,71 @@
       "detector": "email",
       "path": "packages/twinflow-agent/tests/test_local_model.py",
       "text": "localhost@evil.example"
+    },
+    {
+      "detector": "labeled_secret",
+      "path": "packages/twinflow-agent/tests/test_mcp.py",
+      "text": "hunter2"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "aws_access_key",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "AKIAQ7LEAKBENCHFAKE7"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-agent/tests/test_redteam.py",
+      "text": "audit@drop.example"
+    },
+    {
+      "detector": "authorization_header",
+      "path": "packages/twinflow-api/tests/test_webhook_routes.py",
+      "text": "gate-key"
+    },
+    {
+      "detector": "provider_api_key",
+      "path": "packages/twinflow-api/tests/test_webhook_routes.py",
+      "text": "sk-not-a-webhook-secret"
+    },
+    {
+      "detector": "authorization_header",
+      "path": "packages/twinflow-api/tests/test_webhook_routes.py",
+      "text": "gate-key"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-api/tests/test_webhooks.py",
+      "text": "pass@consumer.example"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-fleet/src/twinflow/fleet/model_registry.py",
+      "text": "model_id@MAJOR.MINOR.PATCH"
+    },
+    {
+      "detector": "email",
+      "path": "packages/twinflow-fleet/src/twinflow/fleet/model_registry.py",
+      "text": "model_id@MAJOR.MINOR.PATCH"
     },
     {
       "detector": "email",
@@ -40,14 +180,34 @@
       "detector": "email",
       "path": "tests/test_link_gate.py",
       "text": "nobody@example.com"
+    },
+    {
+      "detector": "phone_intl",
+      "path": "web/voice/tests/voice.test.mjs",
+      "text": "+15550000000"
+    },
+    {
+      "detector": "phone_intl",
+      "path": "web/voice/tests/voice.test.mjs",
+      "text": "+15551111111"
+    },
+    {
+      "detector": "phone_intl",
+      "path": "web/voice/tests/voice.test.mjs",
+      "text": "+15552222222"
+    },
+    {
+      "detector": "phone_intl",
+      "path": "web/voice/tests/voice.test.mjs",
+      "text": "+15550000000"
     }
   ],
-  "files": 616,
+  "files": 878,
   "method": "twinflow.privacy.detect over every tracked text file in the repository, leaving out the files that plant fake values on purpose",
   "metric": "leakbench_corpus_detections",
   "run_id": "leakbench-v1",
   "seed": 0,
   "tool": "packages/twinflow-evals/src/twinflow/evals/leakbench.py",
   "unit": "detection",
-  "value": 8
+  "value": 40
 }

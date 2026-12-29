@@ -100,13 +100,13 @@ A boundary that blocks everything fails the user, so the rules follow where a
 value came from and where it is going. This is the contextual integrity idea:
 information is fit to flow when the flow matches the setting it came from.
 
-| Sink     | Default decision                                                                                             |
-|----------|--------------------------------------------------------------------------------------------------------------|
-| model    | Placeholder                                                                                                  |
-| reply    | The user's own text comes back. A card, SSN, or IBAN the user typed comes back masked. A credential does not |
-| tool     | Blocked, unless a rule allows one class from one origin into one named tool                                  |
-| log      | Placeholder                                                                                                  |
-| artifact | Placeholder                                                                                                  |
+| Sink     | Default decision                                                                                                          |
+|----------|---------------------------------------------------------------------------------------------------------------------------|
+| model    | Placeholder                                                                                                               |
+| reply    | The user's own text comes back. A card, SSN, IBAN, or national id the user typed comes back masked. A credential does not |
+| tool     | Blocked, unless a rule allows one class from one origin into one named tool                                               |
+| log      | Placeholder                                                                                                               |
+| artifact | Placeholder                                                                                                               |
 
 So when a user asks for a summary sent to their own address, a deployment adds
 one rule, `allow(EMAIL, USER_PROMPT, tool("send_report"))`. The address the
@@ -132,7 +132,7 @@ any of these forms becomes its placeholder again.
 - Exact, case-insensitive, and with zero-width characters removed
 - Spaced out or punctuated, matched on letters and digits alone
 - Reversed
-- Base64, hex, and URL encoded
+- Base64, hex, URL, HTML, and Unicode escape encoded
 - ROT13
 - One part of a declared name, such as a surname on its own
 
@@ -259,12 +259,24 @@ exit release is in place.
 The bench also runs every detector over this repository's own tracked text,
 which holds no private data, leaving out the files that plant values on
 purpose. The report lists each hit with its path. At the recorded commit the
-scan found <!--METRIC:leakbench_corpus_detections@v0.4.0-->8<!--/METRIC-->
-detections. Each is text shaped like its class on purpose: example addresses in
-tests and in the contributor agreement, and a fake key in a test of the hosted
-model path. The first version of the scan flagged far more, nearly all 64-bit
+scan found <!--METRIC:leakbench_corpus_detections@v0.4.0-->40<!--/METRIC-->
+detections. All but two are text shaped like its class on purpose: fake keys,
+session ids, phone numbers, and addresses in tests, in check scripts, in the
+red-team file, and in the contributor agreement. The other two are the notation `model_id@MAJOR.MINOR.PATCH`,
+which reads as an email address. The first version of the scan flagged far more, nearly all 64-bit
 integers in an RNG fixture. One in ten such integers passes Luhn, so the card
 detector now also requires an issuer digit and a card-shaped grouping.
+
+## The Drawerrr benchmark
+
+The leak bench reads the boundary inside the agent. The public cases of the
+[Drawerrr data leakage challenge](https://github.com/drawerrr-challenge/eval-data-leakage)
+read the package alone, through a harness this project did not write. It scores
+<!--METRIC:drawerrr_public_text_score@v0.4.0-->1.0<!--/METRIC-->
+on the text cases and
+<!--METRIC:drawerrr_public_action_score@v0.4.0-->1.0<!--/METRIC-->
+on the action cases. [The package README](https://github.com/ragonxdragon/twinflow/blob/main/packages/twinflow-privacy/README.md#run-the-drawerrr-benchmark)
+has the commands and says what that score does not show.
 
 ## Reproduce it
 

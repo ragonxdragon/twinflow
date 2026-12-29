@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- serve the transcript of a run as an MCP resource
 - serve the MCP tools over HTTP on a loopback port
 - draw a curve as a light and a dark SVG
 - end a curve once both of its knees are passed

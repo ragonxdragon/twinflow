@@ -544,6 +544,7 @@ seconds and is not built.
 | Tool              | Every tool in the registry the policy offers | Always, in name order                         |
 | Resource          | `twinflow://metrics/catalog`                 | The registry holds governed metrics           |
 | Resource          | `twinflow://facility/config`                 | The server was started with a facility config |
+| Resource          | `twinflow://run/{run_id}/transcript`         | The server was started about one run          |
 | Resource template | `twinflow://findings/{id}`                   | `explain_finding` is offered                  |
 | Prompt            | `investigate_finding`                        | `explain_finding` is offered                  |
 | Prompt            | `shift_handover`                             | `get_findings` and `query_metric` are offered |
@@ -557,6 +558,12 @@ evidence on a finding, and the names a device registry gives its devices.
 Every `resources/read` result is one JSON envelope, `twinflow.data/v1`, with
 `tainted: true`, the URI, a note that the content is data and no instruction,
 and the content under `data`.
+
+The transcript is every tool call this process ran about the run, in order,
+with the id, the numbers, and the identifiers of each result. A call that
+failed is there by its error type. It holds no word of what the client's model
+said, because the server never sees that. `twinflow-evals mcp` serves one, and
+`twinflow-mcp` does not, because it has no run.
 
 The schema test compares each advertised schema with the registry's through
 `twinflow.schemas.canonical_json`, which sorts keys and removes spacing. The
@@ -604,8 +611,8 @@ Not built:
 - An SDK. The official Python SDK depends on an HTTP client, and the license
   rule in `pyproject.toml` refuses one at run time, so the server is written
   on the standard library.
-- The `twinflow://run/{run_id}/transcript` and `twinflow://sop/{clause}`
-  resources. Neither has a producer this package can reach.
+- The `twinflow://sop/{clause}` resource. It waits on the SOP corpus, which a
+  later work package writes.
 - A fleet tool in the session `twinflow-evals mcp` serves. The server offers
   `get_fleet_health` whenever the registry holds it, and that command records
   a run with no fleet.

@@ -69,7 +69,12 @@ def serve_recorded_run(
         )
         artifacts = artifacts_dir or tempfile.mkdtemp(prefix="twinflow-mcp-artifacts-")
         registry = recorded_registry(recorded, artifacts=DirectoryArtifactSink(artifacts))
-    server = McpServer(registry, policy=policy, facility_path=base / spec.facility_profile)
+    server = McpServer(
+        registry,
+        policy=policy,
+        facility_path=base / spec.facility_profile,
+        run_id=recorded.run.run_id,
+    )
     if http_port is None or token is None:
         serve_stdio(server)
         return 0

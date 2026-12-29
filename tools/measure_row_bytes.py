@@ -96,7 +96,7 @@ from datetime import UTC, datetime
 from importlib.metadata import version as installed_version
 from importlib.util import find_spec
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import jsonschema
 import yaml
@@ -117,6 +117,7 @@ from twinflow.storage import (
     Historian,
     rows_for,
 )
+from twinflow.storage.adapters.delta import event_rows_table, event_writer_properties
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = REPO_ROOT / "schemas" / "registry.yaml"
@@ -405,14 +406,6 @@ def missing_preconditions() -> list[str]:
     return missing
 
 
-#: The writer's name for each codec `EVENT_TABLE` may declare. A codec absent
-#: from this table is one this tool has never measured, and it fails by name.
-_CODECS: dict[str, Literal["ZSTD"]] = {"zstd": "ZSTD"}
-
-#: The Arrow type of each column type `EVENT_TABLE` declares.
-_ARROW_TYPES = {"string": "string", "int64": "int64", "timestamp[us, tz=UTC]": "timestamp"}
-
-
 @dataclass(frozen=True)
 class StoredBytes:
     """What one write of the run's rows left on disk."""
@@ -433,33 +426,15 @@ def stored_bytes(run: Run) -> StoredBytes:
     if missing:
         raise Unmeasurable(missing, run)
 
-    import pyarrow as pa
-    from deltalake import WriterProperties, write_deltalake
-
-    def arrow_type(declared: str) -> pa.DataType:
-        kind = _ARROW_TYPES[declared]
-        if kind == "timestamp":
-            return pa.timestamp("us", tz="UTC")
-        return pa.string() if kind == "string" else pa.int64()
-
-    schema = pa.schema(
-        [
-            pa.field(column.name, arrow_type(column.arrow_type), nullable=column.nullable)
-            for column in EVENT_TABLE.columns
-        ]
-    )
-    table = pa.Table.from_pylist(list(run.rows), schema=schema)
+    from deltalake import write_deltalake
 
     with tempfile.TemporaryDirectory(prefix="twinflow-rowbytes-") as scratch:
         root = Path(scratch) / EVENT_TABLE.table
         write_deltalake(
             root,
-            table,
+            event_rows_table(run.rows),
             partition_by=list(EVENT_TABLE.partition_by),
-            writer_properties=WriterProperties(
-                compression=_CODECS[EVENT_TABLE.compression],
-                compression_level=EVENT_TABLE.compression_level,
-            ),
+            writer_properties=event_writer_properties(),
         )
         log_root = root / "_delta_log"
         data = [path for path in root.rglob("*.parquet") if log_root not in path.parents]

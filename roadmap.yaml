@@ -1385,8 +1385,9 @@ work_packages:
     brick: twinflow-storage
     release: v0.4.0
     # Both deliverables are in the tree and tested against the station line.
-    # The package stays planned on the ARCH-3 half: the growth-tier table is
-    # Delta on object storage, and no writer for it exists yet.
+    # The writer of the event table and its reader are in the tree and tested
+    # on local disk. The package stays planned on the ARCH-3 half: the
+    # growth-tier table is Delta on object storage, and none has been written to.
     status: planned
   - id: WP-P3-12
     title: "Answer by self-consistency"

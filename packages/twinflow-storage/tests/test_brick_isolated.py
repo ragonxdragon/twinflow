@@ -19,6 +19,8 @@ historian. None of the three is a driver, and the check below is on the drivers.
 """
 
 import ast
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -33,6 +35,10 @@ SOURCE_ROOT = PACKAGE_ROOT / "src" / "twinflow" / "storage"
 #: behind an extra, so an import of one from the base source is the defect that
 #: extra exists to prevent.
 HEAVY = ("deltalake", "duckdb", "pyarrow", "asyncpg", "aiokafka", "boto3")
+
+
+#: The one module that may name a driver, because the `delta` extra is for it.
+EXTRA_ADAPTER = SOURCE_ROOT / "adapters" / "delta.py"
 
 
 def _manifest() -> dict:
@@ -108,8 +114,16 @@ def test_the_base_install_pulls_no_database_driver():
 
     imported: set[str] = set()
     for path in sorted(SOURCE_ROOT.rglob("*.py")):
-        imported |= _top_level_imports(path)
+        if path != EXTRA_ADAPTER:
+            imported |= _top_level_imports(path)
     assert imported.isdisjoint(HEAVY), sorted(imported & set(HEAVY))
+
+
+def test_importing_the_package_loads_no_driver():
+    """The one module that names a driver imports it inside its functions."""
+    code = f"import sys, twinflow.storage; print(sorted(set({HEAVY!r}) & set(sys.modules)))"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "[]"
 
 
 def test_the_public_surface_is_importable_without_touching_an_undeclared_sibling():

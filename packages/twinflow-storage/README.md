@@ -96,10 +96,32 @@ one as both is the mistake that decision exists to avoid. The table, its
 partition column, its sort order, and its codec are declared by `EVENT_TABLE`,
 and `rows_for` produces the rows in the canonical total order.
 
-`deltalake` and `duckdb` themselves are deferred to the `delta` extra of
-foundations section 2.7. The format is data here rather than a library call, so
-the contract is readable and testable without spending the five-minute
-quickstart budget on wheels that a reader of the contract never calls.
+`append_run` writes one sealed run to that table as one partition, and
+`read_run_events` returns it as the envelopes that went in, in the log's order.
+
+```python
+from twinflow.storage import append_run, read_run_events
+
+append_run("tables/event_log", historian)    # True, and False when it is there already
+events = read_run_events("tables/event_log", "run-a", expected_hash=historian.hash())
+```
+
+A run is written once. Its commit carries a Delta application transaction named
+for the run, so a job that sends it again adds nothing, and of two writers that
+race with one run, one writes it. Another log under a recorded run id is
+refused.
+
+`python -m twinflow.storage.export --historian-root runs --table tables/event_log`
+loads every recorded run under a directory. It verifies each run first, and it
+is safe to run again.
+
+The table is a path, or a URI of an object store delta-rs speaks, with
+`storage_options` for that store. The tests write to local disk. No object store
+has been written to, and no query engine reads the table yet.
+
+`deltalake` and `pyarrow` are the `delta` extra of foundations section 2.7. The
+one module that uses them imports them when it is called, so a base install
+carries no driver.
 
 ## Replaying a run through a changed config
 
@@ -169,9 +191,6 @@ Stored bytes per sensor reading is measured. `STORED_BYTES_PER_READING` is
 20,000 readings of one motor temperature channel, written as the `EVENT_TABLE`
 Delta table under zstd level 3 by `tools/measure_row_bytes.py`. It is for that
 scenario, and it falls as the row count rises.
-
-The writer is the `delta` extra, `deltalake` and `pyarrow`. No module of this
-package imports it, so a base install still carries no driver.
 
 A test holds the two constants, the `x-twinflow-stored-bytes` keyword on the
 subject schema, and the metric marker in the design documents to the record in

@@ -47,6 +47,8 @@ owns.
 | `STORED_BYTES_METRIC`      | constant | The name of the metric marker this brick owes              |
 | `STORED_BYTES_PER_READING` | constant | The measured figure, or `None`, and never an estimate      |
 | `STORED_BYTES_MEASURED_ON` | constant | The run the number above was measured on                   |
+| `append_run`               | function | Write one sealed run to the event table, once              |
+| `read_run_events`          | function | One run's events back from the table, in the total order   |
 
 ## Counterfactual replay
 

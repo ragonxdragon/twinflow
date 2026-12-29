@@ -13,8 +13,10 @@ from twinflow.storage.adapters import (
     PROVENANCE_FILE,
     SNAPSHOT_FILE,
     ArchiveError,
+    append_run,
     discover_runs,
     read_run,
+    read_run_events,
     write_run,
 )
 from twinflow.storage.counterfactual import (
@@ -111,6 +113,7 @@ __all__ = [
     "TimeTravelError",
     "VERBATIM",
     "__version__",
+    "append_run",
     "check_boundary",
     "discover_runs",
     "exogenous_events",
@@ -118,6 +121,7 @@ __all__ = [
     "null_patch_identity",
     "provenance_leaks",
     "read_run",
+    "read_run_events",
     "replay_patch",
     "rows_for",
     "series_for",

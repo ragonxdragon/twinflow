@@ -22,8 +22,8 @@ snapshot that grows a field it must not have.
 **The batch table.** Decision D2, requirement ARCH-3. Delta is the table
 format and DuckDB is the query engine, and treating one as both is the mistake
 that decision exists to avoid. This module declares the format and produces the
-rows; `deltalake` and `duckdb` themselves sit behind the `delta` extra of
-foundations section 2.7, so the base install stays a pure-Python brick and the
+rows, and `twinflow.storage.adapters.delta` writes them. The writer sits behind
+the `delta` extra of foundations section 2.7, so the base install stays a pure-Python brick and the
 five-minute quickstart of VAL-GATE-QS-001 does not spend its budget on a Rust
 wheel a reader of the contract never calls.
 

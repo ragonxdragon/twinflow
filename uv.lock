@@ -1442,7 +1442,7 @@ delta = [
 
 [package.metadata]
 requires-dist = [
-    { name = "deltalake", marker = "extra == 'delta'", specifier = ">=1.0" },
+    { name = "deltalake", marker = "extra == 'delta'", specifier = ">=1.7" },
     { name = "pyarrow", marker = "extra == 'delta'", specifier = ">=17" },
     { name = "twinflow-config", editable = "packages/twinflow-config" },
     { name = "twinflow-kernel", editable = "packages/twinflow-kernel" },

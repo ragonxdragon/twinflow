@@ -16,9 +16,9 @@ as open rather than left out.
 [SECURITY.md](https://github.com/ragonxdragon/twinflow/blob/main/SECURITY.md)
 is the policy: how to report a finding and which versions get fixes. This page
 is the analysis that policy points to. It covers the code as it is. The MCP
-server is built on the stdio transport only, and section 9 says which parts of
-its design in [AI layer section 5.4](ai-layer.md#54-e2-the-mcp-server) are not
-built.
+server is built on stdio and on a loopback HTTP port, and section 9 says which
+parts of its design in
+[AI layer section 5.4](ai-layer.md#54-e2-the-mcp-server) are not built.
 
 ## Contents
 
@@ -78,15 +78,15 @@ Status values used in every table:
 
 ## 2. Trust boundaries
 
-| Id  | Boundary                                                   | Where it is                                                                   | Built |
-| --- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- | ----- |
-| B1  | Browser to `POST /api/command`                             | `packages/twinflow-dashboard/src/twinflow/dashboard/app.py` and `commands.py` | Yes   |
-| B2  | HTTP client to the REST API                                | `packages/twinflow-api/src/twinflow/api/app.py`                               | Yes   |
-| B3  | Historian volume to the API process                        | `packages/twinflow-storage/src/twinflow/storage/adapters/files.py`            | Yes   |
-| B4  | Model or caller to the tool registry and the autonomy gate | `packages/twinflow-agent/src/twinflow/agent/tools.py` and `autonomy.py`       | Yes   |
-| B5  | Agent to the local model over HTTP                         | `packages/twinflow-agent/src/twinflow/agent/local_model.py`                   | Yes   |
-| B6  | Devices on OT, and consumers on IT, to the broker          | `deploy/garage/mosquitto/` and the `ot` and `it` networks in the compose file | Yes   |
-| B7  | MCP client to the MCP server                               | `packages/twinflow-agent/src/twinflow/agent/mcp.py`, on stdio                 | Yes   |
+| Id  | Boundary                                                   | Where it is                                                                                        | Built |
+| --- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----- |
+| B1  | Browser to `POST /api/command`                             | `packages/twinflow-dashboard/src/twinflow/dashboard/app.py` and `commands.py`                      | Yes   |
+| B2  | HTTP client to the REST API                                | `packages/twinflow-api/src/twinflow/api/app.py`                                                    | Yes   |
+| B3  | Historian volume to the API process                        | `packages/twinflow-storage/src/twinflow/storage/adapters/files.py`                                 | Yes   |
+| B4  | Model or caller to the tool registry and the autonomy gate | `packages/twinflow-agent/src/twinflow/agent/tools.py` and `autonomy.py`                            | Yes   |
+| B5  | Agent to the local model over HTTP                         | `packages/twinflow-agent/src/twinflow/agent/local_model.py`                                        | Yes   |
+| B6  | Devices on OT, and consumers on IT, to the broker          | `deploy/garage/mosquitto/` and the `ot` and `it` networks in the compose file                      | Yes   |
+| B7  | MCP client to the MCP server                               | `packages/twinflow-agent/src/twinflow/agent/mcp.py` on stdio, and `mcp_http.py` on a loopback port | Yes   |
 
 ## 3. B1 Browser to dashboard command path
 
@@ -220,28 +220,33 @@ session.
 
 ## 9. B7 MCP client to MCP server
 
-The server is `packages/twinflow-agent/src/twinflow/agent/mcp.py`, started as
-`python -m twinflow.agent.mcp`. It serves the stdio transport and no other, so
-its client is the process that started it. It adds no tool of its own: a call
-goes through the registry's `bind` and `invoke`, the code section 6 covers.
-Tests are in `packages/twinflow-agent/tests/test_mcp.py`, and the red-team
-tests named below are in `packages/twinflow-agent/tests/test_redteam.py`.
+The server is `packages/twinflow-agent/src/twinflow/agent/mcp.py`. Started as
+`python -m twinflow.agent.mcp` it serves stdio, and its client is the process
+that started it. Started as `python -m twinflow.agent.mcp_http` it serves HTTP
+on a loopback port, and its client is whoever holds the bearer token. Either
+way it adds no tool of its own: a call goes through the registry's `bind` and
+`invoke`, the code section 6 covers. Tests are in
+`packages/twinflow-agent/tests/test_mcp.py` and `test_mcp_http.py` beside it,
+and the red-team tests named below are in
+`packages/twinflow-agent/tests/test_redteam.py`.
 
 AI layer section 5.4 is the design. Open question 23 of that document lists
-what the design holds and the tree does not: the streamable HTTP transport,
-the run transcript and SOP clause resources, `apply_change`, and the one-line
-`uvx` config.
+what the design holds and the tree does not: the run transcript and SOP clause
+resources, `apply_change`, and the one-line `uvx` config.
 
-| STRIDE | Threat                                              | Control                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                       | Status  |
-| ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| S      | A6 connects over the network                        | The server reads standard input and writes standard output. The module imports no module that opens a socket, so no port exists to connect to. Streamable HTTP is not built                                                                                                                                    | `test_the_server_module_imports_nothing_that_listens_or_dials`, `test_the_process_writes_one_message_per_line_and_nothing_else_on_stdout`                                                                                      | Held    |
-| T      | A6 drifts a tool's arguments away from the registry | The published schema is the registry's schema, and every call is validated against the tool's args model before it runs                                                                                                                                                                                        | `test_every_advertised_schema_is_the_registry_schema_in_canonical_form`, `test_an_argument_that_fails_validation_is_an_error_a_model_can_read`                                                                                 | Held    |
-| R      | A change through MCP has no human behind it         | No tool that writes config is registered, and `apply_change` is not built. A write tool a deployment registers runs with `--allow-write` at L3 and writes no decision record                                                                                                                                   | `test_the_shipped_policy_offers_read_and_simulate_tools_and_no_write_tool`                                                                                                                                                     | Partial |
-| I      | A6 reads outside the published resources            | The resources are the metric catalog, the facility config when the server was started with one, and a finding by its id. Any other URI is not found. Transcripts and SOP clauses are not served                                                                                                                | `test_a_uri_that_names_nothing_is_not_found_under_either_revision`, `test_the_facility_config_is_served_only_when_the_server_was_given_one`                                                                                    | Held    |
-| I      | A failure inside a tool carries internal text to A6 | The error result names the exception type and none of its message                                                                                                                                                                                                                                              | `test_a_failure_inside_a_tool_reports_its_type_and_none_of_its_text`                                                                                                                                                           | Held    |
-| D      | A6 runs simulations without bound                   | A simulate tool draws on a count of calls per budget key, every tool draws on `--max-tool-calls`, and a line over `MAX_LINE_BYTES` is refused unread. The budget counts calls and not sim seconds                                                                                                              | `test_a_simulate_tool_runs_until_its_budget_is_spent_and_is_then_denied`, `test_the_server_answers_its_count_of_tool_calls_and_refuses_the_next`, `test_a_line_over_the_limit_is_refused_unread_and_the_next_line_is_answered` | Partial |
-| E      | A6 applies a change, or sends something out         | A tool that writes config is offered only with `--allow-write` at a held tier of L3. A tool that sends is withheld below its tier. The tier is set when the process starts, and no message raises it                                                                                                           | `test_a_write_tool_is_refused_without_allow_write`, `test_allow_write_below_l3_is_a_policy_nobody_can_build`, `test_a_tool_that_sends_is_withheld_from_a_server_at_l1`                                                         | Held    |
-| E      | Content A6 reads carries an instruction             | A resource read is one JSON envelope marked tainted, and a result from a tool that returns written text carries the same mark. The mark is advice: the server cannot stop a client's model from following the text. Code that builds `McpPolicy` can turn the resource mark off, and no command-line flag does | `test_the_metrics_catalog_is_listed_and_reads_as_a_tainted_envelope`, `test_a_result_that_carries_written_text_is_marked_tainted`, `test_a_payload_sent_to_an_mcp_client_carries_the_tainted_mark`                             | Partial |
+| STRIDE | Threat                                                                     | Control                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                       | Status  |
+| ------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| S      | A6 connects over the network                                               | The stdio server imports no module that opens a socket. The HTTP server is a second module that binds `127.0.0.1`, with no flag that changes the address. A remote client needs a proxy on the host that ends TLS                                                                                              | `test_the_server_module_imports_nothing_that_listens_or_dials`, `test_the_socket_is_bound_to_loopback_and_nowhere_else`                                                                                                        | Held    |
+| S      | A6 on the host, or a page in a browser there, asks the HTTP server         | `Host` names the listener, `Origin` is the listener's when one is sent, and a bearer token of at least 32 characters is compared in constant time before a tool is listed or the body is read. The token comes from a file. It does not expire, and every holder is the same client                            | `test_a_host_that_is_not_this_listener_is_refused`, `test_an_origin_that_is_not_this_listener_is_forbidden`, `test_no_token_or_another_one_reaches_nothing`                                                                    | Partial |
+| T      | A6 sends a proxy one method in a header and the server another in the body | Under revision 2026-07-28 the version, method, and name headers have to match the body, and a header given twice is refused                                                                                                                                                                                    | `test_a_header_that_disagrees_with_the_body_is_refused_and_runs_nothing`, `test_a_header_given_twice_is_refused`                                                                                                               | Held    |
+| T      | A6 drifts a tool's arguments away from the registry                        | The published schema is the registry's schema, and every call is validated against the tool's args model before it runs                                                                                                                                                                                        | `test_every_advertised_schema_is_the_registry_schema_in_canonical_form`, `test_an_argument_that_fails_validation_is_an_error_a_model_can_read`                                                                                 | Held    |
+| R      | A change through MCP has no human behind it                                | No tool that writes config is registered, and `apply_change` is not built. A write tool a deployment registers runs with `--allow-write` at L3 and writes no decision record                                                                                                                                   | `test_the_shipped_policy_offers_read_and_simulate_tools_and_no_write_tool`                                                                                                                                                     | Partial |
+| I      | A6 reads outside the published resources                                   | The resources are the metric catalog, the facility config when the server was started with one, and a finding by its id. Any other URI is not found. Transcripts and SOP clauses are not served                                                                                                                | `test_a_uri_that_names_nothing_is_not_found_under_either_revision`, `test_the_facility_config_is_served_only_when_the_server_was_given_one`                                                                                    | Held    |
+| I      | A failure inside a tool carries internal text to A6                        | The error result names the exception type and none of its message                                                                                                                                                                                                                                              | `test_a_failure_inside_a_tool_reports_its_type_and_none_of_its_text`                                                                                                                                                           | Held    |
+| D      | A6 runs simulations without bound                                          | A simulate tool draws on a count of calls per budget key, every tool draws on `--max-tool-calls`, and a line over `MAX_LINE_BYTES` is refused unread. The budget counts calls and not sim seconds                                                                                                              | `test_a_simulate_tool_runs_until_its_budget_is_spent_and_is_then_denied`, `test_the_server_answers_its_count_of_tool_calls_and_refuses_the_next`, `test_a_line_over_the_limit_is_refused_unread_and_the_next_line_is_answered` | Partial |
+| D      | A6 holds HTTP connections open                                             | Connections and open streams are counted, a stalled read ends after 30 seconds, and a body over the message limit is refused unread. A process on the host with no token can still hold every connection                                                                                                       | `test_a_connection_past_the_limit_is_closed_unanswered`, `test_streams_are_bounded_and_a_closed_one_gives_its_place_back`                                                                                                      | Partial |
+| E      | A6 applies a change, or sends something out                                | A tool that writes config is offered only with `--allow-write` at a held tier of L3. A tool that sends is withheld below its tier. The tier is set when the process starts, and no message raises it                                                                                                           | `test_a_write_tool_is_refused_without_allow_write`, `test_allow_write_below_l3_is_a_policy_nobody_can_build`, `test_a_tool_that_sends_is_withheld_from_a_server_at_l1`                                                         | Held    |
+| E      | Content A6 reads carries an instruction                                    | A resource read is one JSON envelope marked tainted, and a result from a tool that returns written text carries the same mark. The mark is advice: the server cannot stop a client's model from following the text. Code that builds `McpPolicy` can turn the resource mark off, and no command-line flag does | `test_the_metrics_catalog_is_listed_and_reads_as_a_tainted_envelope`, `test_a_result_that_carries_written_text_is_marked_tainted`, `test_a_payload_sent_to_an_mcp_client_carries_the_tainted_mark`                             | Partial |
 
 ### 9.1 Requirements this model adds
 
@@ -262,13 +267,13 @@ Each of these comes from a gap found in sections 3 to 8.
    server authenticated. Section 6 records that `ActorId` is unauthenticated
    data today.
 
-Where each stands on the stdio server:
+Where each stands:
 
 | Requirement | State                                                                                                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1           | Met in part. The tier is the `--tier` flag of the server process, held in `McpPolicy`, and no client message sets it. It is not an `AutonomySession`, so no grant raises it |
-| 2           | Not built. No HTTP transport exists. The requirement stands for the day one is written                                                                                      |
-| 3           | Not built, for the same reason                                                                                                                                              |
+| 2           | Met. The HTTP server binds `127.0.0.1` and answers a `Host` that names it, or a name `--allow-host` gave                                                                    |
+| 3           | Met with one shared bearer token. It names no person, and the protocol's OAuth framework is not built                                                                       |
 | 4           | Met for one process. `--max-tool-calls` bounds every tool together, and `test_the_server_answers_its_count_of_tool_calls_and_refuses_the_next` covers it                    |
 | 5           | Not built. The server relays no approval                                                                                                                                    |
 

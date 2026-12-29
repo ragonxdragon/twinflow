@@ -8,8 +8,11 @@ own, so the what-if here is two real replications of the line.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
+import re
+import subprocess
 import sys
 import types
 from typing import Any
@@ -165,3 +168,53 @@ def test_the_command_takes_every_policy_flag_the_server_declares_with_its_defaul
     for argv in ([], spelled):
         here = build_parser().parse_args(["mcp", *argv])
         assert policy_from(here) == policy_from(declared.parse_args(argv))
+
+
+@pytest.mark.parametrize("given", [["--http", "0"], ["--token-file", "absent"]])
+def test_a_port_and_a_token_file_go_together(given, repo_root, capsys):
+    assert main(["--root", str(repo_root), "mcp", *given]) == 2
+    assert "go together" in capsys.readouterr().err
+
+
+def test_a_token_that_is_too_short_stops_the_command_before_it_records(repo_root, tmp_path, capsys):
+    token = tmp_path / "token"
+    token.write_text("short", encoding="utf-8")
+    argv = ["--root", str(repo_root), "mcp", "--http", "0", "--token-file", str(token)]
+
+    assert main(argv) == 2
+    assert "at least 32" in capsys.readouterr().err
+
+
+def test_the_recorded_run_is_served_over_http_to_a_client_with_the_token(repo_root, tmp_path):
+    """The command as a process: it names its address on stderr and then answers."""
+    token = tmp_path / "token"
+    token.write_text("0123456789abcdef" * 2, encoding="utf-8")
+    argv = ["--root", str(repo_root), "mcp", "--http", "0", "--token-file", str(token)]
+    code = f"from twinflow.evals.cli import main; raise SystemExit(main({argv!r}))"
+    process = subprocess.Popen(
+        [sys.executable, "-c", code], stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True
+    )
+    try:
+        assert process.stderr is not None
+        named = (re.search(r"http://127\.0\.0\.1:(\d+)/mcp", line) for line in process.stderr)
+        port = next(int(match[1]) for match in named if match)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        connection.request(
+            "POST",
+            "/mcp",
+            json.dumps(request(1, "tools/list")),
+            {
+                "Authorization": f"Bearer {token.read_text(encoding='utf-8')}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+                "MCP-Protocol-Version": "2026-07-28",
+                "Mcp-Method": "tools/list",
+            },
+        )
+        reply = json.loads(connection.getresponse().read())
+        connection.close()
+    finally:
+        process.kill()
+        process.communicate()
+
+    assert "run_whatif" in [tool["name"] for tool in reply["result"]["tools"]]

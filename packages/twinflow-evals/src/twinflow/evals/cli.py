@@ -6,6 +6,7 @@
     twinflow-evals run --cassette PATH            (replay)
     twinflow-evals ask --variant VARIANT [--seed SEED] [--model local|hosted] QUESTION
     twinflow-evals mcp [--variant VARIANT] [--seed SEED] [--no-simulate]
+                       [--http PORT --token-file PATH]
     twinflow-evals notes [--latest PATH]
 
 `ask` asks the agent one question about one run of the suite's line: the
@@ -16,6 +17,8 @@ an abstention exits 5, and a model that cannot be reached exits 4.
 `mcp` serves the same run's tools over the Model Context Protocol on stdio,
 with every producer `ask` has, to a client that brings its own model. It
 records the run, then answers one JSON-RPC message per line until stdin ends.
+With `--http` it listens on that loopback port in place of stdio, and a client
+sends the bearer token `--token-file` holds.
 The variant and the seed default to the first of each the suite spec names.
 
 `notes` prints the eval paragraph of a tag's release notes from the published
@@ -331,6 +334,9 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
         seed=args.seed,
         artifacts_dir=args.artifacts,
         policy_args=args,
+        http_port=args.http,
+        token_file=args.token_file,
+        allowed_hosts=args.allow_host,
     )
 
 
@@ -391,7 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
     notes.add_argument("--latest", default=str(LATEST), help="the run document to read")
     notes.set_defaults(func=_cmd_notes)
 
-    served = commands.add_parser("mcp", help="serve one recorded run's tools over MCP on stdio")
+    served = commands.add_parser("mcp", help="serve one recorded run's tools over MCP")
     served.add_argument("--spec", default=str(SPEC))
     served.add_argument("--variant", help="the arrival-rate variant (default: the spec's first)")
     served.add_argument("--seed", type=int, help="the run's seed (default: the spec's first)")
@@ -404,6 +410,9 @@ def build_parser() -> argparse.ArgumentParser:
     served.add_argument("--allow-write", action="store_true", help="needs --tier L3")
     served.add_argument("--sim-budget", action="append", default=[], metavar="KEY=CALLS")
     served.add_argument("--max-tool-calls", type=int, default=400)
+    served.add_argument("--http", type=int, metavar="PORT", help="listen on this loopback port")
+    served.add_argument("--token-file", help="the bearer token a client sends; --http needs it")
+    served.add_argument("--allow-host", action="append", default=[], metavar="NAME")
     served.set_defaults(func=_cmd_mcp)
     return parser
 

@@ -21,12 +21,13 @@ license-files = ["LICENSE", "NOTICE"]
 
 [project.optional-dependencies]
 # The `delta` extra of docs/design/foundations.md 2.7: the writer EVENT_TABLE
-# names. tools/measure_row_bytes.py is its one caller today, and no module
-# under src/ imports it, so the base install still carries no driver. The
-# design lists duckdb in this extra as well. It joins with the reader that
+# names. twinflow.storage.adapters.delta imports it inside the functions that
+# need it, so the base install still carries no driver. The lower bound on
+# deltalake is the release the adapter is tested on, whose read engine it names.
+# The design lists duckdb in this extra as well. It joins with the reader that
 # uses it, because a dependency nothing imports is a claim nothing tests.
 delta = [
-    "deltalake>=1.0",
+    "deltalake>=1.7",
     "pyarrow>=17",
 ]
 

@@ -243,9 +243,10 @@ every part, and the historian holds the run in memory, so no disk is measured.
 A plant with the broker on its own machine has another curve.
 
 **The processor decides.** Hosted runners differ. Ten curves on a Xeon 6975P-C
-runner have a mean knee of 22,200 devices and 20,640 messages a second. One curve
+runner have a mean knee of 22,200 devices and 20,640 messages a second. Ten on an
+EPYC 9V45 have a mean knee of 25,400 devices and 23,378 messages a second. One curve
 on an EPYC 9V74 broke at 16,000 devices. The hardware id carries the processor, so
-a curve is held only to a baseline from the same one. These curves and the next are in
+a curve is held only to a baseline from the same one. The single curve and the next three are in
 [benchmarks/comparisons](https://github.com/ragonxdragon/twinflow/tree/main/benchmarks/comparisons).
 
 **The sender is not the limit.** On one Xeon machine, at 20,000 devices, one publisher

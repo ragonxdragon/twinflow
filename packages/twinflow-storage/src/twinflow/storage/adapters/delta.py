@@ -48,6 +48,12 @@ RUN_MARKER: Final = "twinflow.event_log/"
 #: limit is reached only behind that many other writers.
 COMMIT_ATTEMPTS: Final = 32
 
+#: How many of those attempts a storage error may use. Two writers on Windows
+#: can collide on the file a commit is staged in, and one of them is told access
+#: is denied. A full disk or a wrong credential reads the same, so the last such
+#: error is raised as it came.
+STORAGE_ERROR_ATTEMPTS: Final = 8
+
 #: The envelope attributes with no column, which `EVENT_TABLE` explains.
 _CONSTANTS: Final = {"specversion": "1.0", "datacontenttype": "application/json"}
 
@@ -77,7 +83,10 @@ def append_run(
         )
     rows = event_rows_table(rows_for(historian.events()))
     marker = f"{RUN_MARKER}{run_id}"
+    storage_errors = 0
     for _ in range(COMMIT_ATTEMPTS):
+        # An attempt that failed may have committed first. The next one opens the
+        # table again and looks for the marker, so no attempt can write twice.
         try:
             table = _open_or_create(table_uri, storage_options)
             if table.transaction_version(marker) is not None:
@@ -91,6 +100,11 @@ def append_run(
                 commit_properties=CommitProperties(app_transactions=[Transaction(marker, 1)]),
             )
         except CommitFailedError:
+            continue
+        except OSError:
+            storage_errors += 1
+            if storage_errors == STORAGE_ERROR_ATTEMPTS:
+                raise
             continue
         return True
     raise ArchiveError(
@@ -240,6 +254,7 @@ def _require_extra() -> None:
 __all__ = [
     "COMMIT_ATTEMPTS",
     "RUN_MARKER",
+    "STORAGE_ERROR_ATTEMPTS",
     "append_run",
     "event_rows_table",
     "event_writer_properties",

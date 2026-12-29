@@ -17,6 +17,7 @@ import pytest
 pytest.importorskip("deltalake")
 pytest.importorskip("pyarrow")
 
+import deltalake
 from deltalake import DeltaTable
 
 from twinflow.kernel import SimClock, SimInstant
@@ -31,6 +32,7 @@ from twinflow.storage import (
     read_run_events,
     write_run,
 )
+from twinflow.storage.adapters.delta import STORAGE_ERROR_ATTEMPTS
 
 EPOCH = datetime(2026, 1, 1, 8, 30, 0, 123456, tzinfo=UTC)
 #: Values a table can lose: a float with no short form, text outside ASCII,
@@ -185,6 +187,41 @@ def test_writers_that_race_with_their_own_runs_all_land(tmp_path):
     for index in range(8):
         run_id = f"run-{index}"
         assert read_run_events(table, run_id) == recorded(run_id).replay()
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["before", "after"])
+def test_a_storage_error_on_either_side_of_the_commit_still_writes_once(
+    committed, tmp_path, monkeypatch
+):
+    """An error after the commit is the dangerous one: a plain retry would double the run."""
+    table, real, calls = tmp_path / "event_log", deltalake.write_deltalake, []
+
+    def failing(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        if len(calls) > 1:
+            real(*args, **kwargs)
+            return
+        if committed:
+            real(*args, **kwargs)
+        raise OSError("Access is denied")
+
+    monkeypatch.setattr(deltalake, "write_deltalake", failing)
+
+    assert append_run(table, recorded()) is not committed
+    assert rows(table) == 6
+
+
+def test_a_storage_error_that_stays_is_raised_as_it_came(tmp_path, monkeypatch):
+    calls = []
+
+    def full(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(deltalake, "write_deltalake", full)
+    with pytest.raises(OSError, match="No space left"):
+        append_run(tmp_path / "event_log", recorded())
+    assert len(calls) == STORAGE_ERROR_ATTEMPTS
 
 
 def test_a_run_that_is_not_sealed_is_not_written(tmp_path):

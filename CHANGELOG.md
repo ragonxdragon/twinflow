@@ -130,6 +130,7 @@ here freely: the hook only ever adds.
 
 ### Fixed
 
+- retry a commit that meets a storage error
 - send no message before it is due
 - compare publisher counts on one machine
 - test the broker boundary on what Mosquitto enforces

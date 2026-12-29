@@ -19,6 +19,7 @@ here freely: the hook only ever adds.
 ### Added
 
 - write a sealed run to the event table, once
+- check where an action sends data and read more written forms
 - serve the transcript of a run as an MCP resource
 - serve the MCP tools over HTTP on a loopback port
 - draw a curve as a light and a dark SVG

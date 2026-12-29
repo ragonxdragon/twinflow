@@ -4,6 +4,7 @@ checked at every exit. Installs with the standard library and nothing else.
     detectors.py   find private text, with Luhn, mod 97, and SSA range checks
     policy.py      origins, sinks, and the flow policy between them
     boundary.py    admit, release, screen, and the vault of placeholders
+    egress.py      which addresses an action may send to, and with what text
     logfilter.py   a logging filter that releases every record to the log sink
 """
 
@@ -23,6 +24,7 @@ from twinflow.privacy.boundary import (
 )
 from twinflow.privacy.detectors import (
     DEFAULT_DETECTORS,
+    NETWORK_DETECTORS,
     DataClass,
     Detection,
     Detector,
@@ -31,6 +33,7 @@ from twinflow.privacy.detectors import (
     luhn_valid,
     ssn_valid,
 )
+from twinflow.privacy.egress import Destination, EgressGuard, Verdict
 from twinflow.privacy.logfilter import RedactingFilter
 from twinflow.privacy.policy import (
     MASKED_ON_ECHO,
@@ -51,14 +54,17 @@ __all__ = [
     "DEFAULT_DETECTORS",
     "DataClass",
     "Decision",
+    "Destination",
     "Detection",
     "Detector",
+    "EgressGuard",
     "Entry",
     "Event",
     "FlowPolicy",
     "MASKED_ON_ECHO",
     "MIN_NAME_PART",
     "MIN_VARIANT_LENGTH",
+    "NETWORK_DETECTORS",
     "NEVER_ECHOED",
     "Origin",
     "PLACEHOLDER",
@@ -68,6 +74,7 @@ __all__ = [
     "Sink",
     "SinkKind",
     "Vault",
+    "Verdict",
     "__version__",
     "detect",
     "iban_valid",

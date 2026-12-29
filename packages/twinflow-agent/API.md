@@ -286,6 +286,16 @@ the module once.
 | `LEGACY_VERSION`      | constant  | `"2025-11-25"`, served after an `initialize` handshake                              |
 | `SUPPORTED_VERSIONS`  | constant  | The two, newest first                                                               |
 
+The HTTP transport is `twinflow.agent.mcp_http`, a module of its own so that the
+one above opens no socket.
+
+| Symbol               | Kind     | What it is                                                                 |
+| -------------------- | -------- | -------------------------------------------------------------------------- |
+| `McpHttpServer`      | class    | One `McpServer` on a loopback port, behind a host check and a bearer token |
+| `serve_http`         | function | Serve until interrupted, with the address on stderr                        |
+| `read_token`         | function | The token a file holds, refused when it is short                           |
+| `add_http_arguments` | function | The listener's flags, for a command that serves its own registry           |
+
 ## The red-team suite
 
 These names live in `twinflow.agent.redteam` and are imported from there. The

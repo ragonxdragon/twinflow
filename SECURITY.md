@@ -63,6 +63,7 @@ lists what is still open. This section is the summary a reporter needs.
 | Dashboard and its one write path, `POST /api/command` | `packages/twinflow-dashboard`                               | Anything on the host: it is published on `127.0.0.1:8080`                                                                      |
 | Agent tools and autonomy tiers                        | `packages/twinflow-agent`                                   | A local command line, `python -m twinflow.agent`                                                                               |
 | MCP server, stdio transport                           | `packages/twinflow-agent/src/twinflow/agent/mcp.py`         | The process that starts `python -m twinflow.agent.mcp` and holds its standard input                                            |
+| MCP server, HTTP transport                            | `packages/twinflow-agent/src/twinflow/agent/mcp_http.py`    | Any process on the host that holds the bearer token. It listens on `127.0.0.1` alone, and only when someone starts it          |
 | Local model transport                                 | `packages/twinflow-agent/src/twinflow/agent/local_model.py` | Loopback only. Any other host is refused                                                                                       |
 | MQTT broker                                           | `deploy/garage/mosquitto/`                                  | Clients holding a certificate from the internal CA                                                                             |
 | Voice desk, an HTTP and WebSocket server              | `web/voice/server.mjs`                                      | Whoever reaches its port. `/twiml` and `/relay` refuse a request with no valid Twilio signature, and `/healthz` answers anyone |
@@ -83,10 +84,10 @@ so it refuses every request to apply a change.
 
 ### What is planned
 
-The MCP server is in the tree on the stdio transport, and the table above
-lists it. Its design is
+The MCP server is in the tree on both transports, and the table above
+lists them. Its design is
 [docs/design/ai-layer.md](docs/design/ai-layer.md#54-e2-the-mcp-server)
-section 5.4, and its streamable HTTP transport is not built. Neither is the
+section 5.4. What is not built is the
 analytics layer the design puts behind it: a DuckDB catalog over Delta tables,
 a read-only SQL path, and a sandboxed evaluator for user-supplied expressions.
 The rest of this section is the contract those pieces are built to, not a

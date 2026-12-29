@@ -541,6 +541,53 @@ def test_a_failure_inside_a_tool_reports_its_type_and_none_of_its_text(repo_root
     assert reply["error"] == {"code": -32603, "message": "internal error: RuntimeError"}
 
 
+# The transcript: what this process answered about one run.
+
+
+def test_the_transcript_holds_each_call_with_the_id_its_result_was_given(registry):
+    server = McpServer(registry, run_id="line-1-7")
+    uri = "twinflow://run/line-1-7/transcript"
+    listed = [r["uri"] for r in ask(server, "resources/list")["result"]["resources"]]
+    before = envelope(read(server, uri))
+    called = ask(server, "tools/call", {"name": QUERY_METRIC, "arguments": CALL})["result"]
+    after = envelope(read(server, uri))
+
+    assert uri in listed
+    assert before["data"] == {"run_id": "line-1-7", "entries": []}
+    assert after["tainted"] is True
+    (entry,) = after["data"]["entries"]
+    assert [entry["result_id"]] == called["structuredContent"]["result_ids"]
+    assert (entry["name"], entry["ok"], entry["error"]) == (QUERY_METRIC, True, None)
+    assert server.tool_calls_remaining() == server.policy.max_tool_calls - 1
+
+
+def test_a_failed_call_is_in_the_transcript_by_its_type_and_none_of_its_text(repo_root):
+    class Broken:
+        def findings(self, window: TimeWindow | None) -> list[dict[str, Any]]:
+            raise RuntimeError("password=hunter2")
+
+    registry = build_default_registry(metrics_path=repo_root / METRICS, findings=Broken())
+    server = McpServer(registry, run_id="r")
+    ask(server, "tools/call", {"name": GET_FINDINGS, "arguments": {"window": WINDOW}})
+    reply = read(server, "twinflow://run/r/transcript")
+    (entry,) = envelope(reply)["data"]["entries"]
+
+    assert (entry["ok"], entry["error"]) == (False, "RuntimeError")
+    assert "hunter2" not in json.dumps(reply)
+
+
+def test_a_server_with_no_run_or_another_one_has_no_transcript(registry):
+    for server in (McpServer(registry), McpServer(registry, run_id="other")):
+        reply = read(server, "twinflow://run/line-1-7/transcript")
+        assert reply["error"]["message"] == "Resource not found"
+
+
+@pytest.mark.parametrize("run_id", ["", "a/b", "a b", "../x", "a?b"])
+def test_a_run_id_that_cannot_stand_in_a_uri_is_refused(registry, run_id):
+    with pytest.raises(ValueError, match="cannot stand in a resource URI"):
+        McpServer(registry, run_id=run_id)
+
+
 # The policy: what a client may reach.
 
 

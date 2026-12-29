@@ -31,6 +31,8 @@ Two modules, one each for the two halves:
     mcp.py           the MCP server over the registry, on stdio and the
                      standard library; imported from its module, and not
                      re-exported here
+    mcp_http.py      the same server on a loopback HTTP port, behind a bearer
+                     token
     redteam.py       the red-team suite: attacks planted in a device name or
                      a finding's evidence, a scripted model that obeys them,
                      and which defense stopped each; imported from its

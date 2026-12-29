@@ -544,6 +544,7 @@ seconds and is not built.
 | Tool              | Every tool in the registry the policy offers | Always, in name order                         |
 | Resource          | `twinflow://metrics/catalog`                 | The registry holds governed metrics           |
 | Resource          | `twinflow://facility/config`                 | The server was started with a facility config |
+| Resource          | `twinflow://run/{run_id}/transcript`         | The server was started about one run          |
 | Resource template | `twinflow://findings/{id}`                   | `explain_finding` is offered                  |
 | Prompt            | `investigate_finding`                        | `explain_finding` is offered                  |
 | Prompt            | `shift_handover`                             | `get_findings` and `query_metric` are offered |
@@ -558,6 +559,12 @@ Every `resources/read` result is one JSON envelope, `twinflow.data/v1`, with
 `tainted: true`, the URI, a note that the content is data and no instruction,
 and the content under `data`.
 
+The transcript is every tool call this process ran about the run, in order,
+with the id, the numbers, and the identifiers of each result. A call that
+failed is there by its error type. It holds no word of what the client's model
+said, because the server never sees that. `twinflow-evals mcp` serves one, and
+`twinflow-mcp` does not, because it has no run.
+
 The schema test compares each advertised schema with the registry's through
 `twinflow.schemas.canonical_json`, which sorts keys and removes spacing. The
 design names RFC 8785, and `canonical_json` is not a full implementation of
@@ -565,24 +572,56 @@ it: it writes a number as Python does and escapes characters outside ASCII.
 Both sides of the comparison pass through the one function, so a difference
 the test reports is a difference between the schemas.
 
+### Over HTTP
+
+The same server listens on a loopback port when it is started as an HTTP
+server. A client sends a bearer token, which the server reads from a file:
+
+```bash
+openssl rand -hex 32 > mcp-token
+uv run twinflow-evals mcp --http 8765 --token-file mcp-token
+uv run python -m twinflow.agent.mcp_http --token-file mcp-token   # query_metric alone
+```
+
+The endpoint is `POST http://127.0.0.1:8765/mcp`, with one message in each
+request and one JSON object in each reply. `subscriptions/listen` is answered
+with an event stream that stays open until the client closes it.
+
+| A request that                                               | Is answered |
+| ------------------------------------------------------------ | ----------- |
+| Has a `Host` that is not this server                         | 421         |
+| Has an `Origin` that is not this server                      | 403         |
+| Has no token, or another one                                 | 401         |
+| Is not a `POST`                                              | 405         |
+| Has a header that disagrees with the body, in 2026-07-28     | 400         |
+| Names no revision after `initialize`, or one not served here | 400         |
+
+The socket is bound to `127.0.0.1` and no flag changes that, because a bearer
+token on a plain network connection can be read on the way. A remote client
+comes through a proxy on the same host that ends TLS, and
+`--allow-host mcp.example.com` lets the server answer to the name the proxy
+forwards for. No session id is issued: a client of revision 2025-11-25 names it
+in `MCP-Protocol-Version` on each request after `initialize`. The two call
+counts cover the process, so every holder of the token draws on the same ones.
+
 Not built:
 
-- The streamable HTTP transport. It is not written. The specification asks an
-  HTTP server to validate the `Origin` header and points it at an
-  authorization framework, and neither exists here.
+- The protocol's OAuth framework. One token is shared by every client, it does
+  not expire, and a restart with another file is how it is changed.
 - An SDK. The official Python SDK depends on an HTTP client, and the license
   rule in `pyproject.toml` refuses one at run time, so the server is written
   on the standard library.
-- The `twinflow://run/{run_id}/transcript` and `twinflow://sop/{clause}`
-  resources. Neither has a producer this package can reach.
+- The `twinflow://sop/{clause}` resource. It waits on the SOP corpus, which a
+  later work package writes.
 - A fleet tool in the session `twinflow-evals mcp` serves. The server offers
   `get_fleet_health` whenever the registry holds it, and that command records
   a run with no fleet.
 - `apply_change`. No tool that writes config is registered. The write gate is
   tested with a stand-in tool.
-- Stopping a call that is running. The server answers one message at a time,
-  so a cancellation notice for a running call is read after its response.
-  It ends an open `subscriptions/listen`.
+- Stopping a call that is running, on either transport. The server answers one
+  message at a time, so a cancellation notice for a running call is read after
+  its response, and a client that hangs up leaves the call to finish. The
+  notice ends an open `subscriptions/listen`.
 - Pagination, list-change notifications, logging, and completions. Every list
   is one page and does not change while the process runs.
 - `uvx twinflow-mcp`. It needs a release on PyPI.

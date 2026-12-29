@@ -30,6 +30,34 @@
       }
     },
     {
+      "hardware_id": "ref-gh-amd-epyc-9v45-96-core-processor-4",
+      "topology": "mosquitto-one-host",
+      "manifest": {
+        "rate_hz": "1",
+        "duration_s": "20",
+        "payload_bytes": "64",
+        "publishers": "1",
+        "python": "3.12.3",
+        "broker": "eclipse-mosquitto:2.0.22@sha256:212f89e1eaeb2c322d6441b64396e3346026674db8fa9c27beac293405c32b3c"
+      },
+      "knees": {
+        "p99_latency_ms>1000": {
+          "criterion": "p99_latency_ms>1000",
+          "device_count": 26000,
+          "achieved_eps": 23307.35,
+          "binding_resource": "broker_queue",
+          "evidence": "at 26000 devices p99 is 1962.7 ms and 23307.3 of 26000.0 events/s arrive"
+        },
+        "achieved_eps<0.95*offered_eps": {
+          "criterion": "achieved_eps<0.95*offered_eps",
+          "device_count": 26000,
+          "achieved_eps": 22281.45,
+          "binding_resource": "broker_queue",
+          "evidence": "at 26000 devices p99 is 1665.7 ms and 22281.5 of 26000.0 events/s arrive"
+        }
+      }
+    },
+    {
       "hardware_id": "ref-gh-intel-r-xeon-r-6975p-c-4",
       "topology": "mosquitto-one-host",
       "manifest": {

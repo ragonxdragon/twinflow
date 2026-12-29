@@ -8,7 +8,7 @@ closed form. A run through Mosquitto is `.github/workflows/loadtest.yml`.
 from __future__ import annotations
 
 from collections.abc import Callable
-from concurrent.futures import Executor, Future, ThreadPoolExecutor
+from concurrent.futures import Executor, Future
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -194,21 +194,23 @@ def test_a_driver_that_cannot_work_is_refused(change: dict[str, int]):
 
 
 def test_a_curve_through_the_historian_is_marked_measured():
-    """The real recorder, on the machine's own clock, with two publishers in threads."""
-    bus = InMemoryBus()
+    """The real recorder and two publishers, each on the same stretch of the bench's clock."""
+    bench = Bench()
+    bus, opened = bench.bus, bench.now
+
+    class Abreast(Inline):
+        """Runs the publishers in turn, and gives each one the time the first had."""
+
+        def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+            bench.now = opened
+            return super().submit(fn, *args, **kwargs)
+
     topics: list[str] = []
     listener = bus.client()
     listener.connect("listener")
     listener.subscribe("#", lambda frame: topics.append(frame.topic))
-    driver = BrokerDriver(
-        publisher=bus.client,
-        subscriber=bus.client,
-        ingest=historian_ingest(FACILITY),
-        payload_bytes=64,
-        publishers=2,
-        settle_s=0.2,
-        drain_s=0.8,
-        pool=ThreadPoolExecutor,
+    driver = bench.driver(
+        ingest=historian_ingest(FACILITY), publishers=2, pool=lambda count: Abreast()
     )
     hardware = HardwareProfile(
         id="test", cpu_class="any", physical_cores=1, logical_cores=1, ram_gb=1,

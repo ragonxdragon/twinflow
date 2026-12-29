@@ -148,7 +148,9 @@ uv run twinflow-evals mcp --variant overloaded --seed 27010001
 Context Protocol on stdio, to a client that brings its own model. The variant
 and the seed default to the first of each in `configs/evals/core.yaml`. The
 [twinflow-agent README](../twinflow-agent/README.md#serving-the-tools-over-mcp)
-has the client config, the flags, and what the server does not do.
+has the client config, the flags, and what the server does not do. With
+`--http PORT --token-file PATH` it listens on that loopback port in place of
+stdio.
 
 ### 3. Run the suite
 

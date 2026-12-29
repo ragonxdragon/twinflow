@@ -29,7 +29,8 @@ Resource content is untrusted data to whoever reads it, so every
 `resources/read` result is one JSON envelope that says so, marked tainted.
 
 The module imports no MCP SDK and no HTTP client, for the license reason
-pyproject.toml records, so the streamable HTTP transport is not here.
+pyproject.toml records, and nothing that opens a socket. The streamable HTTP
+transport is a module of its own, `twinflow.agent.mcp_http`.
 """
 
 from __future__ import annotations
@@ -95,6 +96,8 @@ METHOD_NOT_FOUND: Final = -32601
 INVALID_PARAMS: Final = -32602
 INTERNAL_ERROR: Final = -32603
 UNSUPPORTED_PROTOCOL_VERSION: Final = -32022
+#: An HTTP header and the body it repeats disagree, or the header is absent.
+HEADER_MISMATCH: Final = -32020
 #: Resource not found under revision 2025-11-25. Revision 2026-07-28 uses
 #: INVALID_PARAMS for the same refusal and forbids emitting this code.
 LEGACY_RESOURCE_NOT_FOUND: Final = -32002
@@ -141,6 +144,9 @@ ENVELOPE_NOTE: Final = (
 METRICS_CATALOG_URI: Final = "twinflow://metrics/catalog"
 FACILITY_CONFIG_URI: Final = "twinflow://facility/config"
 FINDING_URI_TEMPLATE: Final = "twinflow://findings/{id}"
+TRANSCRIPT_URI_TEMPLATE: Final = "twinflow://run/{run_id}/transcript"
+#: What a run id may hold to stand in a URI as it is.
+_RUN_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _FINDING_URI: Final = re.compile(r"^twinflow://findings/(?P<id>[0-9a-f]{16})$")
 
 DEFAULT_METRICS: Final = "profiles/starter_dc.metrics.yaml"
@@ -403,8 +409,9 @@ def default_resources(
 
     The metrics catalog comes from the registry, and the facility config is
     the file the server was started with, as text. A finding is read through
-    a template the server builds when it offers `explain_finding`. The run
-    transcript and the SOP clauses of the design have no producer here.
+    a template the server builds when it offers `explain_finding`, and the
+    transcript is the server's own record. The SOP clauses of the design have
+    no producer until the SOP corpus is written.
     """
     resources: list[McpResource] = []
     if registry.metric_ids:
@@ -440,7 +447,8 @@ class McpServer:
 
     `handle` takes one decoded message and returns the messages to send back,
     in order. A request returns its one response, a notification returns none,
-    and `subscriptions/listen` returns an acknowledgment and stays open. The
+    and `subscriptions/listen` returns an acknowledgment and stays open. With
+    `run_id`, the calls answered about that run are a resource. The
     class holds no stream, so a test drives it with dicts and `serve` drives
     it with lines.
     """
@@ -454,6 +462,7 @@ class McpServer:
         resource_templates: Iterable[McpResourceTemplate] | None = None,
         prompts: Iterable[McpPrompt] = DEFAULT_PROMPTS,
         facility_path: str | Path | None = None,
+        run_id: str | None = None,
     ) -> None:
         self._registry = registry
         self._policy = policy or McpPolicy()
@@ -465,6 +474,9 @@ class McpServer:
         )
         self._prompts = {p.name: p for p in prompts if p.needs <= offered}
         self._trace = ExecutionTrace()
+        if run_id is not None:
+            transcript = self._transcript_of(run_id)
+            self._resources[transcript.uri] = transcript
         self._calls = 0
         self._spent: dict[str, int] = {}
         self._session_version: str | None = None
@@ -521,8 +533,15 @@ class McpServer:
 
     # Messages.
 
-    def handle(self, message: object) -> list[dict[str, Any]]:
-        """The replies to one decoded JSON-RPC message, in the order to send them."""
+    def handle(self, message: object, *, revision: str | None = None) -> list[dict[str, Any]]:
+        """The replies to one decoded JSON-RPC message, in the order to send them.
+
+        `revision` is the one the transport read for this message. Without it
+        an `initialize` opens a session for every message after it, which is
+        right where one process is one client. A transport that carries many
+        clients names the revision each time, so no client opens the server
+        for another.
+        """
         if not isinstance(message, dict):
             # A JSON array is a batch, which neither served revision defines.
             return [_error(None, INVALID_REQUEST, "a message is one JSON object")]
@@ -548,7 +567,7 @@ class McpServer:
             return []
         assert isinstance(request_id, str | int)
         try:
-            return self._requested(request_id, method, params)
+            return self._requested(request_id, method, params, revision)
         except McpError as refusal:
             return [_error(request_id, refusal.code, refusal.message, refusal.data)]
         except Exception as error:
@@ -576,7 +595,7 @@ class McpServer:
                 self._listening.discard(target)
 
     def _requested(
-        self, request_id: str | int, method: str, params: dict[str, Any]
+        self, request_id: str | int, method: str, params: dict[str, Any], revision: str | None
     ) -> list[dict[str, Any]]:
         meta = params.get("_meta", {})
         if not isinstance(meta, dict):
@@ -592,7 +611,7 @@ class McpServer:
             return [_result(request_id, self._initialize(params))]
         elif method == "ping":
             return [_result(request_id, {})]
-        elif self._session_version is None:
+        elif (revision or self._session_version) != LEGACY_VERSION:
             raise McpError(
                 INVALID_PARAMS,
                 f"this request names no protocol version. Send {META_PROTOCOL_VERSION} in "
@@ -753,6 +772,29 @@ class McpServer:
         return value
 
     # Resources.
+
+    def _transcript_of(self, run_id: str) -> McpResource:
+        """Every call this process ran about the run, in order, failures included.
+
+        A failure is its type alone, as it is in the reply that reported it: the
+        trace keeps the message, and a message can quote the data it met.
+        """
+        if _RUN_ID.fullmatch(run_id) is None:
+            raise ValueError(f"{run_id!r} cannot stand in a resource URI")
+
+        def read() -> object:
+            entries = [entry.as_record() for entry in self._trace.entries()]
+            for entry in entries:
+                if entry["error"] is not None:
+                    entry["error"] = entry["error"].partition(":")[0]
+            return {"run_id": run_id, "entries": entries}
+
+        return McpResource(
+            uri=TRANSCRIPT_URI_TEMPLATE.format(run_id=run_id),
+            name="transcript",
+            description="The tool calls this server answered about the run, with each result id.",
+            read=read,
+        )
 
     def _default_templates(self, offered: set[str]) -> tuple[McpResourceTemplate, ...]:
         if EXPLAIN_FINDING not in offered:

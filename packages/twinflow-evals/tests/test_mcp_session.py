@@ -57,6 +57,7 @@ SESSION = [
     call(6, "run_whatif", WHATIF),
     call(7, "apply_change", {"decision_id": "d1"}),
     request(8, "resources/read", uri="twinflow://facility/config"),
+    request(9, "resources/list"),
 ]
 
 
@@ -132,6 +133,13 @@ def test_the_facility_config_reads_as_tainted_data(replies, repo_root):
 
     assert envelope["tainted"] is True
     assert envelope["data"] == {"text": profile.read_text(encoding="utf-8")}
+
+
+def test_the_recorded_run_has_a_transcript_a_client_can_find(replies):
+    uris = [resource["uri"] for resource in replies[9]["result"]["resources"]]
+    (transcript,) = (uri for uri in uris if uri.endswith("/transcript"))
+
+    assert transcript.startswith("twinflow://run/")
 
 
 def test_a_policy_the_server_refuses_exits_before_anything_is_served(repo_root, capsys):

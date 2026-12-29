@@ -144,6 +144,9 @@ ENVELOPE_NOTE: Final = (
 METRICS_CATALOG_URI: Final = "twinflow://metrics/catalog"
 FACILITY_CONFIG_URI: Final = "twinflow://facility/config"
 FINDING_URI_TEMPLATE: Final = "twinflow://findings/{id}"
+TRANSCRIPT_URI_TEMPLATE: Final = "twinflow://run/{run_id}/transcript"
+#: What a run id may hold to stand in a URI as it is.
+_RUN_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _FINDING_URI: Final = re.compile(r"^twinflow://findings/(?P<id>[0-9a-f]{16})$")
 
 DEFAULT_METRICS: Final = "profiles/starter_dc.metrics.yaml"
@@ -406,8 +409,9 @@ def default_resources(
 
     The metrics catalog comes from the registry, and the facility config is
     the file the server was started with, as text. A finding is read through
-    a template the server builds when it offers `explain_finding`. The run
-    transcript and the SOP clauses of the design have no producer here.
+    a template the server builds when it offers `explain_finding`, and the
+    transcript is the server's own record. The SOP clauses of the design have
+    no producer until the SOP corpus is written.
     """
     resources: list[McpResource] = []
     if registry.metric_ids:
@@ -443,7 +447,8 @@ class McpServer:
 
     `handle` takes one decoded message and returns the messages to send back,
     in order. A request returns its one response, a notification returns none,
-    and `subscriptions/listen` returns an acknowledgment and stays open. The
+    and `subscriptions/listen` returns an acknowledgment and stays open. With
+    `run_id`, the calls answered about that run are a resource. The
     class holds no stream, so a test drives it with dicts and `serve` drives
     it with lines.
     """
@@ -457,6 +462,7 @@ class McpServer:
         resource_templates: Iterable[McpResourceTemplate] | None = None,
         prompts: Iterable[McpPrompt] = DEFAULT_PROMPTS,
         facility_path: str | Path | None = None,
+        run_id: str | None = None,
     ) -> None:
         self._registry = registry
         self._policy = policy or McpPolicy()
@@ -468,6 +474,9 @@ class McpServer:
         )
         self._prompts = {p.name: p for p in prompts if p.needs <= offered}
         self._trace = ExecutionTrace()
+        if run_id is not None:
+            transcript = self._transcript_of(run_id)
+            self._resources[transcript.uri] = transcript
         self._calls = 0
         self._spent: dict[str, int] = {}
         self._session_version: str | None = None
@@ -763,6 +772,29 @@ class McpServer:
         return value
 
     # Resources.
+
+    def _transcript_of(self, run_id: str) -> McpResource:
+        """Every call this process ran about the run, in order, failures included.
+
+        A failure is its type alone, as it is in the reply that reported it: the
+        trace keeps the message, and a message can quote the data it met.
+        """
+        if _RUN_ID.fullmatch(run_id) is None:
+            raise ValueError(f"{run_id!r} cannot stand in a resource URI")
+
+        def read() -> object:
+            entries = [entry.as_record() for entry in self._trace.entries()]
+            for entry in entries:
+                if entry["error"] is not None:
+                    entry["error"] = entry["error"].partition(":")[0]
+            return {"run_id": run_id, "entries": entries}
+
+        return McpResource(
+            uri=TRANSCRIPT_URI_TEMPLATE.format(run_id=run_id),
+            name="transcript",
+            description="The tool calls this server answered about the run, with each result id.",
+            read=read,
+        )
 
     def _default_templates(self, offered: set[str]) -> tuple[McpResourceTemplate, ...]:
         if EXPLAIN_FINDING not in offered:

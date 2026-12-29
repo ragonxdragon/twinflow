@@ -1132,11 +1132,11 @@ work_packages:
     gates: []
     brick: twinflow-agent
     release: v0.4.0
-    # The server is in the tree on stdio and serves every tool the registry
-    # holds, get_fleet_health among them. The package stays planned on what
-    # open question 23 of docs/design/ai-layer.md lists: the streamable HTTP
-    # transport, the transcript and SOP clause resources, apply_change, and
-    # the one-line uvx config.
+    # The server is in the tree on stdio and on a loopback HTTP port, and it
+    # serves every tool the registry holds, get_fleet_health among them. The
+    # package stays planned on what open question 23 of docs/design/ai-layer.md
+    # lists: the transcript and SOP clause resources, apply_change, and the
+    # one-line uvx config.
     status: planned
   - id: WP-P3-02
     title: "Run the AI red-team suite against the MCP surface"

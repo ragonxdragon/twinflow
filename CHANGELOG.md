@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- check where an agent's action sends data, and find private values in more of the forms people write
 - draw a curve as a light and a dark SVG
 - end a curve once both of its knees are passed
 - drive load through a broker into the historian

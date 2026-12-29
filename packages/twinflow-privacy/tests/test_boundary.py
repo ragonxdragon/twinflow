@@ -213,3 +213,17 @@ def test_the_log_filter_releases_records_and_their_arguments(boundary):
     joined = "\n".join(records)
     assert EMAIL not in joined and CARD not in joined
     assert "<EMAIL_A>" in joined and "<CARD_A>" in joined
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "ZGFuYS53aGl0ZmllbGRAcGxhbnQuZXhhbXBsZQ==",
+        b"dana.whitfield@plant.example".hex(),
+        "dana.whitfield%40plant.example",
+        "dana.whitfield&#64;plant.example",
+        "dana.whitfield\\u0040plant.example",
+    ],
+)
+def test_an_encoded_value_is_caught_the_first_time_it_is_seen(form):
+    assert Boundary().admit(f"note {form} end", Origin.RETRIEVED) == "note <EMAIL_A> end"

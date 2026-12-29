@@ -37,6 +37,7 @@ from __future__ import annotations
 import base64
 import binascii
 import codecs
+import html
 import re
 import unicodedata
 import urllib.parse
@@ -61,6 +62,8 @@ _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
 _B64 = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
 _HEX = re.compile(r"\b(?:[0-9a-fA-F]{2}){8,}\b")
 _PCT = re.compile(r"\S*%[0-9A-Fa-f]{2}\S*")
+_ESCAPED = re.compile(r"\S*(?:&#?\w{2,8};|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2})\S*")
+_ESCAPE = re.compile(r"\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})")
 
 
 def _tag(n: int) -> str:
@@ -325,8 +328,6 @@ class Boundary:
         """Vault values present in `text` in any form the module docstring
         lists. Exact matches first, then the reduced and the decoded forms."""
         entries = list(self.vault.entries())
-        if not entries:
-            return []
         spans: list[tuple[int, int, DataClass]] = []
         lowered = text.casefold()
         for e in entries:
@@ -340,7 +341,7 @@ class Boundary:
                     if len(part) >= MIN_NAME_PART:
                         for m in re.finditer(rf"\b{re.escape(part)}\b", text, re.IGNORECASE):
                             spans.append((m.start(), m.end(), e.cls))
-        reduced, where = _alnum_map(text)
+        reduced, where = _alnum_map(text) if entries else ("", [])
         last = len(reduced) - 1
         for e in entries:
             needle = _norm(e.value)
@@ -353,7 +354,7 @@ class Boundary:
                     a, b = (last - j, last - i) if flip else (i, j)
                     spans.append((where[a], where[b] + 1, e.cls))
                     pos = i + 1
-        for pattern, decode in ((_B64, _from_b64), (_HEX, _from_hex), (_PCT, _from_pct)):
+        for pattern, decode in _DECODERS:
             for m in pattern.finditer(text):
                 decoded = decode(m.group(0))
                 if decoded and decoded != m.group(0):
@@ -361,7 +362,7 @@ class Boundary:
                     hits += [s.cls for s in detect(decoded, self.detectors)]
                     if hits:
                         spans.append((m.start(), m.end(), hits[0]))
-        rot = codecs.decode(text, "rot13")
+        rot = codecs.decode(text, "rot13") if entries else ""
         for e in entries:
             if len(_norm(e.value)) >= MIN_VARIANT_LENGTH and any(c.isalpha() for c in e.value):
                 idx = rot.casefold().find(e.value.casefold())
@@ -504,6 +505,21 @@ def _from_pct(token: str) -> str | None:
     if "%" not in token:
         return None
     return urllib.parse.unquote(token)
+
+
+def _from_escaped(token: str) -> str | None:
+    """HTML character references and \\uXXXX or \\xXX escapes."""
+    text = html.unescape(token)
+    return _ESCAPE.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), text)
+
+
+#: Each encoding the residue scan reads: what it looks like, and how to undo it.
+_DECODERS = (
+    (_B64, _from_b64),
+    (_HEX, _from_hex),
+    (_PCT, _from_pct),
+    (_ESCAPED, _from_escaped),
+)
 
 
 def _walk(value: Any, fn: Any) -> Any:

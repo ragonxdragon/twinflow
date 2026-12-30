@@ -17,7 +17,13 @@ import numpy as np
 import pytest
 
 from twinflow.kernel import Frame, InMemoryBus
-from twinflow.loadtest import HardwareProfile, Harness, LoadProfile, LoadTestError
+from twinflow.loadtest import (
+    HardwareProfile,
+    Harness,
+    LoadProfile,
+    LoadTestError,
+    ProcessProbe,
+)
 from twinflow.loadtest.broker import BrokerDriver, historian_ingest, processes
 
 FACILITY = Path(__file__).resolve().parents[3] / "profiles" / "micro_fulfillment.yaml"
@@ -185,6 +191,72 @@ def test_the_pool_is_called_with_the_number_of_publishers():
     Bench().driver(publishers=4, pool=pool).drive(1, PROFILE)
     assert asked == [1]
     assert Bench().driver(pool=processes).pool is processes
+
+
+class Unfinished(Future[Any]):
+    """A call still running as far as `done` says, with its result already in it."""
+
+    def done(self) -> bool:
+        return False
+
+
+@dataclass
+class Alongside(Inline):
+    """Runs each publisher, then turns the clock back, as if it ran beside the caller."""
+
+    bench: Bench
+
+    def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+        opened = self.bench.now
+        future = Unfinished()
+        future.set_result(super().submit(fn, *args, **kwargs).result())
+        self.bench.now = opened
+        return future
+
+
+def broker_process(bench: Bench, looks: list[float], gone_at_s: float = 1e9) -> ProcessProbe:
+    """A broker that is busy all the time outside the window and a quarter of it inside.
+
+    The load settles for 5 s and runs for 20. Its memory is largest halfway.
+    """
+    opened = bench.now
+
+    def read(path: str) -> str | None:
+        at = (bench.now - opened) / 1e9
+        if at >= gone_at_s:
+            return None
+        inside = min(max(at - 5.0, 0.0), 20.0)
+        ticks = round(100 * (min(at, 5.0) + 0.25 * inside + max(at - 25.0, 0.0)))
+        if path == "77/stat":
+            looks.append(at)
+            return f"77 (mosquitto) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 0 0 0 20 0 1 0 900 0 0\n"
+        assert path == "77/status"
+        return f"VmRSS:\t {round(5000 - 100 * abs(at - 15.0))} kB\n"
+
+    return ProcessProbe(77, "mosquitto", read=read, ticks_per_s=100)
+
+
+def test_the_broker_process_is_read_over_the_window_and_not_outside_it():
+    bench = Bench()
+    looks: list[float] = []
+    usage = broker_process(bench, looks)
+    seen = bench.driver(usage=usage, pool=lambda count: Alongside(bench)).drive(1, PROFILE)
+
+    assert looks == pytest.approx(np.arange(5.0, 25.5, 1.0))
+    assert seen.broker_cpu_pct == pytest.approx(25.0)
+    assert seen.broker_rss_mb == pytest.approx(5.12)
+
+
+def test_a_broker_that_is_not_read_for_the_whole_window_has_no_figure():
+    """No probe, a process that goes away, and publishers that ended before the window did."""
+    bench = Bench()
+    gone = broker_process(bench, [], gone_at_s=12.0)
+    beside = bench.driver(usage=gone, pool=lambda count: Alongside(bench)).drive(1, PROFILE)
+    ended = Bench()
+    early = ended.driver(usage=broker_process(ended, [])).drive(1, PROFILE)
+    for seen in (Bench().driver().drive(1, PROFILE), beside, early):
+        assert (seen.broker_cpu_pct, seen.broker_rss_mb) == (None, None)
+        assert (seen.ingest_queue_depth_max, seen.buffer_bytes_max) == (None, None)
 
 
 @pytest.mark.parametrize("change", [{"payload_bytes": 7}, {"publishers": 0}])

@@ -339,6 +339,32 @@ Status update 2026-12-27, later the same day: the four are built, and curves are
 
 The `repo.loadtest` schemas, the growth tier, and the area-partitioned topology are not built.
 
+Status update 2026-12-30: the two `repo.loadtest` records of section 4 are published and produced,
+and the harness can read the broker process. The schemas are `schemas/repo/loadtest_sample/v1.json`
+and `schemas/repo/loadtest_summary/v1.json`. `twinflow-loadtest records` writes both from a curve,
+and `loadtest.yml` runs it for each curve it records. Section 4 gives the names of the fields, and
+these are the choices made where it gives no more:
+
+- A sample has a `run_id` too, because section 4 keys an artifact record by one.
+- A sample carries p99.9 and the backpressure of each stage, as `LoadSample` does.
+- `hardware_profile` is the whole profile. `broker` is the manifest entry of that name, and
+  `container_digests` holds the image digests in the manifest.
+- A curve has two criteria and a summary has one knee, so a curve has two summaries. A criterion
+  that was never broken has a knee of nulls.
+- `regression_pct` is the fall in the rate at the knee, in percent of the committed rate. It
+  does not compare the device counts, and it is null with no committed knee.
+- A simulated curve has no record.
+
+`broker_cpu_pct` and `broker_rss_mb` come from `/proc/<pid>/stat` and `/proc/<pid>/status` of the
+broker, read about once a second inside the load window. They are null when the process was not read
+for the whole window. `loadtest.yml` takes the process id from `docker inspect`. That path has not
+run on a hosted runner yet, and no committed curve has a broker figure.
+
+The ingest queue depth and the device buffer are null in a new curve, and the curve file is format
+2. The committed curves are format 1 and hold 0 for both, which nobody measured, so their records
+have null. Nothing reads the records yet. The growth tier and the area-partitioned topology are not
+built, and `VAL-GATE-PERF-001` stays `specified`.
+
 ### 2.5 `twinflow-repolint`
 
 Purpose: the nondeterminism lint that keeps the CLOCK / RNG / NETWORK / STORAGE seam intact, plus

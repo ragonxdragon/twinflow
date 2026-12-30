@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/repo/loadtest_summary/v1.json",
+  "title": "twinflow load test summary",
+  "description": "One knee of one measured scaling curve, against the committed baseline: repo.loadtest.summary.v1 of docs/design/repo-craft.md section 4. A curve has one record for each criterion. It is an artifact record and not a bus event, and it has no envelope. Every key is present on every record, and a figure that does not exist is null and never zero.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "hardware_profile",
+    "topology",
+    "samples_ref",
+    "knee",
+    "baseline_ref",
+    "regression_pct"
+  ],
+  "properties": {
+    "run_id": {
+      "description": "The run the record belongs to, as the caller named it. It joins a sample to its summary.",
+      "type": "string",
+      "minLength": 1
+    },
+    "hardware_profile": {
+      "description": "The machine the curve was recorded on. The load, the broker, and the store share it unless the topology says otherwise.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cpu_class",
+        "physical_cores",
+        "logical_cores",
+        "ram_gb",
+        "storage_class",
+        "os",
+        "kernel",
+        "container_runtime",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "description": "The profile id. It carries the processor, so a curve meets only a baseline from the same one.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "cpu_class": {
+          "description": "The processor model, as the machine names it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "physical_cores": {
+          "description": "Processor cores.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "logical_cores": {
+          "description": "Hardware threads.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "ram_gb": {
+          "description": "Memory in whole units of 2**30 bytes, and at least 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage_class": {
+          "description": "What the store writes to.",
+          "type": "string",
+          "minLength": 1
+        },
+        "os": {
+          "description": "The operating system.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kernel": {
+          "description": "The kernel release. Null when nobody recorded it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "container_runtime": {
+          "description": "The container runtime. Null when nobody recorded it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "notes": {
+          "description": "Free text. Empty when there is none.",
+          "type": "string"
+        }
+      }
+    },
+    "topology": {
+      "description": "The name of what the load passes through.",
+      "type": "string",
+      "minLength": 1
+    },
+    "samples_ref": {
+      "description": "The file of repo.loadtest.sample records the knee was read from, relative to the file of this record.",
+      "type": "string",
+      "minLength": 1
+    },
+    "knee": {
+      "description": "The smallest device count that breaks the criterion. Every key but the criterion is null when no sample breaks it, which says the curve was not driven far enough.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterion",
+        "device_count",
+        "achieved_eps",
+        "binding_resource"
+      ],
+      "properties": {
+        "criterion": {
+          "description": "The limit the knee is read at.",
+          "type": "string",
+          "enum": [
+            "p99_latency_ms>1000",
+            "achieved_eps<0.95*offered_eps"
+          ]
+        },
+        "device_count": {
+          "description": "The device count of the knee.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "achieved_eps": {
+          "description": "The rate stored at the knee.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "x-twinflow-unit": "1/s"
+        },
+        "binding_resource": {
+          "description": "The stage that saturated first. Null when no stage recorded backpressure up to the knee.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "device_buffer",
+            "inflight_window",
+            "broker_queue",
+            "ingest_queue",
+            "batch_writer",
+            null
+          ]
+        }
+      }
+    },
+    "baseline_ref": {
+      "description": "The baseline file that has a knee for the same hardware, topology, and criterion. Null when there is none.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "regression_pct": {
+      "description": "How far the rate at the knee fell below the committed one, in percent of the committed one. Negative when it rose. It does not compare the device counts. Null when the baseline or the curve has no knee.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "maximum": 100,
+      "x-twinflow-unit": "percent"
+    }
+  }
+}

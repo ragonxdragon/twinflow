@@ -14,6 +14,9 @@ delay that way.
 The generator is held to its schedule too. When it sends late by more than
 `LAG_LIMIT_MS` at the 99th percentile, the sample would describe the generator,
 and `drive` refuses it.
+
+With a `usage` probe, `drive` also reads the broker process while the load runs.
+The readings are taken on the thread that waits for the publishers.
 """
 
 from __future__ import annotations
@@ -21,8 +24,8 @@ from __future__ import annotations
 import multiprocessing
 import struct
 import time
-from collections.abc import Callable
-from concurrent.futures import Executor, ProcessPoolExecutor
+from collections.abc import Callable, Sequence
+from concurrent.futures import Executor, Future, ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,6 +35,7 @@ from numpy.typing import NDArray
 from twinflow.kernel import Frame, Network, SimClock
 from twinflow.kernel.mqtt import MqttNetwork, TlsFiles
 from twinflow.loadtest.harness import LoadProfile, Measurement
+from twinflow.loadtest.process import ProcessProbe, UsageWatch
 from twinflow.loadtest.report import P99_LIMIT_MS, LoadTestError, Source, percentile
 from twinflow.rng import generator_for
 from twinflow.storage import Historian
@@ -43,6 +47,9 @@ LAG_LIMIT_MS = P99_LIMIT_MS / 10.0
 
 #: How long the store is quiet before a run counts as drained.
 QUIET_S = 0.5
+
+#: How often the broker process is read while the load runs. A choice.
+WATCH_S = 1.0
 
 #: The Sparkplug group of the load, and the filter the historian hears it on.
 TOPIC_ROOT = "spBv1.0/loadtest/DDATA"
@@ -164,7 +171,8 @@ class BrokerDriver:
     for one device count and returns what takes a frame. `payload_bytes` is the
     size of a message. Quality of service is 0, which Sparkplug fixes for a data
     message, so a broker with a full queue drops one. A message that is missing
-    once the system is quiet was dropped there, and counts as shed.
+    once the system is quiet was dropped there, and counts as shed. `usage` reads
+    the broker process, and without one its processor time and memory are None.
     """
 
     publisher: Callable[[], Network]
@@ -177,6 +185,7 @@ class BrokerDriver:
     pool: Callable[[int], Executor] = field(default=processes)
     now_ns: Callable[[], int] = time.monotonic_ns
     sleep: Callable[[float], None] = time.sleep
+    usage: ProcessProbe | None = None
 
     def __post_init__(self) -> None:
         if self.payload_bytes < _DUE.size:
@@ -202,6 +211,7 @@ class BrokerDriver:
             shares = self._shares(device_count, profile, starts, holds_until)
             with self.pool(len(shares)) as pool:
                 running = [pool.submit(_publish, share) for share in shares]
+                cpu_pct, rss_mb = self._watch(running, starts, ends)
                 lag_ms = np.concatenate([each.result() for each in running])
         finally:
             listener.disconnect()
@@ -228,7 +238,33 @@ class BrokerDriver:
             latencies_ms=latencies[done <= ends],
             shed=shed,
             backpressure={"broker_queue": shed} if shed else {},
+            broker_cpu_pct=cpu_pct,
+            broker_rss_mb=rss_mb,
         )
+
+    def _watch(
+        self, running: Sequence[Future[NDArray[np.float64]]], starts: int, ends: int
+    ) -> tuple[float | None, float | None]:
+        """Read the broker from the start of the load to its end.
+
+        A publisher holds its session past the end, so one that is done before
+        then has failed, and the caller is about to raise its error.
+        """
+        if self.usage is None:
+            return None, None
+        watch = UsageWatch(self.usage)
+        next_look = starts
+        while True:
+            while (now := self.now_ns()) < next_look:
+                if any(each.done() for each in running):
+                    return None, None
+                self.sleep(min((next_look - now) / 1e9, WATCH_S))
+            if any(each.done() for each in running):
+                return None, None
+            watch.look(now)
+            if now >= ends:
+                return watch.usage()
+            next_look = min(now + round(WATCH_S * 1e9), ends)
 
     def _shares(
         self, device_count: int, profile: LoadProfile, starts: int, holds_until: int
@@ -268,6 +304,7 @@ class BrokerDriver:
 
 __all__ = [
     "LAG_LIMIT_MS",
+    "WATCH_S",
     "BrokerDriver",
     "Ingest",
     "MqttSession",

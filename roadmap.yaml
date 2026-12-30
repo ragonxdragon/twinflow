@@ -1453,6 +1453,7 @@ work_packages:
     release: v0.4.0
     # twinflow-loadtest drives Mosquitto into the historian's recorder and reads
     # the knees. The first curve, its baseline, and the band are recorded. The
+    # repo.loadtest records have schemas, and loadtest.yml writes them. The
     # package stays planned because the gate compares the curves of two tags,
     # and v0.4.0 is the first tag that carries one.
     status: planned

@@ -39,6 +39,8 @@ package's declared ownership disagree.
 | `SimulatedDriver` | class    | A model of devices, a network delay, and one ingest worker             |
 | `this_machine`    | function | The hardware profile of this machine, read from `/proc`                |
 | `hardware_from`   | function | The hardware profile in the text of the `/proc` files                  |
+| `ProcessProbe`    | class    | Reads the broker process by its id and name, from `/proc`              |
+| `ProcessReading`  | class    | One look at a process: its start, its processor time, and its memory   |
 
 `twinflow.loadtest.broker` is an import path of its own, behind the `broker`
 extra. It has `BrokerDriver`, `MqttSession`, `historian_ingest`, and `processes`.
@@ -59,6 +61,14 @@ extra. It has `BrokerDriver`, `MqttSession`, `historian_ingest`, and `processes`
 | `KneeSpread`          | class    | The mean and the standard deviation of one knee over repeated runs |
 | `read_baseline`       | function | The committed baseline, or None when the file is absent            |
 | `read_repeatability`  | function | The committed spreads, or None when the file is absent             |
+
+## The published records
+
+| Symbol            | Kind     | What it is                                                        |
+| ----------------- | -------- | ----------------------------------------------------------------- |
+| `sample_records`  | function | One `repo.loadtest.sample` payload for each device count          |
+| `summary_records` | function | One `repo.loadtest.summary` payload for each criterion            |
+| `write_records`   | function | Both as files of JSON lines, with each summary naming its samples |
 
 ## Packaging
 

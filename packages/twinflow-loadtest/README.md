@@ -84,12 +84,14 @@ docker run --detach --name broker --network host \
   --volume "$PWD/benchmarks/broker/acl:/mosquitto/config/acl:ro" \
   --volume "$PWD/deploy/garage/certs/broker:/mosquitto/config/certs:ro" \
   eclipse-mosquitto:2.0.22
+broker_pid="$(docker inspect --format '{{.State.Pid}}' broker)"
 uv run twinflow-loadtest run --devices 2000,4000,6000,8000,10000,12000 \
   --rate-hz 1 --duration-s 20 --payload-bytes 64 --stop-past-knees \
   --publisher-certs deploy/garage/certs/inbound-line-01 \
   --historian-certs deploy/garage/certs/historian \
   --facility profiles/micro_fulfillment.yaml \
-  --topology mosquitto-one-host --out artifacts/loadtest/run.json
+  --topology mosquitto-one-host --broker-pid "$broker_pid" \
+  --out artifacts/loadtest/run.json
 uv run twinflow-loadtest plot artifacts/loadtest/run.json --out artifacts/loadtest/scaling
 ```
 
@@ -102,6 +104,51 @@ uv run twinflow-loadtest plot artifacts/loadtest/run.json --out artifacts/loadte
 
 A message that never arrives once the system is quiet was dropped by the broker,
 because Sparkplug sends data at quality of service 0. It counts as shed.
+
+### The broker process
+
+With `--broker-pid`, `run` reads the processor time and the memory of the broker
+from `/proc` while the load runs. A container on a Linux host is a process of
+that host, and `docker inspect` prints its id.
+
+- `broker_cpu_pct` covers the load window, and 100 is one processor kept busy.
+- `broker_rss_mb` is the largest resident memory of readings about a second
+  apart, in units of 10^6 bytes.
+
+Both are null when the process was not read for the whole window. That is so on a
+system with no `/proc`, without `--broker-pid`, for a process that is not named
+`mosquitto` (`--broker-process` changes the name), and for a broker that restarted.
+Docker Desktop runs containers in a virtual machine, so the id it prints is not
+one of the host.
+
+The reader is tested on the text of the `/proc` files. It has not read a broker on
+a hosted runner yet, and the committed curves have no broker figures.
+
+## The published records
+
+```bash
+uv run twinflow-loadtest records artifacts/loadtest/run.json \
+  --run-id my-run --out artifacts/loadtest/records
+```
+
+This writes two files of JSON lines from a measured curve:
+
+| File                             | One line for each | Schema                                                                                                            |
+| -------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `repo.loadtest.sample.v1.jsonl`  | Device count      | [repo/loadtest_sample](https://github.com/ragonxdragon/twinflow/blob/main/schemas/repo/loadtest_sample/v1.json)   |
+| `repo.loadtest.summary.v1.jsonl` | Knee criterion    | [repo/loadtest_summary](https://github.com/ragonxdragon/twinflow/blob/main/schemas/repo/loadtest_summary/v1.json) |
+
+They are artifact records and not bus events. They hold wall-clock figures, so
+they have no envelope and never enter a run's tape.
+
+A figure nobody measured is null. The broker driver measures no ingest queue,
+because the recorder has none, and no device buffer. A curve file of format 1 holds
+0 for those two, and its records have null. A curve file of format 2 has null
+itself.
+
+`regression_pct` is how far the rate at the knee fell below the committed one, and
+it is negative when the rate rose. It does not compare the device counts, so a knee
+that came earlier can still have a negative one. The gate holds both.
 
 ## The gate
 
@@ -122,6 +169,7 @@ The committed knee is the middle one of the runs.
 
 ## Not built
 
-- Broker CPU and memory, which a sample has fields for and no driver fills.
+- An ingest queue depth and a device buffer size from the broker driver.
 - A topology with the broker on a host of its own, or one ingest worker per area.
-- The `repo.loadtest` event schemas of the design.
+- A reader of the published records. The historian and the control charts do not
+  take them yet.

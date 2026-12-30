@@ -79,9 +79,10 @@ class RegressionResult(_Frozen):
     detail: str
 
 
-def _entry[E: (BaselineEntry, RepeatabilityEntry)](
+def entry_for[E: (BaselineEntry, RepeatabilityEntry)](
     entries: Sequence[E], report: ScalingReport
 ) -> E | None:
+    """The entry of the hardware and the topology of `report`, or None."""
     for entry in entries:
         if (entry.hardware_id, entry.topology) == (report.hardware.id, report.topology):
             return entry
@@ -102,8 +103,8 @@ def compare_to_baseline(
     """Hold each knee of a measured curve to the committed one."""
     if report.source != "measured":
         raise LoadTestError("a simulated curve is no evidence about a system, so no gate reads it")
-    committed = None if baseline is None else _entry(baseline.entries, report)
-    spread = None if repeatability is None else _entry(repeatability.entries, report)
+    committed = None if baseline is None else entry_for(baseline.entries, report)
+    spread = None if repeatability is None else entry_for(repeatability.entries, report)
     where = f"{report.hardware.id} on {report.topology}"
     results = []
     for criterion in CRITERIA:
@@ -244,6 +245,7 @@ __all__ = [
     "Repeatability",
     "RepeatabilityEntry",
     "compare_to_baseline",
+    "entry_for",
     "measure_spread",
     "middle_baseline",
     "read_baseline",

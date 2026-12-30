@@ -105,7 +105,9 @@ def test_a_full_queue_sheds_and_every_shed_message_is_backpressure() -> None:
     assert [sample.shed_total > 0 for sample in samples] == [False, False, True, True]
     for sample in samples:
         assert sample.backpressure.get("ingest_queue", 0) == sample.shed_total
+        assert sample.ingest_queue_depth_max is not None
         assert sample.ingest_queue_depth_max <= 20
+        assert (sample.buffer_bytes_max, sample.broker_cpu_pct) == (None, None)
         # A bounded queue bounds the wait: twenty ahead of it, itself, and the network.
         assert sample.e2e_latency_ms_p999 <= 5.0 + 22 * 10.0
 

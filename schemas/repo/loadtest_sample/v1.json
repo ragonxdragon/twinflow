@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/repo/loadtest_sample/v1.json",
+  "title": "twinflow load test sample",
+  "description": "One device count of one measured scaling curve: repo.loadtest.sample.v1 of docs/design/repo-craft.md sections 3.10 and 4. It is an artifact record and not a bus event: it holds wall-clock figures, has no envelope, and never enters a run's tape. Every key is present on every record, and a figure nobody measured is null and never zero.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "hardware_profile",
+    "topology",
+    "broker",
+    "container_digests",
+    "device_count",
+    "offered_eps",
+    "achieved_eps",
+    "e2e_latency_ms_p50",
+    "e2e_latency_ms_p95",
+    "e2e_latency_ms_p99",
+    "e2e_latency_ms_p999",
+    "broker_cpu_pct",
+    "broker_rss_mb",
+    "ingest_queue_depth_max",
+    "shed_total",
+    "buffer_bytes_max",
+    "backpressure",
+    "duration_s",
+    "seed"
+  ],
+  "properties": {
+    "run_id": {
+      "description": "The run the record belongs to, as the caller named it. It joins a sample to its summary.",
+      "type": "string",
+      "minLength": 1
+    },
+    "hardware_profile": {
+      "description": "The machine the curve was recorded on. The load, the broker, and the store share it unless the topology says otherwise.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cpu_class",
+        "physical_cores",
+        "logical_cores",
+        "ram_gb",
+        "storage_class",
+        "os",
+        "kernel",
+        "container_runtime",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "description": "The profile id. It carries the processor, so a curve meets only a baseline from the same one.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "cpu_class": {
+          "description": "The processor model, as the machine names it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "physical_cores": {
+          "description": "Processor cores.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "logical_cores": {
+          "description": "Hardware threads.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "ram_gb": {
+          "description": "Memory in whole units of 2**30 bytes, and at least 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage_class": {
+          "description": "What the store writes to.",
+          "type": "string",
+          "minLength": 1
+        },
+        "os": {
+          "description": "The operating system.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kernel": {
+          "description": "The kernel release. Null when nobody recorded it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "container_runtime": {
+          "description": "The container runtime. Null when nobody recorded it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "notes": {
+          "description": "Free text. Empty when there is none.",
+          "type": "string"
+        }
+      }
+    },
+    "topology": {
+      "description": "The name of what the load passes through.",
+      "type": "string",
+      "minLength": 1
+    },
+    "broker": {
+      "description": "The broker that carried the load, such as an image reference. Null when the curve does not name one.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "container_digests": {
+      "description": "The image digest of each container that ran, by component name. Empty when the curve names none.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    },
+    "device_count": {
+      "description": "Devices held for the whole window.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "offered_eps": {
+      "description": "Messages due, per second of the window.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "1/s"
+    },
+    "achieved_eps": {
+      "description": "Messages stored inside the window, per second of it. Never over offered_eps.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "1/s"
+    },
+    "e2e_latency_ms_p50": {
+      "description": "From the time a message was due to the time the store was done with it, over the messages stored inside the window: the nearest-rank percentile at 0.5.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "ms"
+    },
+    "e2e_latency_ms_p95": {
+      "description": "From the time a message was due to the time the store was done with it, over the messages stored inside the window: the nearest-rank percentile at 0.95.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "ms"
+    },
+    "e2e_latency_ms_p99": {
+      "description": "From the time a message was due to the time the store was done with it, over the messages stored inside the window: the nearest-rank percentile at 0.99.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "ms"
+    },
+    "e2e_latency_ms_p999": {
+      "description": "From the time a message was due to the time the store was done with it, over the messages stored inside the window: the nearest-rank percentile at 0.999.",
+      "type": "number",
+      "minimum": 0,
+      "x-twinflow-unit": "ms"
+    },
+    "broker_cpu_pct": {
+      "description": "Processor time of the broker process over the window, where 100 is one processor kept busy. A process with threads can pass 100. Null when the harness was not given the process or could not read it for the whole window.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "x-twinflow-unit": "percent"
+    },
+    "broker_rss_mb": {
+      "description": "The largest resident memory of the broker process among readings about a second apart, in units of 10**6 bytes. Null when broker_cpu_pct is null for the same reason.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "x-twinflow-unit": "megabyte"
+    },
+    "ingest_queue_depth_max": {
+      "description": "The deepest the ingest queue became. Null when nobody measured it: the historian's recorder has no queue, so a curve through it has null here.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "shed_total": {
+      "description": "Messages that were due and never stored.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "buffer_bytes_max": {
+      "description": "The most bytes a device held back. Null when nobody measured it: the broker driver's publishers send at once and keep no buffer it can read.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "backpressure": {
+      "description": "How often each stage pushed back or dropped a message. A stage that is absent recorded nothing, which does not say it was never full. When shed_total is above zero, at least one count is above zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "device_buffer": {
+          "description": "The count of the device buffer.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "inflight_window": {
+          "description": "The count of the inflight window.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "broker_queue": {
+          "description": "The count of the broker queue.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ingest_queue": {
+          "description": "The count of the ingest queue.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "batch_writer": {
+          "description": "The count of the batch writer.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "duration_s": {
+      "description": "The length of the window.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "seed": {
+      "description": "The seed the due times were drawn from.",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

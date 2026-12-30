@@ -78,8 +78,11 @@ jobs:
             --volume "$PWD/deploy/garage/certs/broker:/mosquitto/config/certs:ro" \
             "$BROKER_IMAGE"
 
+      # The host sees a container's process in /proc, under the id Docker gives.
+      # The harness reads its processor time and memory there.
       - name: Record
         run: |
+          broker_pid="$(docker inspect --format '{{.State.Pid}}' broker)"
           for publishers in ${PUBLISHERS//,/ }; do
             for index in $(seq -w 1 "$REPEATS"); do
               echo "publishers ${publishers}, run ${index}"
@@ -91,8 +94,18 @@ jobs:
                 --facility profiles/micro_fulfillment.yaml \
                 --topology mosquitto-one-host --hardware-prefix ref-gh \
                 --component "broker=${BROKER_IMAGE}" \
+                --broker-pid "$broker_pid" \
                 --out "artifacts/loadtest/publishers-${publishers}/run-${index}.json"
             done
+          done
+
+      - name: Write the published records
+        run: |
+          for curve in artifacts/loadtest/publishers-*/run-*.json; do
+            name="$(basename "$(dirname "$curve")")-$(basename "$curve" .json)"
+            uv run --no-sync twinflow-loadtest records "$curve" \
+              --run-id "loadtest-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${name}" \
+              --out "artifacts/loadtest/records/${name}"
           done
 
       - name: Read the knees

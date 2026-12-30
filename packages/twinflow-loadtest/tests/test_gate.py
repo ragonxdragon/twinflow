@@ -196,11 +196,13 @@ def test_a_run_against_no_certificates_ends_with_a_reason(
     monkeypatch.setattr("twinflow.loadtest.cli.this_machine", lambda prefix: HARDWARE)
     facility = Path(__file__).resolve().parents[3] / "profiles" / "micro_fulfillment.yaml"
     missing = str(tmp_path / "none")
-    code = main(
+    command = (
         ["run", "--devices", "1,2", "--rate-hz", "1", "--duration-s", "1", "--payload-bytes", "64"]
         + ["--publisher-certs", missing, "--historian-certs", missing]
         + ["--facility", str(facility), "--topology", "t", "--out", str(tmp_path / "out.json")]
     )
-    assert code == 2
+    assert main(command) == 2
     assert "ca_certs names" in capsys.readouterr().err
+    assert main([*command, "--broker-pid", "0"]) == 2
+    assert "0 is not a process id" in capsys.readouterr().err
     assert not (tmp_path / "out.json").exists()

@@ -52,14 +52,15 @@ class Measurement:
     """What a driver saw at one device count.
 
     `latencies_ms` holds one value for each message that arrived inside the
-    window, from the publish at the device to the commit in the store.
+    window, from the publish at the device to the commit in the store. A figure
+    the driver has no way to measure stays None.
     """
 
     offered: int
     latencies_ms: NDArray[np.float64]
-    ingest_queue_depth_max: int = 0
+    ingest_queue_depth_max: int | None = None
     shed: int = 0
-    buffer_bytes_max: int = 0
+    buffer_bytes_max: int | None = None
     backpressure: Mapping[Stage, int] = field(default_factory=dict)
     broker_cpu_pct: float | None = None
     broker_rss_mb: float | None = None

@@ -5,9 +5,11 @@
     twinflow-loadtest gate artifacts/loadtest/report.json --benchmarks benchmarks
     twinflow-loadtest plot artifacts/loadtest/report.json --out docs/assets/scaling
     twinflow-loadtest baseline artifacts/loadtest/run-*.json --benchmarks benchmarks
+    twinflow-loadtest records artifacts/loadtest/report.json --run-id ID --out DIR
 
 `run` drives a broker, and needs the `broker` extra. `baseline` writes the two
-files `gate` reads, from ten or more runs of one curve.
+files `gate` reads, from ten or more runs of one curve. `records` writes a curve
+as the published `repo.loadtest` records.
 
 `gate` exits 1 when a knee is outside the measured band, and 0 when it passes
 or only reports. Either command exits 2 on a file it cannot use.
@@ -29,6 +31,8 @@ from twinflow.loadtest.gate import (
 )
 from twinflow.loadtest.harness import Harness, LoadProfile
 from twinflow.loadtest.machine import this_machine
+from twinflow.loadtest.process import ProcessProbe
+from twinflow.loadtest.records import write_records
 from twinflow.loadtest.report import CRITERIA, LoadSample, LoadTestError, ScalingReport
 
 
@@ -44,7 +48,7 @@ def _component(text: str) -> tuple[str, str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The five commands and their arguments."""
+    """The six commands and their arguments."""
     parser = argparse.ArgumentParser(
         prog="twinflow-loadtest", description="Record and read a scaling curve."
     )
@@ -75,6 +79,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="name=value for the manifest, such as broker=<image digest>",
     )
+    run.add_argument(
+        "--broker-pid",
+        type=int,
+        help="the broker's process id on this host, to read its processor time and memory",
+    )
+    run.add_argument(
+        "--broker-process", default="mosquitto", help="the name the process of that id has"
+    )
     run.add_argument("--out", type=Path, required=True)
     knee = commands.add_parser("knee", help="print the knee at each criterion")
     knee.add_argument("report", type=Path)
@@ -94,14 +106,23 @@ def build_parser() -> argparse.ArgumentParser:
     baseline = commands.add_parser("baseline", help="write the baseline and its band")
     baseline.add_argument("reports", type=Path, nargs="+", help="ten or more runs of one curve")
     baseline.add_argument("--benchmarks", type=Path, default=Path("benchmarks"))
+    records = commands.add_parser("records", help="write the curve as repo.loadtest records")
+    records.add_argument("report", type=Path)
+    records.add_argument("--run-id", required=True, help="the id the records are keyed by")
+    records.add_argument("--benchmarks", type=Path, default=Path("benchmarks"))
+    records.add_argument("--out", type=Path, required=True, help="the directory of the two files")
     return parser
 
 
 def _show(sample: LoadSample) -> None:
+    if sample.broker_cpu_pct is None or sample.broker_rss_mb is None:
+        broker = "broker process not read"
+    else:
+        broker = f"broker {sample.broker_cpu_pct:.0f}% CPU and {sample.broker_rss_mb:.1f} MB"
     print(
         f"{sample.device_count} devices: {sample.achieved_eps:.0f} of "
         f"{sample.offered_eps:.0f} events/s, p50 {sample.e2e_latency_ms_p50:.2f} ms, "
-        f"p99 {sample.e2e_latency_ms_p99:.2f} ms, {sample.shed_total} shed",
+        f"p99 {sample.e2e_latency_ms_p99:.2f} ms, {sample.shed_total} shed, {broker}",
         flush=True,
     )
 
@@ -121,6 +142,9 @@ def _run(args: argparse.Namespace) -> None:
         ingest=historian_ingest(args.facility),
         payload_bytes=args.payload_bytes,
         publishers=args.publishers,
+        usage=(
+            None if args.broker_pid is None else ProcessProbe(args.broker_pid, args.broker_process)
+        ),
     )
     profile = LoadProfile(args.devices, args.rate_hz, args.duration_s, args.seed)
     manifest = {
@@ -158,6 +182,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         report = ScalingReport.from_json(args.report)
+        if args.command == "records":
+            path = args.benchmarks / "baseline.json"
+            write_records(
+                report,
+                args.out,
+                run_id=args.run_id,
+                baseline=read_baseline(path),
+                baseline_ref=path.as_posix(),
+            )
+            return 0
         if args.command == "plot":
             for theme in THEMES:
                 path = args.out.with_name(f"{args.out.name}-{theme}.svg")

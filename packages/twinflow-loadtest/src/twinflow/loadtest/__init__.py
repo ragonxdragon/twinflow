@@ -33,6 +33,8 @@ from twinflow.loadtest.harness import (
     SimulatedDriver,
 )
 from twinflow.loadtest.machine import hardware_from, this_machine
+from twinflow.loadtest.process import ProcessProbe, ProcessReading
+from twinflow.loadtest.records import sample_records, summary_records, write_records
 from twinflow.loadtest.report import (
     CRITERIA,
     STAGES,
@@ -64,6 +66,8 @@ __all__ = [
     "LoadSample",
     "LoadTestError",
     "Measurement",
+    "ProcessProbe",
+    "ProcessReading",
     "RegressionResult",
     "Repeatability",
     "RepeatabilityEntry",
@@ -80,7 +84,10 @@ __all__ = [
     "percentile",
     "read_baseline",
     "read_repeatability",
+    "sample_records",
     "scaling_chart",
+    "summary_records",
     "this_machine",
     "write_benchmarks",
+    "write_records",
 ]

@@ -92,9 +92,9 @@ class LoadSample(_Frozen):
     e2e_latency_ms_p999: _Rate
     broker_cpu_pct: _Rate | None = None
     broker_rss_mb: _Rate | None = None
-    ingest_queue_depth_max: _Count
+    ingest_queue_depth_max: _Count | None = None
     shed_total: _Count
-    buffer_bytes_max: _Count
+    buffer_bytes_max: _Count | None = None
     backpressure: dict[Stage, _Count] = Field(default_factory=dict)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
     seed: _Count
@@ -142,7 +142,9 @@ def breaks(sample: LoadSample, criterion: Criterion) -> bool:
 class ScalingReport(_Frozen):
     """One curve: a machine, a topology, and samples in order of device count."""
 
-    format: Literal[1] = 1
+    #: In format 1 the ingest queue depth and the device buffer are 0 when nobody
+    #: looked. In format 2 they are None, as every other unmeasured figure is.
+    format: Literal[1, 2] = 2
     source: Source
     hardware: HardwareProfile
     topology: str = Field(min_length=1)

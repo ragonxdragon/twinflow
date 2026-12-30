@@ -218,3 +218,31 @@ subjects:
         status: current
         since: "0.4.0"
         parallel_until: null
+
+  repo/loadtest_sample:
+    description: >-
+      One device count of one measured scaling curve. It is
+      repo.loadtest.sample.v1 of docs/design/repo-craft.md section 4, and the
+      record twinflow.loadtest.sample_records makes. It is an artifact record
+      with wall-clock figures, so it has no envelope and never enters a tape.
+    owner: twinflow-loadtest
+    versions:
+      - version: "1.0"
+        file: repo/loadtest_sample/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
+  repo/loadtest_summary:
+    description: >-
+      One knee of one measured scaling curve, against the committed baseline.
+      It is repo.loadtest.summary.v1 of docs/design/repo-craft.md section 4,
+      and the record twinflow.loadtest.summary_records makes. It is an
+      artifact record too, with no envelope.
+    owner: twinflow-loadtest
+    versions:
+      - version: "1.0"
+        file: repo/loadtest_summary/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null

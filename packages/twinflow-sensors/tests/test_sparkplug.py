@@ -401,7 +401,8 @@ def test_the_json_mirror_is_derived_from_the_same_metric_model():
     assert record.payload["value"] == pytest.approx(0.987)
     assert record.payload["unit"] == "1"
     assert record.payload["quality"] == "good"
-    assert record.payload["device_ts"] == 4_500
+    assert record.payload["device_ts"] == 4.5
+    assert record.payload["uns_path"] == record.topic
     assert record.qos == 1
     assert record.retain is True
 

@@ -1344,6 +1344,46 @@ and one worked example per shipped profile. `test_architecture_uns_examples_roun
 the fenced examples out of that section and asserts each one round-trips through `UnsPath`, so
 the document cannot drift from the code. The section lands in Phase 0 with the value object.
 
+Status update 2026-12-30: the mirror is built at the site gateway, in
+`twinflow.sensors.mirror`, and its payload is published as
+`schemas/iot/uns_mirror/v1.json`.
+
+The gateway hears the fleet as a Sparkplug host application does. It runs a
+`HostAppSession`, which hands on a `HostUpdate` for each message it
+applies, and a `NamespaceMirror` makes the records of each update. The
+session puts the messages of a node in order and ignores a death that is not
+of the live session, so a late reading never overwrites a newer one on a
+retained topic. `EdgeNodeSession.mirror_records` renders the same records at
+the edge node, for a mirror at tier 1.
+
+Six things the text above leaves open, and what is done:
+
+- The topic above has a root in front of the enterprise. ARCHITECTURE.md
+  section 5 fixes device telemetry at six levels and prints topics with
+  `twinflow` as the enterprise. There is no root unless the caller gives one.
+- The payload above shows a `clock_epoch_id`. No Sparkplug message of an edge
+  node carries the epoch of its clock, so the gateway leaves the key out. The
+  schema takes it.
+- `device_ts` and `ingest_ts` are seconds since the scenario epoch, as 6.1
+  has them and as a reading carries them.
+- An NDEATH takes the devices of its node with it, so it blanks the topics of
+  each device that was online, as a DDEATH does for one.
+- The birth of a device declares its metrics with null values. A null in a
+  birth makes no record, because a node that is asked for a rebirth would
+  otherwise blank the reading of every device that is well.
+- A null value is `bad` and never `good`, the rule the reading of 4.4 has. The
+  `seq` of a death is null, since no reading was numbered.
+
+`test_architecture_uns_examples_round_trip`, in
+`packages/twinflow-sensors/tests/test_mirror.py`, reads the topics
+ARCHITECTURE.md prints and holds each to the code.
+
+Not built: the `uns.mirror` block of 6.1, so the root, the QoS, and
+`stale_after_s` are arguments. A record that a gateway which loses its own
+connection leaves behind; `stale_after_s` is what a subscriber has for it.
+The blanking of a device that is gone from the next birth of its node with no
+death before it. One worked example in ARCHITECTURE.md per shipped profile.
+
 ### 4.3 Device events
 
 | Schema                            | Key fields                                                                                                                                                                                             |
@@ -1571,6 +1611,10 @@ Seven things 4.3 and 4.6 leave open, and what the schemas do:
   number, which is the gap 9.22 records.
 - `evidence_window` and `confidence` are as 5.3, thirty-first entry, has
   them: a start and an end, and a number above 0 and at most 1, or null.
+
+Status update 2026-12-30: a fourth subject is published,
+`schemas/iot/uns_mirror/v1.json`, for `iot.uns.mirror.v1`. 4.2 records what it
+settles.
 
 Not built: INV-SCH-1 and the other subjects of this table. A schema for
 `iot.fault.cleared.v1`, since 4.6 names `cleared_by` and gives it no

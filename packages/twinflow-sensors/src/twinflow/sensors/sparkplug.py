@@ -44,6 +44,7 @@ written against this module still may not rely on.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
@@ -247,6 +248,10 @@ QOS_BY_TOPIC_CLASS: Mapping[MessageType, QosRow] = {
 MIRROR_QOS = 1
 MIRROR_RETAIN = True
 
+#: How long a mirror record may stand before a subscriber calls it stale,
+#: seconds. The value `uns.mirror.stale_after_s` has in iot-fleet 6.1.
+MIRROR_STALE_AFTER_S = 300.0
+
 
 def qos_and_retain_for(message_type: MessageType) -> tuple[int, bool]:
     """The QoS and retain flag for one topic class."""
@@ -380,15 +385,22 @@ def state_topic_for(host_id: str) -> str:
     return f"{NAMESPACE}/{MessageType.STATE}/{host_id}"
 
 
-def mirror_topic_for(path: UnsPath) -> str:
+def mirror_topic_for(path: UnsPath, root: str | None = None) -> str:
     """The plain ISA-95 topic the JSON mirror is published on.
 
     A named function rather than a call to `.topic` at each site, because the
     mirror rendering is a contract of its own: ARCHITECTURE section 5.1 makes
-    the Sparkplug side authoritative and the mirror derived, and a future root
-    prefix belongs here rather than in every publisher.
+    the Sparkplug side authoritative and the mirror derived.
+
+    `root` is a level put in front of the six, for a broker the mirror shares
+    with other topics. iot-fleet 4.2 has one by default and ARCHITECTURE
+    section 5 fixes device telemetry at six levels, so there is none unless it
+    is asked for.
     """
-    return path.topic
+    if root is None:
+        return path.topic
+    _refuse_bad_identifier(root, "mirror root", root)
+    return f"{root}/{path.topic}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -509,9 +521,67 @@ class MirrorRecord:
     """
 
     topic: str
+    #: The fields of `schemas/iot/uns_mirror/v1.json`.
     payload: Mapping[str, Any]
     qos: int = MIRROR_QOS
     retain: bool = MIRROR_RETAIN
+
+    @property
+    def wire(self) -> bytes:
+        """The payload on the wire: JSON in UTF-8 with the keys sorted."""
+        return json.dumps(
+            self.payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+
+
+def mirror_record(
+    path: UnsPath,
+    *,
+    value: Any,
+    unit: str | None,
+    quality: Quality,
+    device_ts: float,
+    ingest_ts: float,
+    seq: int | None,
+    root: str | None = None,
+    stale_after_s: float = MIRROR_STALE_AFTER_S,
+    qos: int = MIRROR_QOS,
+) -> MirrorRecord:
+    """One mirror record of one ISA-95 point, as iot-fleet 4.2 lays it out.
+
+    The one place the payload is built, so the record an edge node renders and
+    the record a site gateway renders are the same record. `device_ts` and
+    `ingest_ts` are seconds since the scenario epoch, as they are in a reading.
+
+    A value of None, and a float JSON cannot carry, goes out as null with the
+    quality `bad`: no record with a null value is good. A value that is not a
+    number, a boolean, or a string raises a `ValueError`.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        value = None
+    if value is None:
+        quality = Quality.BAD
+    elif not isinstance(value, bool | int | float | str):
+        raise ValueError(
+            f"{path.topic} holds a {type(value).__name__}, and the mirror carries a number, "
+            "a boolean, a string, or null"
+        )
+    return MirrorRecord(
+        topic=mirror_topic_for(path, root),
+        payload={
+            "uns_path": path.topic,
+            "value": value,
+            "unit": unit,
+            "quality": QUALITY_NAMES[quality],
+            "device_ts": device_ts,
+            "ingest_ts": ingest_ts,
+            "device_id": path.equipment,
+            "edge_node_id": path.line,
+            "stale_after_s": stale_after_s,
+            "seq": seq,
+        },
+        qos=qos,
+    )
 
 
 @dataclass(slots=True)
@@ -1144,6 +1214,12 @@ class EdgeNodeSession:
         the same table the data message referenced, which is the mechanism
         ARCHITECTURE section 5.1 relies on when it says the two namespaces
         cannot disagree: there is one metric model and two renderings of it.
+
+        This is the rendering of the edge node, for a mirror published at tier
+        1. `NamespaceMirror` is the one of the site gateway, and it gives the
+        same records. The birth certificates of this session declare metrics
+        and carry no reading, so a birth makes no record: one with a null
+        value would blank the retained reading of a device that is well.
         """
         by_alias = {alias: key for key, alias in self._aliases.items()}
         records = []
@@ -1157,19 +1233,18 @@ class EdgeNodeSession:
                 # one, because an invented level is a topic nobody can subscribe
                 # to twice with the same meaning.
                 continue
-            spec = self._specs[(device_id, name)]
+            if metric.value is None and message.message_type is MessageType.DBIRTH:
+                continue
+            stamp = message.payload.timestamp if metric.timestamp is None else metric.timestamp
             records.append(
-                MirrorRecord(
-                    topic=mirror_topic_for(self._path_for(device_id, name)),
-                    payload={
-                        "value": metric.value,
-                        "unit": spec.unit,
-                        "quality": QUALITY_NAMES[Quality.GOOD],
-                        "device_ts": metric.timestamp,
-                        "device_id": device_id,
-                        "edge_node_id": self._edge_node_id,
-                        "seq": message.payload.seq,
-                    },
+                mirror_record(
+                    self._path_for(device_id, name),
+                    value=metric.value,
+                    unit=self._specs[(device_id, name)].unit,
+                    quality=Quality.GOOD,
+                    device_ts=self._since_epoch(stamp),
+                    ingest_ts=self._since_epoch(self._now()),
+                    seq=message.payload.seq,
                 )
             )
         return tuple(records)
@@ -1183,23 +1258,23 @@ class EdgeNodeSession:
         and bad quality is the mitigation, and it has to be retained itself or
         the stale value comes straight back for the next subscriber.
         """
-        records = []
-        for spec in sorted(self._device_specs(device_id), key=lambda spec: spec.name.encode()):
-            records.append(
-                MirrorRecord(
-                    topic=mirror_topic_for(self._path_for(device_id, spec.name)),
-                    payload={
-                        "value": None,
-                        "unit": spec.unit,
-                        "quality": QUALITY_NAMES[Quality.BAD],
-                        "device_ts": self._now(),
-                        "device_id": device_id,
-                        "edge_node_id": self._edge_node_id,
-                        "seq": None,
-                    },
-                )
+        now = self._since_epoch(self._now())
+        return tuple(
+            mirror_record(
+                self._path_for(device_id, spec.name),
+                value=None,
+                unit=spec.unit,
+                quality=Quality.BAD,
+                device_ts=now,
+                ingest_ts=now,
+                seq=None,
             )
-        return tuple(records)
+            for spec in sorted(self._device_specs(device_id), key=lambda spec: spec.name.encode())
+        )
+
+    def _since_epoch(self, utc_ms: int) -> float:
+        """A UTC instant in milliseconds as seconds since the scenario epoch."""
+        return (utc_ms - self._epoch_ms) / 1000
 
     def _path_for(self, device_id: str, parameter: str):
         return SparkplugIds(

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/iot/uns_mirror/v1.json",
+  "title": "twinflow namespace mirror record",
+  "description": "One retained record of the JSON mirror: the last reading of one ISA-95 point, for a subscriber that does not speak Sparkplug. It is iot.uns.mirror.v1 of docs/design/iot-fleet.md section 4.2. The Sparkplug message is authoritative and this record is made from it. The answer key never travels in it. Every time in it is sim time in seconds since the scenario epoch. None is a wall-clock reading.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "uns_path",
+    "value",
+    "unit",
+    "quality",
+    "device_ts",
+    "ingest_ts",
+    "device_id",
+    "edge_node_id",
+    "stale_after_s",
+    "seq"
+  ],
+  "properties": {
+    "uns_path": {
+      "description": "The six levels of the point, enterprise to parameter, separated by a slash. The topic is this path, with a root level in front where the publisher has one.",
+      "type": "string",
+      "pattern": "^[^/+#]+(/[^/+#]+){5}$"
+    },
+    "value": {
+      "description": "What the device reported, in the unit beside it. Null when the device is offline or had no reading to give. A null value never carries the quality good.",
+      "type": ["number", "boolean", "string", "null"]
+    },
+    "unit": {
+      "description": "The unit the birth certificate declares for the metric, as a UCUM code such as Cel. Null when the birth declares none.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "quality": {
+      "description": "The quality of the Sparkplug metric. It is bad when the device is offline and for every null value.",
+      "type": "string",
+      "enum": ["good", "stale", "bad"],
+      "x-twinflow-open-enum": true
+    },
+    "device_ts": {
+      "description": "The time the edge node stamped the metric with. This clock drifts. For a device that went offline, the instant it was known to be lost.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "ingest_ts": {
+      "description": "The clock of the publisher of the mirror when it made the record. It is never an ordering key across publishers.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "clock_epoch_id": {
+      "description": "The interval between two clock resyncs on the device, as in telemetry/sensor_reading. Absent when the publisher was not told it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "device_id": {
+      "description": "The device the point belongs to.",
+      "type": "string",
+      "minLength": 1
+    },
+    "edge_node_id": {
+      "description": "The edge node the device reports through.",
+      "type": "string",
+      "minLength": 1
+    },
+    "stale_after_s": {
+      "description": "How long after ingest_ts a subscriber may still read the value as current. The record is retained, so it outlives its publisher.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "seq": {
+      "description": "The Sparkplug sequence number of the message the value came in, which counts from 0 to 255 and starts again. Null for a device that went offline, which numbered no reading.",
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 255
+    }
+  },
+  "allOf": [
+    {
+      "description": "A record with no value is not a good one.",
+      "if": {
+        "required": ["quality"],
+        "properties": { "quality": { "const": "good" } }
+      },
+      "then": {
+        "properties": { "value": { "type": ["number", "boolean", "string"] } }
+      }
+    }
+  ]
+}

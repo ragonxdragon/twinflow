@@ -36,14 +36,15 @@ against one definition, so the two renderings cannot disagree.
 | `EdgeNodeSession`                      | One MQTT client session for one edge node and the devices below it           |
 | `SparkplugIds`                         | `group_id`, `edge_node_id`, `device_id`. Round-trips with `UnsPath`          |
 | `GROUP_DELIMITER`                      | `":"`, the character the first three ISA-95 levels are joined with           |
-| `mirror_topic_for(path)`               | The plain ISA-95 topic the JSON mirror publishes on                          |
+| `mirror_topic_for(path, root=None)`    | The plain ISA-95 topic the JSON mirror publishes on                          |
 | `MessageType`                          | `NBIRTH NDATA NDEATH DBIRTH DDATA DDEATH NCMD DCMD STATE`                    |
 | `DataType`                             | The payload definition's datatype enumeration                                |
 | `Quality`                              | `BAD` 0, `GOOD` 192, `STALE` 500                                             |
 | `MetricSpec`                           | A metric a device declares at birth: name, datatype, unit, engineering range |
 | `Metric`, `Payload`, `Message`         | The payload value objects                                                    |
 | `WillRegistration`                     | The NDEATH to register as the MQTT Last Will, with its own QoS and retain    |
-| `MirrorRecord`                         | One derived JSON record on the plain ISA-95 path                             |
+| `MirrorRecord`                         | One derived JSON record on the plain ISA-95 path, with its bytes in `wire`   |
+| `mirror_record(path, ...)`             | Builds the payload of `schemas/iot/uns_mirror/v1.json` for one point         |
 | `topic_for(ids, type, device_id=None)` | Renders one Sparkplug topic                                                  |
 | `state_topic_for(host_id)`             | `spBv1.0/STATE/{host_id}`                                                    |
 | `qos_and_retain_for(type)`             | The QoS and retain flag for one topic class                                  |
@@ -52,6 +53,7 @@ against one definition, so the two renderings cannot disagree.
 | `SEQUENCE_MODULUS`                     | `256`                                                                        |
 | `BDSEQ_METRIC`, `REBIRTH_METRIC`       | `"bdSeq"`, `"Node Control/Rebirth"`                                          |
 | `MIRROR_QOS`, `MIRROR_RETAIN`          | The mirror's delivery flags, a repository choice                             |
+| `MIRROR_STALE_AFTER_S`                 | `300.0`, the `stale_after_s` of a record unless another is given             |
 
 `SparkplugIds.for_path(path)` maps an ISA-95 address onto the three Sparkplug
 identifiers and `ids.to_uns_path(parameter)` maps it back, which is what makes
@@ -84,6 +86,10 @@ datatypes()          -> dict[int, DataType]  the datatype behind each alias
 mirror_records(msg)  -> tuple[MirrorRecord, ...]
 mirror_tombstones(id)-> tuple[MirrorRecord, ...]
 ```
+
+`mirror_records` gives the records a `NamespaceMirror` gives for the same
+message. `device_ts` and `ingest_ts` are seconds since the scenario epoch. A
+null value is `bad`, and a null in a birth makes no record.
 
 Refusals are deliberate and each has a test: publishing before `connect()`,
 a DBIRTH before NBIRTH, a DDATA from a device that has not birthed, and a
@@ -170,18 +176,26 @@ conformance.
 
 ## Sparkplug B host application (`host`)
 
-| Symbol                       | What it is                                                                    |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `HostAppSession`             | One MQTT client session of one Host Application                               |
-| `HostConnect`                | What the CONNECT carries: the will, and the clean-session flags               |
-| `StateMessage`               | One STATE message: topic, `online`, `timestamp`, QoS, retain, and `payload`   |
-| `HostNodeState`              | What the host holds for one edge node: online, `bdSeq`, metrics, devices      |
-| `HostDeviceState`            | What the host holds for one device: online, when it went offline, metrics     |
-| `HostMetricState`            | One held metric: name, datatype, alias, value, timestamp, quality, `stale_at` |
-| `DEFAULT_REORDER_TIMEOUT_MS` | `2000`, a repository choice; the specification fixes no value                 |
+| Symbol                       | What it is                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `HostAppSession`             | One MQTT client session of one Host Application                                       |
+| `HostConnect`                | What the CONNECT carries: the will, and the clean-session flags                       |
+| `StateMessage`               | One STATE message: topic, `online`, `timestamp`, QoS, retain, and `payload`           |
+| `HostNodeState`              | What the host holds for one edge node: online, `bdSeq`, metrics, devices              |
+| `HostDeviceState`            | What the host holds for one device: online, when it went offline, metrics             |
+| `HostMetricState`            | One held metric: name, datatype, alias, value, timestamp, quality, `stale_at`, `unit` |
+| `HostUpdate`                 | One message the host applied, with its metrics under their names                      |
+| `DEFAULT_REORDER_TIMEOUT_MS` | `2000`, a repository choice; the specification fixes no value                         |
 
-`HostAppSession(host_id=, clock=, epoch_ms=0, subscriptions=("spBv1.0/#",), reorder_timeout_ms=2000)`
+`HostAppSession(host_id=, clock=, epoch_ms=0, subscriptions=("spBv1.0/#",), reorder_timeout_ms=2000, on_update=None)`
 takes the same injected clock and epoch an `EdgeNodeSession` takes.
+
+`on_update` is called with a `HostUpdate` for each message the host applies,
+in the order it applies them. A message that is held is told when it is
+taken, and one that is dropped or ignored is not told. A `HostUpdate` has
+`message_type`, `group_id`, `edge_node_id`, `device_id` (`None` for the node
+itself), `at` (UTC milliseconds), `seq`, and `metrics`. An NDEATH makes one
+for the node and one for each device that was online, with every metric.
 
 | Method                                                   | Returns                                                                 |
 | -------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -215,6 +229,19 @@ The session counts two things a caller can read: `rebirth_requests`, and
 Three behaviors are choices of this package and not of the specification: the
 two-second default reorder timeout, one outstanding rebirth request for a node
 at a time, and the refusal of a command on an undeclared metric.
+
+## Namespace mirror (`mirror`)
+
+`NamespaceMirror(*, clock, epoch_ms=0, root=None, stale_after_s=300.0, qos=1)`
+makes the JSON records a site gateway publishes. `clock` and `epoch_ms` are
+those of its `HostAppSession`. `root` is a level in front of the six. The
+constructor raises `ValueError` for a `root` that is not an identifier, a
+`stale_after_s` not above zero, and a `qos` other than 0 or 1.
+
+| Member            | What it returns                                                        |
+| ----------------- | ---------------------------------------------------------------------- |
+| `records(update)` | The `MirrorRecord` values to publish for one `HostUpdate`              |
+| `unmirrored`      | How many metrics made no record for want of an address or a JSON value |
 
 ## Wire codec (`wire`)
 

@@ -67,6 +67,13 @@ A metric that carries a `Quality` property is held with that quality. One
 that carries none is held as good until a death or a disconnect makes it
 stale.
 
+`on_update` is called with a `HostUpdate` for each message the host applies,
+in the order it applies them, with every metric under the name its birth
+gave it. A message that is held is told when it is taken, and one that is
+dropped or ignored is not told at all. An NDEATH takes the devices of the
+node down with it, so it is told once for the node and once for each device
+that was online.
+
 Not here: a live MQTT client, the Primary Host rules for several MQTT
 servers, and the uniqueness of a host id across an infrastructure, which one
 session cannot observe. Gate VAL-GATE-SPARK-002 names the Eclipse
@@ -77,7 +84,7 @@ module.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -106,6 +113,7 @@ __all__ = [
     "HostDeviceState",
     "HostMetricState",
     "HostNodeState",
+    "HostUpdate",
     "StateMessage",
 ]
 
@@ -170,6 +178,8 @@ class HostMetricState:
     quality: Quality
     #: When the metric was marked stale, UTC milliseconds. None while it is not.
     stale_at: int | None = None
+    #: The `engUnit` property the birth gave the metric. None when it gave none.
+    unit: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,13 +217,36 @@ class HostNodeState:
     rebirth_requested: bool
 
 
+@dataclass(frozen=True, slots=True)
+class HostUpdate:
+    """One message the host applied, with its metrics under their names."""
+
+    #: NBIRTH, DBIRTH, NDATA, DDATA, DDEATH, or NDEATH.
+    message_type: MessageType
+    group_id: str
+    edge_node_id: str
+    #: The device the update is of. None for the edge node itself.
+    device_id: str | None
+    #: The instant of the update, UTC milliseconds: the timestamp of the
+    #: payload, and for an NDEATH the host's own clock.
+    at: int
+    #: The `seq` of the message. None for an NDEATH, which carries none.
+    seq: int | None
+    #: The metrics the message carried, as the host holds them after it, in
+    #: the order of the payload. For a death, every metric of the owner,
+    #: sorted by name.
+    metrics: tuple[HostMetricState, ...]
+
+
 class _Metric:
-    __slots__ = ("alias", "datatype", "name", "quality", "stale_at", "timestamp", "value")
+    __slots__ = ("alias", "datatype", "name", "quality", "stale_at", "timestamp", "unit", "value")
 
     def __init__(self, metric: Metric, name: str, payload: Payload) -> None:
         self.name = name
         self.datatype = metric.datatype
         self.alias = metric.alias
+        unit = metric.properties.get("engUnit")
+        self.unit = unit if isinstance(unit, str) else None
         self.value = metric.value
         self.timestamp = payload.timestamp
         self.quality = Quality.GOOD
@@ -241,6 +274,7 @@ class _Metric:
             self.timestamp,
             self.quality,
             self.stale_at,
+            self.unit,
         )
 
 
@@ -305,7 +339,8 @@ class HostAppSession:
     UTC instant sim time is counted from. `subscriptions` are the namespace
     filters the host subscribes to beside its own STATE topic.
     `reorder_timeout_ms` is the reorder timeout, and 0 asks for a rebirth as
-    soon as a message arrives out of order.
+    soon as a message arrives out of order. `on_update` is called with each
+    message the host applies, as a `HostUpdate`.
     """
 
     def __init__(
@@ -316,6 +351,7 @@ class HostAppSession:
         epoch_ms: int = 0,
         subscriptions: Sequence[str] = (f"{NAMESPACE}/#",),
         reorder_timeout_ms: int = DEFAULT_REORDER_TIMEOUT_MS,
+        on_update: Callable[[HostUpdate], None] | None = None,
     ) -> None:
         self._topic = state_topic_for(host_id)
         self._host_id = host_id
@@ -333,6 +369,7 @@ class HostAppSession:
         if isinstance(reorder_timeout_ms, bool) or reorder_timeout_ms < 0:
             raise ValueError(f"a reorder timeout is zero or more, and got {reorder_timeout_ms!r}")
         self._reorder_timeout_ms = int(reorder_timeout_ms)
+        self._on_update = on_update
         self._phase = "closed"
         self._connected_at = 0
         self._nodes: dict[tuple[str, str], _Node] = {}
@@ -677,6 +714,8 @@ class HostAppSession:
                 node.aliases[metric.alias] = (None, metric.name)
             if metric.name == BDSEQ_METRIC and not isinstance(metric.value, bool):
                 node.bd_seq = metric.value
+        key, _ = self._address(message)
+        self._tell(key, None, message, payload.timestamp, tuple(node.metrics.values()))
 
     def _node_death(self, node: _Node, message: Message) -> None:
         bd_seq = next(
@@ -698,8 +737,36 @@ class HostAppSession:
         node.deadline = None
         for metric in node.metrics.values():
             metric.stale(now)
+        lost = [device_id for device_id, device in node.devices.items() if device.online]
         for device in node.devices.values():
             device.offline(now)
+        key, _ = self._address(message)
+        self._tell(key, None, message, now, _by_name(node.metrics))
+        for device_id in sorted(lost):
+            self._tell(key, device_id, message, now, _by_name(node.devices[device_id].metrics))
+
+    def _tell(
+        self,
+        key: tuple[str, str],
+        device_id: str | None,
+        message: Message,
+        at: int,
+        metrics: Sequence[_Metric],
+    ) -> None:
+        """Hand one applied message to whoever asked for the updates."""
+        if self._on_update is None:
+            return
+        self._on_update(
+            HostUpdate(
+                message_type=message.message_type,
+                group_id=key[0],
+                edge_node_id=key[1],
+                device_id=device_id,
+                at=at,
+                seq=message.payload.seq,
+                metrics=tuple(metric.snapshot() for metric in metrics),
+            )
+        )
 
     def _take(
         self,
@@ -727,6 +794,7 @@ class HostAppSession:
                 if metric.alias is not None:
                     node.aliases[metric.alias] = (device_id, metric.name)
             node.devices[device_id] = device
+            self._tell(key, device_id, message, payload.timestamp, tuple(device.metrics.values()))
             return ()
         if kind is MessageType.DDEATH and device_id is not None:
             device = node.devices.get(device_id)
@@ -735,6 +803,7 @@ class HostAppSession:
             # The edge node wrote this timestamp, so it says when the device
             # was lost.
             device.offline(payload.timestamp)
+            self._tell(key, device_id, message, payload.timestamp, _by_name(device.metrics))
             return ()
         if device_id is None:
             metrics = node.metrics
@@ -755,6 +824,7 @@ class HostAppSession:
             updates.append((metrics[name], metric))
         for held, metric in updates:
             held.take(metric, payload)
+        self._tell(key, device_id, message, payload.timestamp, tuple(held for held, _ in updates))
         return ()
 
     def _writes(
@@ -817,6 +887,10 @@ class HostAppSession:
             qos=row.qos,
             retain=row.retain,
         )
+
+
+def _by_name(metrics: Mapping[str, _Metric]) -> tuple[_Metric, ...]:
+    return tuple(metrics[name] for name in sorted(metrics))
 
 
 def _quality(metric: Metric) -> Quality:

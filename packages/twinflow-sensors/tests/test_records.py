@@ -515,8 +515,8 @@ def test_no_label_leakage(tmp_path):
         "stuck_at:held_at_rail",
     }
     assert 850.0 in [reading["observed_value"] for reading in readings]
-    # The device's birth is mirrored as well as each of its readings.
-    assert len(mirrors) == len(readings) + 1
+    # Each reading is mirrored. The birth carries none, and is not.
+    assert len(mirrors) == len(readings)
     assert {record.topic for record in mirrors} == {UNS}
 
     # Nothing a detector reads holds the answer key.

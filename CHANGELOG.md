@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- publish the JSON mirror from the site gateway
 - write a sealed run to the event table, once
 - check where an action sends data and read more written forms
 - serve the transcript of a run as an MCP resource
@@ -123,6 +124,7 @@ here freely: the hook only ever adds.
 
 ### Changed
 
+- the mirror record an edge node renders gives its times in seconds since the scenario epoch, and a birth with no reading makes none
 - hold a plan and its schedule in frozen pydantic models
 
 ### Deprecated

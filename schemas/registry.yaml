@@ -189,6 +189,21 @@ subjects:
         since: "0.4.0"
         parallel_until: null
 
+  iot/uns_mirror:
+    description: >-
+      One retained record of the JSON mirror of the namespace: the last
+      reading of one ISA-95 point, for a subscriber that does not speak
+      Sparkplug. It is iot.uns.mirror.v1 of docs/design/iot-fleet.md section
+      4.2, and the record twinflow.sensors.NamespaceMirror makes. It is an
+      MQTT payload and not an event, so no envelope carries it.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: iot/uns_mirror/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
   fleet/fault_detected:
     description: >-
       One alarm of one detector, with the stretch of observations it rests

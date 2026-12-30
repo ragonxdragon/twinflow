@@ -35,6 +35,8 @@ that hosts such devices on one session, and the nodes of a fleet.
 hears it, the fault that delivers its messages out of order, the monitor
 that tells so from the arrivals, the latency of the path with the fault
 that inflates it, and the monitor that tells that from the arrivals.
+`mirror` owns the JSON records a site gateway publishes on the plain ISA-95
+topics, made from what its host session applied.
 `connection` owns the stretches an edge node has no connection, for a link
 that flaps and for a crash loop, the node driven through them, and the two
 monitors that tell a silent node and a node born too often from the arrivals.
@@ -268,6 +270,7 @@ from twinflow.sensors.host import (
     HostDeviceState,
     HostMetricState,
     HostNodeState,
+    HostUpdate,
     StateMessage,
 )
 from twinflow.sensors.listener import (
@@ -286,6 +289,7 @@ from twinflow.sensors.listener import (
     NodeListener,
     NodeMonitors,
 )
+from twinflow.sensors.mirror import NamespaceMirror
 from twinflow.sensors.node_faults import (
     NODE_FAULT_MODES,
     NodeFaultMode,
@@ -439,6 +443,7 @@ from twinflow.sensors.sparkplug import (
     GROUP_DELIMITER,
     MIRROR_QOS,
     MIRROR_RETAIN,
+    MIRROR_STALE_AFTER_S,
     NAMESPACE,
     QOS_BY_TOPIC_CLASS,
     REBIRTH_METRIC,
@@ -455,6 +460,7 @@ from twinflow.sensors.sparkplug import (
     Quality,
     SparkplugIds,
     WillRegistration,
+    mirror_record,
     mirror_topic_for,
     qos_and_retain_for,
     state_topic_for,
@@ -632,6 +638,7 @@ __all__ = [
     "HostDeviceState",
     "HostMetricState",
     "HostNodeState",
+    "HostUpdate",
     "INGEST_LATENCY_MEDIAN_S",
     "INGEST_LATENCY_SIGMA_LOG",
     "InventoryAccumulator",
@@ -654,6 +661,7 @@ __all__ = [
     "MIN_Q",
     "MIRROR_QOS",
     "MIRROR_RETAIN",
+    "MIRROR_STALE_AFTER_S",
     "MODELING_ASSUMPTION",
     "MOTOR_IDLE",
     "MOTOR_RUNNING",
@@ -670,6 +678,7 @@ __all__ = [
     "MotorVibration",
     "NAMESPACE",
     "NODE_FAULT_MODES",
+    "NamespaceMirror",
     "NodeAlarm",
     "NodeDetection",
     "NodeFaultMode",
@@ -851,6 +860,7 @@ __all__ = [
     "majority",
     "materialize_fault_schedule",
     "max_tx_power_dbm",
+    "mirror_record",
     "mirror_topic_for",
     "mismatch_loss_db",
     "node_fault_mode",

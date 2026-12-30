@@ -530,7 +530,7 @@ def test_fifty_devices_of_the_shipped_catalog_publish_a_day_to_a_host(catalog, t
         if message.topic.split("/")[3] == node.ids.edge_node_id
         for record in node.session.mirror_records(message)
     ]
-    assert len(mirrors) == published + 50
+    assert len(mirrors) == published
     assert label_leaks(messages, labels=labels) == ()
     assert label_leaks(mirrors, labels=labels) == ()
     assert label_leaks(states, labels=labels) == ()

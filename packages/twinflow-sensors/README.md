@@ -2989,7 +2989,8 @@ puts them in two epochs.
 
 Not built: `ingest_ts`, `replayed`, and `buffer_latency_s`, which a gateway
 and a buffer write. INV-CLK-3, which is about a record held through an
-outage. A `clock_epoch_id` on the JSON mirror of a session.
+outage. A `clock_epoch_id` on the JSON mirror, which no Sparkplug message
+gives the gateway.
 
 ### Two monitors tell a clock that is off from the arrivals
 
@@ -3292,6 +3293,67 @@ profile, as its arbiter, and that kit has not been run against this session.
 `run_host_application_conformance()` rules on 80 of the 87 host application
 assertions of the table and all 80 hold. The other seven need a live MQTT
 client, a second MQTT server, or a view of the whole infrastructure.
+
+### The gateway mirrors the namespace in plain JSON
+
+A subscriber needs the birth certificates of an edge node to read its data
+messages. The mirror is the same readings on the plain ISA-95 topics, one
+retained JSON record for each metric, for a client that has a topic filter
+and nothing else. `docs/design/iot-fleet.md` 4.2 has the site gateway publish
+it. The gateway is a host application, so it runs a `HostAppSession`, and a
+`NamespaceMirror` makes the records of each message the session applies:
+
+```python
+from twinflow.sensors import HostAppSession, NamespaceMirror
+
+mirror = NamespaceMirror(clock=clock, epoch_ms=EPOCH_MS)
+
+def publish(update):
+    for record in mirror.records(update):
+        client.publish(record.topic, record.wire, record.qos, record.retain)
+
+gateway = HostAppSession(
+    host_id="site-gateway", clock=clock, epoch_ms=EPOCH_MS, on_update=publish
+)
+```
+
+A reading makes this record, which `schemas/iot/uns_mirror/v1.json` publishes:
+
+```json
+{
+    "uns_path": "twinflow/dc-01/receiving/inbound-line-01/portal-03/read_rate",
+    "value": 0.987,
+    "unit": "1",
+    "quality": "good",
+    "device_ts": 4.5,
+    "ingest_ts": 4.538,
+    "device_id": "portal-03",
+    "edge_node_id": "inbound-line-01",
+    "stale_after_s": 300.0,
+    "seq": 3
+}
+```
+
+| What the gateway hears | What it publishes                                                       |
+| ---------------------- | ----------------------------------------------------------------------- |
+| DDATA                  | One record for each metric                                              |
+| DBIRTH                 | One record for each metric with a value, and none for a null            |
+| DDEATH                 | A null value with the quality `bad` for every metric of the device      |
+| NDEATH                 | The same for each device of the node that was online                    |
+| NBIRTH, NDATA          | Nothing: a node metric has no equipment level and so no six-level topic |
+
+The host session puts the messages of a node in order and ignores the will of
+an earlier session. A late reading never overwrites a newer one, and a
+reading that was retained when a device died does not outlive it.
+`EdgeNodeSession.mirror_records` renders the same records at the edge node,
+for a deployment that wants the mirror there.
+
+A metric a foreign edge node names in a way the ISA-95 grammar refuses makes
+no record and is counted in `unmirrored`.
+
+Not built: the `uns.mirror` block of the facility file, so its settings are
+arguments. What a gateway that loses its own connection does to the topics it
+retained, which is what `stale_after_s` is for.
 
 ### The edge node waits for its primary host
 

@@ -82,6 +82,20 @@ owns.
 | `Moment`          | class    | What `moment` returns, with how many events it had to replay |
 | `TimeTravelError` | class    | An event id not in the log, or a snapshot from another log   |
 
+## The passport names
+
+| Symbol                     | Kind     | What it is                                                         |
+| -------------------------- | -------- | ------------------------------------------------------------------ |
+| `PASSPORT_FIELDS`          | constant | Requirement E10a: each passport field and what it is named against |
+| `ESPR_ELEMENTS`            | constant | The elements Regulation (EU) 2024/1781 names for a passport        |
+| `PassportField`            | class    | One field: its group, its match, its records, and a note           |
+| `EsprElement`              | class    | One element, by provision, with its subject in our words           |
+| `PassportGroup`            | class    | The eight attribute groups of the passport                         |
+| `TermMatch`                | class    | How closely a field answers an element: exact, partial, or none    |
+| `fields_named_by`          | function | The fields named against one element                               |
+| `fields_from_record`       | function | The fields one genealogy record carries                            |
+| `elements_without_a_field` | function | The elements no field is named against                             |
+
 ## Packaging
 
 | Symbol        | Kind     | What it is                                                             |

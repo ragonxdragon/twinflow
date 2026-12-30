@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- name the product passport fields against the EU regulation
 - write a sealed run to the event table, once
 - check where an action sends data and read more written forms
 - serve the transcript of a run as an MCP resource

@@ -1369,7 +1369,10 @@ work_packages:
     gates: []
     brick: twinflow-storage
     release: v0.4.0
-    status: planned
+    # The names are in the tree, beside the elements of the regulation they are
+    # named against. The values, the audiences, and the resolver of section 5.17
+    # of docs/design/production-quality.md are not in this package.
+    status: done
   - id: WP-P3-11
     title: "Replay counterfactually and debug a finding through time"
     phase: P3

@@ -170,15 +170,15 @@ conformance.
 
 ## Sparkplug B host application (`host`)
 
-| Symbol                       | What it is                                                                    |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `HostAppSession`             | One MQTT client session of one Host Application                               |
-| `HostConnect`                | What the CONNECT carries: the will, and the clean-session flags               |
-| `StateMessage`               | One STATE message: topic, `online`, `timestamp`, QoS, retain, and `payload`   |
-| `HostNodeState`              | What the host holds for one edge node: online, `bdSeq`, metrics, devices      |
-| `HostDeviceState`            | What the host holds for one device: online, when it went offline, metrics     |
-| `HostMetricState`            | One held metric: name, datatype, alias, value, timestamp, quality, `stale_at` |
-| `DEFAULT_REORDER_TIMEOUT_MS` | `2000`, a repository choice; the specification fixes no value                 |
+| Symbol                       | What it is                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `HostAppSession`             | One MQTT client session of one Host Application                                           |
+| `HostConnect`                | What the CONNECT carries: the will, and the clean-session flags                           |
+| `StateMessage`               | One STATE message: topic, `online`, `timestamp`, QoS, retain, and `payload`               |
+| `HostNodeState`              | What the host holds for one edge node: online, `bdSeq`, metrics, devices                  |
+| `HostDeviceState`            | What the host holds for one device: online, when it went offline, metrics                 |
+| `HostMetricState`            | One held metric: name, datatype, alias, value, timestamp, quality, `stale_at`, and `unit` |
+| `DEFAULT_REORDER_TIMEOUT_MS` | `2000`, a repository choice; the specification fixes no value                             |
 
 `HostAppSession(host_id=, clock=, epoch_ms=0, subscriptions=("spBv1.0/#",), reorder_timeout_ms=2000)`
 takes the same injected clock and epoch an `EdgeNodeSession` takes.
@@ -215,6 +215,55 @@ The session counts two things a caller can read: `rebirth_requests`, and
 Three behaviors are choices of this package and not of the specification: the
 two-second default reorder timeout, one outstanding rebirth request for a node
 at a time, and the refusal of a command on an undeclared metric.
+
+## Namespace mirror (`uns_mirror`)
+
+| Symbol                          | What it is                                              |
+| ------------------------------- | ------------------------------------------------------- |
+| `MirrorPublisher`               | The site gateway: a host session in, mirror records out |
+| `MirrorStep`                    | `commands` of the host and `records` to publish         |
+| `MirrorReader`                  | A subscriber that takes each record once                |
+| `MirrorArrival`                 | One record as a reader took it, with its `outcome`      |
+| `MirrorOutcome`                 | `FRESH`, `LATE`, or `DUPLICATE`                         |
+| `MirrorCounts`                  | `fresh`, `late`, `duplicate`, and `arrivals`, their sum |
+| `MirrorError`                   | A `ValueError`: a record or a call that is refused      |
+| `encode_mirror(record)`         | The bytes of a record: compact JSON, sorted keys        |
+| `decode_mirror(topic, payload)` | The `MirrorRecord` of one delivery                      |
+| `MIRROR_SCHEMA`                 | `iot/uns_mirror/v1.json`, below the schemas root        |
+| `DEFAULT_MIRROR_MEMORY`         | `64`, the records of a topic a reader remembers         |
+
+`MirrorPublisher(host, *, qos=1, stale_after_s=None)` calls `host.receive`
+itself in `take(message)`. `refresh()` returns the records owed for a change no
+message made, such as a disconnect of the host. `topics` lists what was
+published, and `unmirrored` the metrics with no six-level path or with a value
+JSON does not hold.
+
+`MirrorReader(*, remember=64)` has `take(at_s, record)`, `current(topic)`,
+`stale(now_ts)`, `topics`, and `counts`. `current` raises `KeyError` for a
+topic it has no record of.
+
+## Redelivery path (`redelivery`)
+
+| Symbol               | What it is                                                     |
+| -------------------- | -------------------------------------------------------------- |
+| `RedeliveryPath`     | The path to one subscriber under its F-NET-REDELIVER instances |
+| `MirrorDelivery`     | One arrival: position, packet identifier, DUP flag, and record |
+| `DuplicateMonitor`   | The duplicate-id counter of C.4, on the arrivals of one reader |
+| `DuplicateAlarm`     | The share of duplicates in the window reached the limit        |
+| `RedeliveryError`    | A `ValueError`: a fault or a call that is refused              |
+| `REDELIVER_FAULT_ID` | `F-NET-REDELIVER`                                              |
+| `REDELIVER_MODE_ID`  | `mqtt_redelivery`                                              |
+| `MAX_PACKET_ID`      | `65535`                                                        |
+
+`RedeliveryPath(faults=(), streams=None, *, in_flight)` takes `FaultInstance`
+values with the parameter `redeliver_fraction` and no `clear_s`.
+`send(at_s, record)` and `advance(at_s)` return a tuple of `MirrorDelivery` in
+order of arrival. `ground_truth()` has one row for each repeat, with
+`fault_id`, `mode_id`, `instance_id`, `position`, `arrival`, `at_s`,
+`packet_id`, `topic`, `ingest_ts`, and `seq`.
+
+`DuplicateMonitor(*, window, alarm_rate)` has `observe(arrival)`, which returns
+a `DuplicateAlarm` or `None`, and the counts `arrivals` and `duplicates`.
 
 ## Wire codec (`wire`)
 

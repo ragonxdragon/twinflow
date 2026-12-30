@@ -1344,6 +1344,26 @@ and one worked example per shipped profile. `test_architecture_uns_examples_roun
 the fenced examples out of that section and asserts each one round-trips through `UnsPath`, so
 the document cannot drift from the code. The section lands in Phase 0 with the value object.
 
+Status update 2026-12-30: the mirror of the site gateway is built, in
+`twinflow.sensors.uns_mirror`. `MirrorPublisher` derives each record from what
+a `HostAppSession` holds, and `schemas/iot/uns_mirror/v1.json` is
+`iot.uns.mirror.v1`. `MirrorReader` is a subscriber that takes each record
+once. Five things this section leaves open, and what the code does:
+
+- `seq` has an example and no rule. Here it counts the records of one topic
+  from zero, because the Sparkplug `seq` returns to a number every 256
+  messages. With `ingest_ts` it names a record.
+- An NDEATH of an edge node is treated as a DDEATH of each of its devices.
+- A topic no birth declares any longer gets the same null record. A rebirth
+  marks each device `bad` until it reports again.
+- A record leaves out `clock_epoch_id`, which no Sparkplug message carries, and
+  leaves out `stale_after_s` when the gateway has no limit.
+- The default root `twinflow` is not added. ARCHITECTURE.md section 5 fixes a
+  topic at six levels, and its first one is the enterprise.
+
+Not built: a process that runs the gateway against a server, and the mirror at
+tier 1 in this shape.
+
 ### 4.3 Device events
 
 | Schema                            | Key fields                                                                                                                                                                                             |
@@ -1571,6 +1591,9 @@ Seven things 4.3 and 4.6 leave open, and what the schemas do:
   number, which is the gap 9.22 records.
 - `evidence_window` and `confidence` are as 5.3, thirty-first entry, has
   them: a start and an end, and a number above 0 and at most 1, or null.
+
+Status update 2026-12-30: the mirror record of 4.2 is published as
+`schemas/iot/uns_mirror/v1.json`, which makes four subjects of this table.
 
 Not built: INV-SCH-1 and the other subjects of this table. A schema for
 `iot.fault.cleared.v1`, since 4.6 names `cleared_by` and gives it no
@@ -3433,6 +3456,13 @@ at QoS 1, which is the number the `mqtt_redelivery` fault mode inflates. A secon
 scenario declares a departure on `tck-id-payloads-ddata-qos`, publishes DDATA at QoS 1, and
 asserts that `ConformanceMatrix` marks the run non-conformant and names the rule. Exercising QoS 1
 and claiming Sparkplug conformance at the same time is the mistake that arm exists to catch.
+
+Status update 2026-12-30: the first arm of S-IOT-15 is built, and
+`packages/twinflow-sensors/README.md` has its figures. `RedeliveryPath` of
+`twinflow.sensors.redelivery` is the QoS 1 path to one subscriber, and
+`mqtt_redelivery` acts on it. An instance is one reconnect. The fault table
+gives the fraction and no count of what is in flight, so the caller gives that
+count. The second arm needs `ConformanceMatrix`, which is not built.
 
 Status update 2026-12-24: the host side of the session is built in
 `twinflow.sensors.host`.

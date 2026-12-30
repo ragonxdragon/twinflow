@@ -170,6 +170,8 @@ class HostMetricState:
     quality: Quality
     #: When the metric was marked stale, UTC milliseconds. None while it is not.
     stale_at: int | None = None
+    #: The `engUnit` property the birth gave the metric. None when it gave none.
+    unit: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +210,7 @@ class HostNodeState:
 
 
 class _Metric:
-    __slots__ = ("alias", "datatype", "name", "quality", "stale_at", "timestamp", "value")
+    __slots__ = ("alias", "datatype", "name", "quality", "stale_at", "timestamp", "unit", "value")
 
     def __init__(self, metric: Metric, name: str, payload: Payload) -> None:
         self.name = name
@@ -218,6 +220,9 @@ class _Metric:
         self.timestamp = payload.timestamp
         self.quality = Quality.GOOD
         self.stale_at: int | None = None
+        # A data message carries no property set, so the unit is the birth's.
+        unit = metric.properties.get("engUnit")
+        self.unit = unit if isinstance(unit, str) and unit else None
         self.take(metric, payload)
 
     def take(self, metric: Metric, payload: Payload) -> None:
@@ -241,6 +246,7 @@ class _Metric:
             self.timestamp,
             self.quality,
             self.stale_at,
+            self.unit,
         )
 
 
@@ -356,6 +362,11 @@ class HostAppSession:
     def is_online(self) -> bool:
         """Whether the host has published its birth and not its death."""
         return self._phase == "online"
+
+    @property
+    def now_ms(self) -> int:
+        """The instant the host reads on its own clock, UTC milliseconds."""
+        return self._now()
 
     @property
     def reorder_timeout_ms(self) -> int:

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "twinflow:schemas/iot/uns_mirror/v1.json",
+  "title": "twinflow namespace mirror record",
+  "description": "The JSON payload a site gateway publishes on one topic of the unified namespace: the current value of one metric of one device. It is iot.uns.mirror.v1 of docs/design/iot-fleet.md section 4.2. It is derived from the Sparkplug B session of the edge node and retained, so a client that does not speak Sparkplug B reads the newest state at once. Every time in it is UTC seconds since the Unix epoch, as the epoch of the run places it.",
+  "x-twinflow-pii": false,
+  "x-twinflow-since": "0.4.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "uns_path",
+    "value",
+    "unit",
+    "quality",
+    "device_ts",
+    "ingest_ts",
+    "device_id",
+    "edge_node_id",
+    "seq"
+  ],
+  "properties": {
+    "uns_path": {
+      "description": "The topic the record is published on: enterprise, site, area, line, equipment, and parameter, separated by a slash.",
+      "type": "string",
+      "pattern": "^[^/]+(/[^/]+){5}$"
+    },
+    "value": {
+      "description": "What the metric last said. Null when the device is gone or the value could not be read, and never zero in place of either.",
+      "type": ["number", "boolean", "string", "null"]
+    },
+    "unit": {
+      "description": "The unit the birth certificate gave the metric, as a UCUM code such as Cel. Null when the birth gave none.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "quality": {
+      "description": "How far the value can be trusted. The value of a device that has died is bad. The value of a metric nobody has confirmed since the session was lost is stale.",
+      "type": "string",
+      "enum": ["good", "bad", "stale"],
+      "x-twinflow-open-enum": true
+    },
+    "device_ts": {
+      "description": "The time the edge node gave the value, or the time the device was lost. The clock of an edge node drifts.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "ingest_ts": {
+      "description": "The clock of the gateway when it made the record. With seq it names the record on its topic.",
+      "type": "number",
+      "x-twinflow-unit": "s"
+    },
+    "clock_epoch_id": {
+      "description": "The interval between two clock resyncs of the device. Absent when the message the value came in did not carry one.",
+      "type": "string",
+      "minLength": 1
+    },
+    "device_id": {
+      "description": "The device the metric belongs to.",
+      "type": "string",
+      "minLength": 1
+    },
+    "edge_node_id": {
+      "description": "The edge node the device reports through.",
+      "type": "string",
+      "minLength": 1
+    },
+    "stale_after_s": {
+      "description": "How long after ingest_ts the record may be trusted. Absent when the gateway was given no limit.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "x-twinflow-unit": "s"
+    },
+    "seq": {
+      "description": "The place of the record among those the gateway has put on this topic, counted from zero. It is not the Sparkplug B sequence number, which starts again after 255.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "allOf": [
+    {
+      "description": "A record with no value is bad.",
+      "if": {
+        "required": ["value"],
+        "properties": { "value": { "type": "null" } }
+      },
+      "then": {
+        "properties": { "quality": { "const": "bad" } }
+      }
+    }
+  ]
+}

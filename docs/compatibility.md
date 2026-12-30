@@ -65,7 +65,7 @@ after `v0.3.0` is unreleased.
 | A stable REST response shape between minor releases  | Gate `SEMVER-2` diffs a committed `api/openapi.v1.json`. That file and its `just api-spec` recipe do not exist                                                                                                                                |
 | An older release reading a run a newer release wrote | `Envelope` forbids unknown attributes, so an older reader refuses a newer attribute. This is deliberate and stays so after 1.0.0                                                                                                              |
 | A stable run directory layout                        | The layout carries no format version. See section 6                                                                                                                                                                                           |
-| A payload schema for every event                     | Envelope v1 declares `data` as a free object. Four event payloads have a published schema on `main`, the last four rows of the first table in section 4. The other events have none                                                           |
+| A payload schema for every event                     | Envelope v1 declares `data` as a free object. Five event payloads have a published schema on `main`, the last five rows of the first table in section 4. The other events have none                                                           |
 | A stable MCP tool list between releases              | The MCP server is in the tree, in `packages/twinflow-agent/src/twinflow/agent/mcp.py`. Each tool names the release it arrived in, and no gate compares the tools of one release with the next. Work package WP-P3-01 stays `planned`          |
 | A schema snapshot id per release                     | Foundations 5.7 designs one. `schemas/registry.yaml` has no such field yet                                                                                                                                                                    |
 
@@ -92,6 +92,7 @@ the order of that file, and the version of the subject at each release.
 | `telemetry/sensor_reading`               | absent | absent | absent | 1.0        |
 | `iot/device_boot`                        | absent | absent | absent | 1.0        |
 | `iot/fault_injected`                     | absent | absent | absent | 1.0        |
+| `iot/uns_mirror`                         | absent | absent | absent | 1.0        |
 | `fleet/fault_detected`                   | absent | absent | absent | 1.0        |
 | `integration/webhook_delivery_attempted` | absent | absent | absent | 1.0        |
 

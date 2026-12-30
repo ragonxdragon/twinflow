@@ -189,6 +189,20 @@ subjects:
         since: "0.4.0"
         parallel_until: null
 
+  iot/uns_mirror:
+    description: >-
+      The current value of one metric of one device, as plain JSON on its
+      six-level topic. It is iot.uns.mirror.v1 of docs/design/iot-fleet.md
+      section 4.2. The site gateway of twinflow-sensors derives it from the
+      Sparkplug B session and publishes it retained at QoS 1.
+    owner: twinflow-sensors
+    versions:
+      - version: "1.0"
+        file: iot/uns_mirror/v1.json
+        status: current
+        since: "0.4.0"
+        parallel_until: null
+
   fleet/fault_detected:
     description: >-
       One alarm of one detector, with the stretch of observations it rests

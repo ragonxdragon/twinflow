@@ -2151,9 +2151,7 @@ accountant gives a fault one alarm and scores the second a false positive,
 though it falls inside the fault. A clean day raises no alarm. On the
 timestamp basis the same fault raises no alarm and is scored a miss.
 
-Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW.
-A path that keeps the order of one topic while it
+Not built: F-NET-BROKER and F-NET-BUFOVERFLOW. A path that keeps the order of one topic while it
 changes the order between topics. A monitor that follows `seq` across a
 rebirth it did not see, or tells a message more than 127 behind.
 
@@ -3109,18 +3107,19 @@ Not built: the auth-failure rate chart, since nothing mints a token or
 checks a certificate. Limits the chart sets for itself. A rule past a point
 outside the limits.
 
-## Three records are published payloads
+## Four records are published payloads
 
-Three of the records this package makes have a schema under `schemas/`,
+Four of the records this package makes have a schema under `schemas/`,
 beside the one of the reading. Each lists the key fields
 `docs/design/iot-fleet.md` gives its event, and `schemas/registry.yaml`
-names all three.
+names all four.
 
 | Record                               | Schema                                 | Event of the design       |
 | ------------------------------------ | -------------------------------------- | ------------------------- |
 | `BootRecord.record()`                | `schemas/iot/device_boot/v1.json`      | `iot.device.boot.v1`      |
 | `FaultGroundTruth.injected_record()` | `schemas/iot/fault_injected/v1.json`   | `iot.fault.injected.v1`   |
 | `NodeDetection.record()`             | `schemas/fleet/fault_detected/v1.json` | `fleet.fault.detected.v1` |
+| `MirrorRecord` of a gateway          | `schemas/iot/uns_mirror/v1.json`       | `iot.uns.mirror.v1`       |
 
 Every key of a record is present on every record, and a figure nobody
 reported is null. A schema refuses an unknown key.
@@ -3136,7 +3135,9 @@ version, so that no record it makes is one the schema refuses.
 `tests/test_fault_event_schemas.py`, at the root of the repository, runs
 one day of two edge nodes with a sensor fault and five node faults, and
 holds that every boot record, every injected record, and every detection
-record of the day is one its schema takes.
+record of the day is one its schema takes. `tests/test_uns_mirror_schema.py`
+holds the same of the mirror records of a node that is born, reports, loses a
+device, and dies.
 
 A schema can not say three things, and the test holds them for the records
 of that day: a fault shows no earlier than it starts, an evidence window
@@ -3292,6 +3293,73 @@ profile, as its arbiter, and that kit has not been run against this session.
 `run_host_application_conformance()` rules on 80 of the 87 host application
 assertions of the table and all 80 hold. The other seven need a live MQTT
 client, a second MQTT server, or a view of the whole infrastructure.
+
+### The gateway publishes the mirror from what the host holds
+
+A client that does not speak Sparkplug B reads the namespace as plain JSON, one
+retained topic for each metric. A `MirrorPublisher` is the site gateway that
+publishes it. It hands each message to the host and reads the records off what
+the host then holds, so the two views have one source.
+
+```python
+from twinflow.sensors import MirrorPublisher, MirrorReader, encode_mirror
+
+gateway = MirrorPublisher(host, stale_after_s=300.0)
+step = gateway.take(message)
+step.commands  # what the host answers with, such as a rebirth request
+for record in step.records:
+    client.publish(record.topic, encode_mirror(record), record.qos, record.retain)
+
+reader = MirrorReader()
+reader.take(at_s, record).outcome  # fresh, late, or duplicate
+reader.current(record.topic)["value"]
+reader.stale(now_ts)  # the topics whose newest record is past its limit
+```
+
+A dead device does not leave its last reading behind. After a DDEATH, or the
+NDEATH of its edge node, each topic of the device gets a record with a null
+value and the quality `bad`. A rebirth does the same until the device reports
+again. After the host disconnects, `refresh` returns every value marked
+`stale`.
+
+The mirror goes out at QoS 1, so a server may deliver a record twice. MQTT 5.0
+has a receiver treat a repeated packet identifier as a new message, so a
+`MirrorReader` reads neither the packet identifier nor the DUP flag. It names a
+record by its topic, its `ingest_ts`, and its `seq`, which counts the records
+of the topic and not the messages of the node.
+
+Not built: a process that runs the gateway against a server. The `root` prefix
+of the design. `clock_epoch_id`, which no Sparkplug message here carries. The
+`mirror_records` of an `EdgeNodeSession` have a time in milliseconds and no
+`uns_path`, so they do not meet `schemas/iot/uns_mirror/v1.json`.
+
+### A reconnect repeats records, and the reader takes each once
+
+`RedeliveryPath` is the QoS 1 path from the server to one subscriber, with
+fault class F-NET-REDELIVER. An instance is one reconnect. At that instant the
+server sends again each of the last `in_flight` records with probability
+`redeliver_fraction`, under the packet identifier each had and with DUP set.
+`DuplicateMonitor` is the duplicate-id counter the fault table names. It reads
+what the reader made of each record and no answer key.
+
+`tests/test_redelivery.py` runs a day of six vibration sensors through the
+host, the gateway, the path, and a reader, once with the mirror at QoS 0 and
+once at QoS 1. Two reconnects, at noon and at 18:00, have 20 records in flight
+and a `redeliver_fraction` of 0.6.
+
+| Mirror | Records sent | Repeats at noon | Repeats at 18:00 | Duplicates the reader found |
+| ------ | ------------ | --------------- | ---------------- | --------------------------- |
+| QoS 0  | 582          | 0               | 0                | 0                           |
+| QoS 1  | 582          | 10              | 7                | 17                          |
+
+The reader takes the same records in the same order in both runs, byte for
+byte, and ends the day with the same values. The 17 duplicates are the 17
+repeats of the answer key. With a window of 20 arrivals and a limit of 0.2, the
+counter raises one alarm at each reconnect and none on a day with no fault.
+
+Not built: the second arm of scenario S-IOT-15, which publishes DDATA at QoS 1
+and has a conformance matrix name the rule it departs from. The mode in a fault
+schedule file. A run against a live server.
 
 ### The edge node waits for its primary host
 

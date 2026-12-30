@@ -1784,16 +1784,36 @@ name.
 
 **Attribute groups**, each attribute annotated with the event that sourced it:
 
-| Group                 | Attributes                                                          | Source                                               |
-|-----------------------|---------------------------------------------------------------------|------------------------------------------------------|
-| Identification        | GTIN, lot, serial, item revision, manufacturer GLN, production date | `genealogy.transformation`, `plm.item.revised`       |
-| Composition           | component lots, materials, substances-of-concern flags              | BOM explosion plus `genealogy.transformation` inputs |
-| Carbon                | cradle-to-gate kgCO2e                                               | E17 ledger inheritance through genealogy             |
-| Durability and repair | spec characteristics, expected life, spare-part item ids            | PLM item attributes                                  |
-| Circularity           | recycled-content fraction, disposition history, recovery route      | 6a4 returns disposition                              |
-| Compliance            | CoA reference, inspection severity at release, open NCR references  | `qms.coa.issued`, `qms.ncr.raised`                   |
-| Chain of custody      | custody transfers with signing parties                              | `genealogy.custody_transfer`, E35 signatures         |
-| Verification          | Merkle root, inclusion proof bundle                                 | E35                                                  |
+| Group                 | Attributes                                                                                                          | Source                                                                  |
+|-----------------------|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| Identification        | Digital Link URI, GTIN, lot, serial, item revision, manufacturer GLN, facility GLN, commodity code, production date | `genealogy.transformation`, `genealogy.observation`, `plm.item.revised` |
+| Composition           | component lots, materials, substances-of-concern flags                                                              | BOM explosion plus `genealogy.transformation` inputs                    |
+| Carbon                | cradle-to-gate kgCO2e                                                                                               | E17 ledger inheritance through genealogy                                |
+| Durability and repair | spec characteristics, expected life, spare-part item ids                                                            | PLM item attributes                                                     |
+| Circularity           | recycled-content fraction, disposition history, recovery route                                                      | 6a4 returns disposition                                                 |
+| Compliance            | CoA reference, inspection severity at release, open NCR references                                                  | `qms.coa.issued`, `qms.ncr.raised`                                      |
+| Chain of custody      | custody transfers with signing parties                                                                              | `genealogy.custody_transfer`, E35 signatures                            |
+| Verification          | Merkle root, inclusion proof bundle                                                                                 | E35                                                                     |
+
+**The names, status.** `twinflow.storage.passport` holds the attributes above beside the elements the
+regulation names (E10a, WP-P3-10): the twelve points of Annex III, first paragraph, and the
+provisions its point (a) refers to, which are Article 7(2)(b), Article 7(5), and the parameters of
+Annex I. Each attribute says which elements it is named against, whether it answers them in full, in
+part, or not at all, and which genealogy record of 3.2 or 4.2 carries it. The text was read from the
+consolidated version of 28 June 2024 (EUR-Lex, CELEX 02024R1781-20240628, retrieved 2026-12-30).
+The values, the audiences, and the resolver are not built.
+
+Naming the attributes changed the table and found four things:
+
+- Annex III asks for a facility identifier in point (i) and a commodity code in point (d). A genealogy
+  record of this design carries each one, and the table had neither, so both are now in it. The
+  Digital Link URI of **Identity** is there too, as the product identifier of point (b).
+- `cradle_to_gate_kgco2e` is not the carbon footprint of Annex I, point (n). Article 2(25) rests that
+  figure on a life cycle assessment, and this one stops at the gate.
+- The table gives `genealogy.transformation` and `plm.item.revised` as the source of the manufacturer
+  GLN. Neither payload of section 4 has a field for it, so the passport takes it from configuration.
+- No attribute holds the elements of points (e), (f), (j), (k), and (l): the compliance documents, the
+  manuals, the importer, the operator responsible in the Union, and the provider of the back-up copy.
 
 **Access roles.** `PassportAudience` is one of `public`, `customer`, `regulator`, `recycler`,
 `internal`. Each attribute declares the minimum audience that may see it, and `render_passport`

@@ -183,6 +183,58 @@ only shortens the fold. It is checked against the log before it is used, and a
 snapshot taken from another log is refused. A property test holds the state
 reached with snapshots to the state a fold from the first event reaches.
 
+## The fields of a product passport
+
+Regulation (EU) 2024/1781 sets up a digital product passport, and its Annex III
+lists the elements a passport can hold. `PASSPORT_FIELDS` names each field of
+the twinflow passport against those elements, so a reader who knows the
+regulation can find a value, and can see what is missing.
+
+```python
+from twinflow.storage import elements_without_a_field, fields_from_record, fields_named_by
+
+fields_named_by("annex_iii.i")                   # facility_gln
+fields_from_record("genealogy.custody_transfer") # facility_gln, custody_transfers
+elements_without_a_field()                       # what the regulation names and no field holds
+```
+
+`exact` is the element itself. `partial` is less than the element asks for, and
+the `note` of the field says what is missing. `none` is a field the regulation
+has no element for.
+
+| Field                       | Match   | Named against                        | Carried by                                                                          |
+| --------------------------- | ------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
+| `digital_link_uri`          | exact   | `annex_iii.b`                        | `dpp.passport.issued.digital_link_uri`                                              |
+| `gtin`                      | exact   | `annex_iii.c`                        | `Node.node_id`                                                                      |
+| `lot`                       | partial | `annex_iii.b`                        | `Node.node_id`                                                                      |
+| `serial`                    | partial | `annex_iii.b`                        | `Node.node_id`                                                                      |
+| `item_revision`             | none    | none                                 | `Node.item_revision`                                                                |
+| `manufacturer_gln`          | partial | `annex_iii.g`                        | E10, later                                                                          |
+| `facility_gln`              | exact   | `annex_iii.i`                        | `genealogy.observation.biz_location_gln`, `genealogy.custody_transfer.location_gln` |
+| `commodity_code`            | partial | `annex_iii.d`                        | `Node.attributes.hs_code`                                                           |
+| `production_date`           | none    | none                                 | `Node.created_at`                                                                   |
+| `component_lots`            | partial | `annex_iii.c`                        | `genealogy.transformation.inputs`                                                   |
+| `materials`                 | partial | `annex_i.d`                          | E37, later                                                                          |
+| `substances_of_concern`     | partial | `article_7_5.a`, `annex_i.f`         | E37, later                                                                          |
+| `cradle_to_gate_kgco2e`     | partial | `annex_i.n`                          | `Node.attributes.carbon_kgco2e`                                                     |
+| `spec_characteristics`      | partial | `annex_i.s`                          | E37, later                                                                          |
+| `expected_life`             | partial | `annex_i.a`                          | E37, later                                                                          |
+| `spare_part_item_ids`       | partial | `annex_i.b`                          | E37, later                                                                          |
+| `recycled_content_fraction` | partial | `annex_i.h`                          | 6a4, later                                                                          |
+| `disposition_history`       | none    | none                                 | 6a4, later                                                                          |
+| `recovery_route`            | partial | `article_7_2_b.iii`, `article_7_5.e` | 6a4, later                                                                          |
+| `coa_ref`                   | none    | none                                 | 6a11, later                                                                         |
+| `inspection_severity`       | none    | none                                 | 6a11, later                                                                         |
+| `open_ncr_refs`             | none    | none                                 | 6a11, later                                                                         |
+| `custody_transfers`         | partial | `annex_iii.h`                        | `genealogy.custody_transfer.from_party`, `genealogy.custody_transfer.to_party`      |
+| `merkle_root`               | none    | none                                 | `dpp.passport.issued.merkle_root`                                                   |
+| `inclusion_proof`           | none    | none                                 | E35, later                                                                          |
+
+This is a list of names. No package here writes a genealogy record yet, so a
+record in the last column is one of the design, and no passport is built. The
+names are no claim of conformity: Article 9(2) leaves the data a passport must
+hold to a delegated act for each product group.
+
 ## The number this brick owes
 
 Stored bytes per sensor reading is measured. `STORED_BYTES_PER_READING` is

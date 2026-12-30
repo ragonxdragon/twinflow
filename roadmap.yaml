@@ -1242,7 +1242,10 @@ work_packages:
     # variability-and-faults.md asks. The duplicate client id rule waits
     # by default for a bdSeq out of step.
     # mirror.py makes the JSON mirror of the namespace a site gateway
-    # publishes, from what its host session applied.
+    # publishes, from what its host session applied. redelivery.py holds the
+    # QoS 1 redelivery fault of that mirror and the reader that takes each
+    # record once, and a test holds the event log of a day equal at QoS 0
+    # and at QoS 1.
     # The package stays planned: the other device and network faults are
     # not built, the fifty devices are of two types because one category
     # file ships, and the compatibility kit the gate names has not run.

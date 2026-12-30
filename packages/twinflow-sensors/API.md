@@ -243,6 +243,49 @@ constructor raises `ValueError` for a `root` that is not an identifier, a
 | `records(update)` | The `MirrorRecord` values to publish for one `HostUpdate`              |
 | `unmirrored`      | How many metrics made no record for want of an address or a JSON value |
 
+## Mirror redelivery (`redelivery`)
+
+| Symbol               | What it is                                                             |
+| -------------------- | ---------------------------------------------------------------------- |
+| `RedeliveryPath`     | The QoS 1 connection of the mirror under its F-NET-REDELIVER instances |
+| `MirrorDelivery`     | One copy of one record as it arrives                                   |
+| `MirrorReader`       | A subscriber that takes each record once and counts the repeats        |
+| `MirrorReaderCounts` | `taken`, `repeats`, and `flagged`                                      |
+| `REDELIVER_FAULT_ID` | `"F-NET-REDELIVER"`                                                    |
+| `REDELIVER_MODE_ID`  | `"mqtt_redelivery"`                                                    |
+| `MAX_INFLIGHT`       | `64`, the messages in flight unless another number is given            |
+| `MAX_PACKET_ID`      | `65535`                                                                |
+
+`RedeliveryPath(faults=(), *, max_inflight=64)` takes `FaultInstance` values
+whose `mode_id` is `mqtt_redelivery` and whose one parameter is
+`redeliver_fraction`, above 0 and at most 1. It raises `TransportFaultError`
+for another mode, another parameter, a fraction out of range, two instances of
+one id or whose windows overlap, and a `max_inflight` outside 1 to 65,535. It
+takes no draw.
+
+| Member                             | What it returns                                                  |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `send(at_s, record)`               | The `MirrorDelivery` of the record                               |
+| `reconnect(at_s)`                  | The copies sent again, empty while no fault acts                 |
+| `ground_truth()`                   | One record for each copy that was sent again                     |
+| `faults`                           | The instances, in order of onset                                 |
+| `inflight`                         | How many messages a reconnect now could send again               |
+| `sent`, `delivered`, `redelivered` | Counts of records handed over, copies arrived, and copies resent |
+
+`send` and `reconnect` raise `TransportFaultError` for an instant that is not
+finite or is before the last one. A record at QoS 0 has no packet identifier
+and is never sent again.
+
+`MirrorDelivery` has `position` (place in the send order, from zero),
+`arrival` (place in the arrival order, from zero), `sent_s`, `arrived_s`,
+`record`, `packet_id`, `dup`, and `instance_id`. A record of `ground_truth()`
+is a `dict` with `fault_id`, `mode_id`, `instance_id`, `position`, `arrival`,
+`sent_s`, `arrived_s`, `packet_id`, `topic`, and `seq`.
+
+`MirrorReader(*, window=64)` remembers the last `window` records it took.
+`take(topic, payload, *, dup=False)` returns whether the arrival is new.
+`counts` returns the `MirrorReaderCounts`.
+
 ## Wire codec (`wire`)
 
 | Symbol                                       | What it is                                             |

@@ -974,6 +974,13 @@ intermittent onset is the `duty_cycle` of the row. `docs/design/iot-fleet.md`
 5.3, thirty-sixth entry, records the choices and what the two detectors of
 the row make of a ramp.
 
+Status update 2026-12-30, fifteenth entry: F-NET-REDELIVER is built for the
+mirror a site gateway publishes, in `twinflow.sensors.redelivery`, with the
+duplicate-id counter this table names. `docs/design/iot-fleet.md` 5.3,
+thirty-seventh entry, records what the parameter does, the choices made past
+this table, and the figures measured. F-NET-BROKER and F-NET-BUFOVERFLOW have
+no code.
+
 ### C.5 Process, supply, and exogenous faults
 
 | ID                | Description                                      | Signal signature                                                                                                                         | Onset                                               | Parameters                                                                     | Subsystem                    | Expected detector                                                                                                                                            | Ground truth emitted                                                                                                        |

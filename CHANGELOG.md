@@ -18,6 +18,7 @@ here freely: the hook only ever adds.
 
 ### Added
 
+- send mirror records again after a reconnect
 - publish the JSON mirror from the site gateway
 - write a sealed run to the event table, once
 - check where an action sends data and read more written forms

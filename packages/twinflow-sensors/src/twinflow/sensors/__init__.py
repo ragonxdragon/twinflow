@@ -36,7 +36,9 @@ hears it, the fault that delivers its messages out of order, the monitor
 that tells so from the arrivals, the latency of the path with the fault
 that inflates it, and the monitor that tells that from the arrivals.
 `mirror` owns the JSON records a site gateway publishes on the plain ISA-95
-topics, made from what its host session applied.
+topics, made from what its host session applied. `redelivery` owns the QoS 1
+connection those records go out on, the fault that sends some of them again
+after a reconnect, and the reader that takes each one once.
 `connection` owns the stretches an edge node has no connection, for a link
 that flaps and for a crash loop, the node driven through them, and the two
 monitors that tell a silent node and a node born too often from the arrivals.
@@ -376,6 +378,16 @@ from twinflow.sensors.records import (
     schedule_labels,
     write_fault_run_files,
 )
+from twinflow.sensors.redelivery import (
+    MAX_INFLIGHT,
+    MAX_PACKET_ID,
+    REDELIVER_FAULT_ID,
+    REDELIVER_MODE_ID,
+    MirrorDelivery,
+    MirrorReader,
+    MirrorReaderCounts,
+    RedeliveryPath,
+)
 from twinflow.sensors.regulatory import (
     REGULATORY_LIMITS,
     BeamwidthRule,
@@ -656,7 +668,9 @@ __all__ = [
     "LinkTerms",
     "ListenerError",
     "ListenerLimits",
+    "MAX_INFLIGHT",
     "MAX_K_FACTOR_DB",
+    "MAX_PACKET_ID",
     "MAX_Q",
     "MIN_Q",
     "MIRROR_QOS",
@@ -673,6 +687,9 @@ __all__ = [
     "MessageType",
     "Metric",
     "MetricSpec",
+    "MirrorDelivery",
+    "MirrorReader",
+    "MirrorReaderCounts",
     "MirrorRecord",
     "MissCause",
     "MotorVibration",
@@ -718,6 +735,8 @@ __all__ = [
     "READING_SCHEMA",
     "READRATE_FAULT_ID",
     "REBIRTH_METRIC",
+    "REDELIVER_FAULT_ID",
+    "REDELIVER_MODE_ID",
     "REGULATORY_LIMITS",
     "REORDER_DETECTOR",
     "REORDER_FAULT_ID",
@@ -729,6 +748,7 @@ __all__ = [
     "ReadRateSamples",
     "ReadZone",
     "ReaderConfig",
+    "RedeliveryPath",
     "Region",
     "RegulatoryError",
     "RegulatoryLimit",

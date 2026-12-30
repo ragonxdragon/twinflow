@@ -72,8 +72,9 @@ The two paths chain. A delivery of a `ReorderPath` is sent through a
 own answer key. A message the first holds is late by the hold, which a
 listener reads as latency.
 
-Not here: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW. A path that
+Not here: F-NET-REDELIVER, which acts on QoS 1 traffic. An edge node publishes
+its messages at QoS 0, so that fault is on the mirror and in
+`twinflow.sensors.redelivery`. F-NET-BROKER and F-NET-BUFOVERFLOW. A path that
 keeps the order of one topic while it changes the order between topics.
 """
 

@@ -3400,6 +3400,71 @@ parameters.
 Not built: a ramp that is not a straight line. An instant a ramp is
 detectable from that waits for a size a monitor can see.
 
+Status update 2026-12-30, thirty-seventh entry: the third network fault of
+the table in 5.12 is built, in `twinflow.sensors.redelivery`.
+
+A `RedeliveryPath` is the mode `mqtt_redelivery` of fault class
+F-NET-REDELIVER. It is the QoS 1 connection a site gateway publishes the
+mirror of 4.2 on. `reconnect` loses the connection, and while an instance
+acts, the last `redeliver_fraction` of the messages in flight are sent again,
+in order, with the packet identifier they had and the DUP flag set.
+`ground_truth` returns the instance and each message that was sent again.
+The path takes no draw.
+
+A `MirrorReader` is the consumer that removes duplicates, and its count of
+repeats is the duplicate-id counter C.4 names. It remembers the last records
+it took and refuses one it holds, by topic and payload. A property test holds
+that a reader whose window covers what is in flight hands on the records as
+they were sent, for any run of sends and reconnects.
+
+`tests/test_mirror_qos.py` runs S-IOT-15 at seed 11: a day of two edge nodes
+of seven devices, with an out-of-order fault on one node and a link that
+flaps on the other. The gateway loses its connection on each hour, and an
+instance with a `redeliver_fraction` of 0.5 acts from hour 6 to hour 18.
+
+| Figure of the day                       | At QoS 0 | At QoS 1 | At QoS 1, no fault |
+|-----------------------------------------|----------|----------|--------------------|
+| Mirror records published                | 588      | 588      | 588                |
+| Of them, records of a device that died  | 6        | 6        | 6                  |
+| Copies sent again                       | 0        | 268      | 0                  |
+
+The event logs of the first two columns have one hash. Handed the copies
+without the reader, `twinflow.storage.Historian` refuses the first repeat, so
+the idempotency assertion C.4 names in the historian writer is the refusal of
+an event id already recorded.
+
+Six things the design leaves open, and what is done:
+
+- The fault acts on the mirror and not on a Sparkplug message. 5.4 has an edge
+  node publish at QoS 0 and connect with a clean session, which leaves a
+  server nothing to send again.
+- C.4 does not say what the fraction is of. It is of the messages in flight,
+  and a part of a message counts as a whole one.
+- What is in flight is the last `max_inflight` messages since the reconnect
+  before, 64 as in 6.3. Nothing here gives a PUBACK a travel time.
+- The messages sent again are the last ones in flight. A receiver
+  acknowledges in the order it received (MQTT-4.6.0-2), so the messages with
+  no PUBACK are the end of what was sent. A retained topic then ends a
+  reconnect with the record it had, which the property test holds.
+- The documented normalization S-IOT-15 asks for is that a record byte for
+  byte the same as one already taken is one event.
+- The reader keys on neither the packet identifier nor the DUP flag. An
+  identifier comes round again after 65,535 messages, and MQTT-4.3.2-5 makes
+  it a new message then. A flag does not say that the first copy arrived.
+
+The second arm of S-IOT-15 publishes DDATA at QoS 1. The conformance runner
+then fails `tck-id-payloads-ddata-qos`, and no rule that is not about DDATA.
+The test changes the QoS matrix to do it, since `ConformanceMatrix` and
+`transport.conformance_departures` are not built.
+
+Not built: the fault in a fault schedule file, which holds the faults of an
+edge node and of a sensor and none of a gateway. A message whose first copy
+was lost, so a redelivery here is always a repeat. A broker between the
+gateway and its subscribers, which gives each its own identifiers and flags,
+so VG-VAR-09 stays pending. The other modes of the table that act on a
+session or a network: `buffer_overflow`, `broker_restart`,
+`middlebox_idle_kill`, `dhcp_lease_loss`, and `wifi_roam`.
+
 ### 5.4 Sparkplug session management (E3)
 
 On connect the edge node agent does the following, in order.

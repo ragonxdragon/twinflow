@@ -2151,8 +2151,10 @@ accountant gives a fault one alarm and scores the second a false positive,
 though it falls inside the fault. A clean day raises no alarm. On the
 timestamp basis the same fault raises no alarm and is scored a miss.
 
-Not built: F-NET-REDELIVER, which acts on QoS 1 traffic and needs a consumer
-that removes duplicates. F-NET-BROKER and F-NET-BUFOVERFLOW.
+F-NET-REDELIVER acts on QoS 1 traffic, which here is the mirror. "The mirror
+goes out at least once, and is read once" below has it.
+
+Not built: F-NET-BROKER and F-NET-BUFOVERFLOW.
 A path that keeps the order of one topic while it
 changes the order between topics. A monitor that follows `seq` across a
 rebirth it did not see, or tells a message more than 127 behind.
@@ -3354,6 +3356,64 @@ no record and is counted in `unmirrored`.
 Not built: the `uns.mirror` block of the facility file, so its settings are
 arguments. What a gateway that loses its own connection does to the topics it
 retained, which is what `stale_after_s` is for.
+
+### The mirror goes out at least once, and is read once
+
+The mirror is published at QoS 1. When the connection drops, the publisher
+cannot tell a lost message from a lost acknowledgement, so it sends the
+message again and a subscriber may have it twice. That is fault class
+F-NET-REDELIVER, and a `RedeliveryPath` is the connection under it:
+
+```python
+from twinflow.sensors import FaultInstance, MirrorReader, RedeliveryPath
+
+fault = FaultInstance(
+    "F-NET-REDELIVER.0001",
+    "mqtt_redelivery",
+    onset_s=6 * 3600.0,
+    clear_s=18 * 3600.0,
+    params=(("redeliver_fraction", 0.5),),
+)
+path = RedeliveryPath([fault])
+reader = MirrorReader()
+
+copies = [path.send(at_s, record) for record in mirror.records(update)]
+copies.extend(path.reconnect(at_s))  # the connection drops and is back
+for copy in copies:
+    if reader.take(copy.record.topic, copy.record.wire, dup=copy.dup):
+        ...  # a record not seen before
+
+path.ground_truth()  # one record a message that was sent again
+reader.counts        # taken, repeats, flagged
+```
+
+While the fault acts, a reconnect sends the last `redeliver_fraction` of the
+messages in flight again, in order, each with the packet identifier it had
+and the DUP flag set. The path takes no draw. They are the last ones because
+a receiver acknowledges in the order it received, so a retained topic holds
+after a reconnect what it held before it.
+
+The reader remembers the last 64 records it took and refuses one it holds. It
+does not go by the packet identifier, which comes round again after 65,535
+messages, or by the DUP flag, which says that the sender tried before and not
+that the first try arrived.
+
+`tests/test_mirror_qos.py`, at the root of the repository, runs a day of two
+edge nodes through a gateway whose connection drops on each hour. The fault
+acts from hour 6 to hour 18 with a `redeliver_fraction` of 0.5.
+
+| Figure of the day                      | At QoS 0 | At QoS 1 | At QoS 1, no fault |
+| -------------------------------------- | -------- | -------- | ------------------ |
+| Mirror records published               | 588      | 588      | 588                |
+| Of them, records of a device that died | 6        | 6        | 6                  |
+| Copies sent again                      | 0        | 268      | 0                  |
+
+Read through a `MirrorReader`, the first two make event logs with one hash.
+Without the reader the historian refuses the first repeat.
+
+Not built: the fault in a fault schedule file, which holds no fault of a
+gateway. A message whose first copy was lost. A broker between the gateway
+and its subscribers.
 
 ### The edge node waits for its primary host
 
